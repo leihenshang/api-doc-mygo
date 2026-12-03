@@ -3,3 +3,4 @@
 mygo_windows_*.syso
 api-doc-mygo
 .tmp
+.doc
