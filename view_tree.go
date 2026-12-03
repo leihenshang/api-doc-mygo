@@ -739,6 +739,7 @@ func (a *app) reloadCollection(col *collection) {
 			break
 		}
 	}
+	a.syncMockRoutes()
 	a.setStatus("已刷新集合 "+nc.Name, false)
 }
 

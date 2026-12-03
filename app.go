@@ -777,6 +777,7 @@ func (a *app) addCollection(dir string) {
 	a.saveRootUI()
 	a.collections = append(a.collections, c)
 	a.activeCol = len(a.collections) - 1
+	a.syncMockRoutes()
 	a.restoreRootUI()
 	if len(c.EnvOrder) > 0 {
 		a.envNames[c.Name] = c.EnvOrder[0]
@@ -796,6 +797,7 @@ func (a *app) toggleMock() {
 		return
 	}
 	a.mock = newMockServer(mockAddr)
+	a.mock.setRoutes(mockRoutesFromCollections(a.collections))
 	if err := a.mock.Start(); err != nil {
 		a.mockErr = err.Error()
 		a.setStatus("Mock 启动失败："+err.Error(), true)
@@ -1818,5 +1820,11 @@ func statusAction(c *ui.Context, icon *ui.SVG, label string, running bool, run f
 	})
 	if b.Clicked() && run != nil {
 		run()
+	}
+}
+
+func (a *app) syncMockRoutes() {
+	if a.mock != nil {
+		a.mock.setRoutes(mockRoutesFromCollections(a.collections))
 	}
 }

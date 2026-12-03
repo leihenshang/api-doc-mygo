@@ -102,12 +102,21 @@ type demoUser struct {
 // mockServer is a small in-process HTTP service so the verification app is
 // fully runnable without an external backend. Its routes are listed by
 // GET /__mock/routes, as in the checklist's mock service.
+type mockRoute struct {
+	Method string
+	Path   string
+	Name   string
+	Fields []Field
+}
+
 type mockServer struct {
-	server *http.Server
-	addr   string
-	mu     sync.RWMutex
-	next   int64
-	store  []demoUser
+	server        *http.Server
+	mux           *http.ServeMux
+	addr          string
+	mu            sync.RWMutex
+	next          int64
+	store         []demoUser
+	dynamicRoutes []mockRoute
 }
 
 func newMockServer(addr string) *mockServer {
@@ -124,8 +133,105 @@ func newMockServer(addr string) *mockServer {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeMockJSON(w, http.StatusNotFound, map[string]any{"code": 1, "msg": "not found", "path": r.URL.Path})
 	})
-	m.server = &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	m.mux = mux
+	m.server = &http.Server{Addr: addr, Handler: http.HandlerFunc(m.serve), ReadHeaderTimeout: 5 * time.Second}
 	return m
+}
+
+func (m *mockServer) setRoutes(routes []mockRoute) {
+	m.mu.Lock()
+	m.dynamicRoutes = append([]mockRoute(nil), routes...)
+	m.mu.Unlock()
+}
+
+func (m *mockServer) serve(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/__mock/routes" && !isBuiltinMockPath(r.URL.Path) {
+		m.mu.RLock()
+		for _, route := range m.dynamicRoutes {
+			if route.Method == r.Method && route.Path == r.URL.Path {
+				m.mu.RUnlock()
+				m.writeRoute(w, route)
+				return
+			}
+		}
+		m.mu.RUnlock()
+	}
+	m.mux.ServeHTTP(w, r)
+}
+
+func isBuiltinMockPath(path string) bool {
+	return path == "/echo" || path == "/api/users" || strings.HasPrefix(path, "/api/users/") || path == "/slow" || path == "/__mock/routes"
+}
+
+func (m *mockServer) writeRoute(w http.ResponseWriter, route mockRoute) {
+	body := map[string]any{"mock": true}
+	if len(route.Fields) > 0 {
+		body["data"] = fieldsSample(route.Fields)
+	}
+	body["request"] = route.Name
+	writeMockJSON(w, http.StatusOK, body)
+}
+
+func fieldsSample(fields []Field) map[string]any {
+	out := map[string]any{}
+	for _, f := range fields {
+		if f.Name == "" {
+			continue
+		}
+		switch f.Type {
+		case "number", "integer":
+			var n float64
+			fmt.Sscan(f.Example, &n)
+			out[f.Name] = n
+		case "boolean", "bool":
+			out[f.Name] = f.Example == "true"
+		case "object":
+			out[f.Name] = map[string]any{}
+		case "array":
+			out[f.Name] = []any{}
+		default:
+			out[f.Name] = f.Example
+		}
+	}
+	return out
+}
+
+func mockRoutesFromCollections(cols []*collection) []mockRoute {
+	var out []mockRoute
+	for _, c := range cols {
+		for _, r := range allRequests(c) {
+			path := mockPath(r.URL)
+			if path == "" || strings.Contains(path, "{{") {
+				continue
+			}
+			method := strings.ToUpper(r.Method)
+			if method == "" {
+				method = "GET"
+			}
+			out = append(out, mockRoute{Method: method, Path: path, Name: r.Name, Fields: r.Fields})
+		}
+	}
+	return out
+}
+
+func mockPath(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if i := strings.LastIndex(raw, "}}"); i >= 0 {
+		raw = raw[i+2:]
+	}
+	if i := strings.IndexAny(raw, "?#"); i >= 0 {
+		raw = raw[:i]
+	}
+	if strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "https://") {
+		if u, err := http.NewRequest("GET", raw, nil); err == nil {
+			return u.URL.Path
+		}
+		return ""
+	}
+	if !strings.HasPrefix(raw, "/") {
+		raw = "/" + raw
+	}
+	return raw
 }
 
 func (m *mockServer) Start() error {
@@ -158,10 +264,14 @@ func writeMockJSON(w http.ResponseWriter, status int, v any) {
 }
 
 func (m *mockServer) routes(w http.ResponseWriter, r *http.Request) {
-	writeMockJSON(w, http.StatusOK, map[string]any{
-		"mock": true, "addr": m.addr,
-		"routes": []string{"GET /__mock/routes", "POST /echo", "GET /api/users", "POST /api/users", "GET /api/users/{id}", "GET /slow?ms="},
-	})
+	m.mu.RLock()
+	dynamic := make([]string, 0, len(m.dynamicRoutes))
+	for _, route := range m.dynamicRoutes {
+		dynamic = append(dynamic, route.Method+" "+route.Path)
+	}
+	m.mu.RUnlock()
+	routes := append([]string{"GET /__mock/routes", "POST /echo", "GET /api/users", "POST /api/users", "GET /api/users/{id}", "GET /slow?ms="}, dynamic...)
+	writeMockJSON(w, http.StatusOK, map[string]any{"mock": true, "addr": m.addr, "routes": routes})
 }
 
 func (m *mockServer) echo(w http.ResponseWriter, r *http.Request) {
