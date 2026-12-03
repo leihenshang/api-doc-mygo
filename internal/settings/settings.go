@@ -1,0 +1,171 @@
+// Package settings stores user preferences in one JSON file. It owns the
+// field names, the config path and the atomic write, so UI code never has to
+// know the on-disk shape.
+package settings
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+const Version = 1
+
+// Collection is one remembered collection root.
+type Collection struct {
+	Dir string `json:"dir"`
+	Env string `json:"env,omitempty"`
+}
+
+// Settings is the 36-field preference set migrated from the desktop client.
+// Version is file metadata and does not count toward the 36 fields.
+type Settings struct {
+	Version int `json:"version"`
+
+	Theme             string            `json:"theme"`
+	TimeoutSec        int               `json:"timeoutSec"`
+	NoFollowRedirects bool              `json:"noFollowRedirects"`
+	InsecureSSL       bool              `json:"insecureSsl"`
+	UpdateRepo        string            `json:"updateRepo"`
+	CloseToTray       bool              `json:"closeToTray"`
+	StartWindowed     bool              `json:"startWindowed"`
+	NoSealSecrets     bool              `json:"noSealSecrets"`
+	NoCookiePersist   bool              `json:"noCookiePersist"`
+	Proxy             string            `json:"proxy"`
+	ClientCert        string            `json:"clientCert"`
+	ClientKey         string            `json:"clientKey"`
+	NoAutoSave        bool              `json:"noAutoSave"`
+	AutoSaveSec       int               `json:"autoSaveSec"`
+	SplitSideBySide   bool              `json:"splitSideBySide"`
+	RecentCollections []string          `json:"recentCollections"`
+	DocSplit          float32           `json:"docSplit"`
+	UIScale           int               `json:"uiScale"`
+	Envs              map[string]string `json:"envs"`
+	CollapsedFolders  map[string]bool   `json:"collapsedFolders"`
+	CollectionRoot    string            `json:"collectionRoot"`
+	LastCollection    string            `json:"lastCollection"`
+	LastCollections   []Collection      `json:"lastCollections"`
+	SortMode          int               `json:"sortMode"`
+	ActiveCollection  int               `json:"activeCollection"`
+
+	MCPEnabled         bool     `json:"mcpEnabled"`
+	MCPAddr            string   `json:"mcpAddr"`
+	MCPToken           string   `json:"mcpToken"`
+	MCPReadOnly        bool     `json:"mcpReadOnly"`
+	MCPAllowOrigins    []string `json:"mcpAllowOrigins"`
+	MCPConsentDisabled bool     `json:"mcpConsentDisabled"`
+	MCPGroups          []string `json:"mcpGroups"`
+	MCPAllow           []string `json:"mcpAllow"`
+
+	MockDirs    []string `json:"mockDirs"`
+	MockEnabled bool     `json:"mockEnabled"`
+	MockAddr    string   `json:"mockAddr"`
+}
+
+// Default returns the launch defaults used before a settings file exists.
+func Default() Settings {
+	return Settings{
+		Version:          Version,
+		Theme:            "system",
+		TimeoutSec:       20,
+		AutoSaveSec:      30,
+		SplitSideBySide:  true,
+		DocSplit:         50,
+		UIScale:          110,
+		Envs:             map[string]string{},
+		CollapsedFolders: map[string]bool{},
+		MockAddr:         "127.0.0.1:2027",
+	}
+}
+
+// Path returns ~/.config/api-doc-mygo/settings.json (os.UserConfigDir on every
+// platform).
+func Path() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "api-doc-mygo", "settings.json"), nil
+}
+
+// Load reads settings from the default path. ok is false when the file does
+// not exist yet; callers then use Default or migrate the old session.
+func Load() (Settings, bool, error) {
+	path, err := Path()
+	if err != nil {
+		return Default(), false, err
+	}
+	return LoadFrom(path)
+}
+
+// LoadFrom reads settings from an explicit path, for tests and migration.
+func LoadFrom(path string) (Settings, bool, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return Default(), false, nil
+		}
+		return Default(), false, err
+	}
+	s := Default()
+	if err := json.Unmarshal(b, &s); err != nil {
+		return Default(), false, fmt.Errorf("读 settings.json: %w", err)
+	}
+	if s.Version == 0 {
+		s.Version = Version
+	}
+	if s.Envs == nil {
+		s.Envs = map[string]string{}
+	}
+	if s.CollapsedFolders == nil {
+		s.CollapsedFolders = map[string]bool{}
+	}
+	return s, true, nil
+}
+
+// Save writes settings atomically with 0600 permissions. The temporary file
+// lives in the same directory so rename is atomic on one filesystem.
+func Save(s Settings) error {
+	path, err := Path()
+	if err != nil {
+		return err
+	}
+	return SaveTo(path, s)
+}
+
+// SaveTo writes settings to an explicit path.
+func SaveTo(path string, s Settings) error {
+	if s.Version == 0 {
+		s.Version = Version
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), "settings-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(b); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpName, path)
+}

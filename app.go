@@ -3,11 +3,14 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
+
+	"api-doc-mygo/internal/settings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -82,11 +85,13 @@ type app struct {
 	persist      bool      // remember the opened collections (real app only)
 	zoom         float32   // content zoom, applied with Context.SetZoom
 
-	urlHighlight bool             // experimental: inline {{var}} highlighting in the URL field
-	themeSource  mygo.ThemeSource // appearance override used by the toolbar toggle
-	panePercent  float32          // request pane width, draggable via the splitter
-	tray         *mygo.Tray       // native notification-area icon, toggled from the toolbar
-	treeOpen     map[string]bool  // tree branches the user collapsed (absent = open)
+	urlHighlight bool              // experimental: inline {{var}} highlighting in the URL field
+	themeSource  mygo.ThemeSource  // appearance override used by the toolbar toggle
+	panePercent  float32           // request pane width, draggable via the splitter
+	tray         *mygo.Tray        // native notification-area icon, toggled from the toolbar
+	treeOpen     map[string]bool   // tree branches the user collapsed (absent = open)
+	prefs        settings.Settings // settings.json, loaded by main or defaults in tests
+	client       *http.Client      // shared cookie jar, proxy and mTLS settings
 }
 
 func newApp(collections []*collection) *app {
@@ -99,7 +104,9 @@ func newApp(collections []*collection) *app {
 		panePercent:  54,
 		zoom:         1.1, // a little larger than 100% on a default 1120px window
 		treeOpen:     map[string]bool{},
+		prefs:        settings.Default(),
 	}
+	a.client, _ = newHTTPClient(a.prefs)
 	for _, c := range collections {
 		if len(c.EnvOrder) > 0 {
 			a.envNames[c.Name] = c.EnvOrder[0]
@@ -158,6 +165,7 @@ func (a *app) toggleTheme() {
 		a.themeSource = mygo.ThemeDark
 	}
 	setThemeSource(a.themeSource)
+	a.remember()
 }
 
 func (a *app) openRequest(r *Request) {
@@ -248,7 +256,7 @@ func (a *app) send() {
 	r := t.Req.clone()
 	env := a.currentEnv()
 	do := func() {
-		res := send(context.Background(), r, env, nil)
+		res := send(context.Background(), r, env, a.client)
 		apply := func() {
 			t.Sending = false
 			t.Res = res
@@ -973,6 +981,7 @@ func (a *app) applyThemeIndex(i int) {
 		a.themeSource = mygo.ThemeSystem
 	}
 	setThemeSource(a.themeSource)
+	a.remember()
 }
 
 // command is one row of the top bar's search palette.

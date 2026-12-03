@@ -7,100 +7,47 @@ import (
 	"sort"
 	"strings"
 
+	"api-doc-mygo/internal/explorer"
+
 	"gopkg.in/yaml.v3"
 )
 
-// file shapes mirror opencollection.yml / folder.yml / request .yml /
-// environments/*.yml of api-doc-go. Keeping them here (rather than depending
-// on api-doc-go-share) makes this verification app a standalone module: it
-// reads exactly the on-disk format without pulling in the desktop app.
+// The on-disk format lives in api-doc-go-share. internal/explorer adds the
+// legacy defaults Mygo needs (notably `enabled` omitted meaning true) and owns
+// file IO; the UI models below stay app-specific.
+type (
+	manifestFile = explorer.Manifest
+	folderFile   = explorer.FolderFile
+	kvFile       = explorer.KV
+	fieldFile    = explorer.BodyField
+	envFile      = explorer.EnvFile
+	secretsFile  = explorer.SecretsFile
+)
 
-type manifestFile struct {
-	Info struct {
-		Name string `yaml:"name"`
-	} `yaml:"info"`
-	Version string `yaml:"opencollection"`
+type requestVarsFile struct {
+	Pre []kvFile `yaml:"pre-request"`
 }
 
-type folderFile struct {
-	Info struct {
-		Name string `yaml:"name"`
-		Type string `yaml:"type"`
-		Seq  int    `yaml:"seq"`
-	} `yaml:"info"`
+type requestScriptFile struct {
+	Pre  string `yaml:"pre"`
+	Post string `yaml:"post"`
 }
 
-type kvFile struct {
-	Name        string `yaml:"name"`
-	Value       string `yaml:"value"`
-	Description string `yaml:"description"`
-	Enabled     *bool  `yaml:"enabled"`
-}
-
-type fieldFile struct {
-	Name        string `yaml:"name"`
-	Type        string `yaml:"type"`
-	Required    bool   `yaml:"required"`
-	Example     string `yaml:"example"`
-	Description string `yaml:"description"`
-}
-
-type assertFile struct {
+type requestAssertFile struct {
 	Name string `yaml:"name"`
 	Expr string `yaml:"expr"`
 }
 
-type requestFile struct {
-	Info struct {
-		Name string `yaml:"name"`
-		Type string `yaml:"type"`
-		Seq  int    `yaml:"seq"`
-	} `yaml:"info"`
-	Summary string `yaml:"summary"`
-	HTTP    struct {
-		Method  string   `yaml:"method"`
-		URL     string   `yaml:"url"`
-		Params  []kvFile `yaml:"params"`
-		Headers []kvFile `yaml:"headers"`
-		Body    struct {
-			Type   string      `yaml:"type"`
-			Raw    string      `yaml:"raw"`
-			Fields []fieldFile `yaml:"fields"`
-		} `yaml:"body"`
-	} `yaml:"http"`
-	Auth struct {
-		Type  string `yaml:"type"`
-		User  string `yaml:"username"`
-		Pass  string `yaml:"password"`
-		Token string `yaml:"token"`
-		Key   string `yaml:"key"`
-		Value string `yaml:"value"`
-		In    string `yaml:"in"`
-	} `yaml:"auth"`
-	Vars struct {
-		Pre []kvFile `yaml:"pre-request"`
-	} `yaml:"vars"`
-	Script struct {
-		Pre  string `yaml:"pre"`
-		Post string `yaml:"post"`
-	} `yaml:"script"`
-	Assert   []assertFile `yaml:"assert"`
-	Docs     string       `yaml:"docs"`
-	Settings struct {
-		Timeout     int  `yaml:"timeout"`
-		InsecureSSL bool `yaml:"insecureSsl"`
-	} `yaml:"settings"`
-}
-
-type envFile struct {
-	Info struct {
-		Name string `yaml:"name"`
-	} `yaml:"info"`
-	Vars []kvFile `yaml:"vars"`
-}
-
-type secretsFile struct {
-	Secrets map[string]string `yaml:"secrets"`
+func extraYAML(extra map[string]any, key string, out any) bool {
+	v, ok := extra[key]
+	if !ok {
+		return false
+	}
+	b, err := yaml.Marshal(v)
+	if err != nil {
+		return false
+	}
+	return yaml.Unmarshal(b, out) == nil
 }
 
 func readYAML(path string, out any) error {
@@ -111,12 +58,18 @@ func readYAML(path string, out any) error {
 	return yaml.Unmarshal(b, out)
 }
 
-func enabled(v *bool) bool { return v == nil || *v }
-
 func toKVs(in []kvFile) []KV {
 	out := make([]KV, 0, len(in))
 	for _, k := range in {
-		out = append(out, KV{Name: k.Name, Value: k.Value, Description: k.Description, Enabled: enabled(k.Enabled)})
+		out = append(out, KV{Name: k.Name, Value: k.Value, Description: k.Description, Enabled: k.Enabled})
+	}
+	return out
+}
+
+func toEnvKVs(in []explorer.EnvVar) []KV {
+	out := make([]KV, 0, len(in))
+	for _, k := range in {
+		out = append(out, KV{Name: k.Name, Value: k.Value, Enabled: k.Enabled})
 	}
 	return out
 }
@@ -140,8 +93,8 @@ func loadCollection(dir string) (*collection, error) {
 	if _, err := os.Stat(manifest); err != nil {
 		return nil, fmt.Errorf("%s: %w（目录需要 opencollection.yml）", dir, err)
 	}
-	var mf manifestFile
-	if err := readYAML(manifest, &mf); err != nil {
+	mf, err := explorer.ReadManifest(manifest)
+	if err != nil {
 		return nil, fmt.Errorf("读 opencollection.yml: %w", err)
 	}
 	name := mf.Info.Name
@@ -159,13 +112,12 @@ func loadCollection(dir string) (*collection, error) {
 				continue
 			}
 			envName := strings.TrimSuffix(n, ".yml")
-			var ef envFile
-			if err := readYAML(filepath.Join(envDir, n), &ef); err != nil {
+			ef, err := explorer.ReadEnv(filepath.Join(envDir, n))
+			if err != nil {
 				continue
 			}
-			env := &environment{Name: envName, Vars: toKVs(ef.Vars)}
-			var sf secretsFile
-			if readYAML(filepath.Join(envDir, envName+".secrets.yml"), &sf) == nil {
+			env := &environment{Name: envName, Vars: toEnvKVs(ef.Vars)}
+			if sf, err := explorer.ReadSecrets(filepath.Join(envDir, envName+".secrets.yml")); err == nil {
 				for k, v := range sf.Secrets {
 					env.set(k, v)
 				}
@@ -225,8 +177,7 @@ func loadFolder(base, name, prefix string) *folder {
 		full = prefix + "/" + name
 	}
 	f := &folder{Name: name, Path: full, Open: true}
-	var ff folderFile
-	if readYAML(filepath.Join(path, "folder.yml"), &ff) == nil {
+	if ff, err := explorer.ReadFolder(filepath.Join(path, "folder.yml")); err == nil {
 		if ff.Info.Name != "" {
 			f.Name = ff.Info.Name
 		}
@@ -263,36 +214,52 @@ func loadRequestFile(path, folderPath, root string) *Request {
 	if name == "folder.yml" || name == "opencollection.yml" || !strings.HasSuffix(name, ".yml") && !strings.HasSuffix(name, ".yaml") {
 		return nil
 	}
-	var rf requestFile
-	if err := readYAML(path, &rf); err != nil {
+	rf, err := explorer.ReadRequest(path)
+	if err != nil {
 		return nil
 	}
 	if rf.Info.Type != "" && rf.Info.Type != "http" {
 		return nil
 	}
+	var vars requestVarsFile
+	extraYAML(rf.Extra, "vars", &vars)
+	var script requestScriptFile
+	extraYAML(rf.Extra, "script", &script)
+	var asserts []requestAssertFile
+	extraYAML(rf.Extra, "assert", &asserts)
+
 	r := &Request{
-		ID:          relID(path, root),
-		Name:        rf.Info.Name,
-		Folder:      folderPath,
-		Seq:         rf.Info.Seq,
-		Method:      strings.ToUpper(rf.HTTP.Method),
-		URL:         rf.HTTP.URL,
-		Summary:     rf.Summary,
-		Params:      toKVs(rf.HTTP.Params),
-		Headers:     toKVs(rf.HTTP.Headers),
-		BodyType:    rf.HTTP.Body.Type,
-		BodyRaw:     rf.HTTP.Body.Raw,
-		Fields:      toFields(rf.HTTP.Body.Fields),
-		Vars:        toKVs(rf.Vars.Pre),
-		ScriptPre:   rf.Script.Pre,
-		ScriptPost:  rf.Script.Post,
-		Docs:        rf.Docs,
-		AuthType:    rf.Auth.Type,
-		AuthUser:    rf.Auth.User,
-		AuthPass:    rf.Auth.Pass,
-		AuthToken:   rf.Auth.Token,
-		TimeoutSec:  rf.Settings.Timeout,
-		InsecureSSL: rf.Settings.InsecureSSL,
+		ID:         relID(path, root),
+		Name:       rf.Info.Name,
+		Folder:     folderPath,
+		Seq:        rf.Info.Seq,
+		Method:     strings.ToUpper(rf.HTTP.Method),
+		URL:        rf.HTTP.URL,
+		Summary:    rf.Summary,
+		Params:     toKVs(rf.HTTP.Params),
+		Headers:    toKVs(rf.HTTP.Headers),
+		BodyType:   rf.HTTP.Body.Type,
+		BodyRaw:    rf.HTTP.Body.Raw,
+		Fields:     toFields(rf.HTTP.Body.Fields),
+		Vars:       toKVs(vars.Pre),
+		ScriptPre:  script.Pre,
+		ScriptPost: script.Post,
+		Docs:       rf.Docs,
+	}
+	if auth := rf.HTTP.Auth; auth != nil {
+		r.AuthType = auth.Type
+		r.AuthUser = auth.Username
+		r.AuthPass = auth.Password
+		r.AuthToken = auth.Token
+		r.AuthKey = auth.Key
+		r.AuthValue = auth.Value
+		r.AuthIn = auth.In
+	}
+	if settings := rf.Settings; settings != nil {
+		r.TimeoutSec = settings.TimeoutSec
+		if settings.InsecureSSL != nil {
+			r.InsecureSSL = *settings.InsecureSSL
+		}
 	}
 	if r.Name == "" {
 		r.Name = strings.TrimSuffix(name, filepath.Ext(name))
@@ -309,7 +276,7 @@ func loadRequestFile(path, folderPath, root string) *Request {
 	if r.TimeoutSec <= 0 {
 		r.TimeoutSec = 20
 	}
-	for _, a := range rf.Assert {
+	for _, a := range asserts {
 		r.Assertions = append(r.Assertions, Assertion{Name: a.Name, Expr: a.Expr})
 	}
 	return r
@@ -330,42 +297,60 @@ func saveRequest(c *collection, r *Request) error {
 		return fmt.Errorf("临时请求只能「另存为」，不能保存到集合")
 	}
 	path := filepath.Join(c.Dir, filepath.FromSlash(r.ID))
-	rf := requestFile{}
-	rf.Info.Name = r.Name
-	rf.Info.Type = "http"
-	rf.Summary = r.Summary
-	rf.HTTP.Method = r.Method
-	rf.HTTP.URL = r.URL
-	rf.HTTP.Params = fromKVs(r.Params)
-	rf.HTTP.Headers = fromKVs(r.Headers)
-	rf.HTTP.Body.Type = r.BodyType
-	rf.HTTP.Body.Raw = r.BodyRaw
-	rf.HTTP.Body.Fields = fromFields(r.Fields)
-	rf.Auth.Type = r.AuthType
-	rf.Auth.User = r.AuthUser
-	rf.Auth.Pass = r.AuthPass
-	rf.Auth.Token = r.AuthToken
-	rf.Vars.Pre = fromKVs(r.Vars)
-	rf.Script.Pre = r.ScriptPre
-	rf.Script.Post = r.ScriptPost
+	insecure := r.InsecureSSL
+	rf := &explorer.RequestFile{
+		Info:    explorer.FileInfo{Name: r.Name, Type: "http", Seq: r.Seq},
+		Summary: r.Summary,
+		HTTP: explorer.HTTPBlock{
+			Method:  r.Method,
+			URL:     r.URL,
+			Params:  fromKVs(r.Params),
+			Headers: fromKVs(r.Headers),
+			Body: explorer.Body{
+				Type:   r.BodyType,
+				Raw:    r.BodyRaw,
+				Fields: fromFields(r.Fields),
+			},
+		},
+		Settings: &explorer.RequestSettings{TimeoutSec: r.TimeoutSec, InsecureSSL: &insecure},
+		Docs:     r.Docs,
+	}
+	if r.AuthType != "" && r.AuthType != "none" {
+		rf.HTTP.Auth = &explorer.Auth{
+			Type:     r.AuthType,
+			Username: r.AuthUser,
+			Password: r.AuthPass,
+			Token:    r.AuthToken,
+			Key:      r.AuthKey,
+			Value:    r.AuthValue,
+			In:       r.AuthIn,
+		}
+	}
+	// Preserve top-level unknown fields and the known data Mygo does not edit.
+	if old, err := explorer.ReadRequest(path); err == nil {
+		rf.Meta = old.Meta
+		rf.Extra = old.Extra
+		rf.HTTP.Body.Data = old.HTTP.Body.Data
+		rf.HTTP.Body.Form = old.HTTP.Body.Form
+		rf.HTTP.Body.Descs = old.HTTP.Body.Descs
+	}
+	if rf.Extra == nil {
+		rf.Extra = map[string]any{}
+	}
+	rf.Extra["vars"] = requestVarsFile{Pre: fromKVs(r.Vars)}
+	rf.Extra["script"] = requestScriptFile{Pre: r.ScriptPre, Post: r.ScriptPost}
+	asserts := make([]requestAssertFile, 0, len(r.Assertions))
 	for _, a := range r.Assertions {
-		rf.Assert = append(rf.Assert, assertFile{Name: a.Name, Expr: a.Expr})
+		asserts = append(asserts, requestAssertFile{Name: a.Name, Expr: a.Expr})
 	}
-	rf.Docs = r.Docs
-	rf.Settings.Timeout = r.TimeoutSec
-	rf.Settings.InsecureSSL = r.InsecureSSL
-	b, err := yaml.Marshal(rf)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(path, b, 0o644)
+	rf.Extra["assert"] = asserts
+	return explorer.WriteRequest(path, rf)
 }
 
 func fromKVs(in []KV) []kvFile {
 	out := make([]kvFile, 0, len(in))
 	for _, k := range in {
-		v := k.Enabled
-		out = append(out, kvFile{Name: k.Name, Value: k.Value, Description: k.Description, Enabled: &v})
+		out = append(out, kvFile{Name: k.Name, Value: k.Value, Description: k.Description, Enabled: k.Enabled})
 	}
 	return out
 }
@@ -522,6 +507,38 @@ func deleteRequestFile(c *collection, r *Request) error {
 	return os.Remove(filepath.Join(c.Dir, filepath.FromSlash(r.ID)))
 }
 
+// moveRequestFile moves a request into another folder ("" is the collection
+// root) without rewriting its YAML, so unknown fields and metadata survive.
+// The caller reloads the collection after a successful move.
+func moveRequestFile(c *collection, r *Request, targetFolder string) (string, error) {
+	if c == nil || c.Dir == "" || r == nil || r.ID == "" {
+		return "", fmt.Errorf("临时请求不能移动，请先另存为")
+	}
+	targetFolder = strings.Trim(filepath.ToSlash(targetFolder), "/")
+	if targetFolder != "" && findFolder(c, targetFolder) == nil {
+		return "", fmt.Errorf("目标分组 %q 不存在", targetFolder)
+	}
+	if targetFolder == strings.Trim(filepath.ToSlash(r.Folder), "/") {
+		return r.ID, nil
+	}
+	name := filepath.Base(filepath.FromSlash(r.ID))
+	newID := name
+	if targetFolder != "" {
+		newID = targetFolder + "/" + name
+	}
+	oldPath := filepath.Join(c.Dir, filepath.FromSlash(r.ID))
+	newPath := filepath.Join(c.Dir, filepath.FromSlash(newID))
+	if _, err := os.Stat(newPath); err == nil {
+		return "", fmt.Errorf("目标分组已有同名文件 %q", name)
+	}
+	if err := os.Rename(oldPath, newPath); err != nil {
+		return "", err
+	}
+	r.ID = newID
+	r.Folder = targetFolder
+	return newID, nil
+}
+
 // nextFolderSeq returns the next info.seq among a folder's siblings.
 func nextFolderSeq(c *collection, parent string) int {
 	seq := 1
@@ -564,15 +581,11 @@ func createFolder(c *collection, parent, name string) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	ff := folderFile{}
+	ff := &explorer.FolderFile{}
 	ff.Info.Name = name
 	ff.Info.Type = "folder"
 	ff.Info.Seq = nextFolderSeq(c, parent)
-	b, err := yaml.Marshal(ff)
-	if err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(filepath.Join(dir, "folder.yml"), b, 0o644); err != nil {
+	if err := explorer.WriteFolder(filepath.Join(dir, "folder.yml"), ff); err != nil {
 		return "", err
 	}
 	return rel, nil

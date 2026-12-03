@@ -11,8 +11,8 @@
 **同一套集合目录**（`opencollection.yml` + `folder.yml` + 请求 `.yml` + `environments/*.yml`
 + `docs/*.md`），并真实发送 HTTP 请求。
 
-- 独立 module（`module api-doc-mygo`），**刻意不 import `api-doc-go-share`**：集合文件结构在
-  `collection.go` / `docs.go` 里手工镜像，保证这个验证 app 零内部依赖、可单独 `go run`。
+- 独立 module（`module api-doc-mygo`），依赖 `api-doc-go-share v0.15.3` 的集合类型；
+  `internal/explorer` 统一负责磁盘格式、`enabled` 旧文件默认值与未知字段保留。
 - 目的不是做完整客户端，而是验证 mygo 能否承载这套界面：集合树、九分段请求编辑器、
   `{{var}}` 替换、真实发送、断言、JSON 响应查看、MD 文档编辑、托盘与无边框标题栏。
 - 没有集合启动是**正常路径**：`demoCollection()` + 内置 Mock 保证窗口有内容可画，不要改成报错退出。
@@ -137,8 +137,8 @@ bash scripts/build-windows.sh --arch arm64
     也不要忘了 `c.TitleBar()` 的 `bar.Left/Right` 内边距（否则压住原生窗口按钮）。
 12. **已知不一致**：快捷键弹窗写了 `Ctrl/Cmd+F 查找响应`，但 `app.view` 只绑定了
     `Cmd|Shift+Enter`、`Cmd+S` 与 `Cmd+K`，查找只有按钮入口。补绑定或改文案，不要两边都留着。
-13. **不要新增第三方依赖**（`yaml.v3` 已在用；uid 用 FNV 自制），也不要引入对
-    `api-doc-go-share` 的引用——那会破坏「独立可运行」这个前提。
+13. **依赖边界**：集合格式只用 `internal/explorer` 暴露的 share 类型；UI 不直接拼 YAML。
+    新依赖先写进 `go.mod` 并说明用途，不要绕开 explorer 再手写一套文件结构。
 14. **重命名/删除只对磁盘集合**：`renameRequestFile` / `deleteRequestFile` / `renameDocFile` /
     `deleteDocFile` 改完磁盘要 `reloadCollection`，并用 `dropTabs` 关掉对应页签，别让旧 ID 的
     草稿继续指向已改名/已删除的文件；临时请求没有文件，只能另存为。
@@ -193,7 +193,7 @@ bash scripts/build-windows.sh --arch arm64
 | `api-doc-go` | 服务端 + Web 前端，集合格式的最终定义方 |
 | `api-doc-go-client` | Wails 桌面客户端，本项目的对照基线 |
 | `api-doc-go-viva` | Viva 原生 GPU 绘制验证版，树键/滚动/弹窗规范可互相参考 |
-| `api-doc-go-share` | 共享集合读写与发送逻辑；**本项目故意不依赖**，只对齐格式 |
+| `api-doc-go-share` | 共享集合文件类型；本项目通过 `internal/explorer` 使用 v0.15.3 |
 | `mygo` | 上游框架，v0.11.1（见 `go.mod`），源码、示例与文档在 `../mygo` |
 
 ## 提交前检查清单

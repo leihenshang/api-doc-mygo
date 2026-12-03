@@ -46,7 +46,8 @@
 
 运行方式二选一：一次性运行用 `go run .`；日常开发用 MyGo 工具（热重载、打包）。
 
-> 本模块是独立 module，父级 `../go.work` 只 `use` 了 share/server/client，没有包含本目录。
+> 本模块是独立 module，父级 `../go.work` 只 `use` 了 share/server/client，没有包含本目录；
+> 集合格式通过 `internal/explorer` 使用 `api-doc-go-share v0.15.3`。
 > 若直接运行 `go` 命令报 `not one of the workspace modules`，在命令前加 `GOWORK=off`
 > （下文统一这样写），或临时执行 `go work use .`。
 
@@ -284,6 +285,7 @@ internal/mermaid/       Mermaid 解析、布局、Code hook、Painter 绘制
 internal/jsonview/      JSON 格式化、tokenize、明暗主题 span
 internal/fields/        JSON → 字段表；Field 类型
 internal/iconbutton/    紧凑 SVG 图标按钮 + 图标资源
+internal/explorer/      共享集合格式、旧 enabled 默认值与未知字段保留
 
 # 构建
 scripts/build-windows.sh   Linux/macOS/WSL 交叉编译 Windows 版

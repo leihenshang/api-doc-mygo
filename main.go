@@ -86,8 +86,15 @@ func main() {
 	savedEnvs := map[string]string{}
 	savedActive := 0
 	savedZoom := float32(0)
+	prefs, havePrefs := loadAppSettings()
 	st, haveSession := loadSession()
-	if haveSession && st.Zoom > 0 {
+	if havePrefs {
+		// settings.json is authoritative once it exists; session.json is only
+		// the one-time migration source.
+		st = sessionFromSettings(prefs)
+		haveSession = true
+		savedZoom = float32(prefs.UIScale) / 100
+	} else if haveSession && st.Zoom > 0 {
 		savedZoom = st.Zoom
 	}
 	if len(collections) == 0 && haveSession {
@@ -102,6 +109,12 @@ func main() {
 
 	a = newApp(collections)
 	a.persist = true
+	a.prefs = prefs
+	if client, err := newHTTPClient(prefs); err != nil {
+		log.Println("HTTP 客户端设置：", err)
+	} else {
+		a.client = client
+	}
 	if savedZoom >= 0.5 && savedZoom <= 2 {
 		a.zoom = savedZoom
 	}
@@ -123,6 +136,18 @@ func main() {
 	}
 	if *themeFlag != "" {
 		mygo.Theme.SetSource(a.themeSource)
+	} else {
+		switch prefs.Theme {
+		case "dark":
+			a.themeSource = mygo.ThemeDark
+		case "light":
+			a.themeSource = mygo.ThemeLight
+		case "system":
+			a.themeSource = mygo.ThemeSystem
+		}
+		if prefs.Theme != "" {
+			mygo.Theme.SetSource(a.themeSource)
+		}
 	}
 	if *envFlag != "" {
 		for _, c := range collections {

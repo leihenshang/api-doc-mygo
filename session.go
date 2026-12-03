@@ -91,6 +91,7 @@ func (a *app) remember() {
 	// only calls remember when it actually had roots, so a temporarily
 	// missing directory does not erase the list.
 	_ = saveSession(st)
+	a.saveSettings()
 }
 
 // setActiveCollection switches the root shown by the top bar and remembers it.

@@ -1,0 +1,94 @@
+package settings
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
+
+func TestSettingsHas36Fields(t *testing.T) {
+	typ := reflect.TypeOf(Settings{})
+	if got := typ.NumField() - 1; got != 36 {
+		t.Fatalf("Settings has %d preference fields, want 36", got)
+	}
+}
+
+func TestSaveLoadRoundTripAllFields(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "api-doc-mygo", "settings.json")
+	want := Settings{
+		Version:            Version,
+		Theme:              "dark",
+		TimeoutSec:         42,
+		NoFollowRedirects:  true,
+		InsecureSSL:        true,
+		UpdateRepo:         "https://example.test/repo",
+		CloseToTray:        true,
+		StartWindowed:      true,
+		NoSealSecrets:      true,
+		NoCookiePersist:    true,
+		Proxy:              "http://127.0.0.1:7890",
+		ClientCert:         "/tmp/client.crt",
+		ClientKey:          "/tmp/client.key",
+		NoAutoSave:         true,
+		AutoSaveSec:        15,
+		SplitSideBySide:    false,
+		RecentCollections:  []string{"/tmp/a", "/tmp/b"},
+		DocSplit:           35,
+		UIScale:            125,
+		Envs:               map[string]string{"集合": "dev"},
+		CollapsedFolders:   map[string]bool{"集合/用户": true},
+		CollectionRoot:     "/tmp/collections",
+		LastCollection:     "/tmp/a",
+		LastCollections:    []Collection{{Dir: "/tmp/a", Env: "dev"}, {Dir: "/tmp/b"}},
+		SortMode:           2,
+		ActiveCollection:   1,
+		MCPEnabled:         true,
+		MCPAddr:            "127.0.0.1:3010",
+		MCPToken:           "secret",
+		MCPReadOnly:        true,
+		MCPAllowOrigins:    []string{"http://localhost"},
+		MCPConsentDisabled: true,
+		MCPGroups:          []string{"read", "write"},
+		MCPAllow:           []string{"demo"},
+		MockDirs:           []string{"/tmp/mock"},
+		MockEnabled:        true,
+		MockAddr:           "127.0.0.1:2028",
+	}
+	if err := SaveTo(path, want); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := LoadFrom(path)
+	if err != nil || !ok {
+		t.Fatalf("LoadFrom = %+v, ok=%v, err=%v", got, ok, err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("round-trip mismatch:\n got %#v\nwant %#v", got, want)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %o, want 600", info.Mode().Perm())
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if filepath.Ext(e.Name()) == ".tmp" {
+			t.Errorf("temporary file left behind: %s", e.Name())
+		}
+	}
+}
+
+func TestLoadMissingUsesDefaults(t *testing.T) {
+	got, ok, err := LoadFrom(filepath.Join(t.TempDir(), "missing.json"))
+	if err != nil || ok {
+		t.Fatalf("LoadFrom missing = ok %v, err %v", ok, err)
+	}
+	if got.UIScale != 110 || got.TimeoutSec != 20 || got.MockAddr == "" {
+		t.Errorf("unexpected defaults: %+v", got)
+	}
+}
