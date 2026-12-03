@@ -462,6 +462,43 @@ func writeRequestName(path, name string) error {
 	return fmt.Errorf("请求文件缺少 info.name")
 }
 
+// createRequest writes a new request file into a folder ("" = collection
+// root), choosing a non-colliding name. The caller reloads the collection.
+func createRequest(c *collection, folder, name string) (*Request, error) {
+	if c == nil || c.Dir == "" {
+		return nil, fmt.Errorf("请先打开磁盘集合再新建请求")
+	}
+	folder = strings.Trim(filepath.ToSlash(folder), "/")
+	if folder != "" && findFolder(c, folder) == nil {
+		return nil, fmt.Errorf("分组 %q 不存在", folder)
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "新建请求"
+	}
+	if err := validEntryName(name); err != nil {
+		return nil, err
+	}
+	base := name
+	for n := 2; ; n++ {
+		id := name + ".yml"
+		if folder != "" {
+			id = folder + "/" + id
+		}
+		if _, err := os.Stat(filepath.Join(c.Dir, filepath.FromSlash(id))); os.IsNotExist(err) {
+			r := newRequest()
+			r.ID = id
+			r.Name = name
+			r.Folder = folder
+			if err := saveRequest(c, r); err != nil {
+				return nil, err
+			}
+			return r, nil
+		}
+		name = fmt.Sprintf("%s-%d", base, n)
+	}
+}
+
 // renameRequestFile renames the request's YAML file in place and updates
 // info.name. The caller reloads the collection afterwards.
 func renameRequestFile(c *collection, r *Request, newName string) error {

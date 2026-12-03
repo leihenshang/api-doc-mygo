@@ -2,12 +2,17 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
+
+// openPath is a variable so tests can observe the target without launching a
+// file manager.
+var openPath = mygo.Shell.OpenPath
 
 // Tree rows are drawn as a custom row: a look-alike of ui.TreeItem with the
 // method badge, per-row actions and indent guides a plain TreeItem cannot
@@ -548,13 +553,13 @@ func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 		a.collapseAll()
 	}
 	if m.Item("在文件管理器中打开").Chosen() && col.Dir != "" {
-		if err := mygo.Shell.OpenPath(col.Dir); err != nil {
+		if err := openPath(col.Dir); err != nil {
 			a.setStatus(err.Error(), true)
 		}
 	}
 	m.Separator()
 	if m.Item("关闭集合").Disabled(len(a.collections) <= 1).Chosen() {
-		a.closeCollection(col)
+		a.askCloseCollection(col)
 	}
 }
 
@@ -564,13 +569,16 @@ func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
 		a.newFolderName = ""
 		a.newFolderParent = f.Path
 	}
+	if m.Item("在此新建请求").Chosen() {
+		a.newRequestInFolder(f.Path)
+	}
 	if m.Item("在此新建 MD 文档").Chosen() {
 		a.newDocOpen = true
 		a.newDocName = ""
 		a.newDocFolder = f.Path
 	}
 	if m.Item("在文件管理器中打开").Chosen() && col.Dir != "" {
-		if err := mygo.Shell.OpenPath(col.Dir + "/" + f.Path); err != nil {
+		if err := openPath(col.Dir + "/" + f.Path); err != nil {
 			a.setStatus(err.Error(), true)
 		}
 	}
@@ -588,6 +596,9 @@ func (a *app) requestMenu(m *ui.Menu, r *Request) {
 		mygo.Clipboard.WriteText(r.URL)
 		a.setStatus("已复制 URL", false)
 	}
+	if r.ID != "" && m.Item("在文件管理器中打开").Chosen() {
+		a.openContainingDir(r.ID)
+	}
 	m.Separator()
 	if m.Item("重命名…").Chosen() {
 		a.openRenameRequest(r)
@@ -604,6 +615,9 @@ func (a *app) docMenu(m *ui.Menu, d *mdDoc) {
 	if m.Item("复制路径").Chosen() {
 		mygo.Clipboard.WriteText(d.Path)
 		a.setStatus("已复制文档路径 "+d.Path, false)
+	}
+	if d.Path != "" && m.Item("在文件管理器中打开").Chosen() {
+		a.openContainingDir(d.Path)
 	}
 	m.Separator()
 	if m.Item("重命名…").Chosen() {
@@ -691,6 +705,39 @@ func (a *app) closeCollection(col *collection) {
 			a.setStatus("已关闭集合 "+col.Name, false)
 			return
 		}
+	}
+}
+
+func (a *app) newRequestInFolder(folder string) {
+	c := a.currentCollection()
+	if c == nil || c.Dir == "" {
+		a.setStatus("请先打开磁盘集合再新建请求", true)
+		return
+	}
+	r, err := createRequest(c, folder, "新建请求")
+	if err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
+	a.reloadCollection(c)
+	nc := a.currentCollection()
+	if nc != nil {
+		if found := findRequest(nc, r.ID); found != nil {
+			a.openRequest(found)
+		}
+	}
+	a.setStatus("已新建请求 "+r.Name, false)
+}
+
+func (a *app) openContainingDir(rel string) {
+	c := a.currentCollection()
+	if c == nil || c.Dir == "" {
+		a.setStatus("内置示例集合没有所在目录", true)
+		return
+	}
+	path := filepath.Dir(filepath.Join(c.Dir, filepath.FromSlash(rel)))
+	if err := openPath(path); err != nil {
+		a.setStatus("打开目录失败："+err.Error(), true)
 	}
 }
 
