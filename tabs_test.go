@@ -60,6 +60,32 @@ func TestTabContextMenuCloseOthers(t *testing.T) {
 	}
 }
 
+// Background results use Seq, not the slice index, so reordering or closing a
+// tab cannot redirect a result to another request.
+func TestTabBySeqAfterReorderAndClose(t *testing.T) {
+	a := testApp()
+	c := a.collections[0]
+	a.openRequest(c.Requests[0])
+	a.openRequest(c.Folders[0].Requests[0])
+	seq := a.tabs[1].Seq
+	a.moveTab(seq, a.tabs[0].Seq)
+	if got := a.tabBySeq(seq); got == nil || got.Seq != seq {
+		t.Fatalf("tabBySeq after reorder = %+v", got)
+	}
+	for i, tb := range a.tabs {
+		if tb.Seq != seq {
+			a.closeTab(i)
+			break
+		}
+	}
+	if got := a.tabBySeq(seq); got == nil {
+		t.Fatal("moved tab disappeared after closing its neighbor")
+	}
+	if got := a.tabBySeq(-1); got != nil {
+		t.Errorf("unknown seq returned %+v", got)
+	}
+}
+
 // Dragging one tab onto another reorders them and keeps the active tab.
 func TestTabDragReorder(t *testing.T) {
 	a := testApp()

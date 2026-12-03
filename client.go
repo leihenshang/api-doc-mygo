@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -80,6 +81,13 @@ func resolveKVs(in []KV, env *environment, reqVars []KV) []KV {
 // send performs one real HTTP request. It never touches UI state, so it can
 // be called from a goroutine; the caller delivers the result with Update.
 func send(ctx context.Context, r *Request, env *environment, client *http.Client) *result {
+	return sendWithStream(ctx, r, env, client, nil)
+}
+
+// sendWithStream is send with an optional chunk callback for streams. The
+// callback runs on the caller's goroutine; UI callers must marshal it back
+// onto the main thread themselves.
+func sendWithStream(ctx context.Context, r *Request, env *environment, client *http.Client, onChunk func([]byte)) *result {
 	res := &result{URL: r.URL, Method: r.Method, At: time.Now()}
 	reqVars := r.Vars
 	rawURL, missing := resolve(r.URL, env, reqVars)
@@ -183,7 +191,7 @@ func send(ctx context.Context, r *Request, env *environment, client *http.Client
 		return res
 	}
 	defer resp.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	b, err := readResponseBody(resp.Body, 1<<20, onChunk)
 	if err != nil {
 		res.Err = fmt.Errorf("读响应失败：%w", err)
 		return res
@@ -203,6 +211,38 @@ func send(ctx context.Context, r *Request, env *environment, client *http.Client
 	}
 	evaluateAssertions(res, r.Assertions)
 	return res
+}
+
+// readResponseBody reads at most limit bytes. With a callback it forwards each
+// chunk as it arrives, which is what long-lived text/SSE responses need.
+func readResponseBody(body io.Reader, limit int64, onChunk func([]byte)) ([]byte, error) {
+	if onChunk == nil {
+		return io.ReadAll(io.LimitReader(body, limit))
+	}
+	var out bytes.Buffer
+	buf := make([]byte, 32*1024)
+	for int64(out.Len()) < limit {
+		n, err := body.Read(buf)
+		if n > 0 {
+			remain := limit - int64(out.Len())
+			chunk := buf[:n]
+			if int64(len(chunk)) > remain {
+				chunk = chunk[:remain]
+			}
+			out.Write(chunk)
+			if len(chunk) > 0 {
+				cp := append([]byte(nil), chunk...)
+				onChunk(cp)
+			}
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return out.Bytes(), err
+		}
+	}
+	return out.Bytes(), nil
 }
 
 func applyAuth(req *http.Request, r *Request, env *environment, vars []KV) error {

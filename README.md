@@ -290,6 +290,7 @@ internal/explorer/      共享集合格式、旧 enabled 默认值与未知字�
 # 构建
 scripts/build-windows.sh   Linux/macOS/WSL 交叉编译 Windows 版
 scripts/build-windows.ps1  Windows 原生 PowerShell 构建
+THIRD_PARTY_NOTICES.md    第三方依赖、资源与发布许可清单
 ```
 
 ## 相关资源

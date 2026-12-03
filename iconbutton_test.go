@@ -9,8 +9,16 @@ import (
 // The compact icon buttons must be findable by their accessible label and
 // backed by real SVGs, not system-font glyphs that can render as tofu.
 func TestIconButtonsRender(t *testing.T) {
-	if iconPlus == nil || iconClose == nil || iconHelp == nil {
-		t.Fatal("SVG icons failed to parse")
+	icons := map[string]*ui.SVG{
+		"plus": iconPlus, "close": iconClose, "help": iconHelp, "more": iconMore,
+		"chevron": iconChevron, "brand": iconBrand, "clock": iconClock, "code": iconCode,
+		"folder": iconFolder, "gear": iconGear, "globe": iconGlobe, "layers": iconLayers,
+		"moon": iconMoon, "search": iconSearch, "sort": iconSort, "sun": iconSun,
+	}
+	for name, icon := range icons {
+		if icon == nil {
+			t.Errorf("SVG icon %q failed to parse", name)
+		}
 	}
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])

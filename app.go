@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"api-doc-mygo/internal/jobs"
 	"api-doc-mygo/internal/settings"
 
 	"github.com/egoist/mygo"
@@ -92,6 +93,7 @@ type app struct {
 	treeOpen     map[string]bool   // tree branches the user collapsed (absent = open)
 	prefs        settings.Settings // settings.json, loaded by main or defaults in tests
 	client       *http.Client      // shared cookie jar, proxy and mTLS settings
+	jobs         *jobs.Queue       // background send/import/runner work
 }
 
 func newApp(collections []*collection) *app {
@@ -105,6 +107,7 @@ func newApp(collections []*collection) *app {
 		zoom:         1.1, // a little larger than 100% on a default 1120px window
 		treeOpen:     map[string]bool{},
 		prefs:        settings.Default(),
+		jobs:         jobs.New(2),
 	}
 	a.client, _ = newHTTPClient(a.prefs)
 	for _, c := range collections {
@@ -138,6 +141,17 @@ func (a *app) activeTab() *tab {
 		return nil
 	}
 	return a.tabs[a.active]
+}
+
+// tabBySeq finds a tab by its stable identity, so a background result never
+// writes through an index that reordering or closing may have changed.
+func (a *app) tabBySeq(seq int) *tab {
+	for _, t := range a.tabs {
+		if t != nil && t.Seq == seq {
+			return t
+		}
+	}
+	return nil
 }
 
 // activeRequestTab returns the current tab only when it holds a request.
@@ -253,13 +267,20 @@ func (a *app) send() {
 	}
 	t.Sending = true
 	t.Res = nil
+	seq := t.Seq
 	r := t.Req.clone()
 	env := a.currentEnv()
 	do := func() {
 		res := send(context.Background(), r, env, a.client)
 		apply := func() {
-			t.Sending = false
-			t.Res = res
+			// The user may have closed or reordered tabs while the request
+			// was in flight; Seq is the stable identity, not the slice index.
+			target := a.tabBySeq(seq)
+			if target == nil {
+				return
+			}
+			target.Sending = false
+			target.Res = res
 			if res.Err != nil {
 				a.setStatus(res.Err.Error(), true)
 			} else {
@@ -277,7 +298,7 @@ func (a *app) send() {
 		}
 	}
 	if a.win != nil {
-		go do()
+		a.jobs.Go(do)
 	} else {
 		do()
 	}
