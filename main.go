@@ -56,6 +56,19 @@ func main() {
 		return
 	}
 
+	// A second launch forwards its command line here and exits. Bring the
+	// existing window forward instead of starting another desktop instance.
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
+	var a *app
+	mygo.App.OnSecondInstance(func([]string, string) {
+		if a != nil && a.win != nil {
+			a.win.Restore()
+			a.win.Focus()
+		}
+	})
+
 	var collections []*collection
 	for _, dir := range strings.Split(*collectionsFlag, ",") {
 		dir = strings.TrimSpace(dir)
@@ -87,7 +100,7 @@ func main() {
 		collections = []*collection{demoCollection()}
 	}
 
-	a := newApp(collections)
+	a = newApp(collections)
 	a.persist = true
 	if savedZoom >= 0.5 && savedZoom <= 2 {
 		a.zoom = savedZoom

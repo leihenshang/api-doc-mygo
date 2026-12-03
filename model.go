@@ -214,6 +214,12 @@ func (r *result) summary() string {
 	return fmt.Sprintf("%d %s · %d ms · %s", r.Status, r.StatusText, r.Duration.Milliseconds(), formatBytes(r.Size))
 }
 
+// timing is the summary without the status code, for the response header
+// where the code is already shown as a badge.
+func (r *result) timing() string {
+	return fmt.Sprintf("%d ms · %s", r.Duration.Milliseconds(), formatBytes(r.Size))
+}
+
 func formatBytes(n int) string {
 	if n < 1024 {
 		return fmt.Sprintf("%d B", n)

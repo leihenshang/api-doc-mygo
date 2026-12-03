@@ -74,10 +74,10 @@ func TestSettingsZoomOption(t *testing.T) {
 	if !tt.HasText("125%") {
 		t.Errorf("selected zoom not shown: %q", tt.Texts())
 	}
-	if zoomValue("200%") != 2 || zoomValue("90%") != 0.9 {
+	if zoomValue("80%") != 0.8 || zoomValue("200%") != 2 || zoomValue("90%") != 0.9 {
 		t.Errorf("zoomValue mapping is wrong")
 	}
-	if zoomLabel(1.26) != "125%" || zoomLabel(0.95) != "90%" {
+	if zoomLabel(0.82) != "80%" || zoomLabel(1.26) != "125%" || zoomLabel(0.95) != "90%" {
 		t.Errorf("zoomLabel nearest match is wrong")
 	}
 }

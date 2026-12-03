@@ -280,50 +280,103 @@ func (a *app) saveActive() {
 	if t == nil {
 		return
 	}
-	if t.isDoc() {
-		a.saveActiveDoc()
-		return
-	}
-	if t.Req == nil {
-		a.setStatus("当前标签没有可保存的请求", true)
-		return
-	}
-	c := a.currentCollection()
-	if err := saveRequest(c, t.Req); err != nil {
+	msg, err := a.saveTab(t)
+	if err != nil {
 		a.setStatus(err.Error(), true)
 		return
 	}
-	t.Dirty = false
 	a.lastSaved = time.Now()
-	a.setStatus("已保存 "+t.Req.Name, false)
+	a.setStatus(msg, false)
 }
 
-// saveActiveDoc writes the current editor content back to the document's .md,
-// syncing the active view first so source/richtext edits are never lost.
+// saveTab writes one tab to disk and clears its dirty marker. The caller
+// decides whether to report the message, so save-all can summarize once.
+func (a *app) saveTab(t *tab) (string, error) {
+	if t == nil {
+		return "", fmt.Errorf("当前标签没有可保存的请求")
+	}
+	if t.isDoc() {
+		c := a.currentCollection()
+		if c == nil || c.Dir == "" {
+			return "", fmt.Errorf("文档没有关联的磁盘集合，无法保存")
+		}
+		if t.Md != nil {
+			t.Doc.Content = t.Md.currentSource()
+		}
+		if err := saveDoc(c, t.Doc); err != nil {
+			return "", err
+		}
+		if t.Md != nil {
+			t.Md.dirty = false
+			t.Md.status = "已保存"
+		}
+		t.Dirty = false
+		return "已保存文档 " + t.Doc.Name, nil
+	}
+	if t.Req == nil {
+		return "", fmt.Errorf("当前标签没有可保存的请求")
+	}
+	if t.Req.ID == "" {
+		return "", fmt.Errorf("临时请求没有落盘路径，请用「另存为」保存")
+	}
+	if err := saveRequest(a.currentCollection(), t.Req); err != nil {
+		return "", err
+	}
+	t.Dirty = false
+	return "已保存 " + t.Req.Name, nil
+}
+
+// saveActiveDoc is the MD editor's save callback; saveTab already syncs the
+// editor source, so this stays a thin status wrapper.
 func (a *app) saveActiveDoc() {
 	t := a.activeTab()
 	if t == nil || !t.isDoc() {
 		return
 	}
-	c := a.currentCollection()
-	if c == nil || c.Dir == "" {
-		a.setStatus("文档没有关联的磁盘集合，无法保存", true)
-		return
-	}
-	if t.Md != nil {
-		t.Doc.Content = t.Md.currentSource()
-	}
-	if err := saveDoc(c, t.Doc); err != nil {
+	msg, err := a.saveTab(t)
+	if err != nil {
 		a.setStatus(err.Error(), true)
 		return
 	}
-	if t.Md != nil {
-		t.Md.dirty = false
-		t.Md.status = "已保存"
-	}
-	t.Dirty = false
 	a.lastSaved = time.Now()
-	a.setStatus("已保存文档 "+t.Doc.Name, false)
+	a.setStatus(msg, false)
+}
+
+// saveAll saves every dirty tab once, skipping scratch requests that have no
+// on-disk ID. It reports one summary instead of one status per tab.
+func (a *app) saveAll() {
+	saved, skipped, failed := 0, 0, 0
+	var firstErr error
+	for _, t := range a.tabs {
+		if t == nil || !t.Dirty {
+			continue
+		}
+		if !t.isDoc() && (t.Req == nil || t.Req.ID == "") {
+			skipped++
+			continue
+		}
+		if _, err := a.saveTab(t); err != nil {
+			failed++
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		saved++
+	}
+	if saved > 0 {
+		a.lastSaved = time.Now()
+	}
+	switch {
+	case failed > 0:
+		a.setStatus(fmt.Sprintf("保存 %d 个，失败 %d 个：%v", saved, failed, firstErr), true)
+	case saved == 0 && skipped > 0:
+		a.setStatus("临时请求未保存，请用「另存为」", true)
+	case saved == 0:
+		a.setStatus("没有需要保存的标签", false)
+	default:
+		a.setStatus(fmt.Sprintf("已保存 %d 个标签", saved), false)
+	}
 }
 
 // newDocAt creates a document from a tree node and opens it in the editor.
@@ -874,8 +927,8 @@ func (a *app) moreMenu(m *ui.Menu) {
 
 // Zoom options offered by the settings dialog. mygo clamps SetZoom to
 // 0.25–5, so everything here is safely inside its range.
-var zoomLabels = []string{"90%", "100%", "110%", "125%", "150%", "175%", "200%"}
-var zoomValues = []float32{0.9, 1, 1.1, 1.25, 1.5, 1.75, 2}
+var zoomLabels = []string{"80%", "90%", "100%", "110%", "125%", "150%", "175%", "200%"}
+var zoomValues = []float32{0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2}
 
 func zoomLabel(z float32) string {
 	best, bestDiff := 0, float32(1<<30)
@@ -1168,6 +1221,7 @@ func (a *app) tabMenu(m *ui.Menu, i int) {
 	closeOthers := m.Item("关闭其他").Disabled(len(a.tabs) <= 1).Chosen()
 	closeLeft := m.Item("关闭左侧").Disabled(i == 0).Chosen()
 	closeRight := m.Item("关闭右侧").Disabled(i == len(a.tabs)-1).Chosen()
+	saveAll := m.Item("保存全部").Chosen()
 	m.Separator()
 	duplicate := false
 	if tb := a.tabs[i]; tb != nil && tb.Req != nil {
@@ -1183,6 +1237,8 @@ func (a *app) tabMenu(m *ui.Menu, i int) {
 		a.closeTabsBefore(i)
 	case closeRight:
 		a.closeTabsAfter(i)
+	case saveAll:
+		a.saveAll()
 	case duplicate:
 		a.duplicateTab(i)
 	case closeAll:

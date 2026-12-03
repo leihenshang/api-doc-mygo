@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -13,7 +14,13 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 	ui.Row(c).AlignItems(ui.Center).Gap(8).PaddingY(2).Children(func() {
 		ui.Text(c, "响应").Bold().Grow(1)
 		if tab.Res != nil {
-			ui.Text(c, tab.Res.summary()).FontSize(12).TextColor(statusColor(tab.Res.Status, tab.Res.Err != nil, t.Danger, t.Success, t.Text))
+			color := statusColor(tab.Res.Status, tab.Res.Err != nil, t.Danger, t.Success, t.Text)
+			if tab.Res.Status > 0 {
+				ui.Badge(c, fmt.Sprintf("%d %s", tab.Res.Status, tab.Res.StatusText)).TextColor(color)
+				ui.Text(c, tab.Res.timing()).FontSize(12).TextColor(t.TextMuted)
+			} else {
+				ui.Text(c, tab.Res.summary()).FontSize(12).TextColor(color)
+			}
 			if ui.Button(c, "查找").Width(52).Label("查找响应").Clicked() {
 				a.findOpen = true
 			}

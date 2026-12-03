@@ -23,7 +23,10 @@ var varPattern = regexp.MustCompile(`\{\{\s*([^{}]+?)\s*\}\}`)
 func resolve(s string, env *environment, reqVars []KV) (string, []string) {
 	var missing []string
 	out := varPattern.ReplaceAllStringFunc(s, func(match string) string {
-		name := strings.TrimSpace(match[2 : len(match)-2])
+		name, fallback, hasFallback := parseVarExpression(match[2 : len(match)-2])
+		if name == "" {
+			return match
+		}
 		if v, ok := requestVar(reqVars, name); ok {
 			return v
 		}
@@ -32,10 +35,24 @@ func resolve(s string, env *environment, reqVars []KV) (string, []string) {
 				return v
 			}
 		}
+		if hasFallback {
+			return fallback
+		}
 		missing = append(missing, name)
 		return match
 	})
 	return out, missing
+}
+
+// parseVarExpression parses the inside of {{name}} or {{name:default}}.
+// The fallback is only used when the name is not defined; an explicitly empty
+// default still counts as provided and is not reported as missing.
+func parseVarExpression(expr string) (name, fallback string, hasFallback bool) {
+	expr = strings.TrimSpace(expr)
+	if i := strings.IndexByte(expr, ':'); i >= 0 {
+		return strings.TrimSpace(expr[:i]), strings.TrimSpace(expr[i+1:]), true
+	}
+	return expr, "", false
 }
 
 func requestVar(vars []KV, name string) (string, bool) {
