@@ -47,7 +47,11 @@ func main() {
 	themeFlag := flag.String("theme", "", "外观：dark / light / system（留空跟随系统）")
 	trayFlag := flag.Bool("tray", true, "启动时添加系统托盘图标")
 	titlebarFlag := flag.String("titlebar", "hidden", "窗口顶栏：hidden（与应用工具栏融合）/ default（系统标题栏）")
+	panelFlag := flag.String("panel", "", "启动时打开面板：mcp")
 	flag.Parse()
+	if !validPanel(*panelFlag) {
+		log.Fatalf("未知面板 %q（支持 mcp）", *panelFlag)
+	}
 
 	// MD 编辑器实验是独立窗口，不加载集合、不启动 Mock 服务。
 	if *mdEditorFlag {
@@ -110,6 +114,10 @@ func main() {
 	a = newApp(collections)
 	a.persist = true
 	a.prefs = prefs
+	if *panelFlag != "" {
+		a.panel = *panelFlag
+		a.panelOpen = true
+	}
 	if client, err := newHTTPClient(prefs); err != nil {
 		log.Println("HTTP 客户端设置：", err)
 	} else {

@@ -61,6 +61,9 @@ GOWORK=off go run . -collection /path/to/collection -env dev
 # 多根集合
 GOWORK=off go run . -collection ./col-a,./col-b
 
+# 启动 MCP 设置面板
+GOWORK=off go run . -panel mcp
+
 # 单独体验 Markdown 编辑器实验窗口
 # 示例文档里已包含 flowchart 和 sequenceDiagram，切到「预览」即可看到
 GOWORK=off go run . -md-editor -md-mode preview
@@ -119,6 +122,7 @@ GOWORK=off go tool mygo build .
 | `-theme` | 空 | `dark` / `light` / `system`，留空跟随系统 |
 | `-tray` | `true` | 启动时添加系统托盘图标 |
 | `-titlebar` | `hidden` | `hidden` 顶栏与应用工具栏融合；`default` 用系统标题栏 |
+| `-panel` | 空 | `mcp` 启动 MCP 设置面板 |
 
 ### 内置 Mock
 
@@ -241,7 +245,7 @@ bash scripts/build-windows.sh --no-installer   # 不调用 NSIS
 产物：
 
 - `build/windows-amd64/api-doc-mygo.exe`：PE32+ GUI，图标 / 清单 / 版本资源由 mygo 写入；
-- `build/dist/api-doc-mygo-<version>-windows-amd64.zip`：exe + `resources` 里的 3 个文件；
+- `build/dist/api-doc-mygo-<version>-windows-amd64.zip`：exe + `resources` 里的资源文件（含 NOTICE）；
 - 装了 NSIS（`makensis`）时额外生成 `*-setup-*.exe` 与 `install.ps1`。
 
 在 Windows 上直接构建：
@@ -289,7 +293,10 @@ internal/explorer/      共享集合格式、旧 enabled 默认值与未知字�
 
 # 构建
 scripts/build-windows.sh   Linux/macOS/WSL 交叉编译 Windows 版
+scripts/build-linux.sh     Linux tar.gz/deb/rpm/PKGBUILD
+scripts/build-windows.sh   Linux/macOS/WSL 交叉编译 Windows 版
 scripts/build-windows.ps1  Windows 原生 PowerShell 构建
+scripts/check.sh           本地/CI 统一门禁
 THIRD_PARTY_NOTICES.md    第三方依赖、资源与发布许可清单
 ```
 

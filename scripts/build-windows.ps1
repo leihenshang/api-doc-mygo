@@ -9,6 +9,7 @@
 #>
 param(
   [ValidateSet('amd64', 'arm64')][string]$Arch = 'amd64',
+  [string]$Version = '',
   [switch]$NoInstaller,
   [switch]$NoZip
 )
@@ -20,6 +21,7 @@ try {
   $env:GOWORK = 'off'
 
   $buildArgs = @('-platform', "windows/$Arch")
+  if ($Version) { $buildArgs += @('-version', $Version) }
   if ($NoInstaller) { $buildArgs += '-skip-installer' }
 
   Write-Host "==> go tool mygo build $($buildArgs -join ' ')"
@@ -30,7 +32,7 @@ try {
   $exe = Join-Path $out 'api-doc-mygo.exe'
   if (-not (Test-Path $exe)) { throw "构建结束但没有找到 $exe" }
 
-  $version = (Get-Content mygo.json -Raw | ConvertFrom-Json).version
+  if (-not $Version) { $Version = (Get-Content mygo.json -Raw | ConvertFrom-Json).version }
   $dist = 'build/dist'
   New-Item -ItemType Directory -Force -Path $dist | Out-Null
 
@@ -42,7 +44,7 @@ try {
   }
 
   if (-not $NoZip) {
-    $zip = Join-Path $dist "api-doc-mygo-$version-windows-$Arch.zip"
+    $zip = Join-Path $dist "api-doc-mygo-$Version-windows-$Arch.zip"
     if (Test-Path $zip) { Remove-Item $zip -Force }
     Compress-Archive -Path (Join-Path $out '*') -DestinationPath $zip -Force
     Write-Host "==> $zip"

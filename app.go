@@ -79,6 +79,8 @@ type app struct {
 	findText string
 
 	settingsOpen bool
+	panelOpen    bool
+	panel        string // startup panel: "" or "mcp"
 	paletteOpen  bool
 	paletteQuery string
 	titlebarMode string    // -titlebar flag value, shown in settings

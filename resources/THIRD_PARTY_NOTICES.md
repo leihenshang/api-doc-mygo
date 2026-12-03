@@ -1,0 +1,48 @@
+# 第三方许可与资源清单
+
+本文件是 `api-doc-mygo` 发布物的 NOTICE。发布时请同时保留各依赖自带的
+LICENSE 文件；本文件只做索引，不替代原始许可证文本。
+
+## 直接依赖
+
+| 模块 | 版本 | 许可证 | 用途 |
+|---|---:|---|---|
+| `github.com/egoist/mygo` | v0.11.1 | MIT | 原生窗口、`ui` 组件、打包工具 |
+| `github.com/leihenshang/api-doc-go-share` | v0.15.3 | MIT | 集合文件类型与编解码 |
+| `gopkg.in/yaml.v3` | v3.0.1 | MIT / Apache-2.0（双许可） | YAML 读写 |
+
+## 主要传递依赖
+
+以下模块随 MyGo 或 YAML 依赖引入，发布时应保留其 LICENSE：
+
+| 模块 | 版本 | 许可证 |
+|---|---:|---|
+| `github.com/ProtonMail/go-crypto` | v1.4.1 | BSD-3-Clause |
+| `github.com/cloudflare/circl` | v1.6.2 | BSD-3-Clause |
+| `github.com/ebitengine/purego` | v0.11.1 | Apache-2.0 |
+| `github.com/go-text/typesetting` | v0.3.5 | Unlicense OR BSD-3-Clause |
+| `github.com/klauspost/compress` | v1.18.6 | BSD-3-Clause |
+| `github.com/ulikunitz/xz` | v0.5.15 | BSD-3-Clause |
+| `go.digitalxero.dev/rpm` | v0.3.4 | MIT |
+| `golang.org/x/crypto` | v0.57.0 | BSD-3-Clause |
+| `golang.org/x/image` | v0.46.0 | BSD-3-Clause |
+| `golang.org/x/net` | v0.59.0 | BSD-3-Clause |
+| `golang.org/x/sys` | v0.48.0 | BSD-3-Clause |
+| `golang.org/x/text` | v0.43.0 | BSD-3-Clause |
+
+完整版本以 `go.mod` / `go.sum` 为准；新增依赖时同步更新本表。
+
+## 嵌入资源
+
+| 资源 | 来源/许可 |
+|---|---|
+| `resources/icon.png`、`resources/icon-dev.png` | 本项目应用图标 |
+| `resources/api-drawn.svg`、`resources/wails-api.svg` | 本项目品牌图标 |
+| `internal/iconbutton/icons.go` 中的 SVG | 本项目内联图标，未嵌入 Lucide 或 dagre |
+| 字体 | 使用系统字体；未嵌入第三方字体 |
+
+## 发布检查
+
+- 产物目录同时包含本文件与依赖 LICENSE（至少 MyGo、share、yaml.v3）。
+- 若将来嵌入 Lucide 图标、dagre 或字体，先在本表登记并附对应许可证。
+- 不以“未修改源码”为由省略许可证文本。

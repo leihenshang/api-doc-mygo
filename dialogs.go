@@ -21,6 +21,7 @@ func (a *app) dialogs(c *ui.Context) {
 	a.confirmDialog(c)
 	a.paletteDialog(c)
 	a.settingsDialog(c)
+	a.mcpPanel(c)
 	a.findDialog(c)
 	a.aboutDialog(c)
 	a.shortcutsDialog(c)

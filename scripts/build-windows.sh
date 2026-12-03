@@ -14,6 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ARCH=amd64
+VERSION=""
 WANT_INSTALLER=1
 WANT_ZIP=1
 
@@ -22,6 +23,7 @@ usage() {
 用法：bash scripts/build-windows.sh [选项]
 
   --arch amd64|arm64   目标架构（默认 amd64）
+  --version X.Y.Z      覆盖 mygo.json 的版本
   --no-installer       不生成 Windows 安装包（不调用 NSIS）
   --no-zip             只构建，不打包 zip
   -h, --help           显示本帮助
@@ -46,6 +48,11 @@ while [[ $# -gt 0 ]]; do
       [[ -n "$ARCH" ]] || { echo "--arch 需要 amd64 或 arm64" >&2; exit 2; }
       shift 2
       ;;
+    --version)
+      VERSION="${2:-}"
+      [[ -n "$VERSION" ]] || { echo "--version 需要版本号" >&2; exit 2; }
+      shift 2
+      ;;
     --no-installer) WANT_INSTALLER=0; shift ;;
     --no-zip) WANT_ZIP=0; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -68,6 +75,9 @@ fi
 export GOWORK=off
 
 args=(-platform "windows/$ARCH")
+if [[ -n "$VERSION" ]]; then
+  args+=(-version "$VERSION")
+fi
 if [[ "$WANT_INSTALLER" -eq 0 ]]; then
   args+=(-skip-installer)
 elif ! command -v makensis >/dev/null 2>&1; then
@@ -85,7 +95,9 @@ if [[ ! -f "$EXE" ]]; then
   exit 1
 fi
 
-VERSION=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' mygo.json | head -n 1)
+if [[ -z "$VERSION" ]]; then
+  VERSION=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' mygo.json | head -n 1)
+fi
 VERSION=${VERSION:-0.0.0}
 DIST="build/dist"
 mkdir -p "$DIST"

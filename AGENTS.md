@@ -54,7 +54,8 @@
 # 若 go 不在 PATH，先把 Go 的 bin 目录加进 PATH
 
 GOWORK=off go build ./... && GOWORK=off go vet ./... && GOWORK=off go test ./...
-gofmt -l .                      # 应为空；格式化用 gofmt -w .
+bash scripts/check.sh            # 统一门禁
+# 或手动：gofmt -l . 应为空；格式化用 gofmt -w .
 GOWORK=off go tool mygo vet .   # 检查存进结构体的 build 值、goroutine 捕获（go.mod 里已 pin tool）
 GOWORK=off go tool mygo dev .   # 热重载开发窗口，产物在 .mygo/dev/<os>-<arch>/
 GOWORK=off go tool mygo build . # 打包到 build/
