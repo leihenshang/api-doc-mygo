@@ -13,7 +13,8 @@
   按 `seq` 排序（可切 A→Z / Z→A）、过滤并保留祖先；集合/分组菜单可新建请求、文档、
   分组与子分组，以及刷新、展开/折叠全部、在文件管理器中打开；请求/文档行级 `⋯` 菜单
   支持打开、重命名、删除。
-- **请求编辑器**：参数、请求体、请求头、认证、响应字段、变量、脚本、断言、文档 九分段。
+- **请求编辑器**：参数、请求体、请求头、认证、响应字段、变量、脚本、断言、文档 九分段；
+  「文档」分段可切换编辑 / Markdown 预览，预览与文档页签共用 Mermaid 渲染。
 - **变量**：`{{var}}` 请求级变量优先、其次环境变量；地址栏做行内高亮，hover 显示值与来源。
 - **真实发送**：`none/json/text/form` 请求体、Query 参数、Basic / Bearer / API Key（header 或 query）、
   请求级超时与 `insecureSsl`。
@@ -21,7 +22,8 @@
   发送后即时判定。
 - **响应查看**：状态/耗时/大小、JSON 缩进与主题感知着色、响应头、断言明细、原始正文切换。
 - **Markdown 文档**：集合内 `.md`（`uid/name/seq` frontmatter）新建、编辑、保存；
-  富文本 / 源码 / 预览三模式共用一个源码真相源。
+  富文本 / 源码 / 预览三模式共用一个源码真相源。预览支持 **Mermaid 子集**，
+  纯 Go 解析并用原生 `ui.Painter` 绘制，不加载 JS/WebView。
 - **合并顶栏**：品牌区与侧栏对齐，集合 / 环境 / 搜索三个胶囊控件，右侧主题、设置与更多菜单；
   无边框模式下顶栏即标题栏（`-titlebar hidden`），并为系统窗口按钮留出内边距。
 - **命令面板**：`Ctrl/Cmd+K` 或顶栏搜索框打开，统一搜索并打开请求、文档与常用命令。
@@ -44,19 +46,50 @@
 
 运行方式二选一：一次性运行用 `go run .`；日常开发用 MyGo 工具（热重载、打包）。
 
+> 本模块是独立 module，父级 `../go.work` 只 `use` 了 share/server/client，没有包含本目录。
+> 若直接运行 `go` 命令报 `not one of the workspace modules`，在命令前加 `GOWORK=off`
+> （下文统一这样写），或临时执行 `go work use .`。
+
 ```bash
 # 直接运行（内置示例集合 + 本地 Mock）
-go run .
+GOWORK=off go run .
 
 # 打开磁盘集合，选中 dev 环境
-go run . -collection /path/to/collection -env dev
+GOWORK=off go run . -collection /path/to/collection -env dev
 
 # 多根集合
-go run . -collection ./col-a,./col-b
+GOWORK=off go run . -collection ./col-a,./col-b
 
 # 单独体验 Markdown 编辑器实验窗口
-go run . -md-editor -md-mode preview
+# 示例文档里已包含 flowchart 和 sequenceDiagram，切到「预览」即可看到
+GOWORK=off go run . -md-editor -md-mode preview
 ```
+
+### Mermaid 图表
+
+文档页签的预览、以及请求编辑器「文档」分段的预览，都走同一套
+`markdown.Options.Code` 钩子：解析 → 分层/时间线布局 → `ui.Painter` 文字、路径与箭头绘制。
+解析缓存跨视图共享。支持范围是刻意收敛的子集：
+
+- **flowchart / graph**：`TD/TB/LR/RL/BT`；矩形 `[]`、圆角 `()`、菱形 `{}`、圆形 `(())`；
+  `-->`、`---`、`-.->`、`==>`、`--x`、`--o`；边标签 `-->|文本|` 与 `-- 文本 -->`；
+  `A --> B & C` 多目标；`<br/>` 换行；反向边从图的外侧绕行。
+- **sequenceDiagram**：`participant/actor`、`->>`、`-->>`、`->`、`-->`、`-x` 等消息、
+  `Note over/left of/right of`、`alt/else`、`loop/opt/par/critical/break/rect` 框。
+
+不支持时**不画半张图**：保留原始代码块，并在上方显示「Mermaid 渲染失败：原因」。目前明确不支持
+`subgraph`、双向箭头 `<-->`、HTML 标签；`classDef/style/click/direction` 这类纯样式指令会被忽略，
+`sequenceDiagram` 的 `autonumber/activate/deactivate/title` 也会被忽略（不改变布局）。
+
+```mermaid
+flowchart LR
+  md[.md 代码块] --> hook[Options.Code 钩子]
+  hook --> parse[解析 + 布局]
+  parse --> draw[ui.Painter 绘制]
+  parse -. 不支持 .-> fallback[代码块 + 原因]
+```
+
+图较宽时在预览内横向滚动；图同时带 `RoleImage` 与「Mermaid 流程图/时序图」无障碍标签。
 
 热重载与打包（`go.mod` 已用 `tool` 指令 pin 了 mygo 的版本）：
 
@@ -64,12 +97,12 @@ go run . -md-editor -md-mode preview
 # 已安装 mygo 命令时直接用工具
 # 安装：go install github.com/egoist/mygo/cmd/mygo@v0.11.1
 # 二进制默认在 $(go env GOPATH)/bin，确认它在 PATH 里
-mygo dev .              # 热重载开发窗口，产物在 .mygo/dev/<os>-<arch>/
-mygo build .            # 打包到 build/
+GOWORK=off mygo dev .              # 热重载开发窗口，产物在 .mygo/dev/<os>-<arch>/
+GOWORK=off mygo build .            # 打包到 build/
 
 # 没装 mygo 命令时，用 go tool 调 go.mod 里 pin 的同一版本
-go tool mygo dev .
-go tool mygo build .
+GOWORK=off go tool mygo dev .
+GOWORK=off go tool mygo build .
 ```
 
 ### 命令行参数
@@ -80,7 +113,7 @@ go tool mygo build .
 | `-env` | 空 | 启动时选中的环境名（集合里存在该环境才生效） |
 | `-no-mock` | `false` | 不自动启动内置 Mock 服务 |
 | `-md-editor` | `false` | 打开 MD 编辑器独立实验窗口（不加载集合） |
-| `-md-mode` | `rich` | 实验窗口初始模式：`rich` / `source` / `preview` |
+| `-md-mode` | `rich` | 实验窗口初始模式：`rich` / `source` / `preview`（预览含 Mermaid 图表） |
 | `-url-highlight` | `true` | 地址栏使用可编辑的 `{{var}}` 行内高亮组件 |
 | `-theme` | 空 | `dark` / `light` / `system`，留空跟随系统 |
 | `-tray` | `true` | 启动时添加系统托盘图标 |
@@ -156,7 +189,9 @@ docs: |
   中间集合切换、环境切换、搜索（`Ctrl/Cmd+K`），右侧主题、设置、更多（新建、打开集合、
   变量高亮、Mock、历史、托盘、快捷键、关于）。顶栏同时是窗口拖动区。
 - **左侧集合树**：集合 → 分组 → 请求与文档；头部可切换排序。
-- **页签区**：请求与文档共用页签，`●` 表示未保存。
+- **页签区**：请求与文档共用页签；方法色标 / `MD` 前缀、未保存圆点、选中下划线；
+  行内关闭、`+` 新建请求；右键可关闭当前 / 其他 / 左侧 / 右侧 / 全部，请求可复制新建；
+  支持横向滚动、活动页签自动滚入视野与拖拽排序。
 - **请求区 / 响应区**：中间分隔条可拖动，宽度比例会保持。
 - **底部状态栏**：左侧操作结果/错误与 Mock 状态；右侧「请求历史 / 环境 / Mock（运行中带圆点）/
   全局设置」入口，以及当前集合的「N 个请求 · M 个环境」和「已保存 HH:mm」。
@@ -230,10 +265,15 @@ client.go               变量替换、HTTP 发送、认证、断言
 docs.go                 Markdown 文档（frontmatter）读写
 mock.go                 内置示例集合 + 本地 Mock
 view_tree.go            集合树与菜单
-view_request.go         九分段请求编辑器
+view_request.go         九分段请求编辑器；请求文档编辑/Markdown 预览
 view_response.go        响应查看
 dialogs.go              各类弹窗
-mdeditor.go             富文本 / 源码 / 预览编辑器
+mdeditor.go             富文本 / 源码 / 预览编辑器（注册 mermaid 代码块钩子）
+mermaid.go              Mermaid 入口 + flowchart/graph 解析
+mermaid_sequence.go     sequenceDiagram 解析
+mermaid_layout.go       flowchart 分层布局与边路由
+mermaid_sequence_layout.go  sequenceDiagram 参与者/消息/块布局
+mermaid_render.go       mermaid Code hook、回退与 Painter 绘制
 urlhighlight.go         地址栏 {{var}} 高亮
 jsonview.go             JSON 缩进与着色
 fields.go               请求体 JSON → 字段表
@@ -263,5 +303,7 @@ scripts/build-windows.ps1  Windows 原生 PowerShell 构建
 - 断言只支持 `response.status`、`response.json.<路径>` 比较与 `body/text contains` 三类表达式。
 - 响应正文最多读取 1 MiB；超大响应会被截断。
 - 富文本 ⇄ Markdown 往返不保留代码块语言（`richtext` 组件限制）。
+- Mermaid 是轻量子集，不是完整实现：不支持 `subgraph`、双向箭头、HTML 标签与主题指令；
+  超长边标签不自动换行，复杂图可能出现边交叉；不支持时回退为代码块。
 - 集合树暂不支持拖拽移动、多选与行内重命名；重命名走弹窗。
 - `.secrets.yml` 只读合入，不会写回；文档图片、同步、导入导出尚未实现。

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/markdown"
 )
 
 var requestSections = []string{"参数", "请求体", "请求头部", "认证", "响应字段", "变量", "脚本", "断言", "文档"}
@@ -67,8 +68,37 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 		case 7:
 			assertEditor(c, tab)
 		case 8:
-			ui.TextArea(c, &tab.Req.Docs).Placeholder("## 说明").Fill().MinHeight(180).Font("monospace").Label("文档")
+			requestDocs(c, tab)
 		}
+	})
+}
+
+// requestDocs edits or previews the request's Markdown docs. Preview shares
+// the app's Mermaid options, so a ```mermaid fence in request docs renders
+// exactly as it does in a document tab.
+func requestDocs(c *ui.Context, tab *tab) {
+	t := c.Theme()
+	ui.Column(c).Fill().Gap(8).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
+			ui.Segmented(c, &tab.DocsMode, "编辑", "预览").Label("文档显示")
+			ui.Text(c, "Markdown · 支持 mermaid").FontSize(11).TextColor(t.TextMuted).
+				Grow(1).MinWidth(0).SingleLine()
+		})
+		if tab.DocsMode == 1 {
+			if strings.TrimSpace(tab.Req.Docs) == "" {
+				ui.Text(c, "还没有文档内容。切到「编辑」写 Markdown。").
+					FontSize(12).TextColor(t.TextMuted).Margin(ui.Auto)
+				return
+			}
+			ui.Box(c).FillWidth().Padding(10, 12).Border(1, t.Border).Radius(t.Radius).
+				Background(t.Background).Children(func() {
+				markdown.View(c, tab.Req.Docs, appMermaidOptions)
+			})
+			return
+		}
+		ui.TextArea(c, &tab.Req.Docs).Placeholder("## 说明").
+			Fill().MinHeight(180).Font("monospace").Label("文档").
+			OnChange(func() { tab.Dirty = true })
 	})
 }
 

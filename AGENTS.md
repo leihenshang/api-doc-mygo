@@ -53,30 +53,31 @@
 ```bash
 # 若 go 不在 PATH，先把 Go 的 bin 目录加进 PATH
 
-go build ./... && go vet ./... && go test ./...
+GOWORK=off go build ./... && GOWORK=off go vet ./... && GOWORK=off go test ./...
 gofmt -l .                      # 应为空；格式化用 gofmt -w .
-go tool mygo vet .              # 检查存进结构体的 build 值、goroutine 捕获（go.mod 里已 pin tool）
-go tool mygo dev .              # 热重载开发窗口，产物在 .mygo/dev/<os>-<arch>/
-go tool mygo build .            # 打包到 build/
-go test -race ./...             # 改动共享状态（app/tab）时
+GOWORK=off go tool mygo vet .   # 检查存进结构体的 build 值、goroutine 捕获（go.mod 里已 pin tool）
+GOWORK=off go tool mygo dev .   # 热重载开发窗口，产物在 .mygo/dev/<os>-<arch>/
+GOWORK=off go tool mygo build . # 打包到 build/
+GOWORK=off go test -race ./...  # 改动共享状态（app/tab）时
 
 # 只跑界面/文档相关用例
-go test -run 'TestView|TestDoc|TestURL|TestMD' ./...
+GOWORK=off go test -run 'TestView|TestDoc|TestURL|TestMD|TestMermaid' ./...
 
 # Windows 交叉编译 + 打包（脚本内部 GOWORK=off；无 NSIS 时只出 exe/zip）
 bash scripts/build-windows.sh
 bash scripts/build-windows.sh --arch arm64
 ```
 
-父目录 `../go.work`（相对本仓库）**已包含本模块**，工作区模式下
-`go build ./...` 正常；只想验证「本模块能独立构建」时加 `GOWORK=off`。
+父目录 `../go.work` 由 share 脚本生成，只 `use` 了 share/server/client，**没有包含本模块**；
+在本目录直接跑 `go` 会报 `not one of the workspace modules`。所以命令统一加 `GOWORK=off`
+（或临时 `go work use .`，但不要提交自动生成的 `go.work`）。
 
 ## 文件地图
 
 | 文件 | 职责 |
 |---|---|
 | `main.go` | 命令行参数、窗口选项（含 `-titlebar hidden` 的顶栏融合）、菜单、启动 Mock 与托盘 |
-| `app.go` | `app` 状态；合并顶栏（品牌 / 集合 / 环境 / 搜索 / 主题 / 设置 / 更多）、底部状态栏、命令面板命令表、页签与发送保存、主题、分栏；根视图 `view` |
+| `app.go` | `app` 状态；合并顶栏（品牌 / 集合 / 环境 / 搜索 / 主题 / 设置 / 更多）、底部状态栏、请求页签栏（色标/关闭/右键/拖拽）、命令面板命令表、页签与发送保存、主题、分栏；根视图 `view` |
 | `model.go` | `KV` / `Field` / `Assertion` / `Request` / `mdDoc` / `folder` / `collection` / `result` / `tab` |
 | `collection.go` | 集合 YAML 的读取与写回（**请求落盘的唯一入口**） |
 | `session.go` | 上次集合 / 活动根 / 环境 / 界面缩放的记忆（用户配置目录 `session.json`）与恢复 |
@@ -84,10 +85,13 @@ bash scripts/build-windows.sh --arch arm64
 | `docs.go` | `.md` frontmatter 解析、新建、保存、挂到内存树 |
 | `mock.go` | 内置示例集合 `demoCollection()` + `127.0.0.1:2027` 的本地 Mock 服务 |
 | `view_tree.go` | 集合树：方法色标 / MD 徽标、连接线、选中与悬停、行级菜单、排序过滤、系统目录选择 |
-| `view_request.go` | 九分段请求编辑器、变量 chips、URL 高亮入口 |
+| `view_request.go` | 九分段请求编辑器、变量 chips、URL 高亮入口、请求文档编辑/预览（共用 Mermaid Markdown 配置） |
 | `view_response.go` | 响应三段（正文/响应头/断言）、JSON 高亮展示 |
 | `dialogs.go` | 命令面板、设置、环境、历史、打开集合、另存为、新建文档、新建分组、重命名、删除确认、查找、关于、快捷键弹窗 |
-| `mdeditor.go` | 富文本 / 源码 / 预览三模式（独立实验窗口 + 文档页签内嵌） |
+| `mdeditor.go` | 富文本 / 源码 / 预览三模式（独立实验窗口 + 文档页签内嵌）；注册 `mermaid` 代码块钩子 |
+| `mermaid.go` / `mermaid_sequence.go` | Mermaid 子集解析：flowchart/graph、sequenceDiagram |
+| `mermaid_layout.go` / `mermaid_sequence_layout.go` | 分层图布局/边路由；时序图参与者/消息/块布局 |
+| `mermaid_render.go` | `markdown.Options.Code` 钩子、失败回退、`ui.Painter` 绘制 |
 | `urlhighlight.go` | 用 `ui/editor` 实现 `{{var}}` 行内高亮、hover 显示值与来源 |
 | `jsonview.go` | JSON 缩进 + 按主题缓存两套着色 span |
 | `fields.go` | 请求体 JSON → 字段表（`a.b`、`a[].b`） |
@@ -144,6 +148,13 @@ bash scripts/build-windows.sh --arch arm64
 17. **Windows 产物走 mygo**：用 `bash scripts/build-windows.sh`（内部 `go tool mygo build
     -platform windows/<arch>`）。手写 `GOOS=windows go build` 会丢图标、清单与版本资源；没有
     `makensis` 时安装包会跳过，这是预期行为。
+18. **标签栏的关闭/重排要延后**：`tabItem` 在构建循环里，不能直接改 `a.tabs`；把动作放进
+    `a.tabAction`，等 `ScrollHorizontal` 的子项建完再执行。`a.tabScrollSeq` 要在执行待办前清空，
+    这样新活动页签的 `ScrollIntoView` 会保留到下一帧。
+19. **Mermaid 只走预览钩子，不引 JS/WebView**：所有 Markdown 预览（文档页签、请求「文档」分段）
+    统一用 `newMermaidMarkdownOptions()` → `parseMermaid` → layout → `ui.Painter`。解析失败必须回退到
+    `markdown.DefaultCodeBlock` 并显示原因，不能吞错或画半张图；扩展语法先补 `mermaid_test.go`。
+    解析结果按源码存在 `mermaidCache`，源码编辑时不要绕开它逐帧重解析。
 
 ## 集合目录格式（外部契约，改动要同步文档）
 

@@ -22,20 +22,22 @@ var setThemeSource = func(s mygo.ThemeSource) { mygo.Theme.SetSource(s) }
 // app holds all state the window draws. It is read and changed on the main
 // thread; send results come back through Window.Update.
 type app struct {
-	win         *mygo.Window
-	collections []*collection
-	activeCol   int // index into collections shown by the top bar
-	tabs        []*tab
-	active      int
-	seq         int
-	selected    string            // ID of the request selected in the tree
-	envNames    map[string]string // collection name -> selected env
-	filter      string
-	status      string
-	statusErr   bool
-	mock        *mockServer
-	mockOn      bool
-	mockErr     string
+	win          *mygo.Window
+	collections  []*collection
+	activeCol    int // index into collections shown by the top bar
+	tabs         []*tab
+	active       int
+	tabScrollSeq int    // tab to reveal in the strip on the next build
+	tabAction    func() // close/reorder requested while the strip is built
+	seq          int
+	selected     string            // ID of the request selected in the tree
+	envNames     map[string]string // collection name -> selected env
+	filter       string
+	status       string
+	statusErr    bool
+	mock         *mockServer
+	mockOn       bool
+	mockErr      string
 
 	history       []*result
 	envOpen       bool
@@ -162,6 +164,7 @@ func (a *app) openRequest(r *Request) {
 	for i, t := range a.tabs {
 		if t.Req != nil && t.Req.ID != "" && t.Req.ID == r.ID {
 			a.active = i
+			a.tabScrollSeq = t.Seq
 			return
 		}
 	}
@@ -170,6 +173,7 @@ func (a *app) openRequest(r *Request) {
 	draft.ID = r.ID
 	a.tabs = append(a.tabs, &tab{Req: draft, Section: 0, Seq: a.seq})
 	a.active = len(a.tabs) - 1
+	a.tabScrollSeq = a.seq
 	a.selected = r.ID
 	a.setStatus("已打开 "+displayName(r), false)
 }
@@ -183,12 +187,14 @@ func (a *app) openDoc(d *mdDoc) {
 	for i, t := range a.tabs {
 		if t.isDoc() && t.Doc.ID == d.ID {
 			a.active = i
+			a.tabScrollSeq = t.Seq
 			return
 		}
 	}
 	a.seq++
 	a.tabs = append(a.tabs, &tab{Doc: d, Md: newMDEditor(d.Content), Seq: a.seq})
 	a.active = len(a.tabs) - 1
+	a.tabScrollSeq = a.seq
 	a.selected = d.ID
 	a.setStatus("已打开文档 "+d.Name, false)
 }
@@ -200,8 +206,18 @@ func (a *app) closeTab(i int) {
 		return
 	}
 	a.tabs = append(a.tabs[:i], a.tabs[i+1:]...)
-	if a.active >= len(a.tabs) {
+	switch {
+	case len(a.tabs) == 0:
+		a.active = -1
+		a.tabScrollSeq = 0
+		return
+	case i < a.active:
+		a.active-- // the same tab stays active, one place left
+	case a.active >= len(a.tabs):
 		a.active = len(a.tabs) - 1
+	}
+	if a.active >= 0 {
+		a.tabScrollSeq = a.tabs[a.active].Seq
 	}
 }
 
@@ -212,6 +228,7 @@ func (a *app) newScratch() {
 	r.ID = ""
 	a.tabs = append(a.tabs, &tab{Req: r, Seq: a.seq})
 	a.active = len(a.tabs) - 1
+	a.tabScrollSeq = a.seq
 	a.setStatus("临时请求不会落盘，用「另存为」保存", false)
 }
 
@@ -480,6 +497,9 @@ func (a *app) dropTabs(keep func(*tab) bool) {
 	a.tabs = out
 	if a.active >= len(a.tabs) {
 		a.active = len(a.tabs) - 1
+	}
+	if a.active >= 0 && a.active < len(a.tabs) {
+		a.tabScrollSeq = a.tabs[a.active].Seq
 	}
 }
 
@@ -1004,28 +1024,256 @@ func (a *app) paletteCommands() []command {
 	return out
 }
 
+// tabBar is the request/document strip: a method or MD tag, the dirty dot,
+// the name, a close button, a trailing + for a new request, and a context
+// menu / drag reorder per tab. The active tab is marked with a bottom accent
+// line rather than a card, as in the desktop client.
 func (a *app) tabBar(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).PaddingY(6).PaddingX(10).Gap(4).AlignItems(ui.Center).MinHeight(40).Children(func() {
-		for i, tb := range a.tabs {
-			label := tb.title()
-			if tb.Dirty || (tb.Md != nil && tb.Md.dirty) {
-				label += " ●"
-			}
-			btn := ui.Button(c.Key(fmt.Sprintf("tab-%d", tb.Seq)), label).Label("标签：" + label)
-			if i == a.active {
-				btn.Background(t.Surface)
-			}
-			if btn.Clicked() {
-				a.active = i
-			}
-			if svgIconButton(c.Key(fmt.Sprintf("close-%d", tb.Seq)), iconClose, "关闭 "+label).Clicked() {
-				a.closeTab(i)
-				return
+	ui.Row(c).Height(38).Padding(0, 8).Gap(2).AlignItems(ui.Center).
+		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Background(t.Surface).Children(func() {
+		if len(a.tabs) == 0 {
+			ui.Text(c, "没有打开的标签 — 从左侧树打开，或点右侧 + 新建请求").
+				FontSize(11.5).TextColor(t.TextMuted).Grow(1).SingleLine()
+		} else {
+			ui.ScrollHorizontal(c).Grow(1).MinWidth(0).ScrollbarAxes(false, false).Gap(2).Children(func() {
+				for i, tb := range a.tabs {
+					a.tabItem(c, tb, i)
+				}
+			})
+			// The strip consumed the pending reveal; later frames keep the
+			// user's own horizontal position. Clear before running a pending
+			// action so the new active tab's reveal survives to the next frame.
+			a.tabScrollSeq = 0
+			// Close and reorder mutate the tab slice; run them after the strip
+			// has been built so the range above never sees a moving slice.
+			if a.tabAction != nil {
+				fn := a.tabAction
+				a.tabAction = nil
+				fn()
 			}
 		}
-		ui.Spacer(c).Grow(1)
+		a.tabAddButton(c)
 	})
+}
+
+func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
+	t := c.Theme()
+	title := tb.title()
+	active := i == a.active
+	wrap := ui.Row(c).Height(38).Shrink(0).AlignItems(ui.Center)
+	if active {
+		wrap.BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
+	}
+	wrap.Drag(tb.Seq)
+	wrap.ContextMenu(func(m *ui.Menu) { a.tabMenu(m, i) })
+	wrap.Children(func() {
+		body := ui.ButtonBase(c).Label("标签："+title).
+			Height(38).Padding(0, 8).Gap(4).Radius(0).Shrink(1).MaxWidth(200)
+		if body.Hovered() && !active {
+			body.Background(t.SurfaceHover)
+		}
+		body.Children(func() {
+			tabTag(c, tb)
+			if tb.Dirty || (tb.Md != nil && tb.Md.dirty) {
+				ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0).Tooltip("未保存")
+			}
+			ui.Text(c, title).FontSize(12.5).SingleLine().MaxWidth(150).Tooltip(title)
+		})
+		if body.Clicked() {
+			a.active = i
+		}
+		if active && a.tabScrollSeq == tb.Seq {
+			body.ScrollIntoView()
+		}
+		tabCloseButton(c, "关闭 "+title, func() { a.tabAction = func() { a.closeTab(i) } })
+	})
+	if _, over := ui.DragOver[int](wrap); over {
+		wrap.Background(t.Accent.Alpha(0.08))
+	}
+	if from, ok := ui.Drop[int](wrap); ok {
+		a.tabAction = func() { a.moveTab(from, tb.Seq) }
+	}
+}
+
+// tabTag is the compact colored HTTP method (or MD) prefix. Unlike the tree,
+// it sizes to its text so several tabs fit on one line.
+func tabTag(c *ui.Context, tb *tab) {
+	if tb.isDoc() {
+		ui.Text(c, "MD").FontSize(11.5).FontWeight(500).
+			TextColor(ui.RGB(0x00, 0x78, 0xd4)).Shrink(0)
+		return
+	}
+	m := "GET"
+	if tb.Req != nil {
+		m = strings.ToUpper(strings.TrimSpace(tb.Req.Method))
+		if m == "" {
+			m = "GET"
+		}
+	}
+	ui.Text(c, m).FontSize(11.5).FontWeight(500).
+		TextColor(methodColor(m, c.Theme().Dark)).Shrink(0)
+}
+
+func tabCloseButton(c *ui.Context, label string, run func()) {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label(label).Width(20).Height(20).Padding(2).Radius(3).Shrink(0).Tooltip("关闭")
+	switch {
+	case b.Pressed():
+		b.Background(t.SurfacePressed)
+	case b.Hovered():
+		b.Background(t.Danger.Alpha(0.14))
+	}
+	b.Children(func() {
+		icon := ui.Icon(c, iconClose).FontSize(11)
+		if b.Hovered() {
+			icon.TextColor(t.Danger)
+		} else {
+			icon.TextColor(t.TextMuted)
+		}
+	})
+	if b.Clicked() && run != nil {
+		run()
+	}
+}
+
+func (a *app) tabAddButton(c *ui.Context) {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label("新建请求").Width(30).Height(38).Padding(0).Radius(0).Shrink(0)
+	if b.Hovered() {
+		b.Background(t.SurfaceHover)
+	}
+	b.Children(func() {
+		icon := ui.Icon(c, iconPlus).FontSize(14)
+		if b.Hovered() {
+			icon.TextColor(t.Accent)
+		} else {
+			icon.TextColor(t.TextMuted)
+		}
+	})
+	if b.Clicked() {
+		a.newScratch()
+	}
+}
+
+func (a *app) tabMenu(m *ui.Menu, i int) {
+	if i < 0 || i >= len(a.tabs) {
+		return
+	}
+	// A right-click activates the tab it opened on, as editors do.
+	a.active = i
+	// Build (and read) every item before acting: an action may shrink the
+	// slice, and later reads would index past it.
+	closeCurrent := m.Item("关闭").Chosen()
+	closeOthers := m.Item("关闭其他").Disabled(len(a.tabs) <= 1).Chosen()
+	closeLeft := m.Item("关闭左侧").Disabled(i == 0).Chosen()
+	closeRight := m.Item("关闭右侧").Disabled(i == len(a.tabs)-1).Chosen()
+	m.Separator()
+	duplicate := false
+	if tb := a.tabs[i]; tb != nil && tb.Req != nil {
+		duplicate = m.Item("复制新建").Chosen()
+	}
+	closeAll := m.Item("全部关闭").Chosen()
+	switch {
+	case closeCurrent:
+		a.closeTab(i)
+	case closeOthers:
+		a.closeOtherTabs(i)
+	case closeLeft:
+		a.closeTabsBefore(i)
+	case closeRight:
+		a.closeTabsAfter(i)
+	case duplicate:
+		a.duplicateTab(i)
+	case closeAll:
+		a.closeAllTabs()
+	}
+}
+
+// moveTab moves the tab with fromSeq before the one with toSeq, keeping the
+// active tab active.
+func (a *app) moveTab(fromSeq, toSeq int) {
+	if fromSeq == toSeq || len(a.tabs) < 2 {
+		return
+	}
+	from, to := -1, -1
+	for i, tb := range a.tabs {
+		if tb.Seq == fromSeq {
+			from = i
+		}
+		if tb.Seq == toSeq {
+			to = i
+		}
+	}
+	if from < 0 || to < 0 || from == to {
+		return
+	}
+	active := a.activeTab()
+	moved := a.tabs[from]
+	a.tabs = append(a.tabs[:from], a.tabs[from+1:]...)
+	// Splice at the target's original index: dragging right lands after it,
+	// dragging left lands before it, as the desktop client's HTML5 DnD does.
+	a.tabs = append(a.tabs, nil)
+	copy(a.tabs[to+1:], a.tabs[to:])
+	a.tabs[to] = moved
+	for i, tb := range a.tabs {
+		if tb == active {
+			a.active = i
+			break
+		}
+	}
+	a.tabScrollSeq = moved.Seq
+}
+
+func (a *app) duplicateTab(i int) {
+	if i < 0 || i >= len(a.tabs) || a.tabs[i].Req == nil {
+		return
+	}
+	a.seq++
+	src := a.tabs[i]
+	r := src.Req.clone()
+	r.ID = ""
+	r.Name = src.Req.Name + " 副本"
+	a.tabs = append(a.tabs, &tab{Req: r, Section: src.Section, Seq: a.seq})
+	a.active = len(a.tabs) - 1
+	a.tabScrollSeq = a.seq
+	a.setStatus("已复制新建 "+r.Name, false)
+}
+
+func (a *app) closeOtherTabs(i int) {
+	if i < 0 || i >= len(a.tabs) {
+		return
+	}
+	keep := a.tabs[i]
+	a.tabs = []*tab{keep}
+	a.active = 0
+	a.tabScrollSeq = keep.Seq
+}
+
+func (a *app) closeTabsBefore(i int) {
+	if i <= 0 || i >= len(a.tabs) {
+		return
+	}
+	a.tabs = a.tabs[i:]
+	a.active = 0
+	a.tabScrollSeq = a.tabs[0].Seq
+}
+
+func (a *app) closeTabsAfter(i int) {
+	if i < 0 || i >= len(a.tabs)-1 {
+		return
+	}
+	a.tabs = a.tabs[:i+1]
+	if a.active > i {
+		a.active = i
+	}
+	a.tabScrollSeq = a.tabs[a.active].Seq
+}
+
+func (a *app) closeAllTabs() {
+	a.tabs = nil
+	a.active = -1
+	a.tabScrollSeq = 0
 }
 
 func (a *app) workspace(c *ui.Context) {

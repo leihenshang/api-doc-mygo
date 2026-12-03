@@ -42,7 +42,7 @@ func main() {
 	envFlag := flag.String("env", "", "启动时选中的环境名")
 	noMockFlag := flag.Bool("no-mock", false, "不自动启动内置 Mock 服务")
 	mdEditorFlag := flag.Bool("md-editor", false, "启动 MD 富文本编辑器可行性实验窗口（富文本/源码/预览三模式）")
-	mdModeFlag := flag.String("md-mode", "rich", "实验窗口初始模式：rich / source / preview")
+	mdModeFlag := flag.String("md-mode", "rich", "实验窗口初始模式：rich / source / preview（preview 含 Mermaid 图表）")
 	urlHighlightFlag := flag.Bool("url-highlight", true, "请求地址栏使用可编辑的 {{var}} 行内高亮实验组件")
 	themeFlag := flag.String("theme", "", "外观：dark / light / system（留空跟随系统）")
 	trayFlag := flag.Bool("tray", true, "启动时添加系统托盘图标")

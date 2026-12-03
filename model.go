@@ -138,6 +138,7 @@ type tab struct {
 	Dirty       bool
 	Sending     bool
 	Section     int
+	DocsMode    int // request docs segment: 0 edit, 1 Markdown preview
 	RespSection int
 	Raw         bool
 	Seq         int

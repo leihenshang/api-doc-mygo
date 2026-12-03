@@ -55,7 +55,28 @@ const mdDemoSource = "# MyGo MD 编辑器 · 可行性实验\n\n" +
 	"|---|---|---|\n" +
 	"| 富文本 | `richtext.Editor` | 所见即所得，Markdown 快捷输入 |\n" +
 	"| 源码 | `editor.View` | Markdown 语法高亮 |\n" +
-	"| 预览 | `markdown.View` | CommonMark + GFM 渲染 |\n"
+	"| 预览 | `markdown.View` | CommonMark + GFM 渲染 |\n" +
+	"\n## Mermaid 图表\n\n" +
+	"预览用 mygo 原生绘制，不加载 JS；不支持的语法会回退成代码块并说明原因。\n\n" +
+	"```mermaid\nflowchart TD\n" +
+	"  A[Markdown 代码块] --> B{language 是 mermaid?}\n" +
+	"  B -->|是| C[解析 flowchart / sequenceDiagram]\n" +
+	"  B -->|否| D[CommonMark 渲染]\n" +
+	"  C --> E[原生 Painter 绘制]\n" +
+	"```\n\n" +
+	"```mermaid\nsequenceDiagram\n" +
+	"  participant U as 用户\n" +
+	"  participant M as mdEditor\n" +
+	"  participant R as Mermaid 渲染器\n" +
+	"  U->>M: 打开文档\n" +
+	"  M->>R: 解析 mermaid 代码块\n" +
+	"  alt 语法受支持\n" +
+	"    R-->>M: 布局并绘制\n" +
+	"  else 不支持\n" +
+	"    R-->>M: 回退为代码块\n" +
+	"  end\n" +
+	"  M-->>U: 预览\n" +
+	"```\n"
 
 // mdEditor 是 MD 编辑器的状态。source 是唯一真相源，其余视图都是它的投影。
 // 它既用于独立实验窗口，也内嵌在集合的文档页签里。
@@ -77,6 +98,10 @@ type mdEditor struct {
 
 func newMDEditor(src string) *mdEditor {
 	e := &mdEditor{source: src, lastMode: modeRich, status: "就绪", showHints: true}
+	// Mermaid fences render with native mygo painting; unsupported syntax
+	// falls back to the highlighted code block with an explanation. The same
+	// options serve the request-docs preview in view_request.go.
+	e.mdOpts = *newMermaidMarkdownOptions()
 	e.reload(src)
 	return e
 }
