@@ -1273,13 +1273,18 @@ func (a *app) tabBar(c *ui.Context) {
 				fn()
 			}
 		}
+		if len(a.tabs) > 0 {
+			a.tabStepButton(c, -1)
+			a.tabListButton(c)
+			a.tabStepButton(c, 1)
+		}
 		a.tabAddButton(c)
 	})
 }
 
 func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
 	t := c.Theme()
-	title := tb.title()
+	title := a.tabDisplayTitle(tb, i)
 	active := i == a.active
 	wrap := ui.Row(c).Height(appTabBarHeight).Shrink(0).AlignItems(ui.Center)
 	if active {
@@ -1289,7 +1294,7 @@ func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
 	wrap.ContextMenu(func(m *ui.Menu) { a.tabMenu(m, i) })
 	wrap.Children(func() {
 		body := ui.ButtonBase(c).Label("标签："+title).
-			Height(appTabBarHeight).Padding(0, 8).Gap(4).Radius(0).Shrink(1).MaxWidth(200)
+			Height(appTabBarHeight).Padding(0, 8).Gap(4).Radius(0).Shrink(1).MaxWidth(230)
 		if body.Hovered() && !active {
 			body.Background(t.SurfaceHover)
 		}
@@ -1298,7 +1303,7 @@ func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
 			if tb.Dirty || (tb.Md != nil && tb.Md.dirty) {
 				ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0).Tooltip("未保存")
 			}
-			ui.Text(c, title).FontSize(12.5).SingleLine().MaxWidth(150).Tooltip(title)
+			ui.Text(c, title).FontSize(12.5).SingleLine().MaxWidth(190).Tooltip(title)
 		})
 		if body.Clicked() {
 			a.active = i
@@ -1307,7 +1312,7 @@ func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
 		if active && a.tabScrollSeq == tb.Seq {
 			body.ScrollIntoView()
 		}
-		tabCloseButton(c, "关闭 "+title, func() { a.tabAction = func() { a.closeTab(i) } })
+		tabCloseButton(c, "关闭 "+title, func() { a.tabAction = func() { a.requestCloseTab(i) } })
 	})
 	if _, over := ui.DragOver[int](wrap); over {
 		wrap.Background(t.Accent.Alpha(0.08))
@@ -1358,6 +1363,71 @@ func tabCloseButton(c *ui.Context, label string, run func()) {
 	}
 }
 
+func (a *app) tabStepButton(c *ui.Context, delta int) {
+	t := c.Theme()
+	label := "下一个标签"
+	icon := iconChevron
+	if delta < 0 {
+		label = "上一个标签"
+		icon = iconChevron
+	}
+	b := ui.ButtonBase(c).Label(label).Width(20).Height(appTabBarHeight).Padding(0).Radius(0).Shrink(0)
+	if b.Hovered() {
+		b.Background(t.SurfaceHover)
+	}
+	b.Children(func() {
+		el := ui.Icon(c, icon).FontSize(10).TextColor(t.TextMuted)
+		if delta < 0 {
+			el.Rotate(180)
+		}
+	})
+	if b.Clicked() {
+		next := a.active + delta
+		if next < 0 {
+			next = len(a.tabs) - 1
+		}
+		if next >= len(a.tabs) {
+			next = 0
+		}
+		if next >= 0 && next < len(a.tabs) {
+			a.active = next
+			a.overview = false
+			a.tabScrollSeq = a.tabs[next].Seq
+		}
+	}
+}
+
+func (a *app) tabListButton(c *ui.Context) {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label("标签列表").Width(24).Height(appTabBarHeight).Padding(0).Radius(0).Shrink(0)
+	if b.Hovered() {
+		b.Background(t.SurfaceHover)
+	}
+	b.Children(func() {
+		ui.Icon(c, iconMore).FontSize(13).TextColor(t.TextMuted)
+	})
+	b.PopoverMenuButton(func(m *ui.Menu) {
+		for i, tb := range a.tabs {
+			label := a.tabDisplayTitle(tb, i)
+			if i == a.active && !a.overview {
+				label = "● " + label
+			}
+			if m.Item(label).Chosen() {
+				a.active = i
+				a.overview = false
+				a.tabScrollSeq = tb.Seq
+			}
+		}
+		m.Separator()
+		if m.Item("关闭其他").Disabled(len(a.tabs) <= 1).Chosen() {
+			a.confirmBatchClose("关闭其他标签", func() { a.closeOtherTabs(a.active) })
+		}
+		if m.Item("全部关闭").Chosen() {
+			a.confirmBatchClose("关闭全部标签", a.closeAllTabs)
+		}
+	})
+}
+
 func (a *app) tabAddButton(c *ui.Context) {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Label("新建请求").Width(30).Height(appTabBarHeight).Padding(0).Radius(0).Shrink(0)
@@ -1398,20 +1468,87 @@ func (a *app) tabMenu(m *ui.Menu, i int) {
 	closeAll := m.Item("全部关闭").Chosen()
 	switch {
 	case closeCurrent:
-		a.closeTab(i)
+		a.requestCloseTab(i)
 	case closeOthers:
-		a.closeOtherTabs(i)
+		a.confirmBatchClose("关闭其他标签", func() { a.closeOtherTabs(i) })
 	case closeLeft:
-		a.closeTabsBefore(i)
+		a.confirmBatchClose("关闭左侧标签", func() { a.closeTabsBefore(i) })
 	case closeRight:
-		a.closeTabsAfter(i)
+		a.confirmBatchClose("关闭右侧标签", func() { a.closeTabsAfter(i) })
 	case saveAll:
 		a.saveAll()
 	case duplicate:
 		a.duplicateTab(i)
 	case closeAll:
-		a.closeAllTabs()
+		a.confirmBatchClose("关闭全部标签", a.closeAllTabs)
 	}
+}
+
+func (a *app) tabDirty(tb *tab) bool {
+	return tb != nil && (tb.Dirty || (tb.Md != nil && tb.Md.dirty))
+}
+
+func (a *app) requestCloseTab(i int) {
+	if i < 0 || i >= len(a.tabs) {
+		return
+	}
+	tb := a.tabs[i]
+	if !a.tabDirty(tb) {
+		a.closeTab(i)
+		return
+	}
+	seq := tb.Seq
+	a.confirmTitle = "关闭未保存标签"
+	a.confirmText = "「" + tb.title() + "」有未保存修改，关闭后会丢弃。"
+	a.confirmOK = "关闭标签"
+	a.confirmRun = func() {
+		for j, t := range a.tabs {
+			if t.Seq == seq {
+				a.closeTab(j)
+				return
+			}
+		}
+	}
+	a.confirmOpen = true
+}
+
+func (a *app) confirmBatchClose(label string, run func()) {
+	dirty := 0
+	for _, tb := range a.tabs {
+		if a.tabDirty(tb) {
+			dirty++
+		}
+	}
+	if dirty == 0 {
+		run()
+		return
+	}
+	a.confirmTitle = label
+	a.confirmText = fmt.Sprintf("有 %d 个标签未保存，继续会丢弃这些修改。", dirty)
+	a.confirmOK = label
+	a.confirmRun = run
+	a.confirmOpen = true
+}
+
+func (a *app) tabDisplayTitle(tb *tab, index int) string {
+	title := tb.title()
+	if title == "" {
+		return title
+	}
+	n, total := 0, 0
+	for i, other := range a.tabs {
+		if other.title() != title {
+			continue
+		}
+		total++
+		if i <= index {
+			n++
+		}
+	}
+	if total > 1 {
+		return fmt.Sprintf("%s ·%d", title, n)
+	}
+	return title
 }
 
 // moveTab moves the tab with fromSeq before the one with toSeq, keeping the
