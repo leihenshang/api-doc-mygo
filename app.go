@@ -67,8 +67,17 @@ type app struct {
 	transferMode    string
 	transferPath    string
 	transferFormat  string
+	importFormat    string
 	transferFolder  string
 	transferMsg     string
+	runnerOpen      bool
+	runnerSelected  map[string]bool
+	runnerRecords   []runnerRecord
+	runnerRunning   bool
+	runnerStopped   bool
+	runnerTotal     int
+	runnerDone      int
+	runnerCancel    context.CancelFunc
 	newColOpen      bool
 	newColName      string
 	newColDir       string
@@ -140,24 +149,25 @@ type app struct {
 
 func newApp(collections []*collection) *app {
 	a := &app{
-		collections:  collections,
-		active:       -1,
-		overview:     true,
-		envNames:     map[string]string{},
-		mockAddr:     mockAddr,
-		mockRoots:    map[string]bool{},
-		docModes:     map[string]int{},
-		docSplits:    map[string]float32{},
-		urlHighlight: true,
-		themeSource:  mygo.Theme.Source(),
-		panePercent:  54,
-		paneVertical: 50,
-		zoom:         1.1, // a little larger than 100% on a default 1120px window
-		treeOpen:     map[string]bool{},
-		rootUI:       map[string]rootUIState{},
-		selectedIDs:  map[string]bool{},
-		prefs:        settings.Default(),
-		jobs:         jobs.New(2),
+		collections:    collections,
+		active:         -1,
+		overview:       true,
+		envNames:       map[string]string{},
+		mockAddr:       mockAddr,
+		mockRoots:      map[string]bool{},
+		runnerSelected: map[string]bool{},
+		docModes:       map[string]int{},
+		docSplits:      map[string]float32{},
+		urlHighlight:   true,
+		themeSource:    mygo.Theme.Source(),
+		panePercent:    54,
+		paneVertical:   50,
+		zoom:           1.1, // a little larger than 100% on a default 1120px window
+		treeOpen:       map[string]bool{},
+		rootUI:         map[string]rootUIState{},
+		selectedIDs:    map[string]bool{},
+		prefs:          settings.Default(),
+		jobs:           jobs.New(2),
 	}
 	a.client, _ = newHTTPClient(a.prefs)
 	if a.client != nil {
@@ -1137,6 +1147,10 @@ func (a *app) moreMenu(m *ui.Menu) {
 		a.transferMode = "import"
 		a.transferMsg = ""
 	}
+	if m.Item("Runner…").Chosen() {
+		a.runnerOpen = true
+		a.initRunnerSelection()
+	}
 	m.Separator()
 	hl := "变量高亮：关"
 	if a.urlHighlight {
@@ -1308,6 +1322,7 @@ func (a *app) paletteCommands() []command {
 		}},
 		{"打开集合…", "选择含 opencollection.yml 的目录", func() { a.chooseCollectionDir(nil) }},
 		{"导入 / 导出…", "Postman / OpenAPI / Markdown", func() { a.transferOpen = true; a.transferMode = "import" }},
+		{"Runner…", "批量顺序执行与 JUnit", func() { a.runnerOpen = true; a.initRunnerSelection() }},
 		{hl, "地址栏 {{var}} 行内高亮", func() { a.urlHighlight = !a.urlHighlight }},
 		{mock, a.mockAddr, a.toggleMock},
 		{"Mock 面板…", "集合开关、端口、路由", func() { a.mockPanelOpen = true }},

@@ -1,0 +1,264 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"encoding/xml"
+	"fmt"
+	"strings"
+	"time"
+)
+
+type runnerRecord struct {
+	Name     string
+	Method   string
+	URL      string
+	Status   int
+	Duration time.Duration
+	Passed   int
+	Failed   int
+	Failures []string
+	Err      error
+	ReqID    string
+}
+
+func (r runnerRecord) ok() bool {
+	return r.Err == nil && r.Failed == 0
+}
+
+type junitSuites struct {
+	XMLName  xml.Name     `xml:"testsuites"`
+	Tests    int          `xml:"tests,attr"`
+	Failures int          `xml:"failures,attr"`
+	Suites   []junitSuite `xml:"testsuite"`
+}
+
+type junitSuite struct {
+	Name     string      `xml:"name,attr"`
+	Tests    int         `xml:"tests,attr"`
+	Failures int         `xml:"failures,attr"`
+	Cases    []junitCase `xml:"testcase"`
+}
+
+type junitCase struct {
+	Name    string        `xml:"name,attr"`
+	Time    string        `xml:"time,attr"`
+	Failure *junitFailure `xml:"failure,omitempty"`
+	Error   *junitFailure `xml:"error,omitempty"`
+}
+
+type junitFailure struct {
+	Message string `xml:"message,attr"`
+	Text    string `xml:",chardata"`
+}
+
+func junitXML(records []runnerRecord) ([]byte, error) {
+	suite := junitSuite{Name: "api-doc-mygo runner"}
+	for _, r := range records {
+		c := junitCase{Name: r.Name, Time: fmt.Sprintf("%.3f", r.Duration.Seconds())}
+		if r.Err != nil {
+			c.Error = &junitFailure{Message: r.Err.Error(), Text: r.Err.Error()}
+			suite.Failures++
+		} else if r.Failed > 0 {
+			c.Failure = &junitFailure{Message: strings.Join(r.Failures, "; "), Text: strings.Join(r.Failures, "\n")}
+			suite.Failures++
+		}
+		suite.Cases = append(suite.Cases, c)
+	}
+	suite.Tests = len(suite.Cases)
+	doc := junitSuites{Tests: suite.Tests, Failures: suite.Failures, Suites: []junitSuite{suite}}
+	return xml.MarshalIndent(doc, "", "  ")
+}
+
+func (a *app) runnerRequests() []*Request {
+	col := a.currentCollection()
+	if col == nil {
+		return nil
+	}
+	return allRequests(col)
+}
+
+func (a *app) runnerSelectedRequests() []*Request {
+	var out []*Request
+	for _, r := range a.runnerRequests() {
+		if a.runnerSelected[r.ID] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func (a *app) initRunnerSelection() {
+	if a.runnerSelected == nil {
+		a.runnerSelected = map[string]bool{}
+	}
+	for _, r := range a.runnerRequests() {
+		if _, ok := a.runnerSelected[r.ID]; !ok {
+			a.runnerSelected[r.ID] = true
+		}
+	}
+}
+
+func (a *app) startRunner(onlyFailed bool) {
+	if a.runnerRunning {
+		return
+	}
+	var reqs []*Request
+	if onlyFailed {
+		failed := map[string]bool{}
+		for _, rec := range a.runnerRecords {
+			if !rec.ok() {
+				failed[rec.ReqID] = true
+			}
+		}
+		for _, r := range a.runnerRequests() {
+			if failed[r.ID] {
+				reqs = append(reqs, r)
+			}
+		}
+	} else {
+		reqs = a.runnerSelectedRequests()
+	}
+	if len(reqs) == 0 {
+		a.setStatus("没有选中的请求", true)
+		return
+	}
+	a.runnerRunning = true
+	a.runnerStopped = false
+	a.runnerTotal = len(reqs)
+	a.runnerDone = 0
+	a.runnerRecords = nil
+	ctx, cancel := context.WithCancel(context.Background())
+	a.runnerCancel = cancel
+	env := a.currentEnv()
+	run := func() {
+		defer func() {
+			apply := func() {
+				a.runnerRunning = false
+				a.runnerCancel = nil
+				a.setStatus(fmt.Sprintf("Runner 完成：%d 个请求", len(a.runnerRecords)), false)
+			}
+			a.runnerApply(apply)
+		}()
+		runnerVars := map[string]string{}
+		for _, r := range reqs {
+			select {
+			case <-ctx.Done():
+				return
+			default:
+			}
+			clone := r.clone()
+			for name, value := range runnerVars {
+				found := false
+				for i := range clone.Vars {
+					if clone.Vars[i].Name == name {
+						clone.Vars[i].Value, clone.Vars[i].Enabled = value, true
+						found = true
+					}
+				}
+				if !found {
+					clone.Vars = append(clone.Vars, KV{Name: name, Value: value, Enabled: true})
+				}
+			}
+			res := send(ctx, clone, env, a.client)
+			rec := runnerRecord{
+				Name: r.Name, Method: r.Method, URL: r.URL, ReqID: r.ID,
+				Status: res.Status, Duration: res.Duration, Passed: res.Passed,
+				Failed: res.Failed, Failures: append([]string(nil), res.Failures...), Err: res.Err,
+			}
+			for _, rule := range r.Extract {
+				if rule.Name == "" {
+					continue
+				}
+				value, ok := extractValue(res, rule)
+				if !ok {
+					rec.Failed++
+					rec.Failures = append(rec.Failures, "提取失败："+rule.Name)
+					continue
+				}
+				runnerVars[rule.Name] = value
+			}
+			a.runnerApply(func() {
+				a.runnerRecords = append(a.runnerRecords, rec)
+				a.runnerDone++
+			})
+			if rec.Err != nil || rec.Failed > 0 {
+				a.runnerApply(func() {
+					a.runnerStopped = true
+					a.setStatus("Runner 在失败项停止："+r.Name, true)
+				})
+				return
+			}
+		}
+	}
+	if a.win == nil {
+		run()
+		return
+	}
+	go run()
+}
+
+func (a *app) runnerApply(fn func()) {
+	if a.win != nil {
+		a.win.Update(fn)
+		return
+	}
+	fn()
+}
+
+func (a *app) stopRunner() {
+	if a.runnerCancel != nil {
+		a.runnerCancel()
+		a.runnerCancel = nil
+	}
+	if a.runnerRunning {
+		a.runnerStopped = true
+		a.runnerRunning = false
+		a.setStatus("Runner 已停止", false)
+	}
+}
+
+func extractValue(res *result, rule ExtractRule) (string, bool) {
+	if res == nil {
+		return "", false
+	}
+	if rule.Status {
+		return fmt.Sprint(res.Status), true
+	}
+	if rule.Header != "" {
+		for _, h := range res.Headers {
+			if strings.EqualFold(h.Name, rule.Header) {
+				return h.Value, true
+			}
+		}
+		return "", false
+	}
+	var v any
+	if json.Unmarshal([]byte(res.Body), &v) != nil {
+		return "", false
+	}
+	path := strings.Trim(strings.TrimSpace(rule.JSONPath), ".")
+	if path == "" {
+		return "", false
+	}
+	cur := v
+	for _, part := range strings.Split(path, ".") {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return "", false
+		}
+		cur, ok = m[part]
+		if !ok {
+			return "", false
+		}
+	}
+	switch x := cur.(type) {
+	case string:
+		return x, true
+	case nil:
+		return "", false
+	default:
+		b, _ := json.Marshal(x)
+		return string(b), true
+	}
+}

@@ -29,6 +29,14 @@ type Assertion struct {
 	Expr string `yaml:"expr"`
 }
 
+// ExtractRule pulls a value out of a response into a runner variable.
+type ExtractRule struct {
+	Name     string `yaml:"name" json:"name"`
+	JSONPath string `yaml:"json,omitempty" json:"json,omitempty"`
+	Header   string `yaml:"header,omitempty" json:"header,omitempty"`
+	Status   bool   `yaml:"status,omitempty" json:"status,omitempty"`
+}
+
 // authDefaults is the collection-level auth copied into requests. It is
 // runtime-only: requests with auth: inherit apply it without rewriting YAML.
 type authDefaults struct {
@@ -85,6 +93,7 @@ type Request struct {
 	EncodeURL       *bool
 	Examples        []responseExample
 	Mock            *mockRule
+	Extract         []ExtractRule
 	DefaultHeaders  []KV
 	DefaultAuth     *authDefaults
 	DiskHash        string

@@ -290,6 +290,8 @@ func loadRequestFile(path, folderPath, root string) *Request {
 	extraYAML(rf.Extra, "assert", &asserts)
 	var mock mockRule
 	hasMock := extraYAML(rf.Extra, "mock", &mock)
+	var extracts []ExtractRule
+	extraYAML(rf.Extra, "extract", &extracts)
 
 	r := &Request{
 		ID:         relID(path, root),
@@ -346,6 +348,7 @@ func loadRequestFile(path, folderPath, root string) *Request {
 	if hasMock {
 		r.Mock = &mock
 	}
+	r.Extract = extracts
 	if b, err := os.ReadFile(path); err == nil {
 		r.DiskHash = fileHash(b)
 	}
@@ -433,6 +436,7 @@ func saveRequest(c *collection, r *Request) error {
 	if r.Mock != nil {
 		rf.Extra["mock"] = r.Mock
 	}
+	rf.Extra["extract"] = r.Extract
 	if err := explorer.WriteRequest(path, rf); err != nil {
 		return err
 	}

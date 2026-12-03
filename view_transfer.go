@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -36,8 +37,14 @@ func (a *app) transferDialog(c *ui.Context) {
 				a.transferMode = "导入"
 			}
 			ui.Text(c, "支持 Postman v2 JSON、OpenAPI 3 JSON/YAML；脚本与断言不导入，会在结果里提示。").FontSize(11).TextColor(t.TextMuted)
-			ui.TextInput(c, &a.transferPath).Placeholder("/path/to/postman.json 或 openapi.yaml").Width(480).Label("导入文件路径")
+			ui.TextInput(c, &a.transferPath).Placeholder("Postman/Insomnia/OpenAPI/Bruno 文件或集合目录").Width(480).Label("导入文件路径")
 			ui.TextInput(c, &a.transferFolder).Placeholder("目标分组（留空为集合根）").Width(280).Label("导入目标分组")
+			format := a.importFormat
+			if format == "" {
+				format = "自动识别"
+			}
+			ui.Select(c, &format, []string{"自动识别", "Postman", "Insomnia", "OpenAPI", "Bruno", "集合包"}).Width(140).Label("导入格式")
+			a.importFormat = format
 			if ui.PrimaryButton(c, "开始导入").Label("开始导入文件").Clicked() {
 				a.runImport(col)
 			}
@@ -71,18 +78,56 @@ func (a *app) runImport(col *collection) {
 		a.transferMsg = "请填写文件路径"
 		return
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		a.transferMsg = err.Error()
-		return
-	}
 	folder := strings.Trim(strings.TrimSpace(a.transferFolder), "/")
-	lower := strings.ToLower(path) + " " + strings.ToLower(string(data[:min(len(data), 512)]))
+	info, statErr := os.Stat(path)
 	var rep importReport
-	if strings.Contains(lower, "openapi") || strings.Contains(lower, "swagger") {
-		rep, err = importOpenAPI(col, folder, data)
-	} else {
-		rep, err = importPostman(col, folder, data)
+	var err error
+	switch {
+	case statErr == nil && info.IsDir() && a.importFormat == "集合包":
+		dest, ierr := importCollectionPackage(filepath.Dir(col.Dir), path, "")
+		if ierr != nil {
+			a.transferMsg = ierr.Error()
+			return
+		}
+		if nc, lerr := loadCollection(dest); lerr == nil {
+			a.collections = append(a.collections, nc)
+			a.activeCol = len(a.collections) - 1
+			a.transferMsg = "已导入集合包 " + dest
+			a.setStatus(a.transferMsg, false)
+		}
+		return
+	case statErr == nil && info.IsDir():
+		rep, err = importBruno(col, folder, path)
+	case statErr == nil && a.importFormat == "集合包":
+		a.transferMsg = "集合包需要选择包含 opencollection.yml 的目录"
+		return
+	default:
+		data, rerr := os.ReadFile(path)
+		if rerr != nil {
+			a.transferMsg = rerr.Error()
+			return
+		}
+		lower := strings.ToLower(path) + " " + strings.ToLower(string(data[:min(len(data), 512)]))
+		switch {
+		case a.importFormat == "Insomnia" || (a.importFormat == "自动识别" && strings.Contains(lower, "insomnia")):
+			rep, err = importInsomnia(col, folder, data)
+		case a.importFormat == "Bruno" || (a.importFormat == "自动识别" && strings.HasSuffix(strings.ToLower(path), ".bru")):
+			r, perr := parseBru(data)
+			if perr != nil {
+				err = perr
+			} else {
+				r.Folder = folder
+				if werr := writeImportedRequest(col, r); werr != nil {
+					err = werr
+				} else {
+					rep.Requests = 1
+				}
+			}
+		case a.importFormat == "OpenAPI" || (a.importFormat == "自动识别" && (strings.Contains(lower, "openapi") || strings.Contains(lower, "swagger"))):
+			rep, err = importOpenAPI(col, folder, data)
+		default:
+			rep, err = importPostman(col, folder, data)
+		}
 	}
 	if err != nil {
 		a.transferMsg = err.Error()
