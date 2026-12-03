@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -13,8 +14,9 @@ import (
 	"api-doc-mygo/internal/mcp"
 )
 
-// mcpToolCount is the W17 target: 30 base tools plus the extended set.
-const mcpToolCount = 39
+// mcpToolCount is the number of registered tools. It is asserted by tests so a
+// tool added without updating this constant (and the panel text) fails loudly.
+const mcpToolCount = 40
 
 func mcpProp(typ, desc string) map[string]any {
 	return map[string]any{"type": typ, "description": desc}
@@ -160,6 +162,63 @@ func docMap(d *mdDoc) map[string]any {
 	return map[string]any{"id": d.ID, "name": d.Name, "folder": d.Folder, "path": d.Path, "content": d.Content}
 }
 
+// docSlice returns a document, optionally a line window or just its heading
+// outline. Long documents exceed what an agent can usefully read at once, and
+// a client that gets the whole file either truncates it or burns its context.
+func docSlice(d *mdDoc, startLine, maxLines int, outlineOnly bool) map[string]any {
+	lines := strings.Split(d.Content, "\n")
+	total := len(lines)
+	out := map[string]any{
+		"id": d.ID, "name": d.Name, "folder": d.Folder, "path": d.Path, "totalLines": total,
+	}
+	if outlineOnly {
+		out["outline"] = docOutline(lines)
+		return out
+	}
+	if startLine <= 0 {
+		startLine = 1
+	}
+	if startLine > total {
+		startLine = total
+	}
+	end := total
+	if maxLines > 0 && startLine-1+maxLines < total {
+		end = startLine - 1 + maxLines
+	}
+	window := lines[startLine-1 : end]
+	out["startLine"] = startLine
+	out["endLine"] = end
+	out["content"] = strings.Join(window, "\n")
+	out["truncated"] = end < total
+	return out
+}
+
+// docOutline lists markdown headings with their line numbers, so an agent can
+// ask for the exact section it needs instead of guessing.
+func docOutline(lines []string) []map[string]any {
+	var out []map[string]any
+	inFence := false
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "```") {
+			inFence = !inFence
+			continue
+		}
+		if inFence || !strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		level := 0
+		for level < len(trimmed) && trimmed[level] == '#' {
+			level++
+		}
+		if level > 6 || level >= len(trimmed) || trimmed[level] != ' ' {
+			continue
+		}
+		out = append(out, map[string]any{"line": i + 1, "level": level, "title": strings.TrimSpace(trimmed[level:])})
+	}
+	return out
+}
+
 func (a *app) mcpCollection(name string) (*collection, error) {
 	if name == "" {
 		c := a.currentCollection()
@@ -303,7 +362,12 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(out)
 		}),
-		read("get_doc", "读取文档内容", "read", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
+		read("get_doc", "读取文档内容（支持分段与标题大纲）", "read", mcpSchema(map[string]any{
+			"collection": collection, "id": id,
+			"startLine": mcpProp("number", "起始行，从 1 开始；留空从头读"),
+			"maxLines":  mcpProp("number", "最多读取行数；留空读全文"),
+			"outline":   mcpProp("boolean", "只返回标题大纲"),
+		}, "id"), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
@@ -312,7 +376,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			return mcpJSON(docMap(d))
+			return mcpJSON(docSlice(d, mcpArgInt(args, "startLine"), mcpArgInt(args, "maxLines"), mcpArgBool(args, "outline")))
 		}),
 		read("list_environments", "列出环境", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
@@ -552,6 +616,43 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"id": d.ID, "updated": true})
+		}),
+		write("save_doc_image", "把 base64 图片写入 assets/ 并插入 Markdown 引用", "write", mcpSchema(map[string]any{
+			"collection": collection, "id": id,
+			"data":   mcpProp("string", "图片 base64（可带 data:image/png;base64, 前缀）"),
+			"alt":    mcpProp("string", "替代文字"),
+			"append": mcpProp("boolean", "追加到文末；false 只保存文件"),
+		}, "id", "data"), func(args map[string]any) (string, error) {
+			if err := a.requireWritable(); err != nil {
+				return "", err
+			}
+			c, err := a.mcpCollection(mcpArgString(args, "collection"))
+			if err != nil {
+				return "", err
+			}
+			d, err := a.mcpDoc(c, mcpArgString(args, "id"))
+			if err != nil {
+				return "", err
+			}
+			data, err := decodeImageArg(mcpArgString(args, "data"))
+			if err != nil {
+				return "", err
+			}
+			link, err := saveDocImage(c, d, data, mcpArgString(args, "alt"))
+			if err != nil {
+				return "", err
+			}
+			if mcpArgBool(args, "append") {
+				if !strings.HasSuffix(d.Content, "\n") {
+					d.Content += "\n"
+				}
+				d.Content += "\n" + link + "\n"
+				if err := saveDoc(c, d); err != nil {
+					return "", err
+				}
+			}
+			a.mcpReload(c)
+			return mcpJSON(map[string]any{"id": d.ID, "link": link, "appended": mcpArgBool(args, "append")})
 		}),
 		write("delete_doc", "把文档移入回收站", "write", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
@@ -860,4 +961,24 @@ func (a *app) mcpStream(c *collection, r *Request) map[string]any {
 		out["error"] = res.Err.Error()
 	}
 	return out
+}
+
+// decodeImageArg accepts a bare base64 payload or a data: URL, and rejects an
+// empty or malformed one before anything is written to the collection.
+func decodeImageArg(raw string) ([]byte, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, fmt.Errorf("缺少图片数据")
+	}
+	if i := strings.Index(raw, ","); strings.HasPrefix(raw, "data:") && i > 0 {
+		raw = raw[i+1:]
+	}
+	data, err := base64.StdEncoding.DecodeString(raw)
+	if err != nil {
+		return nil, fmt.Errorf("图片 base64 解析失败：%w", err)
+	}
+	if len(data) == 0 {
+		return nil, fmt.Errorf("图片数据为空")
+	}
+	return data, nil
 }

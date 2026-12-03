@@ -41,6 +41,7 @@ func main() {
 	collectionsFlag := flag.String("collection", "", "集合目录，多个用逗号分隔；留空用内置示例集合")
 	envFlag := flag.String("env", "", "启动时选中的环境名")
 	noMockFlag := flag.Bool("no-mock", false, "不自动启动内置 Mock 服务")
+	noWatchFlag := flag.Bool("no-watch", false, "不监听集合目录的外部改动")
 	mdEditorFlag := flag.Bool("md-editor", false, "启动 MD 富文本编辑器可行性实验窗口（富文本/源码/预览三模式）")
 	mdModeFlag := flag.String("md-mode", "rich", "实验窗口初始模式：rich / source / preview（preview 含 Mermaid 图表）")
 	urlHighlightFlag := flag.Bool("url-highlight", true, "请求地址栏使用可编辑的 {{var}} 行内高亮实验组件")
@@ -204,6 +205,11 @@ func main() {
 		}
 		a.win = mygo.NewWindow(appWindowOptions(*titlebarFlag, ui.View(a.view)))
 		installWindowIcon(a.win)
+		// Follow the active root for external edits once the app is running;
+		// WatchFiles needs a live app, so it cannot start before this point.
+		if col := a.currentCollection(); col != nil && !*noWatchFlag {
+			a.startFileWatch(col)
+		}
 		// GTK can drop an icon set before the first frame; set it again once
 		// the native window is ready so the taskbar gets it on every platform.
 		a.win.OnReadyToShow(func() {

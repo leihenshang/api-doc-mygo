@@ -77,8 +77,9 @@ func TestSplitSettingsApplyImmediately(t *testing.T) {
 
 func TestAboutCheckUpdatesWithoutFeed(t *testing.T) {
 	a := testApp()
+	a.prefs.UpdateRepo = ""
 	a.checkUpdates()
-	if !strings.Contains(a.aboutStatus, "未启用更新源") {
+	if !strings.Contains(a.aboutStatus, "更新仓库不可用") {
 		t.Fatalf("about status = %q", a.aboutStatus)
 	}
 }

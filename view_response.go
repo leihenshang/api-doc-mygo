@@ -187,6 +187,17 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			ui.Text(c, body).Font("monospace").FontSize(12).Selectable()
 		case 1:
 			kvTable(c, res.Headers)
+			// gRPC splits metadata into headers (sent before the body) and
+			// trailers (sent at the end); showing both is what makes a failed
+			// call diagnosable, since servers put the reason in trailers.
+			if len(res.RespHeaders) > 0 {
+				ui.Text(c, "gRPC 响应头").FontSize(11).Bold().PaddingY(4)
+				kvTable(c, res.RespHeaders)
+			}
+			if len(res.Trailers) > 0 {
+				ui.Text(c, "gRPC Trailer").FontSize(11).Bold().PaddingY(4)
+				kvTable(c, res.Trailers)
+			}
 		case 2:
 			ui.Column(c).Gap(6).Children(func() {
 				if res.ScriptErr != "" {

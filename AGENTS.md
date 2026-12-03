@@ -17,8 +17,16 @@
   `{{var}}` 替换、真实发送、断言、JSON 响应查看、MD 文档编辑、托盘与无边框标题栏。
 - 没有集合启动是**正常路径**：`demoCollection()` + 内置 Mock 保证窗口有内容可画，不要改成报错退出。
 - 同步（P 系列）走 `internal/syncing`（线协议客户端、口令/PAT 密文）与 `internal/syncindex`
-  （uid↔path 的 sqlite 缓存）；引擎在 `sync_engine.go`/`sync_payload.go`，`.sync.json` 与桌面
-  客户端同字段。同步只落地 group/api/doc/环境变量，example 与字段字典不在范围内。
+  （uid↔path + name/url/method 的 sqlite 缓存）；引擎在 `sync_engine.go`/`sync_payload.go`，
+  `.sync.json` 与桌面客户端同字段。落地 group/api/doc/环境变量/全局变量/defaults/字段字典；
+  example 与文档资源不在范围内。
+- 只读镜像：全局变量（globals.yml）、defaults（清单 defaults）、接口生命周期（meta.status/version/
+  deprecated_at）都由服务端权威，客户端只拉不推；`saveRequest` 必须原样保留 meta 三键。
+- 文档：`field_mappings.yml` 为项目字段字典（P09/W25）；`docgen.go` 从请求生成接口文档；
+  `markdown_html.go` 负责 HTML 导出与图片内联（PDF 未做）。
+- 外部改动：`watch.go` 监听当前根（`-no-watch` 关闭），按内容哈希区分自写与外部编辑。
+- MCP：`cmd/mcpserver` 是只读 stdio 服务，与桌面端共用 `internal/mcp`；写操作只在桌面端，
+  授权按工具组（一次/15 分钟/始终）。
 
 ## 上游资料与 skills（先查再猜 API）
 

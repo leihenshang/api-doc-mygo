@@ -57,6 +57,10 @@ type Settings struct {
 	MCPConsentDisabled bool     `json:"mcpConsentDisabled"`
 	MCPGroups          []string `json:"mcpGroups"`
 	MCPAllow           []string `json:"mcpAllow"`
+	// MCPAlwaysGroups are tool groups the user chose to trust permanently.
+	// The 15-minute grants are session-only and live in memory, so a restart
+	// always returns to asking.
+	MCPAlwaysGroups []string `json:"mcpAlwaysGroups,omitempty"`
 
 	MockDirs    []string `json:"mockDirs"`
 	MockEnabled bool     `json:"mockEnabled"`

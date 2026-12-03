@@ -1,7 +1,7 @@
 package main
 
 import (
-	"html"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,15 +21,12 @@ func docExportMarkdown(t *tab) string {
 	return t.Doc.Content
 }
 
-func docExportHTML(title, markdown string) string {
-	var b strings.Builder
-	b.WriteString("<!doctype html><html><head><meta charset=\"utf-8\"><title>")
-	b.WriteString(html.EscapeString(title))
-	b.WriteString("</title><style>body{max-width:900px;margin:40px auto;font:16px/1.7 system-ui,sans-serif;padding:0 20px}pre{background:#f6f8fa;padding:12px;border-radius:6px;overflow:auto}code{font-family:ui-monospace,monospace}</style></head><body>")
-	b.WriteString("<pre>")
-	b.WriteString(html.EscapeString(markdown))
-	b.WriteString("</pre></body></html>")
-	return b.String()
+// docExportHTML renders the document as a self-contained HTML file. Local
+// images are inlined as data URIs, so the file still shows them after it is
+// copied to another machine or opened without the collection.
+func docExportHTML(title, markdown, docDir string) (string, int) {
+	markdown, inlined := inlineLocalImages(markdown, docDir)
+	return docHTMLDocument(title, markdownToHTML(markdown)), inlined
 }
 
 func (a *app) exportDoc() {
@@ -49,12 +46,21 @@ func (a *app) exportDoc() {
 		return
 	}
 	content := markdown
+	inlined := 0
 	if strings.EqualFold(filepath.Ext(path), ".html") {
-		content = docExportHTML(t.Doc.Name, markdown)
+		docDir := filepath.Dir(filepath.Join(t.Req.Root, filepath.FromSlash(t.Doc.Path)))
+		if c := a.currentCollection(); c != nil && c.Dir != "" {
+			docDir = filepath.Dir(filepath.Join(c.Dir, filepath.FromSlash(t.Doc.Path)))
+		}
+		content, inlined = docExportHTML(t.Doc.Name, markdown, docDir)
 	}
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		a.setStatus(err.Error(), true)
 		return
 	}
-	a.setStatus("已导出文档 "+filepath.Base(path), false)
+	msg := "已导出文档 " + filepath.Base(path)
+	if inlined > 0 {
+		msg += fmt.Sprintf("（内联 %d 张图片）", inlined)
+	}
+	a.setStatus(msg, false)
 }

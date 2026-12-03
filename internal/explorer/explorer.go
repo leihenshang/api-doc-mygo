@@ -29,6 +29,7 @@ type (
 	EnvFile         = share.EnvFile
 	EnvVar          = share.EnvVar
 	SecretsFile     = share.SecretsFile
+	Defaults        = share.Defaults
 )
 
 // ReadManifest reads opencollection.yml.

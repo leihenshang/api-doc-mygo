@@ -19,7 +19,7 @@ func TestAboutDialogShowsUpdateAndLicense(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !strings.Contains(a.aboutStatus, "未启用更新源") {
+	if !strings.Contains(a.aboutStatus, "更新仓库不可用") {
 		t.Fatalf("update status = %q", a.aboutStatus)
 	}
 }

@@ -90,3 +90,72 @@ func TestNormalizePath(t *testing.T) {
 		}
 	}
 }
+
+// The search columns make a URL or method query work without walking the tree:
+// a 1000-entry index answers by SQL only.
+func TestSearchAllMatchesURLAndMethod(t *testing.T) {
+	idx, err := OpenFile(filepath.Join(t.TempDir(), "index.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer idx.Close()
+
+	entries := make([]Entry, 0, 1000)
+	for i := 0; i < 1000; i++ {
+		entries = append(entries, Entry{
+			UID:  fmt.Sprintf("u-%04d", i),
+			Path: fmt.Sprintf("组%d/请求%04d.yml", i%20, i),
+			Kind: "api", Name: fmt.Sprintf("请求 %04d", i),
+			Method: "GET", URL: fmt.Sprintf("https://api.example.com/v1/items/%d", i),
+		})
+	}
+	entries = append(entries, Entry{UID: "post-1", Path: "写/创建.yml", Kind: "api", Name: "创建", Method: "POST", URL: "https://api.example.com/v1/items"})
+	if _, err := idx.Rebuild(entries); err != nil {
+		t.Fatal(err)
+	}
+
+	hits, err := idx.SearchAll("/v1/items/777", 10)
+	if err != nil || len(hits) != 1 || hits[0].UID != "u-0777" {
+		t.Fatalf("url search = %+v err=%v", hits, err)
+	}
+	hits, err = idx.SearchAll("POST", 10)
+	if err != nil || len(hits) != 1 || hits[0].UID != "post-1" {
+		t.Fatalf("method search = %+v err=%v", hits, err)
+	}
+	hits, _ = idx.SearchAll("请求 0999", 10)
+	if len(hits) != 1 || hits[0].Name != "请求 0999" {
+		t.Errorf("name search = %+v", hits)
+	}
+	if hits, _ := idx.SearchAll("  ", 10); len(hits) != 0 {
+		t.Errorf("blank query returned %+v", hits)
+	}
+}
+
+// An index written before the search columns existed is migrated in place
+// rather than forcing a rebuild of every root on first launch.
+func TestOldIndexMigratesSearchColumns(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	idx, err := OpenFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an old file: drop the new columns.
+	for _, col := range []string{"name", "method", "url"} {
+		if _, err := idx.db.Exec(`ALTER TABLE entries DROP COLUMN ` + col); err != nil {
+			t.Fatalf("drop %s: %v", col, err)
+		}
+	}
+	idx.Close()
+
+	again, err := OpenFile(path)
+	if err != nil {
+		t.Fatalf("reopen old index: %v", err)
+	}
+	defer again.Close()
+	if err := again.Put(Entry{UID: "a", Path: "a.yml", Kind: "api", Name: "A", URL: "https://x/a"}); err != nil {
+		t.Fatalf("put after migration: %v", err)
+	}
+	if hits, _ := again.SearchAll("https://x/a", 5); len(hits) != 1 {
+		t.Errorf("search after migration = %+v", hits)
+	}
+}

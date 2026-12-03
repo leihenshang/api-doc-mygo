@@ -5,9 +5,11 @@ package mcp
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -39,6 +41,9 @@ type AuditEntry struct {
 	DurationMs int64          `json:"durationMs"`
 }
 
+// auditRotateBytes is the size at which the JSONL audit file is rotated.
+const auditRotateBytes = 2 << 20
+
 // AuditLog stores recent calls in memory and appends JSONL to path.
 type AuditLog struct {
 	mu      sync.Mutex
@@ -68,6 +73,13 @@ func (l *AuditLog) Record(e AuditEntry) {
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return
+	}
+	// Rotate at 2 MB: a long-running MCP session can log thousands of calls,
+	// and an audit file nobody can open is not an audit. One previous file is
+	// kept (path.1) — enough to cover "what happened just before".
+	if fi, err := os.Stat(path); err == nil && fi.Size() > auditRotateBytes {
+		_ = os.Remove(path + ".1")
+		_ = os.Rename(path, path+".1")
 	}
 	b, err := json.Marshal(e)
 	if err != nil {
@@ -467,4 +479,44 @@ func SaveConfig(path string, c Config) error {
 
 func (s *Server) String() string {
 	return fmt.Sprintf("mcp tools=%d readonly=%v", len(s.Tools()), s.ReadOnly)
+}
+
+// ServeStdio runs the JSON-RPC loop over a reader/writer pair, one message per
+// line. It is what a standalone `mcpserver` process uses: same server, same
+// tool handlers, no HTTP listener and no browser-origin concerns.
+func (s *Server) ServeStdio(r io.Reader, w io.Writer) error {
+	sc := bufio.NewScanner(r)
+	// Tool arguments can carry a document body or a base64 image; the default
+	// 64 KB scanner limit is far too small for either.
+	sc.Buffer(make([]byte, 0, 64*1024), 16<<20)
+	enc := json.NewEncoder(w)
+	for sc.Scan() {
+		line := bytes.TrimSpace(sc.Bytes())
+		if len(line) == 0 {
+			continue
+		}
+		var req rpcRequest
+		if err := json.Unmarshal(line, &req); err != nil {
+			_ = enc.Encode(rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "parse error"}})
+			continue
+		}
+		// Notifications carry no id and get no reply.
+		if req.ID == nil {
+			if req.Method != "" {
+				_, _ = s.call(req)
+			}
+			continue
+		}
+		result, rerr := s.call(req)
+		resp := rpcResponse{JSONRPC: "2.0", ID: req.ID}
+		if rerr != nil {
+			resp.Error = rerr
+		} else {
+			resp.Result = result
+		}
+		if err := enc.Encode(resp); err != nil {
+			return err
+		}
+	}
+	return sc.Err()
 }

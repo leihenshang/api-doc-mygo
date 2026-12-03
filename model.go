@@ -128,10 +128,16 @@ type Request struct {
 	// RespDoc is the response-side documentation (type/sample/content type)
 	// stored in the file's top-level respdoc block, shared with the desktop
 	// client so both read the same bytes.
-	RespDoc        *respDoc
-	DefaultHeaders []KV
-	DefaultAuth    *authDefaults
-	DiskHash       string
+	RespDoc *respDoc
+	// Lifecycle metadata is owned by the server: mygo shows it and never pushes
+	// it back, so a Web-side publish or deprecation is not undone by a desktop
+	// save. Status 1=draft 2=published 3=deprecated; empty means no opinion.
+	LifecycleStatus int
+	Version         string
+	DeprecatedAt    string
+	DefaultHeaders  []KV
+	DefaultAuth     *authDefaults
+	DiskHash        string
 }
 
 // mdDoc is a Markdown document inside a collection, mirroring api-doc-go's
@@ -223,6 +229,8 @@ type result struct {
 	Code        string   // gRPC status code
 	Messages    []string // server-stream messages
 	Stream      bool
+	Trailers    []KV // gRPC trailer metadata, shown after the body
+	RespHeaders []KV // gRPC response header metadata
 
 	// Root/RootName/ReqID/ReqName identify what produced the result. History
 	// is written to one file for every root, so each row must carry its root

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -109,6 +110,8 @@ func (a *app) sendGRPC(ctx context.Context, r *Request, env *environment) *resul
 	res.Duration = rpc.Duration
 	res.Messages = rpc.Messages
 	res.Stream = stream
+	res.Trailers = metaKVs(rpc.Trailers)
+	res.RespHeaders = metaKVs(rpc.Headers)
 	return res
 }
 
@@ -117,4 +120,90 @@ func absAgainst(root, path string) string {
 		return path
 	}
 	return filepath.Join(root, filepath.FromSlash(path))
+}
+
+// metaKVs turns gRPC metadata into sorted rows for display. Sorting keeps the
+// panel stable between calls; map order is random and would make identical
+// responses look different.
+func metaKVs(m map[string]string) []KV {
+	if len(m) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]KV, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, KV{Name: k, Value: m[k], Enabled: true})
+	}
+	return out
+}
+
+// grpcurlCommand renders the equivalent grpcurl invocation. It is the fastest
+// way to hand a failing call to someone else, and it does not need this app.
+func grpcurlCommand(r *Request) string {
+	if r == nil || r.GRPC == nil {
+		return ""
+	}
+	service := strings.TrimSpace(r.GRPC.Service)
+	method := strings.TrimSpace(r.GRPC.Method)
+	full := strings.Trim(strings.TrimSuffix(service, "/")+"/"+strings.TrimPrefix(method, "/"), "/")
+	if service == "" || method == "" {
+		return ""
+	}
+	full = strings.ReplaceAll(full, "//", "/")
+	args := []string{"grpcurl"}
+	if r.GRPC.TLS == nil || r.GRPC.TLS.Mode == "" || r.GRPC.TLS.Mode == "none" {
+		args = append(args, "-plaintext")
+	} else {
+		if r.GRPC.TLS.InsecureSkipVerify {
+			args = append(args, "-insecure")
+		}
+		if r.GRPC.TLS.CA != "" {
+			args = append(args, "-cacert", r.GRPC.TLS.CA)
+		}
+		if r.GRPC.TLS.Cert != "" {
+			args = append(args, "-cert", r.GRPC.TLS.Cert, "-key", r.GRPC.TLS.Key)
+		}
+	}
+	if msg := strings.TrimSpace(r.GRPC.Message); msg != "" {
+		args = append(args, "-d", "'"+msg+"'")
+	}
+	for _, kv := range r.GRPC.Metadata {
+		if kv.Enabled && kv.Name != "" {
+			args = append(args, "-H", "'"+kv.Name+": "+kv.Value+"'")
+		}
+	}
+	args = append(args, r.GRPC.Target, full)
+	return strings.Join(args, " ")
+}
+
+// loadGRPCMethods compiles the proto and lists its RPCs. Compiling on demand
+// (rather than every frame) keeps the request pane cheap, and a compile error
+// is reported where the user can fix it.
+func (a *app) loadGRPCMethods(r *Request) {
+	if r == nil || r.GRPC == nil {
+		a.setStatus("当前不是 gRPC 请求", true)
+		return
+	}
+	root := r.Root
+	protoPath := absAgainst(root, r.GRPC.Proto)
+	if protoPath == "" {
+		a.setStatus("请先填写 proto 路径", true)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	l, err := grpcx.Load(ctx, protoPath, r.GRPC.Imports)
+	if err != nil {
+		a.grpcMethods = nil
+		a.grpcSchemaMsg = "编译 proto 失败：" + err.Error()
+		a.setStatus(a.grpcSchemaMsg, true)
+		return
+	}
+	a.grpcMethods = l.MethodNames()
+	a.grpcSchemaMsg = fmt.Sprintf("共 %d 个方法", len(a.grpcMethods))
+	a.setStatus(a.grpcSchemaMsg, false)
 }

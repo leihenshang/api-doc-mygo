@@ -87,6 +87,9 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 			if m.Item("请求设置…").Chosen() {
 				a.reqSettingsOpen = true
 			}
+			if m.Item("生成接口文档…").Chosen() {
+				a.openDocGen()
+			}
 			m.Separator()
 			if m.Item("撤销").Disabled(len(tab.undo) == 0).Chosen() {
 				a.undoActive()
@@ -200,9 +203,10 @@ func (a *app) urlInput(c *ui.Context, tab *tab) {
 	})
 }
 
-// varValueWithSource resolves a request-level variable first, then the
-// active environment, matching client.resolve's precedence. The source is
-// shown in the URL variable hover.
+// varValueWithSource resolves a request-level variable first, then the active
+// environment, then the collection's global mirror. Globals rank last on
+// purpose: a project value must be able to override a company-wide default.
+// The source is shown in the URL variable hover.
 func (a *app) urlParamTools(c *ui.Context, tab *tab) {
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "URL 与参数").FontSize(11).TextColor(c.Theme().TextMuted)
@@ -266,6 +270,11 @@ func (a *app) varValueWithSource(tab *tab, name string) (string, bool, string) {
 	if env := a.currentEnv(); env != nil {
 		if value, ok := env.value(name); ok {
 			return value, true, "环境 " + env.Name
+		}
+	}
+	if col := a.currentCollection(); col != nil {
+		if value, ok := a.globalValue(col, name); ok {
+			return value, true, "全局变量"
 		}
 	}
 	return "", false, "未定义"

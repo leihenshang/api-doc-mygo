@@ -153,6 +153,12 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 		if err := a.pushVariables(col, cl, &b, &rep); err != nil {
 			rep.Errors = append(rep.Errors, "推送变量失败："+err.Error())
 		}
+		if err := a.pushDocs(col, cl, &b, &rep); err != nil {
+			rep.Errors = append(rep.Errors, "推送文档失败："+err.Error())
+		}
+		if err := a.pushFieldMappings(col, cl, &b, &rep); err != nil {
+			rep.Errors = append(rep.Errors, "推送字段字典失败："+err.Error())
+		}
 	}
 	b.LastSync = time.Now()
 	rep.Cursor = b.Cursor
@@ -477,4 +483,138 @@ func (a *app) reloadCollectionQuiet(col *collection) {
 			return
 		}
 	}
+}
+
+// pushDocs sends markdown documents. DocSeq rides along because ordering is
+// part of the document: a teammate who reorders a chapter expects the same
+// order after pulling.
+func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep *syncReport) error {
+	if b.Pushed == nil {
+		b.Pushed = map[string]string{}
+	}
+	var ops []syncing.Op
+	hashes := map[string]string{}
+	for _, d := range allDocs(col) {
+		if d.ID == "" || strings.Contains(d.ID, "/") || strings.HasSuffix(d.ID, ".md") {
+			// No frontmatter uid: the ID is a relative path. Sync addresses
+			// documents by uid, and inventing one here would need a file rewrite
+			// that the next save performs anyway.
+			continue
+		}
+		hash := syncVarHash(d.ID, d.Content, strconv.Itoa(d.Seq), d.Name)
+		key := "doc:" + d.ID
+		hashes[key] = hash
+		if b.Pushed[key] == hash {
+			continue
+		}
+		p, err := json.Marshal(syncing.Payload{Title: d.Name, Content: d.Content, DocSeq: d.Seq})
+		if err != nil {
+			continue
+		}
+		ops = append(ops, syncing.Op{OpID: d.ID + ":doc", Op: "upsert", Type: "doc", UID: d.ID,
+			BaseRev: b.Revs[d.ID], Payload: p})
+	}
+	if len(ops) == 0 {
+		return nil
+	}
+	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: ops})
+	if err != nil {
+		return err
+	}
+	if b.Revs == nil {
+		b.Revs = map[string]int64{}
+	}
+	for _, res := range resp.Results {
+		uid := strings.TrimSuffix(res.OpID, ":doc")
+		switch res.Status {
+		case "ok":
+			rep.Pushed++
+			b.Pushed["doc:"+uid] = hashes["doc:"+uid]
+			if res.ItemRev > 0 {
+				b.Revs[uid] = res.ItemRev
+			}
+		case "conflict":
+			rep.Conflicts++
+			rep.Errors = append(rep.Errors, "文档冲突："+uid+" "+(res.Reason))
+		case "rejected":
+			rep.Rejected++
+			rep.Errors = append(rep.Errors, "文档被拒绝："+uid+" "+(res.Reason))
+		}
+	}
+	if resp.Cursor > b.Cursor {
+		b.Cursor = resp.Cursor
+	}
+	return nil
+}
+
+// pushFieldMappings sends the project dictionary. Rows are addressed by uid so
+// a rename of the field path is an update, not a duplicate.
+func (a *app) pushFieldMappings(col *collection, cl *syncing.Client, b *syncBinding, rep *syncReport) error {
+	if col == nil || col.Dir == "" {
+		return nil
+	}
+	items, err := loadFieldMappings(col.Dir)
+	if err != nil {
+		return err
+	}
+	if b.Pushed == nil {
+		b.Pushed = map[string]string{}
+	}
+	var ops []syncing.Op
+	hashes := map[string]string{}
+	present := map[string]bool{}
+	for _, fm := range items {
+		present[fm.UID] = true
+	}
+	// A row removed locally must be removed on the server too, or the next
+	// pull puts it straight back. Only rows this device pushed are deleted:
+	// another device's dictionary is not ours to prune.
+	for key := range b.Pushed {
+		uid, ok := strings.CutPrefix(key, "fm:")
+		if !ok || uid == "" || present[uid] {
+			continue
+		}
+		ops = append(ops, syncing.Op{OpID: uid + ":fm", Op: "delete", Type: "field_mapping", UID: uid})
+		delete(b.Pushed, key)
+	}
+	for _, fm := range items {
+		if fm.UID == "" {
+			continue
+		}
+		hash := syncVarHash(fm.UID, fm.Field, fm.Type, fm.Description)
+		key := "fm:" + fm.UID
+		hashes[key] = hash
+		if b.Pushed[key] == hash {
+			continue
+		}
+		p, err := json.Marshal(syncing.Payload{Field: fm.Field, FieldType: fm.Type, Description: fm.Description})
+		if err != nil {
+			continue
+		}
+		ops = append(ops, syncing.Op{OpID: fm.UID + ":fm", Op: "upsert", Type: "field_mapping", UID: fm.UID, Payload: p})
+	}
+	if len(ops) == 0 {
+		return nil
+	}
+	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: ops})
+	if err != nil {
+		return err
+	}
+	for _, res := range resp.Results {
+		uid := strings.TrimSuffix(res.OpID, ":fm")
+		switch res.Status {
+		case "ok":
+			rep.Pushed++
+			b.Pushed["fm:"+uid] = hashes["fm:"+uid]
+		case "conflict":
+			rep.Conflicts++
+		case "rejected":
+			rep.Rejected++
+			rep.Errors = append(rep.Errors, "字段字典被拒绝："+uid+" "+res.Reason)
+		}
+	}
+	if resp.Cursor > b.Cursor {
+		b.Cursor = resp.Cursor
+	}
+	return nil
 }

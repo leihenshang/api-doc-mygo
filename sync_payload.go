@@ -201,8 +201,28 @@ func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport) e
 		return a.applySyncEnv(col, it)
 	case "variable":
 		return a.applySyncVariable(col, it, rep)
+	case "defaults":
+		dp, err := payloadOf(it)
+		if err != nil {
+			return err
+		}
+		if err := a.applySyncDefaults(col, dp); err != nil {
+			return err
+		}
+		rep.Applied++
+		return nil
+	case "field_mapping":
+		fp, err := payloadOf(it)
+		if err != nil {
+			return err
+		}
+		if err := a.applySyncFieldMapping(col, it, fp); err != nil {
+			return err
+		}
+		rep.Applied++
+		return nil
 	default:
-		// example / field_mapping / defaults are outside this build's sync scope.
+		// example / doc assets are outside this build's sync scope.
 		rep.Skipped++
 		return nil
 	}
@@ -277,6 +297,8 @@ func (a *app) applySyncAPI(col *collection, it syncing.Item, rep *syncReport) er
 		if p.URL != "" {
 			r.URL = p.URL
 		}
+		// Lifecycle is server-owned: copy it down, never push it back.
+		applyLifecycle(r, p.ApiStatus, p.Version, p.DeprecatedAt)
 		applyRequestExtra(r, p.Extra)
 		if err := saveRequest(col, r); err != nil {
 			return fmt.Errorf("%s：%w", r.Name, err)
@@ -304,6 +326,7 @@ func (a *app) applySyncAPI(col *collection, it syncing.Item, rep *syncReport) er
 		r.Method = strings.ToUpper(p.Method)
 	}
 	r.URL = p.URL
+	applyLifecycle(r, p.ApiStatus, p.Version, p.DeprecatedAt)
 	applyRequestExtra(r, p.Extra)
 	if err := saveRequest(col, r); err != nil {
 		return err
@@ -429,7 +452,27 @@ func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncRepor
 		return err
 	}
 	if p.Scope == 3 {
-		rep.Skipped++ // global variables are a read-only mirror in this build
+		// Global variables are a read-only mirror: they live in globals.yml and
+		// rank below environment and request variables at send time.
+		if p.Redacted {
+			rep.Skipped++ // no plaintext permission: keep the local value
+			return nil
+		}
+		value := p.Value
+		if p.Secret && syncing.IsEncrypted(value) {
+			vault := syncing.NewVault(a.syncPassphrase)
+			plain, derr := vault.Decrypt(value)
+			if derr != nil {
+				rep.Errors = append(rep.Errors, "全局变量 "+p.Name+" 解密失败："+derr.Error())
+				return nil
+			}
+			value = plain
+		}
+		enabled := p.Enabled == nil || *p.Enabled
+		if err := upsertGlobal(col, KV{UID: it.UID, Name: p.Name, Value: value, Enabled: enabled, Secret: p.Secret}); err != nil {
+			return err
+		}
+		rep.Applied++
 		return nil
 	}
 	var env *environment
@@ -674,4 +717,100 @@ func createFolderForSync(c *collection, parent, name string) (string, error) {
 		return rel, nil
 	}
 	return "", err
+}
+
+// applySyncDefaults mirrors the project's shared request defaults. The server
+// is authoritative: this build never pushes them back, because merging two
+// independently edited header lists has no obvious correct answer and a wrong
+// merge silently changes every request in the project.
+func (a *app) applySyncDefaults(col *collection, p syncing.Payload) error {
+	if col == nil || col.Dir == "" {
+		return errors.New("集合没有目录")
+	}
+	raw := strings.TrimSpace(p.Defaults)
+	var d *explorer.Defaults
+	if raw != "" {
+		var parsed explorer.Defaults
+		if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+			return fmt.Errorf("公共参数解析失败：%w", err)
+		}
+		d = &parsed
+	}
+	path := filepath.Join(col.Dir, "opencollection.yml")
+	mf, err := explorer.ReadManifest(path)
+	if err != nil {
+		return fmt.Errorf("读 opencollection.yml: %w", err)
+	}
+	mf.Defaults = d
+	version := col.Version
+	if version == "" {
+		version = "1.0.0"
+	}
+	if err := explorer.WriteManifest(path, mf, version); err != nil {
+		return err
+	}
+	// Mirror the change into memory, including the clear case: a teammate
+	// deleting a default header must stop it from being sent here too.
+	col.DefaultHeaders = nil
+	col.DefaultAuth = nil
+	if d != nil {
+		col.DefaultHeaders = toKVs(d.Headers)
+		if au := d.Auth; au != nil {
+			col.DefaultAuth = &authDefaults{Type: au.Type, User: au.Username, Pass: au.Password, Token: au.Token, Key: au.Key, Value: au.Value, In: au.In}
+		}
+	}
+	setRequestDefaults(col)
+	return nil
+}
+
+// setRequestDefaults replaces (not merges) the inherited defaults on every
+// request, so clearing them locally clears them everywhere.
+func setRequestDefaults(col *collection) {
+	apply := func(r *Request) {
+		r.DefaultHeaders = col.DefaultHeaders
+		r.DefaultAuth = col.DefaultAuth
+	}
+	var walk func(*folder)
+	walk = func(f *folder) {
+		for _, r := range f.Requests {
+			apply(r)
+		}
+		for _, ch := range f.Children {
+			walk(ch)
+		}
+	}
+	for _, f := range col.Folders {
+		walk(f)
+	}
+	for _, r := range col.Requests {
+		apply(r)
+	}
+}
+
+// applySyncFieldMapping upserts or deletes one dictionary row. The file is
+// rewritten per item: a dictionary is small, and a partial write on crash would
+// leave rows the server thinks exist missing locally.
+func (a *app) applySyncFieldMapping(col *collection, it syncing.Item, p syncing.Payload) error {
+	if col == nil || col.Dir == "" {
+		return errors.New("集合没有目录")
+	}
+	items, err := loadFieldMappings(col.Dir)
+	if err != nil {
+		return err
+	}
+	if it.Op == "delete" || it.Deleted {
+		items = deleteFieldMapping(items, it.UID)
+		return saveFieldMappings(col.Dir, items)
+	}
+	field := strings.TrimSpace(p.Field)
+	if field == "" {
+		return nil
+	}
+	items, err = upsertFieldMapping(items, fieldMapping{
+		UID: it.UID, Field: field, Type: p.FieldType, Description: p.Description,
+	})
+	if err != nil {
+		return err
+	}
+	return saveFieldMappings(col.Dir, items)
 }

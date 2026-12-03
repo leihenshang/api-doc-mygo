@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -48,6 +49,24 @@ type Result struct {
 	Body     string
 	Duration time.Duration
 	Messages []string
+	// Headers and Trailers are the response metadata. Trailers arrive only
+	// after the stream ends, and servers put diagnostics there, so a caller
+	// that drops them hides exactly the information a failed call needs.
+	Headers  map[string]string
+	Trailers map[string]string
+}
+
+// metaToMap flattens gRPC metadata to one value per key. Multi-value keys keep
+// their values joined, which is what a user reading a response expects.
+func metaToMap(md metadata.MD) map[string]string {
+	if len(md) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(md))
+	for k, vals := range md {
+		out[k] = strings.Join(vals, ", ")
+	}
+	return out
 }
 
 var loadCache sync.Map
@@ -207,8 +226,10 @@ func Invoke(ctx context.Context, l *Loaded, methodName, reqJSON string, opts Opt
 	defer cancel()
 	path := "/" + string(m.Parent().FullName()) + "/" + string(m.Name())
 	start := time.Now()
-	err = conn.Invoke(ctx, path, in, out)
-	res := Result{Duration: time.Since(start), Code: status.Code(err).String()}
+	var hdr, trl metadata.MD
+	err = conn.Invoke(ctx, path, in, out, grpc.Header(&hdr), grpc.Trailer(&trl))
+	res := Result{Duration: time.Since(start), Code: status.Code(err).String(),
+		Headers: metaToMap(hdr), Trailers: metaToMap(trl)}
 	if err != nil {
 		res.Status = err.Error()
 		res.Body = fmt.Sprintf(`{"error":%q}`, err.Error())
@@ -267,8 +288,40 @@ func InvokeServerStream(ctx context.Context, l *Loaded, methodName, reqJSON stri
 		res.Messages = append(res.Messages, string(b))
 	}
 	res.Duration = time.Since(start)
+	// Header blocks until the server sends headers, so it is read after the
+	// request is sent: calling it before SendMsg deadlocks.
+	if hdr, err := stream.Header(); err == nil {
+		res.Headers = metaToMap(hdr)
+	}
+	res.Trailers = metaToMap(stream.Trailer())
 	res.Body = strings.Join(res.Messages, "\n")
 	return res, nil
+}
+
+// MethodNames lists every RPC in the loaded file set as "package.Service/Method",
+// sorted. The UI shows this as the schema so a user does not have to remember
+// the exact spelling of a method.
+func (l *Loaded) MethodNames() []string {
+	if l == nil {
+		return nil
+	}
+	// Load indexes each service by both its short and full name, so the same
+	// descriptor is visited twice; dedupe by the rendered path.
+	seen := map[string]bool{}
+	var out []string
+	for _, svc := range l.Services {
+		methods := svc.Methods()
+		for i := 0; i < methods.Len(); i++ {
+			name := string(svc.FullName()) + "/" + string(methods.Get(i).Name())
+			if seen[name] {
+				continue
+			}
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // Read imports a file only to keep os imported for callers that build paths

@@ -1,11 +1,9 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	"api-doc-mygo/internal/iconbutton"
 
@@ -23,6 +21,8 @@ func appModal(c *ui.Context, open *bool, body func()) {
 
 func (a *app) dialogs(c *ui.Context) {
 	a.envDialog(c)
+	a.fieldMapDialog(c)
+	a.docGenDialog(c)
 	a.mockPanel(c)
 	a.historyDialog(c)
 	a.trashDialog(c)
@@ -442,6 +442,9 @@ func (a *app) settingsAbout(c *ui.Context) {
 		if ui.Button(c, "检查更新").Label("检查更新").Clicked() {
 			a.checkUpdates()
 		}
+		if a.updateURL != "" && ui.Button(c, "打开发布页").Label("打开发布页").Clicked() {
+			a.openReleasePage()
+		}
 		if ui.Button(c, "复制仓库").Label("复制仓库地址").Clicked() {
 			mygo.Clipboard.WriteText(a.prefs.UpdateRepo)
 			a.setStatus("已复制仓库地址", false)
@@ -462,28 +465,6 @@ func splitList(s string) []string {
 		}
 	}
 	return out
-}
-
-func (a *app) checkUpdates() {
-	if !mygo.Updater.Enabled() {
-		a.aboutStatus = "当前构建未启用更新源；发布构建配置 P07 后可检查。"
-		a.setStatus(a.aboutStatus, false)
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	defer cancel()
-	update, err := mygo.Updater.Check(ctx)
-	if err != nil {
-		a.aboutStatus = "检查更新失败：" + err.Error()
-		a.setStatus(a.aboutStatus, true)
-		return
-	}
-	if update == nil {
-		a.aboutStatus = "已是最新版本。"
-	} else {
-		a.aboutStatus = "发现新版本：" + update.Version
-	}
-	a.setStatus(a.aboutStatus, false)
 }
 
 func (a *app) placeholderDialog(c *ui.Context) {
@@ -543,6 +524,7 @@ func (a *app) envDialog(c *ui.Context) {
 		env := col.Envs[a.envNames[col.Name]]
 		if env == nil {
 			ui.Text(c, "这个集合还没有环境；可在上方新建，或放 environments/dev.yml。").TextColor(t.TextMuted)
+			a.globalsSection(c, col)
 			return
 		}
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -635,20 +617,7 @@ func (a *app) envDialog(c *ui.Context) {
 				}
 			}
 		})
-		if len(col.Globals) > 0 {
-			ui.Text(c, "全局变量（只读镜像）").Bold().FontSize(12).PaddingY(4)
-			ui.Text(c, "来自集合根目录 globals.yml；界面不会写回，避免误改服务端全局配置。").FontSize(11).TextColor(t.TextMuted)
-			for _, v := range col.Globals {
-				ui.Row(c).Gap(8).Children(func() {
-					ui.Text(c, v.Name).Width(160).FontSize(12)
-					if v.Secret {
-						ui.Text(c, "••••••").Grow(1).FontSize(12).TextColor(t.TextMuted)
-					} else {
-						ui.Text(c, v.Value).Grow(1).FontSize(12).Selectable()
-					}
-				})
-			}
-		}
+		a.globalsSection(c, col)
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if ui.Button(c, "完成").Label("完成").Clicked() {
 				a.envOpen = false
@@ -1012,4 +981,32 @@ func indexOf(list []string, value string) int {
 		}
 	}
 	return -1
+}
+
+// globalsSection renders the read-only global variable mirror. It is separate
+// from the environment editor because a collection with no environments still
+// has globals, and the early return used to hide them.
+func (a *app) globalsSection(c *ui.Context, col *collection) {
+	t := c.Theme()
+	ui.Text(c, "全局变量（只读镜像）").Bold().FontSize(12).PaddingY(4)
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Textf(c, "来自集合根目录 globals.yml，共 %d 条；优先级低于环境与请求变量，界面不会写回。", len(col.Globals)).
+			FontSize(11).TextColor(t.TextMuted).Grow(1)
+		if ui.Button(c, "刷新").Label("刷新全局变量").Clicked() {
+			if err := a.reloadGlobals(col); err != nil {
+				a.setStatus("刷新全局变量失败："+err.Error(), true)
+			} else {
+				a.setStatus(fmt.Sprintf("已刷新全局变量，共 %d 条", len(col.Globals)), false)
+			}
+		}
+	})
+	for _, v := range col.Globals {
+		ui.Row(c).Gap(8).Children(func() {
+			ui.Text(c, v.Name).Width(160).FontSize(12)
+			ui.Text(c, globalDisplayValue(v)).Grow(1).FontSize(12).TextColor(t.TextMuted).Selectable()
+			if !v.Enabled {
+				ui.Text(c, "已停用").FontSize(10.5).TextColor(t.TextMuted)
+			}
+		})
+	}
 }

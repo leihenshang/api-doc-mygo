@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -50,6 +51,30 @@ func (a *app) grpcRequestPane(c *ui.Context, tab *tab) {
 					tab.Dirty = true
 				}
 			})
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				if ui.Button(c, "方法清单").Label("读取 gRPC 方法清单").Clicked() {
+					a.loadGRPCMethods(tab.Req)
+				}
+				if ui.Button(c, "复制 grpcurl").Label("复制 grpcurl 命令").Clicked() {
+					cmd := grpcurlCommand(tab.Req)
+					if cmd == "" {
+						a.setStatus("需要先填写服务与方法", true)
+					} else {
+						mygo.Clipboard.WriteText(cmd)
+						a.setStatus("已复制 grpcurl 命令", false)
+					}
+				}
+				if a.grpcSchemaMsg != "" {
+					ui.Text(c, a.grpcSchemaMsg).FontSize(11).TextColor(t.TextMuted)
+				}
+			})
+			if len(a.grpcMethods) > 0 {
+				ui.Scroll(c).MaxHeight(120).Border(1, t.Border).Padding(6).Children(func() {
+					for _, m := range a.grpcMethods {
+						ui.Text(c, m).Font("monospace").FontSize(11).Selectable()
+					}
+				})
+			}
 			ui.Text(c, "元数据").Bold().FontSize(12)
 			kvEditor(c, "metadata", &g.Metadata, tab, true)
 			ui.Text(c, "请求消息（protojson）").Bold().FontSize(12)

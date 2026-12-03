@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -144,8 +146,46 @@ func (a *app) mcpCollections() []*collection {
 	return out
 }
 
+// mcpGrantTTL is how long "允许 15 分钟" lasts. Long enough to do a batch of
+// edits, short enough that an unattended session does not stay writable.
+const mcpGrantTTL = 15 * time.Minute
+
+// mcpToolGroup resolves a tool's group from the registry, which is what the
+// grants are keyed by: trusting "write" should not also trust "send".
+func (a *app) mcpToolGroup(tool string) string {
+	if a.mcpSrv == nil {
+		return tool
+	}
+	for _, t := range a.mcpSrv.Tools() {
+		if t.Name == tool {
+			if t.Group == "" {
+				return "write"
+			}
+			return t.Group
+		}
+	}
+	return tool
+}
+
+// mcpGroupTrusted reports whether a write may skip the confirmation dialog:
+// permanently trusted groups, or a group granted in the last 15 minutes.
+func (a *app) mcpGroupTrusted(group string) bool {
+	for _, g := range a.prefs.MCPAlwaysGroups {
+		if g == group {
+			return true
+		}
+	}
+	if exp, ok := a.mcpGrants[group]; ok && time.Now().Before(exp) {
+		return true
+	}
+	return false
+}
+
 func (a *app) confirmMCP(tool string, args map[string]any) bool {
 	if a.prefs.MCPConsentDisabled {
+		return true
+	}
+	if a.mcpGroupTrusted(a.mcpToolGroup(tool)) {
 		return true
 	}
 	if a.win == nil {
@@ -156,6 +196,7 @@ func (a *app) confirmMCP(tool string, args map[string]any) bool {
 	a.win.Update(func() {
 		a.mcpConfirmOpen = true
 		a.mcpConfirmTool = tool
+		a.mcpConfirmGroup = a.mcpToolGroup(tool)
 		a.mcpConfirmArgs = string(raw)
 		a.mcpConfirmCh = ch
 		a.mcpConfirmDeadline = time.Now().Add(60 * time.Second)
@@ -181,6 +222,37 @@ func (a *app) answerMCPConfirm(ok bool) {
 	}
 	a.mcpConfirmOpen = false
 	a.mcpConfirmCh = nil
+}
+
+// answerMCPConfirmWithScope records the grant the user picked before answering.
+// "session" is the old behaviour (this call only); "15m" grants the group for
+// mcpGrantTTL; "always" persists the group in settings.
+func (a *app) answerMCPConfirmWithScope(ok bool, scope string) {
+	if ok && scope != "" && scope != "once" {
+		group := a.mcpConfirmGroup
+		if group == "" {
+			group = a.mcpToolGroup(a.mcpConfirmTool)
+		}
+		if scope == "always" {
+			found := false
+			for _, g := range a.prefs.MCPAlwaysGroups {
+				if g == group {
+					found = true
+					break
+				}
+			}
+			if !found {
+				a.prefs.MCPAlwaysGroups = append(a.prefs.MCPAlwaysGroups, group)
+				a.saveSettings()
+			}
+		} else if scope == "15m" {
+			if a.mcpGrants == nil {
+				a.mcpGrants = map[string]time.Time{}
+			}
+			a.mcpGrants[group] = time.Now().Add(mcpGrantTTL)
+		}
+	}
+	a.answerMCPConfirm(ok)
 }
 
 // mcpReload refreshes the tree after a tool writes files. In a live window the
@@ -259,4 +331,24 @@ func (a *app) mcpStatus() string {
 		return "错误：" + a.mcpErr
 	}
 	return "未启动"
+}
+
+// exportMCPAudit writes the audit log to a timestamped file in the user's home
+// directory. A save dialog would be nicer, but the audit is a debugging aid:
+// telling the user where the file is beats a modal they have to navigate.
+func (a *app) exportMCPAudit() (string, error) {
+	if a.mcpSrv == nil {
+		return "", errors.New("MCP 服务未启动")
+	}
+	text := a.mcpSrv.Audit.Export()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = os.TempDir()
+	}
+	name := fmt.Sprintf("api-doc-mygo-mcp-audit-%s.jsonl", time.Now().Format("20060102-150405"))
+	path := filepath.Join(home, name)
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		return "", err
+	}
+	return path, nil
 }

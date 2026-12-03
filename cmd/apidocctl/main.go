@@ -28,6 +28,7 @@ type requestDesc struct {
 
 type runResult struct {
 	Name     string `json:"name"`
+	Body     string `json:"body,omitempty"`
 	Method   string `json:"method"`
 	URL      string `json:"url"`
 	Status   int    `json:"status"`
@@ -42,10 +43,14 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
+	case "init":
+		os.Exit(cmdInit(os.Args[2:]))
 	case "list":
 		os.Exit(cmdList(os.Args[2:]))
 	case "run":
 		os.Exit(cmdRun(os.Args[2:]))
+	case "send":
+		os.Exit(cmdSend(os.Args[2:]))
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -56,7 +61,120 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: apidocctl <list|run> -collection DIR [flags]")
+	fmt.Fprintln(os.Stderr, "usage: apidocctl <init|list|run|send> [flags]")
+	fmt.Fprintln(os.Stderr, "  init -dir DIR [-name NAME]        创建最小集合（清单/环境/示例请求）")
+	fmt.Fprintln(os.Stderr, "  list -collection DIR [-filter S]  列出请求")
+	fmt.Fprintln(os.Stderr, "  send -collection DIR -request R   发送一个请求并打印响应")
+	fmt.Fprintln(os.Stderr, "  run  -collection DIR [-env E]     顺序执行并汇总")
+}
+
+// cmdInit creates the smallest collection that opens in the app: a manifest,
+// one environment and one request. Exit codes match the other subcommands:
+// 0 success, 1 the target already exists, 2 bad usage.
+func cmdInit(args []string) int {
+	fs := flag.NewFlagSet("init", flag.ContinueOnError)
+	dir := fs.String("dir", "", "要创建的集合目录")
+	name := fs.String("name", "", "集合名称，默认取目录名")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *dir == "" {
+		fmt.Fprintln(os.Stderr, "-dir is required")
+		return 2
+	}
+	abs, err := filepath.Abs(*dir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	manifest := filepath.Join(abs, "opencollection.yml")
+	if _, err := os.Stat(manifest); err == nil {
+		fmt.Fprintf(os.Stderr, "集合已存在：%s\n", abs)
+		return 1
+	}
+	collName := *name
+	if collName == "" {
+		collName = filepath.Base(abs)
+	}
+	if err := os.MkdirAll(filepath.Join(abs, "environments"), 0o755); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	write := func(rel, body string) error {
+		return os.WriteFile(filepath.Join(abs, filepath.FromSlash(rel)), []byte(body), 0o644)
+	}
+	if err := write("opencollection.yml", fmt.Sprintf("opencollection: 1.0.0\ninfo:\n  name: %s\n", collName)); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	if err := write("environments/dev.yml", "info:\n  name: dev\nvars:\n  - name: host\n    value: http://127.0.0.1:2027\n    enabled: true\n"); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	if err := write("示例请求.yml", "info:\n  name: 示例请求\n  type: http\n  seq: 1\nhttp:\n  method: GET\n  url: '{{host}}/echo'\n  params:\n    - name: source\n      value: apidocctl\n      enabled: true\n"); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	fmt.Println(abs)
+	return 0
+}
+
+// cmdSend sends exactly one request, prints the response and maps the outcome
+// to an exit code so a script can branch on it: 0 ok, 1 HTTP error, 2 usage.
+func cmdSend(args []string) int {
+	fs := flag.NewFlagSet("send", flag.ContinueOnError)
+	collection := fs.String("collection", "", "collection directory")
+	want := fs.String("request", "", "request name or relative path")
+	envName := fs.String("env", "", "environment name")
+	timeoutSec := fs.Int("timeout", 20, "timeout seconds")
+	showBody := fs.Bool("body", true, "print the response body")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *collection == "" || *want == "" {
+		fmt.Fprintln(os.Stderr, "-collection and -request are required")
+		return 2
+	}
+	reqs, err := scanRequests(*collection)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	vars := map[string]string{}
+	if *envName != "" {
+		if env, err := loadEnv(*collection, *envName); err == nil {
+			vars = env
+		} else {
+			fmt.Fprintln(os.Stderr, err)
+			return 2
+		}
+	}
+	var hit *requestDesc
+	for i := range reqs {
+		rel, _ := filepath.Rel(*collection, reqs[i].Path)
+		rel = filepath.ToSlash(rel)
+		if reqs[i].File.Info.Name == *want || rel == *want || strings.TrimSuffix(filepath.Base(rel), filepath.Ext(rel)) == *want {
+			hit = &reqs[i]
+			break
+		}
+	}
+	if hit == nil {
+		fmt.Fprintf(os.Stderr, "找不到请求：%s\n", *want)
+		return 1
+	}
+	client := &http.Client{Timeout: time.Duration(*timeoutSec) * time.Second}
+	res := sendOne(context.Background(), client, *hit, vars, *showBody)
+	if res.Error != "" {
+		fmt.Fprintf(os.Stderr, "%s %s: %s\n", res.Method, res.URL, res.Error)
+	}
+	fmt.Printf("%d %dms\n", res.Status, res.Duration)
+	if *showBody && res.Body != "" {
+		fmt.Println(res.Body)
+	}
+	if res.Status == 0 || res.Status >= 400 {
+		return 1
+	}
+	return 0
 }
 
 func scanRequests(root string) ([]requestDesc, error) {
@@ -163,9 +281,9 @@ func cmdRun(args []string) int {
 		if *filter != "" && !strings.Contains(strings.ToLower(label+" "+u), strings.ToLower(*filter)) {
 			continue
 		}
-		res := runOne(context.Background(), client, r, vars)
+		res := runOne(context.Background(), client, r, vars, false)
 		for i := 0; i < *retry && !res.Passed; i++ {
-			res = runOne(context.Background(), client, r, vars)
+			res = runOne(context.Background(), client, r, vars, false)
 		}
 		results = append(results, res)
 	}
@@ -226,7 +344,14 @@ func expand(s string, vars map[string]string) string {
 	})
 }
 
-func runOne(ctx context.Context, client *http.Client, r requestDesc, vars map[string]string) runResult {
+// sendOne is runOne with the response body captured, used by `send`. One
+// request is made: sending twice to read the body would double the side
+// effects of a POST.
+func sendOne(ctx context.Context, client *http.Client, r requestDesc, vars map[string]string, wantBody bool) runResult {
+	return runOne(ctx, client, r, vars, wantBody)
+}
+
+func runOne(ctx context.Context, client *http.Client, r requestDesc, vars map[string]string, wantBody bool) runResult {
 	f := r.File
 	res := runResult{Name: f.Info.Name}
 	if f.HTTP.URL == "" {
@@ -278,6 +403,10 @@ func runOne(ctx context.Context, client *http.Client, r requestDesc, vars map[st
 	}
 	defer resp.Body.Close()
 	res.Status = resp.StatusCode
+	if wantBody {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		res.Body = string(b)
+	}
 	res.Passed = resp.StatusCode < 400
 	if !res.Passed {
 		res.Error = resp.Status

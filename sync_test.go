@@ -510,3 +510,216 @@ func TestAutoSyncRespectsMode(t *testing.T) {
 		t.Error("an unbound root is never due")
 	}
 }
+
+// Defaults, the field dictionary and global variables land from a pull: the
+// first two in their shared files, the third in globals.yml, and none of them
+// is pushed back (the server is authoritative for all three).
+func TestSyncPullsDefaultsDictionaryAndGlobals(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv := &syncServer{t: t}
+	ts := httptest.NewServer(srv.handler())
+	defer ts.Close()
+
+	c := syncTestCollection(t)
+	a := newApp([]*collection{c})
+	bindTestRoot(t, a, c, ts.URL)
+
+	srv.items = []syncing.Item{
+		{Type: "defaults", UID: "defaults-1", Op: "upsert", ItemRev: 1, Payload: payloadJSON(t, syncing.Payload{
+			Defaults: `{"headers":[{"name":"X-Team","value":"core","enabled":true}],"auth":{"type":"bearer","token":"t"}}`,
+		})},
+		{Type: "field_mapping", UID: "fm-1", Op: "upsert", ItemRev: 2, Payload: payloadJSON(t, syncing.Payload{
+			Field: "data.list[].id", FieldType: "int64", Description: "主键",
+		})},
+		{Type: "variable", UID: "gv-1", Op: "upsert", ItemRev: 3, Payload: payloadJSON(t, syncing.Payload{
+			Name: "region", Value: "cn-north", Scope: 3,
+		})},
+	}
+	srv.cursor = 3
+
+	rep := a.runSync(c, true, false)
+	if rep.hasErrors() {
+		t.Fatalf("pull errors: %v", rep.Errors)
+	}
+	if rep.Applied != 3 {
+		t.Errorf("applied = %d, want 3 (%+v)", rep.Applied, rep)
+	}
+
+	// Defaults are mirrored into the manifest and into memory.
+	reloaded, err := loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reloaded.DefaultHeaders) != 1 || reloaded.DefaultHeaders[0].Name != "X-Team" {
+		t.Errorf("default headers = %+v", reloaded.DefaultHeaders)
+	}
+	if reloaded.DefaultAuth == nil || reloaded.DefaultAuth.Token != "t" {
+		t.Errorf("default auth = %+v", reloaded.DefaultAuth)
+	}
+
+	// The dictionary is a shared file, not app state.
+	items, err := loadFieldMappings(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Field != "data.list[].id" || items[0].Type != "int64" || items[0].UID != "fm-1" {
+		t.Errorf("field mappings = %+v", items)
+	}
+
+	// A scope-3 variable is a global, not an environment variable.
+	if v, ok := a.globalValue(reloaded, "region"); !ok || v != "cn-north" {
+		t.Errorf("global = %q, %v", v, ok)
+	}
+	if _, err := os.Stat(filepath.Join(c.Dir, "globals.yml")); err != nil {
+		t.Errorf("globals.yml not written: %v", err)
+	}
+
+	// Pushing sends no defaults/global ops: only the request/doc/fm builders run.
+	before := len(srv.pushes)
+	_ = a.runSync(reloaded, false, true)
+	for _, push := range srv.pushes[before:] {
+		for _, op := range push.Ops {
+			if op.Type == "defaults" || (op.Type == "variable" && strings.Contains(string(op.Payload), `"scope":3`)) {
+				t.Errorf("read-only mirror was pushed back: %+v", op)
+			}
+		}
+	}
+}
+
+// A push carries document order (doc_seq) and the dictionary rows, so a
+// teammate pulling afterwards sees the same chapter order and field notes.
+func TestSyncPushesDocSeqAndDictionary(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv := &syncServer{t: t, cursor: 1}
+	ts := httptest.NewServer(srv.handler())
+	defer ts.Close()
+
+	c := syncTestCollection(t)
+	d, err := createDoc(c, "", "第三章")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Seq = 7
+	if err := saveDoc(c, d); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveFieldMappings(c.Dir, []fieldMapping{{UID: "fm-9", Field: "a.b", Type: "string", Description: "说明"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	a := newApp([]*collection{c})
+	bindTestRoot(t, a, c, ts.URL)
+	rep := a.runSync(c, false, true)
+	if rep.hasErrors() {
+		t.Fatalf("push errors: %v", rep.Errors)
+	}
+
+	var docOp, fmOp bool
+	for _, push := range srv.pushes {
+		for _, op := range push.Ops {
+			switch {
+			case op.Type == "doc" && op.UID == d.ID:
+				docOp = true
+				if !strings.Contains(string(op.Payload), `"doc_seq":7`) {
+					t.Errorf("doc payload lost doc_seq: %s", op.Payload)
+				}
+			case op.Type == "field_mapping" && op.UID == "fm-9":
+				fmOp = true
+				if !strings.Contains(string(op.Payload), `"field_type":"string"`) {
+					t.Errorf("field mapping payload: %s", op.Payload)
+				}
+			}
+		}
+	}
+	if !docOp || !fmOp {
+		t.Errorf("missing ops: doc=%v fm=%v pushes=%+v", docOp, fmOp, srv.pushes)
+	}
+}
+
+// Lifecycle metadata is server-owned: a pull applies it, and a push never
+// sends it back, so a Web-side deprecation survives a desktop save.
+func TestSyncLifecycleIsPullOnly(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv := &syncServer{t: t}
+	ts := httptest.NewServer(srv.handler())
+	defer ts.Close()
+
+	c := syncTestCollection(t)
+	a := newApp([]*collection{c})
+	bindTestRoot(t, a, c, ts.URL)
+	srv.items = []syncing.Item{
+		{Type: "api", UID: "api-life", Op: "upsert", ItemRev: 1, Payload: payloadJSON(t, syncing.Payload{
+			Name: "老接口", Method: "GET", URL: "https://example.com/old",
+			ApiStatus: 3, Version: "v2.0.0", DeprecatedAt: "2026-02-01T00:00:00Z",
+		})},
+	}
+	srv.cursor = 1
+	if rep := a.runSync(c, true, false); rep.hasErrors() {
+		t.Fatalf("pull errors: %v", rep.Errors)
+	}
+	c, err := loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := findRequestByUID(c, "api-life")
+	if r == nil || r.LifecycleStatus != lifecycleDeprecated || r.Version != "v2.0.0" {
+		t.Fatalf("lifecycle not applied: %+v", r)
+	}
+	// The badge is visible in the tree.
+	tt := ui.NewTester(a.view, 1120, 760)
+	if !tt.HasText("已废弃") {
+		t.Errorf("badge missing after pull: %q", tt.Texts())
+	}
+
+	r.Name = "老接口（本地改名）"
+	if err := saveRequest(c, r); err != nil {
+		t.Fatal(err)
+	}
+	before := len(srv.pushes)
+	_ = a.runSync(c, false, true)
+	for _, push := range srv.pushes[before:] {
+		for _, op := range push.Ops {
+			if strings.Contains(string(op.Payload), "api_status") || strings.Contains(string(op.Payload), "deprecated_at") {
+				t.Errorf("lifecycle pushed back: %s", op.Payload)
+			}
+		}
+	}
+}
+
+// Removing a dictionary row locally deletes it on the server, otherwise the
+// next pull would restore it.
+func TestSyncDeletesRemovedFieldMapping(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv := &syncServer{t: t, cursor: 1}
+	ts := httptest.NewServer(srv.handler())
+	defer ts.Close()
+
+	c := syncTestCollection(t)
+	if err := saveFieldMappings(c.Dir, []fieldMapping{{UID: "fm-x", Field: "a.b", Type: "string"}}); err != nil {
+		t.Fatal(err)
+	}
+	a := newApp([]*collection{c})
+	bindTestRoot(t, a, c, ts.URL)
+	if rep := a.runSync(c, false, true); rep.hasErrors() {
+		t.Fatalf("first push: %v", rep.Errors)
+	}
+
+	if err := saveFieldMappings(c.Dir, nil); err != nil {
+		t.Fatal(err)
+	}
+	before := len(srv.pushes)
+	if rep := a.runSync(c, false, true); rep.hasErrors() {
+		t.Fatalf("second push: %v", rep.Errors)
+	}
+	var deleted bool
+	for _, push := range srv.pushes[before:] {
+		for _, op := range push.Ops {
+			if op.Type == "field_mapping" && op.UID == "fm-x" && op.Op == "delete" {
+				deleted = true
+			}
+		}
+	}
+	if !deleted {
+		t.Errorf("no delete op: %+v", srv.pushes[before:])
+	}
+}

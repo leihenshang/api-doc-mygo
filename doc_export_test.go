@@ -17,12 +17,12 @@ func TestDocSplitSourceAndHTMLExport(t *testing.T) {
 	if got := e.currentSource(); got != "# new\n" {
 		t.Errorf("split source = %q", got)
 	}
-	html := docExportHTML("标题", "# hi\n<script>x</script>")
+	html, _ := docExportHTML("标题", "# hi\n<script>x</script>", t.TempDir())
 	if !strings.Contains(html, "&lt;script&gt;") || strings.Contains(html, "<script>x") {
 		t.Errorf("html not escaped: %s", html)
 	}
-	if !strings.Contains(html, "&lt;h1&gt;") && !strings.Contains(html, "# hi") {
-		t.Errorf("markdown missing: %s", html)
+	if !strings.Contains(html, "<h1>hi</h1>") {
+		t.Errorf("markdown heading not rendered: %s", html)
 	}
 }
 

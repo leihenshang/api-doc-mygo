@@ -82,8 +82,13 @@ func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
 		ui.Text(c, b.ServerURL).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(b.ServerURL)
 	})
 	ui.Textf(c, "游标 %d · 上次同步 %s", b.Cursor, formatSyncTime(b.LastSync)).FontSize(11).TextColor(t.TextMuted)
-	if b.TokenEnc == "" {
-		ui.Text(c, "访问令牌未保存（或无法解密），请重新绑定。").FontSize(11).TextColor(t.Warning)
+	switch {
+	case b.TokenEnc == "":
+		ui.Text(c, "访问令牌未保存，请重新绑定。").FontSize(11).TextColor(t.Warning)
+	case tokenLocked(b):
+		ui.Text(c, "令牌已锁定：本机密钥与绑定不匹配（多半是从别的机器拷来的集合），请重新填写令牌。").FontSize(11).TextColor(t.Warning)
+	default:
+		ui.Text(c, "令牌已加密保存在 .sync.json（pat:v1:），界面不回显。").FontSize(11).TextColor(t.TextMuted)
 	}
 	ui.Row(c).Gap(8).Children(func() {
 		if a.syncBusy {
@@ -307,15 +312,18 @@ func (a *app) refreshIndex(col *collection) {
 	}
 	entries := make([]syncIndexEntry, 0, 64)
 	for _, r := range allRequests(col) {
-		entries = append(entries, syncIndexEntry{UID: r.UID, Path: r.ID, Kind: "api", Hash: syncRequestHash(r)})
+		entries = append(entries, syncIndexEntry{
+			UID: r.UID, Path: r.ID, Kind: "api", Hash: syncRequestHash(r),
+			Name: r.Name, Method: r.Method, URL: r.URL,
+		})
 	}
 	for _, d := range allDocs(col) {
-		entries = append(entries, syncIndexEntry{UID: d.ID, Path: d.Path, Kind: "doc"})
+		entries = append(entries, syncIndexEntry{UID: d.ID, Path: d.Path, Kind: "doc", Name: d.Name})
 	}
 	var walk func([]*folder)
 	walk = func(folders []*folder) {
 		for _, f := range folders {
-			entries = append(entries, syncIndexEntry{UID: f.UID, Path: f.Path, Kind: "group"})
+			entries = append(entries, syncIndexEntry{UID: f.UID, Path: f.Path, Kind: "group", Name: f.Name})
 			walk(f.Children)
 		}
 	}

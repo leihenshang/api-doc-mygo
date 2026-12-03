@@ -162,7 +162,8 @@ func (a *app) runExport(col *collection, format string) {
 	defaultName := safeFileName(col.Name)
 	switch format {
 	case "HTML":
-		content = []byte(docExportHTML(col.Name, exportMarkdownScope(col, reqs, docs)))
+		htmlText, _ := docExportHTML(col.Name, exportMarkdownScope(col, reqs, docs), col.Dir)
+		content = []byte(htmlText)
 		defaultName += ".html"
 	case "OpenAPI":
 		b, err := exportOpenAPIScope(col, reqs)

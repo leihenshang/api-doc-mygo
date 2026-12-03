@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -28,8 +30,8 @@ func TestMCPToolRegistryAndCRUD(t *testing.T) {
 	a.prefs.MCPConsentDisabled = true
 	a.mcpWritable = true
 	tools := a.mcpTools(mcp.NewServer())
-	if len(tools) != 39 {
-		t.Fatalf("tools = %d, want 39", len(tools))
+	if len(tools) != mcpToolCount {
+		t.Fatalf("tools = %d, want %d", len(tools), mcpToolCount)
 	}
 	created, err := mcpInvoke(t, tools, "create_request", map[string]any{
 		"name": "frommcp", "method": "GET", "url": "http://example.test/users",
@@ -150,5 +152,112 @@ func TestMCPRunCollectionSequential(t *testing.T) {
 	out, err := mcpInvoke(t, tools, "run_collection", nil)
 	if err != nil || calls != 2 || strings.Count(out, `"status": 200`) != 2 {
 		t.Fatalf("run = %s calls=%d err=%v", out, calls, err)
+	}
+}
+
+// A long document is readable in slices and by outline, so an agent does not
+// have to pull the whole file (and lose the tail to truncation).
+func TestMCPDocSlicingAndOutline(t *testing.T) {
+	c := newImportCollection(t)
+	a := newApp([]*collection{c})
+	a.prefs.MCPConsentDisabled = true
+	a.mcpWritable = true
+	tools := a.mcpTools(mcp.NewServer())
+
+	d, err := createDoc(c, "", "长文")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body strings.Builder
+	body.WriteString("# 第一章\n\n")
+	for i := 0; i < 40; i++ {
+		body.WriteString("段落内容\n")
+	}
+	body.WriteString("## 小节\n\n```\n# 代码里的井号不是标题\n```\n\n## 第二节\n")
+	d.Content = body.String()
+	if err := saveDoc(c, d); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := mcpInvoke(t, tools, "get_doc", map[string]any{"id": d.ID, "startLine": float64(1), "maxLines": float64(5)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var slice map[string]any
+	if err := json.Unmarshal([]byte(got), &slice); err != nil {
+		t.Fatal(err)
+	}
+	if slice["startLine"] != float64(1) || slice["endLine"] != float64(5) || slice["truncated"] != true {
+		t.Errorf("slice = %+v", slice)
+	}
+	if !strings.Contains(slice["content"].(string), "第一章") {
+		t.Errorf("slice content = %q", slice["content"])
+	}
+
+	out, err := mcpInvoke(t, tools, "get_doc", map[string]any{"id": d.ID, "outline": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ol map[string]any
+	if err := json.Unmarshal([]byte(out), &ol); err != nil {
+		t.Fatal(err)
+	}
+	headings, _ := ol["outline"].([]any)
+	if len(headings) != 3 {
+		t.Fatalf("outline = %+v", ol["outline"])
+	}
+	first := headings[0].(map[string]any)
+	if first["title"] != "第一章" || first["level"] != float64(1) {
+		t.Errorf("first heading = %+v", first)
+	}
+}
+
+// An image sent over MCP lands in assets/ with the same hash-based name and
+// relative link the editor's paste path produces.
+func TestMCPSaveDocImage(t *testing.T) {
+	c := newImportCollection(t)
+	a := newApp([]*collection{c})
+	a.prefs.MCPConsentDisabled = true
+	a.mcpWritable = true
+	tools := a.mcpTools(mcp.NewServer())
+
+	d, err := createDoc(c, "", "图文")
+	if err != nil {
+		t.Fatal(err)
+	}
+	png := []byte("\x89PNG\r\n\x1a\nfake")
+	got, err := mcpInvoke(t, tools, "save_doc_image", map[string]any{
+		"id": d.ID, "data": "data:image/png;base64," + base64.StdEncoding.EncodeToString(png),
+		"alt": "示意图", "append": true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res map[string]any
+	if err := json.Unmarshal([]byte(got), &res); err != nil {
+		t.Fatal(err)
+	}
+	link, _ := res["link"].(string)
+	// The link is relative to the document, so a docs/ document points one
+	// level up: the editor's paste path produces the same shape.
+	if !strings.HasPrefix(link, "![示意图](../assets/") {
+		t.Errorf("link = %q", link)
+	}
+	entries, err := os.ReadDir(filepath.Join(c.Dir, "assets"))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("assets = %v, err=%v", entries, err)
+	}
+	reloaded, err := loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, doc := range allDocs(reloaded) {
+		if doc.ID == d.ID && strings.Contains(doc.Content, link) {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("image link not appended to the document")
 	}
 }

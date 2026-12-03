@@ -132,6 +132,7 @@ func (a *app) handleWindowClose(e *mygo.CloseEvent) {
 }
 
 func (a *app) shutdown() {
+	a.stopFileWatch()
 	if a.tray != nil {
 		a.tray.Destroy()
 		a.tray = nil

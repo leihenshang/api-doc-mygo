@@ -105,6 +105,11 @@ func (a *app) setActiveCollection(i int) {
 	a.activeCol = i
 	a.restoreRootUI()
 	a.remember()
+	// Follow the newly active root: watching every root at once multiplies
+	// inotify watches for collections the user is not looking at.
+	if col := a.currentCollection(); col != nil {
+		a.startFileWatch(col)
+	}
 }
 
 // collectionsFromSession loads the remembered collections, skipping

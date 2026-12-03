@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"api-doc-mygo/internal/syncing"
 )
 
 // syncBindingFile is the per-root binding record. The field names and the file
@@ -97,6 +99,14 @@ func (b syncBinding) modeLabel() string {
 	return "本地"
 }
 
+// LastSyncLabel is the short human form used by the overview card.
+func (b syncBinding) LastSyncLabel() string {
+	if b.LastSync.IsZero() {
+		return "从未"
+	}
+	return b.LastSync.Format("01-02 15:04")
+}
+
 func syncBindingPath(dir string) string {
 	if dir == "" {
 		return ""
@@ -127,7 +137,37 @@ func loadSyncBinding(dir string) syncBinding {
 	if b.Mode == "" {
 		b.Mode = syncModeAuto
 	}
+	// A token written by an older build is plaintext in a file users copy
+	// around. Sealing it in place is a one-way migration: the file keeps
+	// working, but copying the directory no longer carries a usable secret.
+	migratePlaintextToken(dir, &b)
 	return b
+}
+
+// migratePlaintextToken re-seals a legacy plaintext token. Failure leaves the
+// binding usable: an unsealed token still authenticates, just less safely.
+func migratePlaintextToken(dir string, b *syncBinding) {
+	if b.TokenEnc == "" || strings.HasPrefix(b.TokenEnc, "pat:v1:") {
+		return
+	}
+	sealed, err := syncing.SealPAT(b.TokenEnc, "")
+	if err != nil {
+		return
+	}
+	b.TokenEnc = sealed
+	_ = saveSyncBinding(dir, *b)
+}
+
+// tokenLocked reports whether a bound root's token cannot be decrypted here:
+// the binding was copied from another machine and its local key is missing.
+// The UI says so instead of showing an empty token field, which would read as
+// "no token" and send the user looking for the wrong problem.
+func tokenLocked(b syncBinding) bool {
+	if b.TokenEnc == "" || !b.isBound() {
+		return false
+	}
+	_, err := syncing.OpenPAT(b.TokenEnc, "")
+	return err != nil
 }
 
 // saveSyncBinding writes the binding atomically with 0600: it can carry a

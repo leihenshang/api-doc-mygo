@@ -165,11 +165,8 @@ func loadCollection(dir string) (*collection, error) {
 		sort.Strings(c.EnvOrder)
 	}
 
-	for _, name := range []string{"globals.yml", "globals.yaml"} {
-		if gf, err := explorer.ReadEnv(filepath.Join(abs, name)); err == nil {
-			c.Globals = toEnvKVs(gf.Vars)
-			break
-		}
+	if vars, err := loadGlobalsFromDisk(c); err == nil {
+		c.Globals = vars
 	}
 
 	// Requests at the root.
@@ -263,6 +260,12 @@ func loadFolder(base, name, prefix string) *folder {
 			continue
 		}
 		if strings.HasSuffix(e.Name(), ".md") || strings.HasSuffix(e.Name(), ".markdown") {
+			// Only the collection-root README is a document. A README inside a
+			// folder is repository documentation (install notes, conventions),
+			// not part of the API spec, and the desktop client hides it too.
+			if strings.EqualFold(e.Name(), "README.md") {
+				continue
+			}
 			if d := loadDocFile(filepath.Join(path, e.Name()), full, base); d != nil {
 				f.Docs = append(f.Docs, d)
 			}
@@ -304,26 +307,29 @@ func loadRequestFile(path, folderPath, root string) *Request {
 		kind = "http"
 	}
 	r := &Request{
-		ID:         relID(path, root),
-		UID:        rf.Meta.UID,
-		Kind:       kind,
-		Root:       root,
-		Name:       rf.Info.Name,
-		Folder:     folderPath,
-		Seq:        rf.Info.Seq,
-		Method:     strings.ToUpper(rf.HTTP.Method),
-		URL:        rf.HTTP.URL,
-		Summary:    rf.Summary,
-		Params:     toKVs(rf.HTTP.Params),
-		Headers:    toKVs(rf.HTTP.Headers),
-		BodyType:   rf.HTTP.Body.Type,
-		BodyRaw:    rf.HTTP.Body.Raw,
-		BodyForm:   toKVs(rf.HTTP.Body.Form),
-		Fields:     toFields(rf.HTTP.Body.Fields),
-		Vars:       toKVs(vars.Pre),
-		ScriptPre:  script.Pre,
-		ScriptPost: script.Post,
-		Docs:       rf.Docs,
+		ID:              relID(path, root),
+		UID:             rf.Meta.UID,
+		LifecycleStatus: rf.Meta.Status,
+		Version:         rf.Meta.Version,
+		DeprecatedAt:    rf.Meta.DeprecatedAt,
+		Kind:            kind,
+		Root:            root,
+		Name:            rf.Info.Name,
+		Folder:          folderPath,
+		Seq:             rf.Info.Seq,
+		Method:          strings.ToUpper(rf.HTTP.Method),
+		URL:             rf.HTTP.URL,
+		Summary:         rf.Summary,
+		Params:          toKVs(rf.HTTP.Params),
+		Headers:         toKVs(rf.HTTP.Headers),
+		BodyType:        rf.HTTP.Body.Type,
+		BodyRaw:         rf.HTTP.Body.Raw,
+		BodyForm:        toKVs(rf.HTTP.Body.Form),
+		Fields:          toFields(rf.HTTP.Body.Fields),
+		Vars:            toKVs(vars.Pre),
+		ScriptPre:       script.Pre,
+		ScriptPost:      script.Post,
+		Docs:            rf.Docs,
 	}
 	if rf.GRPC != nil {
 		r.Kind = "grpc"
@@ -474,6 +480,12 @@ func saveRequest(c *collection, r *Request) error {
 	if r.UID != "" {
 		rf.Meta.UID = r.UID
 	}
+	// Lifecycle metadata is read-only in this build but must survive a save:
+	// the value came from the server (or the file) and dropping it here would
+	// silently un-deprecate a request on the next push/pull cycle.
+	rf.Meta.Status = r.LifecycleStatus
+	rf.Meta.Version = r.Version
+	rf.Meta.DeprecatedAt = r.DeprecatedAt
 	if rf.Extra == nil {
 		rf.Extra = map[string]any{}
 	}

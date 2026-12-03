@@ -3,6 +3,9 @@ package main
 import (
 	"fmt"
 	"strings"
+	"time"
+
+	"api-doc-mygo/internal/mcp"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -151,8 +154,39 @@ func (a *app) mcpClientSection(c *ui.Context) {
 
 func (a *app) mcpAuditSection(c *ui.Context) {
 	t := c.Theme()
-	entries := a.mcpAuditEntries(20)
-	ui.Textf(c, "最近 %d 条审计（参数中的 token/password/secret 已打码）", len(entries)).FontSize(11).TextColor(t.TextMuted)
+	if a.mcpAuditLimit <= 0 {
+		a.mcpAuditLimit = 20
+	}
+	all := a.mcpAuditEntries(a.mcpAuditLimit * 4)
+	filter := strings.ToLower(strings.TrimSpace(a.mcpAuditFilter))
+	entries := make([]mcp.AuditEntry, 0, a.mcpAuditLimit)
+	for _, e := range all {
+		if filter != "" &&
+			!strings.Contains(strings.ToLower(e.Tool), filter) &&
+			!strings.Contains(strings.ToLower(e.Error), filter) {
+			continue
+		}
+		entries = append(entries, e)
+		if len(entries) >= a.mcpAuditLimit {
+			break
+		}
+	}
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.TextInput(c, &a.mcpAuditFilter).Placeholder("按工具名或错误过滤").Width(240).Label("审计过滤")
+		limit := fmt.Sprintf("%d 条", a.mcpAuditLimit)
+		limit, changed := selectString(c, limit, []string{"20 条", "50 条", "100 条"}, "审计条数")
+		if changed {
+			switch limit {
+			case "50 条":
+				a.mcpAuditLimit = 50
+			case "100 条":
+				a.mcpAuditLimit = 100
+			default:
+				a.mcpAuditLimit = 20
+			}
+		}
+	})
+	ui.Textf(c, "显示 %d 条（参数中的 token/password/secret 已打码；文件超过 2 MB 自动轮转）", len(entries)).FontSize(11).TextColor(t.TextMuted)
 	if len(entries) == 0 {
 		ui.Text(c, "暂无记录。").FontSize(11).TextColor(t.TextMuted)
 	}
@@ -175,6 +209,14 @@ func (a *app) mcpAuditSection(c *ui.Context) {
 			}
 			mygo.Clipboard.WriteText(text)
 			a.setStatus("已复制 MCP 审计", false)
+		}
+		if ui.Button(c, "导出审计").Label("导出 MCP 审计到文件").Clicked() {
+			path, err := a.exportMCPAudit()
+			if err != nil {
+				a.setStatus("导出审计失败："+err.Error(), true)
+			} else {
+				a.setStatus("已导出审计："+path, false)
+			}
 		}
 		if ui.Button(c, "清空审计").Label("清空 MCP 审计").Clicked() {
 			if a.mcpSrv != nil {
@@ -206,13 +248,28 @@ func (a *app) mcpConfirmDialog(c *ui.Context) {
 		ui.Text(c, "MCP 写操作确认").Bold().FontSize(16)
 		ui.Text(c, "工具："+a.mcpConfirmTool).FontSize(12)
 		ui.Text(c, a.mcpConfirmArgs).FontSize(10.5).Font("monospace").Selectable()
-		ui.Text(c, "60 秒内未确认将自动拒绝。").FontSize(11).TextColor(t.TextMuted)
+		left := int(time.Until(a.mcpConfirmDeadline).Seconds())
+		if left < 0 {
+			left = 0
+		}
+		group := a.mcpConfirmGroup
+		if group == "" {
+			group = a.mcpToolGroup(a.mcpConfirmTool)
+		}
+		ui.Textf(c, "工具组：%s · %d 秒内未确认将自动拒绝。", group, left).FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, "「15 分钟」只在本会话有效；「始终允许」写入设置，可在上方移除。").FontSize(10.5).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if ui.Button(c, "拒绝").Label("拒绝 MCP 写操作").Clicked() {
-				a.answerMCPConfirm(false)
+				a.answerMCPConfirmWithScope(false, "")
 			}
-			if ui.PrimaryButton(c, "允许").Label("允许 MCP 写操作").Clicked() {
-				a.answerMCPConfirm(true)
+			if ui.Button(c, "允许一次").Label("仅本次允许 MCP 写操作").Clicked() {
+				a.answerMCPConfirmWithScope(true, "once")
+			}
+			if ui.Button(c, "15 分钟").Label("15 分钟内允许该工具组").Clicked() {
+				a.answerMCPConfirmWithScope(true, "15m")
+			}
+			if ui.PrimaryButton(c, "始终允许").Label("始终允许该工具组").Clicked() {
+				a.answerMCPConfirmWithScope(true, "always")
 			}
 		})
 	})

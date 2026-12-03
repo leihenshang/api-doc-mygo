@@ -591,6 +591,7 @@ func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *
 		if selected {
 			name.FontWeight(500)
 		}
+		lifecycleBadge(c, r)
 		if selected || row.Hovered() {
 			rowMoreButton(c, "请求菜单 "+r.Name, func(m *ui.Menu) { a.requestMenu(m, r) })
 		}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
 )
@@ -125,5 +126,63 @@ func TestLoadCachesAndInvalidates(t *testing.T) {
 	third, err := Load(context.Background(), path, nil)
 	if err != nil || third == first {
 		t.Fatalf("cache not invalidated: %p %p %v", third, first, err)
+	}
+}
+
+// Metadata is part of the response: a failed call usually explains itself in a
+// trailer, so both directions must be captured.
+func TestInvokeCapturesHeaderAndTrailer(t *testing.T) {
+	dir := t.TempDir()
+	protoPath := filepath.Join(dir, "echo.proto")
+	if err := os.WriteFile(protoPath, []byte(testProto), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	l, err := Load(context.Background(), protoPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	say, err := l.Method("Echo/Say")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := grpc.NewServer()
+	desc := grpc.ServiceDesc{
+		ServiceName: "echo.Echo",
+		HandlerType: (*testService)(nil),
+		Methods: []grpc.MethodDesc{{
+			MethodName: "Say",
+			Handler: func(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+				in := dynamicpb.NewMessage(say.Input())
+				if err := dec(in); err != nil {
+					return nil, err
+				}
+				_ = grpc.SetHeader(ctx, metadata.Pairs("x-request-id", "req-1"))
+				grpc.SetTrailer(ctx, metadata.Pairs("x-elapsed", "12ms"))
+				out := dynamicpb.NewMessage(say.Output())
+				out.Set(say.Output().Fields().ByName("text"), protoreflect.ValueOfString("ok"))
+				return out, nil
+			},
+		}},
+	}
+	srv.RegisterService(&desc, struct{}{})
+	go func() { _ = srv.Serve(lis) }()
+	defer srv.Stop()
+
+	res, err := Invoke(context.Background(), l, "Echo/Say", `{"text":"hi"}`, Options{Target: lis.Addr().String(), Timeout: 3e9})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Headers["x-request-id"] != "req-1" {
+		t.Errorf("headers = %+v", res.Headers)
+	}
+	if res.Trailers["x-elapsed"] != "12ms" {
+		t.Errorf("trailers = %+v", res.Trailers)
+	}
+	if names := l.MethodNames(); len(names) != 2 || names[0] != "echo.Echo/List" {
+		t.Errorf("MethodNames = %v", names)
 	}
 }

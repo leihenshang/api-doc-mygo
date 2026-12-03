@@ -152,6 +152,19 @@ type app struct {
 	syncIndexes        map[string]*syncindex.Index
 	nextAutoSync       time.Time     // next automatic run for auto/mirror roots
 	syncInterval       time.Duration // auto-sync period; tests shorten it
+	watchCancel        context.CancelFunc
+	mcpGrants          map[string]time.Time // group -> 15-minute grant expiry
+	mcpConfirmGroup    string
+	mcpAuditFilter     string
+	mcpAuditLimit      int
+	updateURL          string
+	grpcMethods        []string
+	grpcSchemaMsg      string
+	docGenOpen         bool
+	docGenReq          *Request
+	docGenText         string
+	fieldMapOpen       bool
+	fieldMapDraft      []fieldMapping
 	placeholderTitle   string
 	placeholderBody    string
 	codeOpen           bool
@@ -1373,9 +1386,12 @@ func (a *app) paletteCommands() []command {
 		idx := i
 		for _, r := range allRequests(col) {
 			req := r
+			// The hint carries method, URL and root so one query matches any of
+			// them: searching "api.example.com/users" across roots is the point
+			// of the palette, not just searching names.
 			cmd := command{
 				label: "打开：" + r.Name,
-				hint:  strings.ToUpper(r.Method) + " · " + col.Name,
+				hint:  strings.ToUpper(r.Method) + " · " + r.URL + " · " + col.Name,
 				run:   func() { a.setActiveCollection(idx); a.openRequest(req) },
 			}
 			if match(cmd) {
@@ -1386,7 +1402,7 @@ func (a *app) paletteCommands() []command {
 			doc := d
 			cmd := command{
 				label: "打开文档：" + d.Name,
-				hint:  "MD · " + col.Name,
+				hint:  "MD · " + d.Path + " · " + col.Name,
 				run:   func() { a.setActiveCollection(idx); a.openDoc(doc) },
 			}
 			if match(cmd) {

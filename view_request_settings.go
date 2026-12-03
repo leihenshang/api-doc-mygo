@@ -20,6 +20,9 @@ func (a *app) requestSettingsDialog(c *ui.Context) {
 			ui.Text(c, "响应文档："+summary).FontSize(11).TextColor(t.TextMuted)
 		}
 
+		ui.Text(c, "生命周期").Bold().FontSize(12)
+		ui.Text(c, lifecycleLine(r)).FontSize(11).TextColor(t.TextMuted).Selectable()
+
 		ui.Text(c, "超时（秒，0 = 跟随全局）").Bold().FontSize(12)
 		timeout := float64(r.TimeoutSec)
 		if ui.NumberInput(c, &timeout, 0, 300, 1).Changed() {

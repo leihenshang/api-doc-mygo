@@ -1,6 +1,10 @@
 package main
 
-import "github.com/egoist/mygo/ui"
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // overviewPane is the aggregate view behind the fixed leftmost tab. Counts
 // come from the loaded collection tree, so they match the sidebar after a
@@ -34,8 +38,19 @@ func (a *app) overviewPane(c *ui.Context) {
 		a.overviewActions(c)
 		ui.Spacer(c).Height(18)
 		ui.Row(c).Gap(10).Children(func() {
-			infoBox(c, "字段映射", "0 条；字段字典同步在 P 系列接入")
-			infoBox(c, "同步", "未绑定；绑定后在这里显示最近同步状态")
+			ui.Column(c).Grow(1).Padding(12, 10).Gap(6).
+				Background(t.Surface).Border(1, t.Border).Radius(appControlRadius + 2).Children(func() {
+				ui.Text(c, "字段映射").FontSize(12).Bold()
+				ui.Textf(c, "项目级字段字典，共 %d 条；写入 field_mappings.yml 并随集合同步。", fieldMappingCount(col.Dir)).
+					FontSize(11).TextColor(t.TextMuted)
+				if ui.Button(c, "打开字段映射").Label("概览打开字段映射").Clicked() {
+					a.openFieldMap()
+				}
+			})
+			ui.Column(c).Grow(1).Gap(4).Children(func() {
+				infoBox(c, "同步", a.overviewSyncLine(col))
+				ui.Text(c, lifecycleSummary(col)).FontSize(10.5).TextColor(t.TextMuted)
+			})
 		})
 		if col.VersionWarning != "" {
 			ui.Spacer(c).Height(10)
@@ -67,6 +82,14 @@ func infoBox(c *ui.Context, title, body string) {
 		ui.Text(c, title).FontSize(12).Bold()
 		ui.Text(c, body).FontSize(11).TextColor(t.TextMuted)
 	})
+}
+
+// overviewSyncLine summarizes the root's sync state for the overview card.
+func (a *app) overviewSyncLine(col *collection) string {
+	if col == nil || !col.Binding.isBound() {
+		return "未绑定；绑定后在这里显示最近同步状态"
+	}
+	return fmt.Sprintf("已绑定项目 %d · %s；最近同步 %s", col.Binding.ProjectID, col.Binding.modeLabel(), col.Binding.LastSyncLabel())
 }
 
 func (a *app) overviewActions(c *ui.Context) {
