@@ -55,7 +55,9 @@ func CheckManifestVersion(m *Manifest) (version string, warning string) {
 // (`http`, `info`, `body`, …) are decoded into typed structs and would lose
 // anything new. Instead of re-encoding a schema we do not own, merge the old
 // file's keys back into the new document: only keys the new document lacks are
-// copied, and only inside mappings, so edited lists and values always win.
+// copied, only below the top level (the caller owns top-level keys, so a
+// deliberately removed field stays removed), and only inside mappings, so
+// edited lists and values always win.
 func mergeUnknownYAML(oldData, next []byte) ([]byte, error) {
 	var oldNode, nextNode yaml.Node
 	if err := yaml.Unmarshal(oldData, &oldNode); err != nil {
@@ -66,25 +68,25 @@ func mergeUnknownYAML(oldData, next []byte) ([]byte, error) {
 	if err := yaml.Unmarshal(next, &nextNode); err != nil {
 		return nil, err
 	}
-	mergeUnknownNodes(&oldNode, &nextNode)
+	mergeUnknownNodes(&oldNode, &nextNode, 0)
 	return yaml.Marshal(&nextNode)
 }
 
-func mergeUnknownNodes(old, next *yaml.Node) {
+func mergeUnknownNodes(old, next *yaml.Node, depth int) {
 	if old == nil || next == nil {
 		return
 	}
 	switch {
 	case old.Kind == yaml.DocumentNode && next.Kind == yaml.DocumentNode:
 		if len(old.Content) > 0 && len(next.Content) > 0 {
-			mergeUnknownNodes(old.Content[0], next.Content[0])
+			mergeUnknownNodes(old.Content[0], next.Content[0], depth)
 		}
 	case old.Kind == yaml.MappingNode && next.Kind == yaml.MappingNode:
-		mergeUnknownMapping(old, next)
+		mergeUnknownMapping(old, next, depth)
 	}
 }
 
-func mergeUnknownMapping(old, next *yaml.Node) {
+func mergeUnknownMapping(old, next *yaml.Node, depth int) {
 	present := map[string]*yaml.Node{}
 	for i := 0; i+1 < len(next.Content); i += 2 {
 		present[next.Content[i].Value] = next.Content[i+1]
@@ -94,7 +96,12 @@ func mergeUnknownMapping(old, next *yaml.Node) {
 		if newVal, ok := present[key.Value]; ok {
 			// Known on both sides: recurse so nested blocks keep their extras
 			// while the new value still wins for keys it wrote.
-			mergeUnknownNodes(val, newVal)
+			mergeUnknownNodes(val, newVal, depth+1)
+			continue
+		}
+		if depth == 0 {
+			// Top-level keys are the caller's: it re-adds unknown ones through
+			// Extra and removes fields it means to delete (a cleared respdoc).
 			continue
 		}
 		next.Content = append(next.Content, key, val)

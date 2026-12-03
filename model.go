@@ -122,9 +122,13 @@ type Request struct {
 	Examples        []responseExample
 	Mock            *mockRule
 	Extract         []ExtractRule
-	DefaultHeaders  []KV
-	DefaultAuth     *authDefaults
-	DiskHash        string
+	// RespDoc is the response-side documentation (type/sample/content type)
+	// stored in the file's top-level respdoc block, shared with the desktop
+	// client so both read the same bytes.
+	RespDoc        *respDoc
+	DefaultHeaders []KV
+	DefaultAuth    *authDefaults
+	DiskHash       string
 }
 
 // mdDoc is a Markdown document inside a collection, mirroring api-doc-go's
@@ -293,6 +297,7 @@ func (r *Request) clone() *Request {
 	c.Vars = cloneKVs(r.Vars)
 	c.Fields = append([]Field(nil), r.Fields...)
 	c.Assertions = append([]Assertion(nil), r.Assertions...)
+	c.RespDoc = r.RespDoc.clone()
 	if r.GRPC != nil {
 		g := *r.GRPC
 		g.Imports = append([]string(nil), r.GRPC.Imports...)

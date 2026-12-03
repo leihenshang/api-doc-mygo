@@ -16,6 +16,9 @@ func (a *app) requestSettingsDialog(c *ui.Context) {
 		r := tb.Req
 		ui.Text(c, "请求设置").Bold().FontSize(16)
 		ui.Text(c, "未显式设置时跟随 settings.json；保存后写入请求文件。").FontSize(11).TextColor(t.TextMuted)
+		if summary := respDocSummary(r.RespDoc); summary != "" {
+			ui.Text(c, "响应文档："+summary).FontSize(11).TextColor(t.TextMuted)
+		}
 
 		ui.Text(c, "超时（秒，0 = 跟随全局）").Bold().FontSize(12)
 		timeout := float64(r.TimeoutSec)

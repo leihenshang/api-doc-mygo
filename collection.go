@@ -353,6 +353,11 @@ func loadRequestFile(path, folderPath, root string) *Request {
 		r.MaxRedirects = settings.MaxRedirects
 		r.EncodeURL = settings.EncodeURL
 	}
+	// Response documentation is HTTP-only, matching the desktop client: gRPC
+	// requests keep no respdoc block.
+	if kind != "grpc" {
+		r.RespDoc = loadRespDoc(rf.Extra)
+	}
 	if r.Name == "" {
 		r.Name = strings.TrimSuffix(name, filepath.Ext(name))
 	}
@@ -476,6 +481,15 @@ func saveRequest(c *collection, r *Request) error {
 	rf.Extra["assert"] = asserts
 	if r.Mock != nil {
 		rf.Extra["mock"] = r.Mock
+	}
+	// Write the respdoc block the desktop client also reads. An empty doc is
+	// removed instead of written as {}, so clearing the type cleans the file.
+	if kind != "grpc" {
+		if doc := r.RespDoc; doc != nil && !doc.isEmpty() {
+			rf.Extra["respdoc"] = doc.toExtra()
+		} else {
+			delete(rf.Extra, "respdoc")
+		}
 	}
 	rf.Extra["extract"] = r.Extract
 	if err := explorer.WriteRequest(path, rf); err != nil {

@@ -2,7 +2,7 @@
 
 [← 任务清单](../01-任务清单.md) ｜ [文档首页](../README.md)
 
-> 共 36 项：已完成 13 ｜ 部分完成 1 ｜ 未开始 22
+> 共 36 项：已完成 14 ｜ 部分完成 1 ｜ 未开始 21
 >
 > 完成一项后，同时更新本表 `状态`/`证据`、`01-任务清单.md` 的汇总和 `08-进度记录.md`。
 
@@ -22,7 +22,7 @@
 | W10 | 发送取消 | 已完成 | `[已有]` 发送中可取消 | P1 / A05 | `context.WithCancel`；发送中按钮变取消；结果状态清理 | 取消后不覆盖新结果；可立即重发 | view_response.go:47「停止请求」/view_stream.go:31「停止流请求」；`go test ./...` |
 | W11 | 历史按根隔离/详情 | 已完成 | `[已有]` JSONL 带 root，按根过滤 | P1 / J01/A03 | JSONL 加 root；详情快照；过滤/跳转；不改历史重放 | 切根只看到本根；跳转定位 | `TestHistoryScopedByRoot`/`TestHistoryRootRoundTrip`/`TestHistoryLocatesRequestInItsRoot` |
 | W12 | 10MB 截断/二进制响应 | 已完成 | `[已有]` 10 MiB 上限 + 二进制 base64/原字节保存 | P1 / F01/F09 | 统一阈值（建议 10 MiB，保留 1 MiB 下限配置）；二进制 base64/保存 | 超限提示实际大小；二进制可保存 | `TestResponseTruncatesAtConfiguredCap`；`TestBinaryResponseKeepsRawBytes` |
-| W13 | 响应内容类型/样例 | 未开始 | `[缺]` | P1 / E24 | 请求模型加 `RespType`；响应区类型下拉/徽标/样例渲染 | 落盘/同步字段一致 | — |
+| W13 | 响应内容类型/样例 | 已完成 | `[已有]` respdoc 段（与桌面客户端同形） | P1 / E24 | 请求模型加 `RespType`；响应区类型下拉/徽标/样例渲染 | 落盘/同步字段一致 | `TestRespDocRoundTrip`/`TestRespDocKeepsForeignFields`/`TestSaveResponseSample` |
 | W14 | 响应字段生成/覆盖/必填 | 已完成 | `[已有]` 请求体/响应双向生成，覆盖可撤销 | P1 / E24/F02 | 从响应数据/本次响应生成；新增/覆盖；5 列；required | 覆盖只重建字段表；必填往返 | `TestDeriveFieldsFromResponse`；`TestDeriveFieldsRejectsBinary` |
 | W15 | multipart 文件/100MB | 已完成 | `[已有]` 文件选择 + 单文件 100 MB 上限 | P1 / E06/A05 | 文件字段选择；普通文件限制；请求体示例 | 上传/超限/多文件用例 | `TestPickUploadPath`；`TestMultipartUploadSizeLimit` |
 | W16 | gRPC schema/样例/trailers/grpcurl | 未开始 | `[缺]` | P2 / M01–M06 | proto 导入/列表/缓存；样例/校验；metadata+trailers；grpcurl；服务器流 | unary/server stream；trailers 可见 | — |

@@ -17,7 +17,9 @@ var respSections = []string{"正文", "响应头", "断言"}
 func (a *app) responsePane(c *ui.Context, tab *tab) {
 	t := c.Theme()
 	ui.Row(c).AlignItems(ui.Center).Gap(8).PaddingY(2).Children(func() {
-		ui.Text(c, "响应").Bold().Grow(1)
+		ui.Text(c, "响应").Bold()
+		a.responseTypeBar(c, tab)
+		ui.Spacer(c).Grow(1)
 		if tab.Res != nil {
 			color := statusColor(tab.Res.Status, tab.Res.Err != nil, t.Danger, t.Success, t.Text)
 			if tab.Res.Code != "" {
@@ -71,6 +73,10 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 	if tab.Res == nil {
 		if len(tab.StreamEvents) > 0 {
 			streamEventsView(c, tab)
+			return
+		}
+		if tab.Req != nil && tab.Req.RespDoc != nil && strings.TrimSpace(tab.Req.RespDoc.Sample) != "" {
+			a.responseSampleView(c, tab)
 			return
 		}
 		emptyState(c, "尚未发送", "点地址栏右侧「发送」，或按 Ctrl/Cmd+Shift+Enter。")
@@ -394,6 +400,9 @@ func (a *app) responseExamplesTools(c *ui.Context, tab *tab) {
 			}
 			if ui.Button(c, "生成字段").Label("从响应生成字段").Clicked() {
 				a.deriveFieldsFromResponse(tab)
+			}
+			if ui.Button(c, "存为文档样例").Label("存为文档样例").Clicked() {
+				a.saveResponseSample(tab)
 			}
 		}
 	})
