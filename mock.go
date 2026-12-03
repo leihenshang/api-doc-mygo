@@ -1,0 +1,228 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// demoCollection is a built-in collection so the verification app has
+// something to open on first run. It points at the built-in mock server on
+// 127.0.0.1:2027, the same default the checklist records.
+func demoCollection() *collection {
+	c := &collection{Name: "示例集合", Dir: "", Envs: map[string]*environment{}}
+	dev := &environment{Name: "dev", Vars: []KV{
+		{Name: "host", Value: "http://127.0.0.1:2027", Enabled: true},
+		{Name: "token", Value: "demo-token", Enabled: true},
+	}}
+	c.Envs["dev"] = dev
+	c.EnvOrder = []string{"dev"}
+
+	c.Requests = []*Request{{
+		ID: "临时请求.yml", Name: "临时请求", Method: "GET", URL: "{{host}}/echo",
+		Params:   []KV{{Name: "source", Value: "mygo", Enabled: true}, {Enabled: true}},
+		Headers:  []KV{{Name: "X-Client", Value: "api-doc-mygo", Enabled: true}, {Enabled: true}},
+		BodyType: "none", AuthType: "none", Vars: []KV{{Enabled: true}}, TimeoutSec: 20,
+	}}
+
+	users := &folder{Name: "用户中心", Path: "用户中心", Open: true}
+	users.Requests = []*Request{
+		{
+			ID: "用户中心/用户列表.yml", Name: "用户列表", Folder: users.Name,
+			Method: "GET", URL: "{{host}}/api/users", Summary: "分页查询用户",
+			Params:   []KV{{Name: "page", Value: "1", Enabled: true, Description: "页码"}, {Name: "size", Value: "10", Enabled: true}, {Enabled: true}},
+			Headers:  []KV{{Name: "Authorization", Value: "Bearer {{token}}", Enabled: true}, {Enabled: true}},
+			BodyType: "none", AuthType: "none", Vars: []KV{{Enabled: true}},
+			Assertions: []Assertion{{Name: "状态码 200", Expr: "response.status === 200"}},
+			Docs:       "## 查询参数\n\n| 参数 | 说明 |\n| --- | --- |\n| page | 从 1 开始 |\n| size | 最大 100 |",
+			TimeoutSec: 20,
+		},
+		{
+			ID: "用户中心/创建用户.yml", Name: "创建用户", Folder: users.Name,
+			Method: "POST", URL: "{{host}}/api/users", Summary: "新增一个用户",
+			Headers:  []KV{{Name: "Content-Type", Value: "application/json", Enabled: true}, {Enabled: true}},
+			BodyType: "json",
+			BodyRaw:  "{\n  \"name\": \"小明\",\n  \"email\": \"xiaoming@example.com\"\n}",
+			Fields:   []Field{{Name: "name", Type: "string", Required: true}, {Name: "email", Type: "string", Required: true}},
+			AuthType: "bearer", AuthToken: "{{token}}",
+			Vars:       []KV{{Enabled: true}},
+			Assertions: []Assertion{{Name: "状态码 201", Expr: "response.status === 201"}, {Name: "有 id", Expr: "response.json.data.id != \"\""}},
+			Docs:       "发送 JSON 请求体创建用户；`{{token}}` 来自 dev 环境。",
+			TimeoutSec: 20,
+		},
+		{
+			ID: "用户中心/用户详情.yml", Name: "用户详情", Folder: users.Name,
+			Method: "GET", URL: "{{host}}/api/users/1",
+			Params: []KV{{Enabled: true}}, Headers: []KV{{Enabled: true}},
+			BodyType: "none", AuthType: "none", Vars: []KV{{Enabled: true}},
+			Assertions: []Assertion{{Name: "状态码 200", Expr: "response.status === 200"}},
+			TimeoutSec: 20,
+		},
+	}
+	tools := &folder{Name: "工具", Path: "工具", Open: true}
+	tools.Requests = []*Request{
+		{
+			ID: "工具/回显.yml", Name: "回显请求", Folder: tools.Name,
+			Method: "POST", URL: "{{host}}/echo", Summary: "查看服务端收到的请求",
+			Params:   []KV{{Name: "source", Value: "mygo", Enabled: true}, {Enabled: true}},
+			Headers:  []KV{{Name: "Content-Type", Value: "application/json", Enabled: true}, {Enabled: true}},
+			BodyType: "json", BodyRaw: "{\n  \"hello\": \"{{token}}\"\n}",
+			AuthType: "none", Vars: []KV{{Enabled: true}}, TimeoutSec: 20,
+		},
+		{
+			ID: "工具/慢请求.yml", Name: "慢请求（超时验证）", Folder: tools.Name,
+			Method: "GET", URL: "{{host}}/slow?ms=2500",
+			Params: []KV{{Enabled: true}}, Headers: []KV{{Enabled: true}},
+			BodyType: "none", AuthType: "none", Vars: []KV{{Enabled: true}}, TimeoutSec: 1,
+			Docs: "服务端延迟 2.5 秒返回，请求超时 1 秒：用于验证超时错误提示。",
+		},
+		{
+			ID: "工具/组件错误.yml", Name: "404 错误", Folder: tools.Name,
+			Method: "GET", URL: "{{host}}/missing",
+			Params: []KV{{Enabled: true}}, Headers: []KV{{Enabled: true}},
+			BodyType: "none", AuthType: "none", Vars: []KV{{Enabled: true}}, TimeoutSec: 20,
+		},
+	}
+	c.Folders = []*folder{users, tools}
+	return c
+}
+
+type demoUser struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+// mockServer is a small in-process HTTP service so the verification app is
+// fully runnable without an external backend. Its routes are listed by
+// GET /__mock/routes, as in the checklist's mock service.
+type mockServer struct {
+	server *http.Server
+	addr   string
+	mu     sync.RWMutex
+	next   int64
+	store  []demoUser
+}
+
+func newMockServer(addr string) *mockServer {
+	m := &mockServer{addr: addr, next: 1, store: []demoUser{
+		{ID: 1, Name: "Alice", Email: "alice@example.com"},
+		{ID: 2, Name: "Bob", Email: "bob@example.com"},
+	}}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/__mock/routes", m.routes)
+	mux.HandleFunc("/echo", m.echo)
+	mux.HandleFunc("/api/users", m.users)
+	mux.HandleFunc("/api/users/", m.userDetail)
+	mux.HandleFunc("/slow", m.slow)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		writeMockJSON(w, http.StatusNotFound, map[string]any{"code": 1, "msg": "not found", "path": r.URL.Path})
+	})
+	m.server = &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	return m
+}
+
+func (m *mockServer) Start() error {
+	ln, err := net.Listen("tcp", m.addr)
+	if err != nil {
+		return err
+	}
+	go func() { _ = m.server.Serve(ln) }()
+	return nil
+}
+
+func (m *mockServer) Close() error { return m.server.Close() }
+
+func (m *mockServer) snapshot() []demoUser {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return append([]demoUser(nil), m.store...)
+}
+
+func readBody(r *http.Request) []byte {
+	b, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	return b
+}
+
+func writeMockJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("X-Mock", "mygo")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func (m *mockServer) routes(w http.ResponseWriter, r *http.Request) {
+	writeMockJSON(w, http.StatusOK, map[string]any{
+		"mock": true, "addr": m.addr,
+		"routes": []string{"GET /__mock/routes", "POST /echo", "GET /api/users", "POST /api/users", "GET /api/users/{id}", "GET /slow?ms="},
+	})
+}
+
+func (m *mockServer) echo(w http.ResponseWriter, r *http.Request) {
+	b := readBody(r)
+	headers := map[string]string{}
+	for k := range r.Header {
+		headers[k] = r.Header.Get(k)
+	}
+	writeMockJSON(w, http.StatusOK, map[string]any{
+		"method": r.Method, "path": r.URL.Path, "query": r.URL.RawQuery,
+		"headers": headers, "body": string(b), "mock": true,
+	})
+}
+
+func (m *mockServer) users(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		if page <= 0 {
+			page = 1
+		}
+		users := m.snapshot()
+		writeMockJSON(w, http.StatusOK, map[string]any{
+			"code": 0, "msg": "ok", "data": map[string]any{"total": len(users), "page": page, "items": users},
+		})
+	case http.MethodPost:
+		var in struct {
+			Name  string `json:"name"`
+			Email string `json:"email"`
+		}
+		if err := json.Unmarshal(readBody(r), &in); err != nil || strings.TrimSpace(in.Name) == "" {
+			writeMockJSON(w, http.StatusBadRequest, map[string]any{"code": 1, "msg": "name 不能为空"})
+			return
+		}
+		m.mu.Lock()
+		m.next++
+		u := demoUser{ID: int64(m.next), Name: in.Name, Email: in.Email}
+		m.store = append(m.store, u)
+		m.mu.Unlock()
+		writeMockJSON(w, http.StatusCreated, map[string]any{"code": 0, "msg": "ok", "data": u})
+	default:
+		writeMockJSON(w, http.StatusMethodNotAllowed, map[string]any{"code": 1, "msg": "仅支持 GET / POST"})
+	}
+}
+
+func (m *mockServer) userDetail(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimPrefix(r.URL.Path, "/api/users/")
+	for _, u := range m.snapshot() {
+		if fmt.Sprint(u.ID) == id {
+			writeMockJSON(w, http.StatusOK, map[string]any{"code": 0, "msg": "ok", "data": u})
+			return
+		}
+	}
+	writeMockJSON(w, http.StatusNotFound, map[string]any{"code": 1, "msg": "用户不存在"})
+}
+
+func (m *mockServer) slow(w http.ResponseWriter, r *http.Request) {
+	ms, err := strconv.Atoi(r.URL.Query().Get("ms"))
+	if err != nil || ms < 0 || ms > 10000 {
+		ms = 500
+	}
+	time.Sleep(time.Duration(ms) * time.Millisecond)
+	writeMockJSON(w, http.StatusOK, map[string]any{"code": 0, "msg": "ok", "ms": ms})
+}

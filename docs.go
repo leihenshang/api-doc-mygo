@@ -1,0 +1,316 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync/atomic"
+
+	"gopkg.in/yaml.v3"
+)
+
+var docUIDSeq atomic.Uint64
+
+// Markdown documents live in a collection as .md files with a small YAML
+// frontmatter, the same shape api-doc-go uses:
+//
+//	---
+//	uid: 0fd6ab88-...
+//	name: 快速开始
+//	seq: 1
+//	---
+//	# 正文
+//
+// A file without frontmatter is still a document; its uid falls back to the
+// path relative to the collection root, and its name to the file name.
+
+type docFrontmatter struct {
+	UID  string `yaml:"uid"`
+	Name string `yaml:"name"`
+	Seq  int    `yaml:"seq"`
+}
+
+// splitFrontmatter separates the YAML header from the body. It returns the
+// raw header (without fences) and the body. A file with no closing fence is
+// treated as pure body.
+func splitFrontmatter(src string) (head, body string, ok bool) {
+	if !strings.HasPrefix(src, "---") {
+		return "", src, false
+	}
+	// The opening fence is on its own line.
+	nl := strings.IndexByte(src, '\n')
+	if nl < 0 {
+		return "", src, false
+	}
+	rest := src[nl+1:]
+	idx := strings.Index(rest, "\n---")
+	if idx < 0 {
+		return "", src, false
+	}
+	// Accept the closing fence only at end of line.
+	after := idx + len("\n---")
+	if after < len(rest) && rest[after] != '\n' && rest[after] != '\r' {
+		return "", src, false
+	}
+	head = rest[:idx]
+	body = rest[after:]
+	body = strings.TrimPrefix(body, "\r")
+	body = strings.TrimPrefix(body, "\n")
+	return head, body, true
+}
+
+// loadDocFile reads one .md file as a document. Non-md files and folders
+// return nil so callers can scan a directory uniformly.
+func loadDocFile(path, folderPath, root string) *mdDoc {
+	name := filepath.Base(path)
+	if !strings.HasSuffix(name, ".md") && !strings.HasSuffix(name, ".markdown") {
+		return nil
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	src := string(b)
+	d := &mdDoc{
+		ID:      relID(path, root),
+		Name:    strings.TrimSuffix(name, filepath.Ext(name)),
+		Folder:  folderPath,
+		Path:    relID(path, root),
+		Content: src,
+	}
+	if head, body, ok := splitFrontmatter(src); ok {
+		var fm docFrontmatter
+		if yaml.Unmarshal([]byte(head), &fm) == nil {
+			if fm.UID != "" {
+				d.ID = fm.UID
+			}
+			if fm.Name != "" {
+				d.Name = fm.Name
+			}
+			d.Seq = fm.Seq
+		}
+		d.Content = body
+	}
+	return d
+}
+
+// loadDocsIn scans a directory for .md documents. It is used for the
+// collection root, the docs/ directory and ordinary folders.
+func loadDocsIn(dir, folderPath, root string) []*mdDoc {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []*mdDoc
+	for _, e := range entries {
+		if e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		if d := loadDocFile(filepath.Join(dir, e.Name()), folderPath, root); d != nil {
+			out = append(out, d)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Seq != out[j].Seq {
+			return out[i].Seq < out[j].Seq
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out
+}
+
+// createDoc writes a new, empty document into a collection and returns it.
+// folder "" means the docs/ directory (api-doc-go's default location);
+// folder "." means the collection root.
+func createDoc(c *collection, folder, name string) (*mdDoc, error) {
+	if c == nil || c.Dir == "" {
+		return nil, fmt.Errorf("请先打开一个磁盘集合再新建文档")
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, fmt.Errorf("文档名不能为空")
+	}
+	if strings.ContainsAny(name, `/\:*?"<>|`) {
+		return nil, fmt.Errorf("文档名不能包含路径分隔符或特殊字符")
+	}
+
+	base := c.Dir
+	docFolder := ""
+	switch folder {
+	case "", "docs":
+		base = filepath.Join(base, "docs")
+	case ".":
+		// collection root
+	default:
+		docFolder = strings.Trim(filepath.ToSlash(folder), "/")
+		base = filepath.Join(base, filepath.FromSlash(docFolder))
+	}
+	if err := os.MkdirAll(base, 0o755); err != nil {
+		return nil, err
+	}
+
+	path := filepath.Join(base, safeFileName(name)+".md")
+	if _, err := os.Stat(path); err == nil {
+		return nil, fmt.Errorf("文档 %q 已存在", name)
+	}
+
+	seq := 1
+	for _, d := range allDocs(c) {
+		if d.Seq >= seq {
+			seq = d.Seq + 1
+		}
+	}
+	uid := newDocUID(name)
+	d := &mdDoc{
+		ID: uid, Name: name, Folder: docFolder,
+		Path:    filepath.ToSlash(relID(path, c.Dir)),
+		Content: "# " + name + "\n\n",
+		Seq:     seq,
+	}
+	if err := saveDoc(c, d); err != nil {
+		return nil, err
+	}
+	// Wire it into the in-memory tree so the tree shows it immediately.
+	attachDoc(c, d)
+	return d, nil
+}
+
+// safeFileName keeps a user-entered name from escaping the collection dir.
+func safeFileName(name string) string {
+	name = strings.TrimSpace(name)
+	name = strings.ReplaceAll(name, "..", "_")
+	return name
+}
+
+// newDocUID makes a stable-enough unique id without a uuid dependency.
+func newDocUID(name string) string {
+	return fmt.Sprintf("doc-%d-%s", docUIDSeq.Add(1), shortHash(name))
+}
+
+func shortHash(s string) string {
+	var h uint32 = 2166136261
+	for i := 0; i < len(s); i++ {
+		h ^= uint32(s[i])
+		h *= 16777619
+	}
+	const hex = "0123456789abcdef"
+	var b [8]byte
+	for i := 7; i >= 0; i-- {
+		b[i] = hex[h&0xf]
+		h >>= 4
+	}
+	return string(b[:])
+}
+
+// saveDoc writes a document back to its .md file, preserving frontmatter.
+func saveDoc(c *collection, d *mdDoc) error {
+	if c == nil || c.Dir == "" || d == nil {
+		return fmt.Errorf("文档没有关联的磁盘集合")
+	}
+	rel := d.Path
+	if rel == "" {
+		rel = d.ID
+		if !strings.HasSuffix(rel, ".md") {
+			rel += ".md"
+		}
+	}
+	path := filepath.Join(c.Dir, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	var b strings.Builder
+	b.WriteString("---\n")
+	b.WriteString("uid: " + d.ID + "\n")
+	b.WriteString("name: " + d.Name + "\n")
+	fmt.Fprintf(&b, "seq: %d\n", d.Seq)
+	b.WriteString("---\n")
+	b.WriteString(d.Content)
+	if !strings.HasSuffix(d.Content, "\n") {
+		b.WriteString("\n")
+	}
+	return os.WriteFile(path, []byte(b.String()), 0o644)
+}
+
+// allDocs returns every document in a collection, root and folders alike.
+func allDocs(c *collection) []*mdDoc {
+	if c == nil {
+		return nil
+	}
+	out := append([]*mdDoc(nil), c.Docs...)
+	var walk func(*folder)
+	walk = func(f *folder) {
+		if f == nil {
+			return
+		}
+		out = append(out, f.Docs...)
+		for _, ch := range f.Children {
+			walk(ch)
+		}
+	}
+	for _, f := range c.Folders {
+		walk(f)
+	}
+	return out
+}
+
+// findDoc resolves a document by uid or path across the collection.
+func findDoc(c *collection, id string) *mdDoc {
+	for _, d := range allDocs(c) {
+		if d.ID == id || d.Path == id {
+			return d
+		}
+	}
+	return nil
+}
+
+// attachDoc inserts a document into the in-memory tree at its folder.
+func attachDoc(c *collection, d *mdDoc) {
+	if c == nil || d == nil {
+		return
+	}
+	if d.Folder == "" {
+		for _, existing := range c.Docs {
+			if existing.ID == d.ID {
+				return
+			}
+		}
+		c.Docs = append(c.Docs, d)
+		sort.SliceStable(c.Docs, func(i, j int) bool { return c.Docs[i].Name < c.Docs[j].Name })
+		return
+	}
+	f := findFolder(c, d.Folder)
+	if f == nil {
+		return
+	}
+	for _, existing := range f.Docs {
+		if existing.ID == d.ID {
+			return
+		}
+	}
+	f.Docs = append(f.Docs, d)
+	sort.SliceStable(f.Docs, func(i, j int) bool { return f.Docs[i].Name < f.Docs[j].Name })
+}
+
+func findFolder(c *collection, path string) *folder {
+	if c == nil {
+		return nil
+	}
+	var walk func([]*folder, string) *folder
+	walk = func(folders []*folder, want string) *folder {
+		for _, f := range folders {
+			if f.Path == want {
+				return f
+			}
+			if got := walk(f.Children, want); got != nil {
+				return got
+			}
+		}
+		return nil
+	}
+	if path == "" {
+		return nil
+	}
+	return walk(c.Folders, strings.Trim(path, "/"))
+}

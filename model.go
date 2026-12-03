@@ -1,0 +1,242 @@
+package main
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// KV is one enabled row of a query-string, header or variable table.
+type KV struct {
+	Name        string `yaml:"name"`
+	Value       string `yaml:"value"`
+	Description string `yaml:"description,omitempty"`
+	Enabled     bool   `yaml:"enabled"`
+}
+
+// Field describes one JSON field in a body or response.
+type Field struct {
+	Name        string `yaml:"name"`
+	Type        string `yaml:"type"`
+	Required    bool   `yaml:"required"`
+	Example     string `yaml:"example,omitempty"`
+	Description string `yaml:"description,omitempty"`
+}
+
+// Assertion is a check evaluated after a response arrives.
+type Assertion struct {
+	Name string `yaml:"name"`
+	Expr string `yaml:"expr"`
+}
+
+// Request is one HTTP request, with the same sections the checklist lists
+// for a request file: params, body, headers, auth, vars, scripts and docs.
+type Request struct {
+	ID          string
+	Name        string
+	Folder      string
+	Method      string
+	URL         string
+	Summary     string
+	Params      []KV
+	Headers     []KV
+	BodyType    string // none / json / text / form
+	BodyRaw     string
+	Fields      []Field
+	AuthType    string // none / basic / bearer / apikey
+	AuthUser    string
+	AuthPass    string
+	AuthToken   string
+	AuthKey     string
+	AuthValue   string
+	AuthIn      string // header / query
+	Vars        []KV
+	ScriptPre   string
+	ScriptPost  string
+	Assertions  []Assertion
+	Docs        string
+	TimeoutSec  int
+	InsecureSSL bool
+}
+
+// mdDoc is a Markdown document inside a collection, mirroring api-doc-go's
+// .md files (frontmatter uid/name/seq + body). It is a first-class tree node
+// like a request, but opens in the MD editor instead of the HTTP panes.
+type mdDoc struct {
+	ID      string // uid from frontmatter, or the relative path when absent
+	Name    string
+	Folder  string // folder path, "" for the collection root
+	Path    string // path relative to the collection dir
+	Content string // body without frontmatter
+	Seq     int
+}
+
+// folder holds requests, documents and subfolders of a collection.
+type folder struct {
+	Name     string
+	Path     string
+	Requests []*Request
+	Docs     []*mdDoc
+	Children []*folder
+	Open     bool
+}
+
+// displayName returns the name used in tabs and the tree.
+func (d *mdDoc) displayName() string {
+	return d.Name
+}
+
+// environment is one named set of {{variables}}.
+type environment struct {
+	Name string
+	Vars []KV
+}
+
+// collection is one root opened in the tree.
+type collection struct {
+	Name     string
+	Dir      string
+	Folders  []*folder
+	Requests []*Request // requests at the collection root
+	Docs     []*mdDoc   // markdown documents at the collection root
+	Envs     map[string]*environment
+	EnvOrder []string
+	SortMode int // 0 disk, 1 name asc, 2 name desc
+	Filter   string
+}
+
+// result is the outcome of one send, kept for the response pane and history.
+type result struct {
+	Status      int
+	StatusText  string
+	Duration    time.Duration
+	Size        int
+	Body        string
+	Headers     []KV
+	ContentType string
+	Err         error
+	URL         string
+	Method      string
+	At          time.Time
+	Passed      int
+	Failed      int
+	Failures    []string
+}
+
+// tab is one open item: either a request (Req) or a markdown document (Doc).
+// Req is nil for document tabs; the MD editor state lives in Md.
+type tab struct {
+	Req         *Request
+	Doc         *mdDoc
+	Md          *mdEditor
+	URLHL       *urlHighlight // experimental inline URL variable editor
+	Res         *result
+	Dirty       bool
+	Sending     bool
+	Section     int
+	RespSection int
+	Raw         bool
+	Seq         int
+}
+
+func (t *tab) isDoc() bool { return t != nil && t.Doc != nil }
+
+// title is the label shown in the tab bar and used in status messages.
+func (t *tab) title() string {
+	if t.isDoc() {
+		return t.Doc.Name
+	}
+	if t.Req != nil {
+		return t.Req.Name
+	}
+	return ""
+}
+
+func newRequest() *Request {
+	return &Request{
+		Method: "GET", URL: "http://127.0.0.1:2027/echo",
+		Params: []KV{{Enabled: true}}, Headers: []KV{{Enabled: true}},
+		Vars: []KV{{Enabled: true}}, BodyType: "none", AuthType: "none",
+		TimeoutSec: 20,
+	}
+}
+
+// clone makes an independent draft so the on-disk request is not edited
+// until the user saves.
+func (r *Request) clone() *Request {
+	c := *r
+	c.Params = cloneKVs(r.Params)
+	c.Headers = cloneKVs(r.Headers)
+	c.Vars = cloneKVs(r.Vars)
+	c.Fields = append([]Field(nil), r.Fields...)
+	c.Assertions = append([]Assertion(nil), r.Assertions...)
+	return &c
+}
+
+func cloneKVs(in []KV) []KV {
+	return append([]KV(nil), in...)
+}
+
+func (c *environment) value(name string) (string, bool) {
+	for _, v := range c.Vars {
+		if v.Enabled && v.Name == name {
+			return v.Value, true
+		}
+	}
+	return "", false
+}
+
+func (c *environment) set(name, value string) {
+	for i := range c.Vars {
+		if c.Vars[i].Name == name {
+			c.Vars[i].Value = value
+			c.Vars[i].Enabled = true
+			return
+		}
+	}
+	c.Vars = append(c.Vars, KV{Name: name, Value: value, Enabled: true})
+}
+
+func (c *environment) remove(name string) {
+	for i, v := range c.Vars {
+		if v.Name == name {
+			c.Vars = append(c.Vars[:i], c.Vars[i+1:]...)
+			return
+		}
+	}
+}
+
+func (r *result) summary() string {
+	if r.Err != nil {
+		return "请求失败"
+	}
+	return fmt.Sprintf("%d %s · %d ms · %s", r.Status, r.StatusText, r.Duration.Milliseconds(), formatBytes(r.Size))
+}
+
+func formatBytes(n int) string {
+	if n < 1024 {
+		return fmt.Sprintf("%d B", n)
+	}
+	if n < 1<<20 {
+		return fmt.Sprintf("%.1f KB", float64(n)/1024)
+	}
+	return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+}
+
+func statusColor(status int, failed bool, danger, success, text ui.Color) ui.Color {
+	if failed || status >= 400 {
+		return danger
+	}
+	if status >= 200 && status < 300 {
+		return success
+	}
+	return text
+}
+
+func displayName(r *Request) string {
+	if r.Folder == "" {
+		return r.Name
+	}
+	return r.Folder + "/" + r.Name
+}

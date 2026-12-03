@@ -1,0 +1,389 @@
+// MD 富文本编辑器可行性实验。
+//
+// 这是 mygo 原生 UI 能力的一个验证窗口，与 api-doc-go client 的请求功能无关，
+// 通过 `go run . -md-editor` 单独启动。它把 mygo 自带的三套组件串起来：
+//
+//  1. 富文本（所见即所得）：ui/richtext 的 Editor + Document
+//  2. Markdown 源码：ui/editor 的 View（Markdown 语法高亮）
+//  3. 渲染预览：ui/markdown 的 View（CommonMark + GFM）
+//
+// 三者以一份 Markdown 源码为唯一真相源，用 richtext.ParseMarkdown 与
+// Text.Markdown() 做双向转换。切换模式时把当前模式的编辑结果收进 source，
+// 再让目标模式从 source 重新加载，以此验证「富文本 ⇄ 源码 ⇄ 预览」能否一致。
+package main
+
+import (
+	"log"
+	"strings"
+	"unicode"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/richtext"
+)
+
+const (
+	modeRich    = iota // 富文本所见即所得
+	modeSource         // Markdown 源码
+	modePreview        // 渲染预览
+)
+
+var modeNames = []string{"富文本", "源码", "预览"}
+
+// mdDemoSource 是一份覆盖常见语法的示例文档，用于直观看到三种模式的效果。
+// 用双引号拼接以便直接写出反引号。
+const mdDemoSource = "# MyGo MD 编辑器 · 可行性实验\n\n" +
+	"这是一个**富文本编辑器**：既能像 Word 一样*所见即所得*地编辑，也能切换到 ~~Markdown 源码~~ 和渲染预览。" +
+	"底层用的是 mygo 原生的 `ui/richtext` 与 `ui/markdown`，不依赖浏览器内核。\n\n" +
+	"## 支持的能力\n\n" +
+	"- **文本格式**：粗体、*斜体*、~~删除线~~、`行内代码`、[链接](https://github.com/egoist/mygo)\n" +
+	"- 列表、任务列表、引用和代码块\n" +
+	"- GFM 表格、脚注与数学公式\n\n" +
+	"### 待办清单\n\n" +
+	"- [x] 富文本编辑（工具栏 + 快捷键）\n" +
+	"- [x] Markdown 双向转换\n" +
+	"- [ ] 换成你自己的文档试试\n\n" +
+	"> 小技巧：在富文本模式下输入 `# `、`- `、`**bold**`，会自动变成标题、列表和粗体。\n\n" +
+	"```go\n" +
+	"func main() {\n" +
+	"\tfmt.Println(\"hello, mygo\")\n" +
+	"}\n" +
+	"```\n\n" +
+	"| 模式 | 组件 | 说明 |\n" +
+	"|---|---|---|\n" +
+	"| 富文本 | `richtext.Editor` | 所见即所得，Markdown 快捷输入 |\n" +
+	"| 源码 | `editor.View` | Markdown 语法高亮 |\n" +
+	"| 预览 | `markdown.View` | CommonMark + GFM 渲染 |\n"
+
+// mdEditor 是 MD 编辑器的状态。source 是唯一真相源，其余视图都是它的投影。
+// 它既用于独立实验窗口，也内嵌在集合的文档页签里。
+type mdEditor struct {
+	mode      int
+	lastMode  int
+	source    string
+	doc       *richtext.Document // 富文本模式编辑的文档
+	code      *editor.State      // 源码模式编辑的 buffer
+	mdOpts    markdown.Options
+	status    string
+	linkOpen  bool
+	linkURL   string
+	showHints bool
+	richDirty bool   // 富文本内容被改动、尚未导出到 source
+	onSave    func() // 文档页签的保存回调；nil 表示实验窗口
+	dirty     bool   // 自上次保存以来有改动
+}
+
+func newMDEditor(src string) *mdEditor {
+	e := &mdEditor{source: src, lastMode: modeRich, status: "就绪", showHints: true}
+	e.reload(src)
+	return e
+}
+
+// reload 用一份新的 Markdown 源码重建三个视图，不保留历史。
+func (e *mdEditor) reload(src string) {
+	e.source = src
+	e.doc = richtext.NewDocument(richtext.ParseMarkdown(src))
+	buf := editor.NewBuffer(src)
+	buf.SetLanguage(editor.LanguageFor("doc.md"))
+	e.code = &editor.State{Buffer: buf, SoftWrap: true}
+	e.richDirty = false
+	e.dirty = false
+	e.mode, e.lastMode = modeRich, modeRich
+}
+
+// currentSource 返回当前视图里的 Markdown 真相源：切模式前先把正在编辑的
+// 视图内容收进 source，避免保存时漏掉源码模式或富文本模式的未同步改动。
+func (e *mdEditor) currentSource() string {
+	if e.mode == modeSource {
+		return e.code.Buffer.String()
+	}
+	if e.mode == modeRich && e.richDirty {
+		return e.doc.Text().Markdown()
+	}
+	return e.source
+}
+
+// markEdited 记录一次编辑（用于页签脏标记）。
+func (e *mdEditor) markEdited() {
+	e.dirty = true
+}
+
+// view 是实验窗口的根视图。
+func (e *mdEditor) view(c *ui.Context) {
+	e.body(c, true)
+}
+
+// embeddedView 是文档页签里的紧凑视图：没有实验标题和提示行，底部有保存按钮。
+func (e *mdEditor) embeddedView(c *ui.Context) {
+	e.body(c, false)
+}
+
+// body 渲染编辑器。standalone 决定是实验窗口还是文档页签的紧凑布局。
+// 模式选择器放在最前，点击后同帧即可完成同步。
+func (e *mdEditor) body(c *ui.Context, standalone bool) {
+	if e.mode != e.lastMode {
+		e.switchMode(e.lastMode, e.mode)
+		e.lastMode = e.mode
+	}
+
+	// Padding(top, right, bottom, left). Keep it tight: the old layout used
+	// generous padding plus three stacked hint lines, leaving big empty bands
+	// above and below the editor.
+	pad := []float32{6, 10, 6, 10}
+	if standalone {
+		pad = []float32{8, 14, 8, 14}
+	}
+	ui.Column(c).Fill().Gap(6).Padding(pad...).Children(func() {
+		e.modeSelector(c)
+		if standalone {
+			// One compact heading line instead of three stacked paragraphs: the old
+			// title + two description lines left a wide empty band above the editor.
+			line := "MD 富文本编辑器 · 可行性实验 — 富文本 / 源码 / 预览共用一份 Markdown"
+			if e.showHints {
+				line += "（输入 # 、- 、**粗体** 可即时格式化）"
+			}
+			ui.Text(c, line).Bold().FontSize(14).SingleLine()
+		}
+
+		if e.mode == modeRich {
+			e.toolbar(c)
+		}
+
+		switch e.mode {
+		case modeRich:
+			e.richView(c)
+		case modeSource:
+			e.sourceView(c)
+		case modePreview:
+			e.previewView(c)
+		}
+
+		// 只有富文本真的被改动才重新序列化；单纯切换模式不破坏原 Markdown
+		// 源码（richtext 的往返不保留代码块语言等信息）。
+		if e.mode == modeRich && e.richDirty {
+			e.source = e.doc.Text().Markdown()
+			e.richDirty = false
+			e.status = "格式已修改，Markdown 已同步"
+		}
+
+		if standalone {
+			e.statusBar(c)
+		} else {
+			e.docStatusBar(c)
+		}
+	})
+}
+
+// modeSelector 渲染三模式切换。
+func (e *mdEditor) modeSelector(c *ui.Context) {
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "视图").FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.Segmented(c, &e.mode, modeNames...).Label("编辑模式")
+		ui.Spacer(c).Grow(1)
+	})
+}
+
+// switchMode 把 from 模式的编辑结果收进 source，再让 to 模式从 source 加载。
+func (e *mdEditor) switchMode(from, to int) {
+	switch from {
+	case modeRich:
+		// 富文本的改动已在发生时导出；这里兜底处理尚未导出的改动。
+		if e.richDirty {
+			e.source = e.doc.Text().Markdown()
+			e.richDirty = false
+		}
+	case modeSource:
+		e.source = e.code.Buffer.String()
+	}
+	switch to {
+	case modeRich:
+		e.doc.SetText(richtext.ParseMarkdown(e.source))
+	case modeSource:
+		e.code.Buffer.Reset(e.source)
+	}
+	e.status = "已切换到「" + modeNames[to] + "」并同步"
+}
+
+// richView 是所见即所得编辑区。用户的编辑实时回写 source，保证另两种模式立即跟上。
+func (e *mdEditor) richView(c *ui.Context) {
+	changed := richtext.Editor(c, e.doc, richtext.EditorOptions{
+		Label:         "MD 富文本编辑器",
+		Placeholder:   "开始写作…",
+		OnLinkCommand: func() { e.openLink() },
+	}).Grow(1).FillWidth().Changed()
+	if changed {
+		e.source = e.doc.Text().Markdown()
+		e.richDirty = false
+		e.status = "富文本已编辑，Markdown 已同步"
+		e.markEdited()
+	}
+}
+
+// sourceView 是带 Markdown 语法高亮的源码编辑区，编辑后回写 source。
+func (e *mdEditor) sourceView(c *ui.Context) {
+	t := c.Theme()
+	v0 := e.code.Buffer.Version()
+	ui.Column(c).Grow(1).MinHeight(0).Border(1, t.Border).Radius(t.Radius).Children(func() {
+		editor.View(c, e.code).Grow(1).FillWidth()
+	})
+	if v1 := e.code.Buffer.Version(); v1 != v0 {
+		e.source = e.code.Buffer.String()
+		e.status = "源码已编辑，切回富文本将重新解析"
+		e.markEdited()
+	}
+}
+
+// previewView 是只读的 Markdown 渲染视图。
+func (e *mdEditor) previewView(c *ui.Context) {
+	t := c.Theme()
+	ui.Scroll(c).Grow(1).Border(1, t.Border).Radius(t.Radius).Background(t.Background).Children(func() {
+		ui.Column(c).Fill().Padding(12, 16).Children(func() {
+			markdown.View(c, e.source, &e.mdOpts)
+		})
+	})
+}
+
+// toolbar 用 Document.Formatting() 反映选区格式，命令直接作用于选区。
+// KeepFocus 让点击工具栏后键盘焦点仍留在编辑器，选中文字后可直接改格式。
+func (e *mdEditor) toolbar(c *ui.Context) {
+	t := c.Theme()
+	doc := e.doc
+	f := doc.Formatting()
+
+	button := func(text, label, tip string, on bool, run func()) ui.Element {
+		b := ui.Button(c, text).KeepFocus().Padding(4, 9).MinWidth(30).Label(label).Tooltip(tip)
+		if on {
+			b.Background(t.Accent.Alpha(0.18))
+		}
+		if b.Clicked() {
+			run()
+			e.richDirty = true
+		}
+		return b
+	}
+	divider := func() { ui.Box(c).Width(1).Height(20).Background(t.Border) }
+
+	ui.Row(c).Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
+		style := map[int]string{0: "正文", 1: "标题 1", 2: "标题 2", 3: "标题 3", 4: "标题 4"}[f.Paragraph.Heading]
+		if f.ParagraphsMixed {
+			style = ""
+		}
+		if ui.Select(c, &style, []string{"标题 1", "标题 2", "标题 3", "标题 4", "正文"}).KeepFocus().Width(110).Label("段落样式").Changed() {
+			doc.SetHeading(map[string]int{"标题 1": 1, "标题 2": 2, "标题 3": 3, "标题 4": 4, "正文": 0}[style])
+			e.richDirty = true
+		}
+		divider()
+		button("B", "加粗", "加粗 (Ctrl/Cmd+B)", f.Bold == richtext.FormatOn, doc.ToggleBold).Bold()
+		button("I", "斜体", "斜体 (Ctrl/Cmd+I)", f.Italic == richtext.FormatOn, doc.ToggleItalic).Italic()
+		button("U", "下划线", "下划线 (Ctrl/Cmd+U)", f.Underline == richtext.FormatOn, doc.ToggleUnderline).Underline()
+		button("S", "删除线", "删除线 (Ctrl+Shift+X)", f.Strikethrough == richtext.FormatOn, doc.ToggleStrikethrough).Strikethrough()
+		button("</>", "行内代码", "行内代码 (Ctrl+Shift+E)", f.Code == richtext.FormatOn, doc.ToggleCode)
+		link := button("链接", "链接", "插入链接 (Ctrl/Cmd+K)", f.Link != "", func() { e.openLink() })
+		ui.Popover(c, link, &e.linkOpen, func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				input := ui.TextInput(c, &e.linkURL).Placeholder("https://").Width(260).AutoFocus().Label("链接地址")
+				if input.Submitted() || ui.Button(c, "插入链接").Clicked() {
+					doc.SetLink(strings.TrimSpace(e.linkURL))
+					e.linkOpen = false
+					e.richDirty = true
+				}
+				if f.Link != "" && ui.Button(c, "移除链接").Clicked() {
+					doc.SetLink("")
+					e.linkOpen = false
+					e.richDirty = true
+				}
+			})
+		})
+		divider()
+		button("•", "无序列表", "无序列表 (Ctrl+Shift+8)", f.Paragraph.List == richtext.Bullets, func() { doc.ToggleList(richtext.Bullets) })
+		button("1.", "有序列表", "有序列表 (Ctrl+Shift+7)", f.Paragraph.List == richtext.Numbers, func() { doc.ToggleList(richtext.Numbers) })
+		button("☑", "任务列表", "任务列表 (Ctrl+Shift+L)", f.Paragraph.List == richtext.Tasks, func() { doc.ToggleList(richtext.Tasks) })
+		button("❝", "引用", "引用", f.Paragraph.Quote, doc.ToggleQuote)
+		button("{}", "代码块", "代码块", f.Paragraph.CodeBlock, doc.ToggleCodeBlock)
+		divider()
+		button("←", "撤销", "撤销 (Ctrl/Cmd+Z)", false, doc.Undo)
+		button("→", "重做", "重做 (Ctrl/Cmd+Shift+Z)", false, doc.Redo)
+	})
+}
+
+func (e *mdEditor) openLink() {
+	e.linkURL = e.doc.Formatting().Link
+	e.linkOpen = true
+}
+
+// statusBar 展示实时统计与全局操作。统计基于 source，保证与当前模式无关。
+func (e *mdEditor) statusBar(c *ui.Context) {
+	t := c.Theme()
+	plain := richtext.ParseMarkdown(e.source).PlainText()
+	words := len(strings.FieldsFunc(plain, unicode.IsSpace))
+	chars := len([]rune(plain))
+
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Textf(c, "%s · %d 字 · %d 字符 · Markdown %d 字符 · %s", modeNames[e.mode], words, chars, len([]rune(e.source)), e.status).FontSize(12).TextColor(t.TextMuted).Grow(1)
+		ui.Checkbox(c, &e.showHints, "显示提示").Label("显示提示")
+		if ui.Button(c, "载入示例").Clicked() {
+			e.reset()
+		}
+		if ui.Button(c, "复制 Markdown").Clicked() {
+			c.Services().WriteClipboard(e.source)
+			e.status = "已复制 Markdown 到剪贴板"
+		}
+	})
+}
+
+// docStatusBar is the compact footer for a document tab: stats plus a save
+// button wired to the tab's save callback.
+func (e *mdEditor) docStatusBar(c *ui.Context) {
+	t := c.Theme()
+	plain := richtext.ParseMarkdown(e.currentSource()).PlainText()
+	words := len(strings.FieldsFunc(plain, unicode.IsSpace))
+
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		mark := ""
+		if e.dirty {
+			mark = " · 未保存"
+		}
+		ui.Textf(c, "%d 字%s · %s", words, mark, modeNames[e.mode]).FontSize(11).TextColor(t.TextMuted).Grow(1)
+		if e.onSave != nil && ui.PrimaryButton(c, "保存文档").Label("保存文档").Clicked() {
+			e.onSave()
+		}
+	})
+}
+
+func (e *mdEditor) reset() {
+	e.source = mdDemoSource
+	e.doc.SetText(richtext.ParseMarkdown(e.source))
+	e.code.Buffer.Reset(e.source)
+	e.richDirty = false
+	e.status = "已载入示例文档"
+}
+
+// runMDEditor 启动独立实验窗口，不加载集合、不启动 Mock 服务。
+// mode 是初始模式，方便直接查看某一种视图。
+func runMDEditor(mode int) {
+	e := newMDEditor(mdDemoSource)
+	e.mode, e.lastMode = mode, mode
+	mygo.App.WhenReady(func() {
+		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
+			{Role: mygo.RoleAppMenu},
+			{Role: mygo.RoleFileMenu},
+			{Role: mygo.RoleEditMenu},
+			{Role: mygo.RoleFormatMenu},
+			{Role: mygo.RoleWindowMenu},
+		}))
+		mygo.NewWindow(mygo.WindowOptions{
+			Title:     "MD 富文本编辑器 · 可行性实验",
+			Width:     1200,
+			Height:    820,
+			MinWidth:  820,
+			MinHeight: 560,
+			StateKey:  "api-doc-mygo-mdeditor",
+			Content:   ui.View(e.view),
+		})
+	})
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
+}

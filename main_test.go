@@ -1,0 +1,421 @@
+package main
+
+import (
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func testApp() *app {
+	return newApp([]*collection{demoCollection()})
+}
+
+// The view runs without a window: a tester clicks and types as a user would.
+func TestViewOpenRequestAndSend(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Trace", "test")
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "msg": "ok", "id": 7})
+	}))
+	defer srv.Close()
+
+	a := testApp()
+	r := a.collections[0].Folders[0].Requests[0] // 用户列表，带一条断言
+	r.URL = srv.URL + "/api/users?page=1"
+	a.openRequest(r)
+	tt := ui.NewTester(a.view, 1120, 760)
+	if !tt.HasText("用户列表") {
+		t.Fatalf("tree/tab should show the request, texts %q", tt.Texts())
+	}
+	if err := tt.Click("发送"); err != nil {
+		t.Fatal(err)
+	}
+	tab := a.activeTab()
+	if tab == nil || tab.Res == nil {
+		t.Fatalf("no result after send: %+v", tab)
+	}
+	if tab.Res.Err != nil {
+		t.Fatalf("send failed: %v", tab.Res.Err)
+	}
+	if tab.Res.Status != 200 || tab.Res.Passed != 1 {
+		t.Errorf("status %d, passed %d, want 200/1", tab.Res.Status, tab.Res.Passed)
+	}
+	if !tt.HasText("200 OK") {
+		t.Errorf("response status not shown: %q", tt.Texts())
+	}
+	if len(a.history) != 1 {
+		t.Errorf("history %d, want 1", len(a.history))
+	}
+}
+
+func TestSendRejectsEmptyAndMissingVars(t *testing.T) {
+	a := testApp()
+	r := a.collections[0].Requests[0]
+	a.openRequest(r)
+
+	tab := a.activeTab()
+	tab.Req.URL = ""
+	a.send()
+	if tab.Res == nil || tab.Res.Err == nil || !strings.Contains(tab.Res.Err.Error(), "地址不能为空") {
+		t.Fatalf("empty URL should be rejected, got %+v", tab.Res)
+	}
+	if !a.statusErr {
+		t.Error("empty URL should set an error status")
+	}
+
+	tab.Req.URL = "http://127.0.0.1:2027/{{missingVar}}"
+	a.send()
+	if tab.Res == nil || tab.Res.Err == nil || !strings.Contains(tab.Res.Err.Error(), "missingVar") {
+		t.Fatalf("missing variable should name itself, got %+v", tab.Res)
+	}
+}
+
+func TestResolveEnvAndRequestVars(t *testing.T) {
+	env := &environment{Name: "dev", Vars: []KV{{Name: "host", Value: "http://example.com", Enabled: true}, {Name: "token", Value: "abc", Enabled: true}}}
+	got, missing := resolve("{{host}}/x?t={{ token }}", env, nil)
+	if got != "http://example.com/x?t=abc" || len(missing) != 0 {
+		t.Errorf("resolve = %q, missing %v", got, missing)
+	}
+	// Request-level vars win over the environment.
+	got, _ = resolve("{{token}}", env, []KV{{Name: "token", Value: "req", Enabled: true}})
+	if got != "req" {
+		t.Errorf("request var should win, got %q", got)
+	}
+	got, missing = resolve("{{nope}}", env, nil)
+	if got != "{{nope}}" || len(missing) != 1 || missing[0] != "nope" {
+		t.Errorf("missing var = %q, %v", got, missing)
+	}
+}
+
+func TestAuthAndJSONBody(t *testing.T) {
+	var seen authSeen
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen.method = r.Method
+		seen.auth = r.Header.Get("Authorization")
+		seen.xKey = r.Header.Get("X-API-Key")
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		seen.body = body
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+	}))
+	defer srv.Close()
+
+	env := &environment{Name: "dev", Vars: []KV{{Name: "token", Value: "s3cret", Enabled: true}}}
+	r := &Request{
+		Method: "POST", URL: srv.URL + "/echo", BodyType: "json",
+		BodyRaw: `{"name":"{{who}}"}`, AuthType: "apikey", AuthKey: "X-API-Key", AuthValue: "{{token}}",
+		Vars: []KV{{Name: "who", Value: "小明", Enabled: true}}, TimeoutSec: 5,
+	}
+	res := send(t.Context(), r, env, nil)
+	if res.Err != nil || res.Status != 200 {
+		t.Fatalf("status %d err %v", res.Status, res.Err)
+	}
+	if seen.auth != "" || seen.xKey != "s3cret" {
+		t.Errorf("auth header %q, apikey %q", seen.auth, seen.xKey)
+	}
+	if seen.body["name"] != "小明" {
+		t.Errorf("body %v", seen.body)
+	}
+
+	r.BodyRaw = `{bad json`
+	res = send(t.Context(), r, env, nil)
+	if res.Err == nil || !strings.Contains(res.Err.Error(), "JSON") {
+		t.Errorf("invalid JSON should be rejected, got %+v", res)
+	}
+}
+
+type authSeen struct {
+	method string
+	auth   string
+	xKey   string
+	body   map[string]any
+}
+
+func TestTimeoutError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+	srv.Config.ReadTimeout = 0
+
+	r := &Request{Method: "GET", URL: srv.URL + "/slow", TimeoutSec: 1, BodyType: "none", AuthType: "none"}
+	// A server that never answers: use a client with a custom transport that
+	// waits beyond the request's one-second deadline.
+	cli := &http.Client{Transport: slowTransport{}}
+	res := send(t.Context(), r, nil, cli)
+	if res.Err == nil {
+		t.Fatal("expected timeout error")
+	}
+	if res.Duration <= 0 {
+		t.Error("duration should be recorded")
+	}
+}
+
+type slowTransport struct{}
+
+func (slowTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	<-req.Context().Done()
+	return nil, req.Context().Err()
+}
+
+func TestAssertions(t *testing.T) {
+	res := &result{Status: 200, Body: `{"code":0,"token":"abc"}`}
+	evaluateAssertions(res, []Assertion{
+		{Name: "status", Expr: "response.status === 200"},
+		{Name: "token", Expr: `response.json.token != ""`},
+		{Name: "body", Expr: `response.body contains "abc"`},
+		{Name: "fail", Expr: "response.status === 404"},
+	})
+	if res.Passed != 3 || res.Failed != 1 {
+		t.Errorf("passed %d failed %d, want 3/1; failures %v", res.Passed, res.Failed, res.Failures)
+	}
+}
+
+func TestDeriveFields(t *testing.T) {
+	fields, err := deriveFields(`{"name":"A","user":{"id":1},"items":[{"sku":"x"}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"items", "items[].sku", "name", "user", "user.id"}
+	if len(fields) != len(want) {
+		t.Fatalf("fields %v, want %v", fields, want)
+	}
+	for i, f := range fields {
+		if f.Name != want[i] {
+			t.Errorf("field %d = %s, want %s", i, f.Name, want[i])
+		}
+	}
+	if _, err := deriveFields(`not json`); err == nil {
+		t.Error("invalid JSON should fail")
+	}
+}
+
+func TestCollectionLoadAndSave(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, content string) {
+		p := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("opencollection.yml", "info:\n  name: 测试集合\nopencollection: 1.0.0\n")
+	write("folder.yml", "info:\n  name: 根目录\n")
+	write("用户/folder.yml", "info:\n  name: 用户\n  type: folder\n  seq: 1\n")
+	write("用户/列表.yml", `info:
+  name: 用户列表
+  type: http
+  seq: 1
+http:
+  method: GET
+  url: '{{host}}/api/users'
+  params:
+    - name: page
+      value: "1"
+      enabled: true
+  headers:
+    - name: Accept
+      value: application/json
+      enabled: true
+  body:
+    type: none
+assert:
+  - name: 200
+    expr: response.status === 200
+`)
+	write("environments/dev.yml", `info:
+  name: dev
+vars:
+  - name: host
+    value: http://127.0.0.1:2027
+    enabled: true
+`)
+	write("environments/dev.secrets.yml", "secrets:\n  token: secret-value\n")
+
+	c, err := loadCollection(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Name != "测试集合" || len(c.EnvOrder) != 1 {
+		t.Fatalf("name %q envs %v", c.Name, c.EnvOrder)
+	}
+	if len(c.Folders) != 1 || len(c.Folders[0].Requests) != 1 {
+		t.Fatalf("folders %+v", c.Folders)
+	}
+	r := c.Folders[0].Requests[0]
+	if r.Name != "用户列表" || r.URL != "{{host}}/api/users" || len(r.Assertions) != 1 {
+		t.Errorf("request %+v", r)
+	}
+	if v, ok := c.Envs["dev"].value("token"); !ok || v != "secret-value" {
+		t.Errorf("secret value %q %v", v, ok)
+	}
+
+	r.Name = "改名"
+	if err := saveRequest(c, r); err != nil {
+		t.Fatal(err)
+	}
+	c2, err := loadCollection(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c2.Folders[0].Requests[0].Name != "改名" {
+		t.Errorf("save did not round-trip: %+v", c2.Folders[0].Requests[0])
+	}
+}
+
+func TestMockServerRoutes(t *testing.T) {
+	m := newMockServer("127.0.0.1:0")
+	if err := m.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	// A second server on an ephemeral port exercises the handlers directly,
+	// without binding the checklist's fixed 2027 port in tests.
+	srv := httptest.NewServer(m.server.Handler)
+	defer srv.Close()
+
+	get := func(path string) (int, string) {
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	if status, body := get("/__mock/routes"); status != 200 || !strings.Contains(body, "/echo") {
+		t.Errorf("routes: %d %s", status, body)
+	}
+	if status, body := get("/api/users"); status != 200 || !strings.Contains(body, "Alice") {
+		t.Errorf("users: %d %s", status, body)
+	}
+	if status, _ := get("/missing"); status != 404 {
+		t.Errorf("missing: %d", status)
+	}
+}
+
+func TestViewOpensDialogsAndTabs(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Requests[0])
+	tt := ui.NewTester(a.view, 1120, 760)
+	for _, tc := range []struct{ button, text string }{
+		{"环境设置", "环境与变量"},
+		{"历史", "请求历史"},
+		{"打开集合", "打开集合目录"},
+		{"快捷键", "快捷键"},
+	} {
+		// Close any dialog left open by the previous case.
+		a.envOpen, a.historyOpen, a.newColOpen, a.shortcutsOpen = false, false, false, false
+		tt.Frame()
+		if err := tt.Click(tc.button); err != nil {
+			t.Fatalf("click %s: %v", tc.button, err)
+		}
+		if !tt.HasText(tc.text) {
+			t.Errorf("after %s, texts %q", tc.button, tt.Texts())
+		}
+	}
+	if len(a.tabs) != 1 {
+		t.Errorf("tabs %d", len(a.tabs))
+	}
+	a.shortcutsOpen = false
+	tt.Frame()
+	if err := tt.Click("关闭 临时请求"); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.tabs) != 0 {
+		t.Errorf("tabs after close %d", len(a.tabs))
+	}
+}
+
+// TestMockEndToEnd sends through the in-process mock server with the same
+// environment variables the demo collection uses, covering the whole path:
+// tree -> draft -> {{var}} substitution -> real HTTP -> response + assertions.
+func TestMockEndToEnd(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := newMockServer(ln.Addr().String())
+	go func() { _ = m.server.Serve(ln) }()
+	defer m.Close()
+
+	a := testApp()
+	a.collections[0].Envs["dev"].set("host", "http://"+ln.Addr().String())
+	a.openRequest(a.collections[0].Folders[0].Requests[0]) // 用户列表
+	a.activeTab().Req.URL = "{{host}}/api/users?page=2&size=5"
+	a.send()
+
+	tab := a.activeTab()
+	if tab.Res == nil || tab.Res.Err != nil {
+		t.Fatalf("mock send failed: %+v", tab.Res)
+	}
+	if tab.Res.Status != 200 || tab.Res.Passed != 1 {
+		t.Errorf("status %d passed %d", tab.Res.Status, tab.Res.Passed)
+	}
+	if !strings.Contains(tab.Res.Body, "Alice") || !strings.Contains(tab.Res.URL, "page=2") {
+		t.Errorf("body %q url %q", tab.Res.Body, tab.Res.URL)
+	}
+	if len(tab.Res.Headers) == 0 {
+		t.Error("response headers should be captured")
+	}
+
+	// The create request exercises JSON body + apikey-free bearer auth.
+	create := a.collections[0].Folders[0].Requests[1]
+	a.openRequest(create)
+	a.activeTab().Req.URL = "{{host}}/api/users"
+	a.send()
+	created := a.activeTab().Res
+	if created == nil || created.Err != nil || created.Status != 201 {
+		t.Fatalf("create failed: %+v", created)
+	}
+	if created.Passed != 2 {
+		t.Errorf("create assertions passed %d, want 2", created.Passed)
+	}
+	if len(a.history) != 2 {
+		t.Errorf("history %d, want 2", len(a.history))
+	}
+}
+
+func TestViewSectionsAndEnvEdit(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Folders[0].Requests[1]) // 创建用户，body + auth + asserts
+	tt := ui.NewTester(a.view, 1120, 760)
+
+	for _, section := range []string{"请求体", "请求头部", "认证", "断言", "文档"} {
+		if err := tt.Click(section); err != nil {
+			t.Fatalf("click section %s: %v", section, err)
+		}
+	}
+	if a.activeTab().Section != 8 {
+		t.Errorf("section %d, want 8 (文档)", a.activeTab().Section)
+	}
+
+	if err := tt.Click("环境设置"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("新变量名"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("baseUrl")
+	if err := tt.Click("新变量值"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("http://localhost")
+	if err := tt.Click("添加环境变量"); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := a.currentEnv().value("baseUrl"); !ok || v != "http://localhost" {
+		t.Errorf("env var after edit = %q %v", v, ok)
+	}
+}
