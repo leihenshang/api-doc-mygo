@@ -20,6 +20,7 @@ func appModal(c *ui.Context, open *bool, body func()) {
 
 func (a *app) dialogs(c *ui.Context) {
 	a.envDialog(c)
+	a.mockPanel(c)
 	a.historyDialog(c)
 	a.openCollectionDialog(c)
 	a.saveAsDialog(c)

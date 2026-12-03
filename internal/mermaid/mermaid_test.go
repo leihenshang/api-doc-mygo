@@ -136,7 +136,6 @@ func TestParseMermaidHeaderAndOpenArrow(t *testing.T) {
 
 func TestParseMermaidRejectsUnsupported(t *testing.T) {
 	for _, src := range []string{
-		"pie\n \"a\": 1",
 		"flowchart TD\n subgraph one\n A-->B\n end",
 		"sequenceDiagram\n alt x\n A->>B: hi",
 	} {
@@ -245,5 +244,18 @@ func TestLayoutSequenceAndNote(t *testing.T) {
 	}
 	if notes != 2 {
 		t.Errorf("notes=%d", notes)
+	}
+}
+
+func TestParsePie(t *testing.T) {
+	d, err := parseMermaid("pie title 流量\n \"搜索\": 60\n \"直接\": 40")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Kind != mermaidPie || d.Pie.Title != "流量" || len(d.Pie.Slices) != 2 {
+		t.Fatalf("pie = %+v", d.Pie)
+	}
+	if d.Pie.Slices[0].Value != 60 {
+		t.Errorf("slice = %+v", d.Pie.Slices[0])
 	}
 }

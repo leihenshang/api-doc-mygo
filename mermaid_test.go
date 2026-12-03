@@ -78,12 +78,22 @@ func TestMermaidPreviewFallbackAndA11y(t *testing.T) {
 		t.Fatalf("diagram label missing: %q", tt.Texts())
 	}
 
-	e2 := newMDEditor("```mermaid\npie\n \"a\": 1\n```\n")
+	e2 := newMDEditor("```mermaid\ngantt\n title A\n```\n")
 	e2.mode, e2.lastMode = modePreview, modePreview
 	tt2 := ui.NewTester(func(c *ui.Context) { e2.body(c, false) }, 900, 700)
 	tt2.Frame()
 	text := strings.Join(tt2.Texts(), "\n")
-	if !strings.Contains(text, "Mermaid 渲染失败") || !strings.Contains(text, "pie") {
+	if !strings.Contains(text, "Mermaid 渲染失败") || !strings.Contains(text, "gantt") {
 		t.Fatalf("fallback missing: %q", text)
+	}
+}
+
+func TestMermaidPiePreview(t *testing.T) {
+	e := newMDEditor("```mermaid\npie\n \"a\": 1\n```\n")
+	e.mode, e.lastMode = modePreview, modePreview
+	tt := ui.NewTester(func(c *ui.Context) { e.body(c, false) }, 900, 700)
+	tt.Frame()
+	if !tt.HasText("Mermaid 饼图（1 项）") {
+		t.Fatalf("pie label missing: %q", tt.Texts())
 	}
 }

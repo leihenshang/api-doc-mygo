@@ -92,6 +92,7 @@ func main() {
 	savedZoom := float32(0)
 	prefs, havePrefs := loadAppSettings()
 	st, haveSession := loadSession()
+	docModes, docSplits := st.DocModes, st.DocSplits
 	if havePrefs {
 		// settings.json is authoritative once it exists; session.json is only
 		// the one-time migration source.
@@ -114,6 +115,16 @@ func main() {
 	a = newApp(collections)
 	a.persist = true
 	a.prefs = prefs
+	if strings.TrimSpace(prefs.MockAddr) != "" {
+		a.mockAddr = prefs.MockAddr
+	}
+	a.docModes, a.docSplits = docModes, docSplits
+	if a.docModes == nil {
+		a.docModes = map[string]int{}
+	}
+	if a.docSplits == nil {
+		a.docSplits = map[string]float32{}
+	}
 	a.splitVertical = !prefs.SplitSideBySide
 	if *panelFlag != "" {
 		a.panel = *panelFlag

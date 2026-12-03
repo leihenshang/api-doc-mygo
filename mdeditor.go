@@ -84,25 +84,27 @@ const mdDemoSource = "# MyGo MD 编辑器 · 可行性实验\n\n" +
 // mdEditor 是 MD 编辑器的状态。source 是唯一真相源，其余视图都是它的投影。
 // 它既用于独立实验窗口，也内嵌在集合的文档页签里。
 type mdEditor struct {
-	mode      int
-	lastMode  int
-	source    string
-	doc       *richtext.Document // 富文本模式编辑的文档
-	code      *editor.State      // 源码模式编辑的 buffer
-	mdOpts    markdown.Options
-	status    string
-	linkOpen  bool
-	linkURL   string
-	showHints bool
-	richDirty bool   // 富文本内容被改动、尚未导出到 source
-	onSave    func() // 文档页签的保存回调；nil 表示实验窗口
-	onExport  func() // 文档导出回调
-	onEdit    func() // 文档内容变化回调
-	dirty     bool   // 自上次保存以来有改动
+	mode         int
+	lastMode     int
+	source       string
+	doc          *richtext.Document // 富文本模式编辑的文档
+	code         *editor.State      // 源码模式编辑的 buffer
+	mdOpts       markdown.Options
+	status       string
+	linkOpen     bool
+	linkURL      string
+	showHints    bool
+	richDirty    bool   // 富文本内容被改动、尚未导出到 source
+	onSave       func() // 文档页签的保存回调；nil 表示实验窗口
+	onExport     func() // 文档导出回调
+	onEdit       func() // 文档内容变化回调
+	dirty        bool   // 自上次保存以来有改动
+	splitPercent float32
+	onLayout     func(mode int, split float32)
 }
 
 func newMDEditor(src string) *mdEditor {
-	e := &mdEditor{source: src, lastMode: modeRich, status: "就绪", showHints: true}
+	e := &mdEditor{source: src, lastMode: modeRich, status: "就绪", showHints: true, splitPercent: 50}
 	// Mermaid fences render with native mygo painting; unsupported syntax
 	// falls back to the highlighted code block with an explanation. The same
 	// options serve the request-docs preview in view_request.go.
@@ -159,6 +161,9 @@ func (e *mdEditor) body(c *ui.Context, standalone bool) {
 	if e.mode != e.lastMode {
 		e.switchMode(e.lastMode, e.mode)
 		e.lastMode = e.mode
+		if e.onLayout != nil {
+			e.onLayout(e.mode, e.splitPercent)
+		}
 	}
 
 	// Padding(top, right, bottom, left). Keep it tight: the old layout used
@@ -182,6 +187,8 @@ func (e *mdEditor) body(c *ui.Context, standalone bool) {
 
 		if e.mode == modeRich {
 			e.toolbar(c)
+		} else if e.mode == modeSource || e.mode == modeSplit {
+			e.sourceToolbar(c)
 		}
 
 		switch e.mode {
@@ -256,6 +263,89 @@ func (e *mdEditor) richView(c *ui.Context) {
 	}
 }
 
+// sourceToolbar inserts Markdown around the source selection. Every command
+// is one buffer edit, so one undo reverts the whole insertion.
+func (e *mdEditor) sourceToolbar(c *ui.Context) {
+	t := c.Theme()
+	button := func(text, label, tip string, run func()) {
+		if ui.Button(c, text).Padding(4, 9).MinWidth(30).Label(label).Tooltip(tip).Clicked() {
+			run()
+		}
+	}
+	ui.Row(c).Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
+		button("B", "源码加粗", "加粗选中文本", func() { e.wrapSource("**", "**", "粗体") })
+		button("I", "源码斜体", "斜体选中文本", func() { e.wrapSource("*", "*", "斜体") })
+		button("</>", "源码行内代码", "行内代码", func() { e.wrapSource("`", "`", "代码") })
+		button("{}", "源码代码块", "代码块", func() { e.wrapSource("```\n", "\n```", "code") })
+		button("链接", "源码链接", "插入链接", func() { e.insertLink() })
+		button("❝", "源码引用", "引用当前行", func() { e.prefixSourceLines("> ") })
+		button("•", "源码列表", "无序列表", func() { e.prefixSourceLines("- ") })
+		button("表格", "源码表格", "插入表格", func() { e.insertSource("| 列 1 | 列 2 |\n| --- | --- |\n|  |  |\n") })
+		ui.Spacer(c).Grow(1)
+		ui.Text(c, "源码工具栏").FontSize(11).TextColor(t.TextMuted)
+	})
+}
+
+func (e *mdEditor) sourceSelection() (int, int) {
+	sel := e.code.Selection()
+	start, end := sel.Start(), sel.End()
+	if start == end {
+		text := e.code.Buffer.String()
+		lineStart := strings.LastIndexByte(text[:start], '\n') + 1
+		lineEnd := strings.IndexByte(text[start:], '\n')
+		if lineEnd < 0 {
+			lineEnd = len(text)
+		} else {
+			lineEnd += start
+		}
+		return lineStart, lineEnd
+	}
+	return start, end
+}
+
+func (e *mdEditor) wrapSource(prefix, suffix, placeholder string) {
+	start, end := e.sourceSelection()
+	selected := e.code.Buffer.Slice(start, end)
+	if selected == "" {
+		selected = placeholder
+	}
+	e.replaceSource(start, end, prefix+selected+suffix)
+}
+
+func (e *mdEditor) insertLink() {
+	start, end := e.sourceSelection()
+	selected := e.code.Buffer.Slice(start, end)
+	if selected == "" {
+		selected = "链接"
+	}
+	e.replaceSource(start, end, "["+selected+"](https://)")
+}
+
+func (e *mdEditor) prefixSourceLines(prefix string) {
+	start, end := e.sourceSelection()
+	selected := e.code.Buffer.Slice(start, end)
+	lines := strings.Split(selected, "\n")
+	for i := range lines {
+		lines[i] = prefix + lines[i]
+	}
+	e.replaceSource(start, end, strings.Join(lines, "\n"))
+}
+
+func (e *mdEditor) insertSource(text string) {
+	start := e.code.Selection().Head
+	e.replaceSource(start, start, text)
+}
+
+func (e *mdEditor) replaceSource(start, end int, text string) {
+	e.code.Buffer.Transact(func() {
+		e.code.Buffer.Edit(editor.Edit{Start: start, End: end, Text: text})
+	})
+	e.code.SetSelections(editor.Selection{Anchor: start + len(text), Head: start + len(text)})
+	e.source = e.code.Buffer.String()
+	e.markEdited()
+	e.status = "源码已编辑"
+}
+
 // sourceView 是带 Markdown 语法高亮的源码编辑区，编辑后回写 source。
 func (e *mdEditor) sourceView(c *ui.Context) {
 	t := c.Theme()
@@ -274,8 +364,8 @@ func (e *mdEditor) sourceView(c *ui.Context) {
 // the source updates the preview source on the same frame.
 func (e *mdEditor) splitView(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Grow(1).MinHeight(0).Gap(8).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Border(1, t.Border).Radius(t.Radius).Children(func() {
+	left := func() {
+		ui.Column(c).Fill().MinWidth(0).Border(1, t.Border).Radius(t.Radius).Children(func() {
 			v0 := e.code.Buffer.Version()
 			editor.View(c, e.code).Grow(1).FillWidth()
 			if e.code.Buffer.Version() != v0 {
@@ -283,12 +373,20 @@ func (e *mdEditor) splitView(c *ui.Context) {
 				e.markEdited()
 			}
 		})
-		ui.Scroll(c).Grow(1).MinWidth(0).Border(1, t.Border).Radius(t.Radius).Background(t.Background).Children(func() {
+	}
+	right := func() {
+		ui.Scroll(c).Fill().MinWidth(0).Border(1, t.Border).Radius(t.Radius).Background(t.Background).Children(func() {
 			ui.Column(c).Fill().Padding(10, 14).Children(func() {
 				markdown.View(c, e.code.Buffer.String(), &e.mdOpts)
 			})
 		})
-	})
+	}
+	before := e.splitPercent
+	ui.SplitPercent(c, &e.splitPercent, left, right).Fill().MinHeight(0).
+		SplitLimits(ui.SplitLimits{FirstMin: 120, SecondMin: 120})
+	if e.splitPercent != before && e.onLayout != nil {
+		e.onLayout(e.mode, e.splitPercent)
+	}
 }
 
 // previewView 是只读的 Markdown 渲染视图。
@@ -401,7 +499,12 @@ func (e *mdEditor) docStatusBar(c *ui.Context) {
 		if e.dirty {
 			mark = " · 未保存"
 		}
-		ui.Textf(c, "%d 字%s · %s", words, mark, modeNames[e.mode]).FontSize(11).TextColor(t.TextMuted).Grow(1)
+		lines := len(strings.Split(e.currentSource(), "\n"))
+		ui.Textf(c, "%d 行 · %d 字%s · %s", lines, words, mark, modeNames[e.mode]).FontSize(11).TextColor(t.TextMuted).Grow(1)
+		if ui.Button(c, "复制预览").Label("复制预览文本").Clicked() {
+			c.Services().WriteClipboard(richtext.ParseMarkdown(e.currentSource()).PlainText())
+			e.status = "已复制预览文本"
+		}
 		if e.onExport != nil && ui.Button(c, "导出").Label("导出文档").Clicked() {
 			e.onExport()
 		}

@@ -41,6 +41,15 @@ type authDefaults struct {
 	In    string
 }
 
+// mockRule is a request-level Mock stub read from the request YAML's `mock:`
+// block. Presence of the block enables the rule.
+type mockRule struct {
+	Status  int    `yaml:"status" json:"status"`
+	DelayMs int    `yaml:"delayMs" json:"delayMs"`
+	Body    string `yaml:"body" json:"body"`
+	Headers []KV   `yaml:"headers" json:"headers,omitempty"`
+}
+
 // Request is one HTTP request, with the same sections the checklist lists
 // for a request file: params, body, headers, auth, vars, scripts and docs.
 type Request struct {
@@ -75,6 +84,7 @@ type Request struct {
 	MaxRedirects    int
 	EncodeURL       *bool
 	Examples        []responseExample
+	Mock            *mockRule
 	DefaultHeaders  []KV
 	DefaultAuth     *authDefaults
 	DiskHash        string

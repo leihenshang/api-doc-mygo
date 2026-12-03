@@ -89,6 +89,10 @@ func mermaidView(c *ui.Context, d *mermaidDiagram) {
 			ui.Box(c).Width(l.W).Height(l.H).Role(ui.RoleImage).Label(label).
 				Draw(func(p *ui.Painter, r ui.Rect) { drawFlow(p, r, l, t) })
 		})
+	case mermaidPie:
+		label = fmt.Sprintf("Mermaid 饼图（%d 项）", len(d.Pie.Slices))
+		ui.Box(c).Width(430).Height(230).Role(ui.RoleImage).Label(label).
+			Draw(func(p *ui.Painter, r ui.Rect) { drawPie(p, r, d.Pie, t) })
 	case mermaidSequence:
 		msgs := 0
 		for _, ev := range d.Sequence.Events {

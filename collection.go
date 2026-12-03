@@ -288,6 +288,8 @@ func loadRequestFile(path, folderPath, root string) *Request {
 	extraYAML(rf.Extra, "script", &script)
 	var asserts []requestAssertFile
 	extraYAML(rf.Extra, "assert", &asserts)
+	var mock mockRule
+	hasMock := extraYAML(rf.Extra, "mock", &mock)
 
 	r := &Request{
 		ID:         relID(path, root),
@@ -340,6 +342,9 @@ func loadRequestFile(path, folderPath, root string) *Request {
 	}
 	for _, a := range asserts {
 		r.Assertions = append(r.Assertions, Assertion{Name: a.Name, Expr: a.Expr})
+	}
+	if hasMock {
+		r.Mock = &mock
 	}
 	if b, err := os.ReadFile(path); err == nil {
 		r.DiskHash = fileHash(b)
@@ -425,6 +430,9 @@ func saveRequest(c *collection, r *Request) error {
 		asserts = append(asserts, requestAssertFile{Name: a.Name, Expr: a.Expr})
 	}
 	rf.Extra["assert"] = asserts
+	if r.Mock != nil {
+		rf.Extra["mock"] = r.Mock
+	}
 	if err := explorer.WriteRequest(path, rf); err != nil {
 		return err
 	}

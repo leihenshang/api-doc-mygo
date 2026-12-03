@@ -26,25 +26,30 @@ var setThemeSource = func(s mygo.ThemeSource) { mygo.Theme.SetSource(s) }
 // app holds all state the window draws. It is read and changed on the main
 // thread; send results come back through Window.Update.
 type app struct {
-	win          *mygo.Window
-	collections  []*collection
-	activeCol    int // index into collections shown by the top bar
-	tabs         []*tab
-	active       int
-	overview     bool   // overview tab selected instead of activeTab
-	tabScrollSeq int    // tab to reveal in the strip on the next build
-	tabAction    func() // close/reorder requested while the strip is built
-	seq          int
-	selected     string            // ID of the request selected in the tree
-	selectedIDs  map[string]bool   // multi-select keys: req|id / doc|path
-	envNames     map[string]string // collection name -> selected env
-	filter       string
-	rootUI       map[string]rootUIState // per-root filter/selected snapshot
-	status       string
-	statusErr    bool
-	mock         *mockServer
-	mockOn       bool
-	mockErr      string
+	win           *mygo.Window
+	collections   []*collection
+	activeCol     int // index into collections shown by the top bar
+	tabs          []*tab
+	active        int
+	overview      bool   // overview tab selected instead of activeTab
+	tabScrollSeq  int    // tab to reveal in the strip on the next build
+	tabAction     func() // close/reorder requested while the strip is built
+	seq           int
+	selected      string             // ID of the request selected in the tree
+	selectedIDs   map[string]bool    // multi-select keys: req|id / doc|path
+	envNames      map[string]string  // collection name -> selected env
+	docModes      map[string]int     // document ID -> editor mode
+	docSplits     map[string]float32 // document ID -> split position
+	filter        string
+	rootUI        map[string]rootUIState // per-root filter/selected snapshot
+	status        string
+	statusErr     bool
+	mock          *mockServer
+	mockOn        bool
+	mockErr       string
+	mockAddr      string
+	mockPanelOpen bool
+	mockRoots     map[string]bool
 
 	history       []*result
 	envOpen       bool
@@ -128,6 +133,10 @@ func newApp(collections []*collection) *app {
 		active:       -1,
 		overview:     true,
 		envNames:     map[string]string{},
+		mockAddr:     mockAddr,
+		mockRoots:    map[string]bool{},
+		docModes:     map[string]int{},
+		docSplits:    map[string]float32{},
 		urlHighlight: true,
 		themeSource:  mygo.Theme.Source(),
 		panePercent:  54,
@@ -253,6 +262,17 @@ func (a *app) openDoc(d *mdDoc) {
 			tb.Dirty = true
 			tb.lastEdit = time.Now()
 		}
+	}
+	ed.onLayout = func(mode int, split float32) {
+		a.docModes[d.ID] = mode
+		a.docSplits[d.ID] = split
+		a.remember()
+	}
+	if mode, ok := a.docModes[d.ID]; ok && mode >= 0 && mode < len(modeNames) {
+		ed.mode, ed.lastMode = mode, mode
+	}
+	if split, ok := a.docSplits[d.ID]; ok && split >= 10 && split <= 90 {
+		ed.splitPercent = split
 	}
 	tb = &tab{Doc: d, Md: ed, Seq: a.seq}
 	a.tabs = append(a.tabs, tb)
@@ -793,11 +813,17 @@ func (a *app) toggleMock() {
 			_ = a.mock.Close()
 		}
 		a.mockOn = false
+		a.prefs.MockEnabled = false
+		a.saveSettings()
 		a.setStatus("本地 Mock 服务已停止", false)
 		return
 	}
-	a.mock = newMockServer(mockAddr)
-	a.mock.setRoutes(mockRoutesFromCollections(a.collections))
+	addr := strings.TrimSpace(a.mockAddr)
+	if addr == "" {
+		addr = mockAddr
+	}
+	a.mock = newMockServer(addr)
+	a.mock.setRoutes(mockRoutesFromCollections(a.mockEnabledCollections()))
 	if err := a.mock.Start(); err != nil {
 		a.mockErr = err.Error()
 		a.setStatus("Mock 启动失败："+err.Error(), true)
@@ -805,7 +831,10 @@ func (a *app) toggleMock() {
 	}
 	a.mockErr = ""
 	a.mockOn = true
-	a.setStatus("本地 Mock 服务已启动："+mockAddr, false)
+	a.prefs.MockAddr = addr
+	a.prefs.MockEnabled = true
+	a.saveSettings()
+	a.setStatus("本地 Mock 服务已启动："+addr, false)
 }
 
 func (a *app) view(c *ui.Context) {
@@ -1095,6 +1124,9 @@ func (a *app) moreMenu(m *ui.Menu) {
 	if m.Item(mock).Chosen() {
 		a.toggleMock()
 	}
+	if m.Item("Mock 面板…").Chosen() {
+		a.mockPanelOpen = true
+	}
 	tray := "托盘：关"
 	if a.tray != nil {
 		tray = "托盘：开"
@@ -1248,7 +1280,8 @@ func (a *app) paletteCommands() []command {
 		}},
 		{"打开集合…", "选择含 opencollection.yml 的目录", func() { a.chooseCollectionDir(nil) }},
 		{hl, "地址栏 {{var}} 行内高亮", func() { a.urlHighlight = !a.urlHighlight }},
-		{mock, mockAddr, a.toggleMock},
+		{mock, a.mockAddr, a.toggleMock},
+		{"Mock 面板…", "集合开关、端口、路由", func() { a.mockPanelOpen = true }},
 		{"环境设置", "环境与变量", func() { a.envOpen = true }},
 		{"请求历史", "本次会话最近 100 条", func() { a.historyOpen = true }},
 		{tray, "系统托盘图标", a.toggleTray},
@@ -1828,6 +1861,36 @@ func statusAction(c *ui.Context, icon *ui.SVG, label string, running bool, run f
 
 func (a *app) syncMockRoutes() {
 	if a.mock != nil {
-		a.mock.setRoutes(mockRoutesFromCollections(a.collections))
+		a.mock.setRoutes(mockRoutesFromCollections(a.mockEnabledCollections()))
 	}
+}
+
+func mockRootKey(c *collection) string {
+	if c == nil {
+		return ""
+	}
+	if c.Dir != "" {
+		return c.Dir
+	}
+	return "builtin:" + c.Name
+}
+
+func (a *app) mockRootEnabled(c *collection) bool {
+	if c == nil {
+		return false
+	}
+	if v, ok := a.mockRoots[mockRootKey(c)]; ok {
+		return v
+	}
+	return true
+}
+
+func (a *app) mockEnabledCollections() []*collection {
+	out := make([]*collection, 0, len(a.collections))
+	for _, c := range a.collections {
+		if a.mockRootEnabled(c) {
+			out = append(out, c)
+		}
+	}
+	return out
 }

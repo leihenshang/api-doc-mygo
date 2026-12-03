@@ -22,6 +22,7 @@ type mermaidKind int
 const (
 	mermaidFlow mermaidKind = iota
 	mermaidSequence
+	mermaidPie
 )
 
 type mermaidDiagram struct {
@@ -29,6 +30,7 @@ type mermaidDiagram struct {
 	Direction string
 	Flow      *flowchart
 	Sequence  *sequenceDiagram
+	Pie       *pieChart
 }
 
 // parseMermaid parses the body of a ```mermaid fence. It is deliberately
@@ -49,6 +51,8 @@ func parseMermaid(src string) (*mermaidDiagram, error) {
 				kind = "flow"
 			case strings.HasPrefix(line, "sequenceDiagram"):
 				kind = "sequence"
+			case line == "pie", strings.HasPrefix(line, "pie "):
+				kind = "pie"
 			default:
 				return nil, fmt.Errorf("不支持的 Mermaid 图类型 %q（当前支持 flowchart / graph、sequenceDiagram）", firstWord(line))
 			}
@@ -79,6 +83,16 @@ func parseMermaid(src string) (*mermaidDiagram, error) {
 			return nil, err
 		}
 		return &mermaidDiagram{Kind: mermaidSequence, Sequence: s}, nil
+	case "pie":
+		pieBody := body[1:]
+		if rest := strings.TrimSpace(strings.TrimPrefix(body[0], "pie")); rest != "" {
+			pieBody = append([]string{rest}, pieBody...)
+		}
+		p, err := parsePie(pieBody)
+		if err != nil {
+			return nil, err
+		}
+		return &mermaidDiagram{Kind: mermaidPie, Pie: p}, nil
 	}
 	return nil, fmt.Errorf("不支持的 Mermaid 图")
 }

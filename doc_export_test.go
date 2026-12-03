@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui/editor"
 )
 
 func TestDocSplitSourceAndHTMLExport(t *testing.T) {
@@ -63,5 +65,35 @@ func TestDocAutoSaveAndConflict(t *testing.T) {
 	tb.Doc.Content = "conflict"
 	if err := saveDoc(c, tb.Doc); err == nil {
 		t.Fatal("doc save should reject an externally modified file")
+	}
+}
+
+func TestDocLayoutRestoredByID(t *testing.T) {
+	a := testApp()
+	d := &mdDoc{ID: "doc-1", Name: "Doc", Content: "# hi\n"}
+	a.docModes[d.ID] = modeSplit
+	a.docSplits[d.ID] = 63
+	a.openDoc(d)
+	ed := a.activeTab().Md
+	if ed.mode != modeSplit || ed.splitPercent != 63 {
+		t.Fatalf("mode=%d split=%v", ed.mode, ed.splitPercent)
+	}
+	ed.onLayout(modeSource, 42)
+	if a.docModes[d.ID] != modeSource || a.docSplits[d.ID] != 42 {
+		t.Fatalf("layout not recorded: %d %v", a.docModes[d.ID], a.docSplits[d.ID])
+	}
+}
+
+func TestDocSourceToolbarUndo(t *testing.T) {
+	e := newMDEditor("hello\n")
+	e.mode, e.lastMode = modeSource, modeSource
+	e.code.Buffer.Reset("hello")
+	e.code.SetSelections(editor.Selection{Anchor: 0, Head: 5})
+	e.wrapSource("**", "**", "")
+	if got := e.code.Buffer.String(); got != "**hello**" {
+		t.Fatalf("wrapped = %q", got)
+	}
+	if !e.code.Buffer.Undo() || e.code.Buffer.String() != "hello" {
+		t.Fatalf("one undo did not revert: %q", e.code.Buffer.String())
 	}
 }

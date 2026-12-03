@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/net/websocket"
 )
 
 // demoCollection is a built-in collection so the verification app has
@@ -108,6 +110,7 @@ type mockRoute struct {
 	Name    string
 	Fields  []Field
 	Example *responseExample
+	Rule    *mockRule
 }
 
 type mockServer struct {
@@ -131,6 +134,8 @@ func newMockServer(addr string) *mockServer {
 	mux.HandleFunc("/api/users", m.users)
 	mux.HandleFunc("/api/users/", m.userDetail)
 	mux.HandleFunc("/slow", m.slow)
+	mux.HandleFunc("/__mock/sse", m.sse)
+	mux.Handle("/__mock/ws", websocket.Handler(m.wsEcho))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeMockJSON(w, http.StatusNotFound, map[string]any{"code": 1, "msg": "not found", "path": r.URL.Path})
 	})
@@ -161,11 +166,29 @@ func (m *mockServer) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 func isBuiltinMockPath(path string) bool {
-	return path == "/echo" || path == "/api/users" || strings.HasPrefix(path, "/api/users/") || path == "/slow" || path == "/__mock/routes"
+	return path == "/echo" || path == "/api/users" || strings.HasPrefix(path, "/api/users/") ||
+		path == "/slow" || path == "/__mock/routes" || path == "/__mock/sse" || path == "/__mock/ws"
 }
 
 func (m *mockServer) writeRoute(w http.ResponseWriter, route mockRoute) {
 	w.Header().Set("X-Mock", "mygo")
+	if route.Rule != nil {
+		if route.Rule.DelayMs > 0 {
+			time.Sleep(time.Duration(route.Rule.DelayMs) * time.Millisecond)
+		}
+		for _, h := range route.Rule.Headers {
+			if h.Name != "" && !strings.EqualFold(h.Name, "Set-Cookie") {
+				w.Header().Set(h.Name, h.Value)
+			}
+		}
+		status := route.Rule.Status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(route.Rule.Body))
+		return
+	}
 	if route.Example != nil {
 		if route.Example.ContentType != "" {
 			w.Header().Set("Content-Type", route.Example.ContentType)
@@ -227,7 +250,7 @@ func mockRoutesFromCollections(cols []*collection) []mockRoute {
 			if method == "" {
 				method = "GET"
 			}
-			route := mockRoute{Method: method, Path: path, Name: r.Name, Fields: r.Fields}
+			route := mockRoute{Method: method, Path: path, Name: r.Name, Fields: r.Fields, Rule: r.Mock}
 			if examples := loadResponseExamples(c, r); len(examples) > 0 {
 				route.Example = &examples[0]
 			}
@@ -358,4 +381,47 @@ func (m *mockServer) slow(w http.ResponseWriter, r *http.Request) {
 	}
 	time.Sleep(time.Duration(ms) * time.Millisecond)
 	writeMockJSON(w, http.StatusOK, map[string]any{"code": 0, "msg": "ok", "ms": ms})
+}
+
+func (m *mockServer) sse(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Mock", "mygo")
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	interval := 500 * time.Millisecond
+	if ms, err := strconv.Atoi(r.URL.Query().Get("ms")); err == nil && ms > 0 {
+		interval = time.Duration(ms) * time.Millisecond
+	}
+	for i := 1; ; i++ {
+		select {
+		case <-r.Context().Done():
+			return
+		default:
+		}
+		fmt.Fprintf(w, "event: tick\ndata: {\"seq\":%d,\"mock\":true}\n\n", i)
+		flusher.Flush()
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(interval):
+		}
+	}
+}
+
+func (m *mockServer) wsEcho(ws *websocket.Conn) {
+	ws.PayloadType = websocket.TextFrame
+	for {
+		var msg string
+		if err := websocket.Message.Receive(ws, &msg); err != nil {
+			return
+		}
+		if err := websocket.Message.Send(ws, "echo: "+msg); err != nil {
+			return
+		}
+	}
 }

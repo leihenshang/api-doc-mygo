@@ -15,6 +15,8 @@ type sessionState struct {
 	Collections []rememberedCollection `json:"collections"`
 	Active      int                    `json:"active"`
 	Zoom        float32                `json:"zoom,omitempty"`
+	DocModes    map[string]int         `json:"docModes,omitempty"`
+	DocSplits   map[string]float32     `json:"docSplits,omitempty"`
 }
 
 type rememberedCollection struct {
@@ -73,7 +75,7 @@ func (a *app) remember() {
 	if !a.persist {
 		return
 	}
-	st := sessionState{Version: sessionVersion, Zoom: a.zoom}
+	st := sessionState{Version: sessionVersion, Zoom: a.zoom, DocModes: a.docModes, DocSplits: a.docSplits}
 	for i, col := range a.collections {
 		if col.Dir == "" {
 			continue
