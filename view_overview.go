@@ -1,0 +1,81 @@
+package main
+
+import "github.com/egoist/mygo/ui"
+
+// overviewPane is the aggregate view behind the fixed leftmost tab. Counts
+// come from the loaded collection tree, so they match the sidebar after a
+// refresh instead of being cached UI numbers.
+func (a *app) overviewPane(c *ui.Context) {
+	t := c.Theme()
+	col := a.currentCollection()
+	ui.Scroll(c).Fill().Padding(18, 20).Children(func() {
+		if col == nil {
+			ui.Text(c, "还没有打开的集合").FontSize(18).Bold()
+			a.overviewActions(c)
+			return
+		}
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Gap(2).Grow(1).Children(func() {
+				ui.Text(c, "概览").FontSize(19).Bold()
+				ui.Text(c, col.Name+" · "+col.Dir).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(col.Dir)
+			})
+			ui.Textf(c, "%d 个请求 · %d 个文档", len(allRequests(col)), len(allDocs(col))).FontSize(11).TextColor(t.TextMuted)
+		})
+		ui.Spacer(c).Height(14)
+		ui.Row(c).Gap(10).Children(func() {
+			overviewCard(c, "集合", len(a.collections), "已打开的根")
+			overviewCard(c, "请求", len(allRequests(col)), "当前根")
+			overviewCard(c, "文档", len(allDocs(col)), "Markdown")
+			overviewCard(c, "环境", len(col.EnvOrder), "变量集")
+		})
+		ui.Spacer(c).Height(18)
+		ui.Text(c, "快捷动作").FontSize(13).Bold()
+		ui.Spacer(c).Height(8)
+		a.overviewActions(c)
+		ui.Spacer(c).Height(18)
+		ui.Row(c).Gap(10).Children(func() {
+			infoBox(c, "字段映射", "0 条；字段字典同步在 P 系列接入")
+			infoBox(c, "同步", "未绑定；绑定后在这里显示最近同步状态")
+		})
+	})
+}
+
+func overviewCard(c *ui.Context, label string, value int, hint string) {
+	t := c.Theme()
+	ui.Column(c).Grow(1).MinWidth(120).Padding(14, 12).Gap(4).
+		Background(t.Surface).Border(1, t.Border).Radius(appCardRadius).Children(func() {
+		ui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
+		ui.Textf(c, "%d", value).FontSize(24).Bold()
+		ui.Text(c, hint).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+	})
+}
+
+func infoBox(c *ui.Context, title, body string) {
+	t := c.Theme()
+	ui.Column(c).Grow(1).Padding(12, 10).Gap(4).
+		Background(t.Surface).Border(1, t.Border).Radius(appControlRadius + 2).Children(func() {
+		ui.Text(c, title).FontSize(12).Bold()
+		ui.Text(c, body).FontSize(11).TextColor(t.TextMuted)
+	})
+}
+
+func (a *app) overviewActions(c *ui.Context) {
+	ui.Row(c).Gap(8).Wrap().Children(func() {
+		if ui.PrimaryButton(c, "新建请求").Label("概览新建请求").Clicked() {
+			a.newScratch()
+		}
+		if ui.Button(c, "新建文档").Label("概览新建文档").Clicked() {
+			a.newDocOpen = true
+			a.newDocName = ""
+			a.newDocFolder = ""
+		}
+		if ui.Button(c, "打开集合").Label("概览打开集合").Clicked() {
+			a.chooseCollectionDir(c)
+		}
+		if col := a.currentCollection(); col != nil && col.Dir != "" {
+			if ui.Button(c, "刷新").Label("概览刷新集合").Clicked() {
+				a.reloadCollection(col)
+			}
+		}
+	})
+}

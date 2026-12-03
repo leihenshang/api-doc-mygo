@@ -141,67 +141,138 @@ func (a *app) paletteDialog(c *ui.Context) {
 	})
 }
 
-// settingsDialog holds the appearance choice and the runtime behaviours. The
-// title bar style itself is a launch flag: mygo fixes it when the window is
-// created, so the dialog reports it instead of pretending to switch it.
+// settingsDialog is the shell for the six settings areas. Fields that are not
+// wired yet stay visible as read-only/phase labels instead of disappearing.
 func (a *app) settingsDialog(c *ui.Context) {
 	ui.Modal(c, &a.settingsOpen, func() {
 		t := c.Theme()
 		ui.Text(c, "设置").Bold().FontSize(16)
-
-		ui.Text(c, "外观").Bold().FontSize(12)
-		mode := themeIndex(a.themeSource)
-		if ui.Segmented(c, &mode, "跟随系统", "浅色", "深色").Label("外观").Changed() {
-			a.applyThemeIndex(mode)
-		}
-
-		ui.Text(c, "界面缩放").Bold().FontSize(12)
-		zoom := zoomLabel(a.zoom)
-		ui.Select(c, &zoom, zoomLabels).Width(140).Label("界面缩放")
-		if zoom != zoomLabel(a.zoom) {
-			a.zoom = zoomValue(zoom)
-			a.remember()
-			c.SetZoom(a.zoom)
-		}
-		ui.Text(c, "缩放后按新尺寸重新排版，文字与图标保持清晰；比例会记住。").FontSize(11).TextColor(t.TextMuted)
-
-		ui.Text(c, "顶栏").Bold().FontSize(12)
-		current := "融合（-titlebar hidden）"
-		if a.titlebarMode == "default" {
-			current = "系统标题栏（-titlebar default）"
-		}
-		ui.Text(c, "当前："+current).FontSize(12)
-		ui.Text(c, "运行中不能切换；用 -titlebar 参数启动另一种模式。").FontSize(11).TextColor(t.TextMuted)
-
-		ui.Text(c, "行为").Bold().FontSize(12)
-		ui.Checkbox(c, &a.urlHighlight, "地址栏变量高亮").Label("地址栏变量高亮")
-		ui.Row(c).Gap(8).Children(func() {
-			mock := "启动 Mock"
-			if a.mockOn {
-				mock = "停止 Mock"
-			}
-			if ui.Button(c, mock).Label(mock).Clicked() {
-				a.toggleMock()
-			}
-			tray := "托盘：关"
-			if a.tray != nil {
-				tray = "托盘：开"
-			}
-			if ui.Button(c, tray).Label("切换托盘").Clicked() {
-				a.toggleTray()
-			}
-			if ui.Button(c, "快捷键").Label("快捷键").Clicked() {
-				a.settingsOpen = false
-				a.shortcutsOpen = true
-			}
+		ui.Row(c).Grow(1).Gap(12).Children(func() {
+			ui.Column(c).Width(120).Gap(2).Children(func() {
+				for i, label := range []string{"外观", "网络", "本地", "MCP", "关于"} {
+					i, label := i, label
+					b := ui.ButtonBase(c).Label("设置分区："+label).Height(appControlHeight).
+						Padding(0, 8).Radius(appControlRadius).Gap(6)
+					if a.settingsSection == i {
+						b.Background(t.SurfaceHover)
+					}
+					b.Children(func() { ui.Text(c, label).FontSize(12) })
+					if b.Clicked() {
+						a.settingsSection = i
+					}
+				}
+			})
+			ui.Scroll(c).Grow(1).MinWidth(0).Children(func() {
+				switch a.settingsSection {
+				case 0:
+					a.settingsAppearance(c)
+				case 1:
+					a.settingsNetwork(c)
+				case 2:
+					a.settingsLocal(c)
+				case 3:
+					a.settingsMCP(c)
+				default:
+					a.settingsAbout(c)
+				}
+			})
 		})
-
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if ui.Button(c, "保存").Label("保存设置").Clicked() {
+				a.saveSettings()
+				if client, err := newHTTPClient(a.prefs); err == nil {
+					a.client = client
+				}
+				a.setStatus("设置已保存", false)
+			}
 			if ui.PrimaryButton(c, "完成").Label("关闭设置").Clicked() {
 				a.settingsOpen = false
 			}
 		})
 	})
+}
+
+func (a *app) settingsAppearance(c *ui.Context) {
+	t := c.Theme()
+	ui.Text(c, "外观").Bold().FontSize(12)
+	mode := themeIndex(a.themeSource)
+	if ui.Segmented(c, &mode, "跟随系统", "浅色", "深色").Label("外观").Changed() {
+		a.applyThemeIndex(mode)
+	}
+	ui.Text(c, "界面缩放").Bold().FontSize(12)
+	zoom := zoomLabel(a.zoom)
+	ui.Select(c, &zoom, zoomLabels).Width(140).Label("界面缩放")
+	if zoom != zoomLabel(a.zoom) {
+		a.zoom = zoomValue(zoom)
+		a.remember()
+		c.SetZoom(a.zoom)
+	}
+	ui.Text(c, "顶栏").Bold().FontSize(12)
+	current := "融合（-titlebar hidden）"
+	if a.titlebarMode == "default" {
+		current = "系统标题栏（-titlebar default）"
+	}
+	ui.Text(c, "当前："+current).FontSize(12)
+	ui.Text(c, "运行中不能切换；用 -titlebar 参数启动另一种模式。").FontSize(11).TextColor(t.TextMuted)
+	ui.Checkbox(c, &a.urlHighlight, "地址栏变量高亮").Label("地址栏变量高亮")
+}
+
+func (a *app) settingsNetwork(c *ui.Context) {
+	t := c.Theme()
+	ui.Text(c, "网络").Bold().FontSize(12)
+	ui.TextInput(c, &a.prefs.Proxy).Placeholder("http://127.0.0.1:7890").Width(340).Label("代理")
+	ui.TextInput(c, &a.prefs.ClientCert).Placeholder("客户端证书路径").Width(340).Label("mTLS 证书")
+	ui.TextInput(c, &a.prefs.ClientKey).Placeholder("客户端私钥路径").Width(340).Label("mTLS 私钥")
+	ui.Checkbox(c, &a.prefs.NoFollowRedirects, "不跟随重定向").Label("不跟随重定向")
+	ui.Checkbox(c, &a.prefs.InsecureSSL, "忽略证书校验").Label("忽略证书校验")
+	ui.Text(c, "修改后点「保存」，新的发送任务会使用新的客户端。").FontSize(11).TextColor(t.TextMuted)
+}
+
+func (a *app) settingsLocal(c *ui.Context) {
+	t := c.Theme()
+	ui.Text(c, "本地").Bold().FontSize(12)
+	ui.Checkbox(c, &a.prefs.NoAutoSave, "关闭自动保存").Label("关闭自动保存")
+	ui.Textf(c, "自动保存间隔：%d 秒（详情写入在 J 系列接入）", a.prefs.AutoSaveSec).FontSize(12)
+	ui.TextInput(c, &a.prefs.CollectionRoot).Placeholder("新建集合默认根目录").Width(340).Label("默认集合根")
+	ui.Row(c).Gap(8).Children(func() {
+		mock := "启动 Mock"
+		if a.mockOn {
+			mock = "停止 Mock"
+		}
+		if ui.Button(c, mock).Label(mock).Clicked() {
+			a.toggleMock()
+		}
+		tray := "托盘：关"
+		if a.tray != nil {
+			tray = "托盘：开"
+		}
+		if ui.Button(c, tray).Label("切换托盘").Clicked() {
+			a.toggleTray()
+		}
+		if ui.Button(c, "快捷键").Label("快捷键").Clicked() {
+			a.settingsOpen = false
+			a.shortcutsOpen = true
+		}
+	})
+	ui.Text(c, "自动保存/回收站/历史将在 J 系列接入。").FontSize(11).TextColor(t.TextMuted)
+}
+
+func (a *app) settingsMCP(c *ui.Context) {
+	t := c.Theme()
+	ui.Text(c, "MCP").Bold().FontSize(12)
+	ui.Checkbox(c, &a.prefs.MCPEnabled, "启用 MCP").Label("启用 MCP")
+	ui.TextInput(c, &a.prefs.MCPAddr).Placeholder("127.0.0.1:3010").Width(280).Label("MCP 地址")
+	ui.Checkbox(c, &a.prefs.MCPReadOnly, "只读模式").Label("MCP 只读模式")
+	ui.TextInput(c, &a.prefs.MCPToken).Placeholder("访问令牌").Width(360).Label("MCP 令牌")
+	ui.Text(c, "工具服务本体在 O 系列接入；这里先保存设置。").FontSize(11).TextColor(t.TextMuted)
+}
+
+func (a *app) settingsAbout(c *ui.Context) {
+	t := c.Theme()
+	ui.Text(c, "关于").Bold().FontSize(12)
+	ui.Text(c, "api-doc-mygo "+appVersion).FontSize(13).Bold()
+	ui.Text(c, "MyGo 原生 UI 验证版；集合格式来自 api-doc-go-share。").FontSize(12).TextColor(t.TextMuted)
+	ui.Text(c, "配置：settings.json（0600，原子写）；旧 session.json 仅迁移。").FontSize(11).TextColor(t.TextMuted)
 }
 
 func (a *app) envDialog(c *ui.Context) {

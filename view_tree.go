@@ -45,7 +45,7 @@ func (a *app) tree(c *ui.Context) ui.Element {
 		a.treeSearch(c)
 		ui.Scroll(c).Grow(1).Padding(4, 0, 10, 0).Children(func() {
 			if len(a.collections) == 0 {
-				ui.Text(c, "没有打开的集合。点「打开集合」选一个含 opencollection.yml 的目录。").FontSize(12).TextColor(t.TextMuted).Padding(16, 12)
+				emptyState(c, "没有打开的集合", "点「打开集合」选一个含 opencollection.yml 的目录。")
 				return
 			}
 			tree := ui.TreeBase(c)
@@ -86,7 +86,7 @@ func (a *app) treeToolbar(c *ui.Context) {
 
 func (a *app) treeSearch(c *ui.Context) {
 	ui.Row(c).PaddingX(10).PaddingBottom(6).Gap(4).AlignItems(ui.Center).Children(func() {
-		ui.TextInput(c, &a.filter).Placeholder("搜索请求…").Label("过滤请求").Grow(1).Height(28).FontSize(12.5)
+		ui.TextInput(c, &a.filter).Placeholder("搜索请求…").Label("过滤请求").Grow(1).Height(appControlHeight).FontSize(12.5)
 		if a.filter != "" {
 			if treeIconButton(c, iconClose, "清空过滤").Clicked() {
 				a.filter = ""
@@ -156,7 +156,7 @@ func (a *app) setBranchOpen(key string, open bool) {
 func (a *app) treeRow(c *ui.Context, item ui.TreeItemParts, depth int) ui.Element {
 	h := float32(26)
 	if depth == 0 {
-		h = 30
+		h = appTreeRowHeight
 	}
 	return item.Row.Height(h).Gap(3).AlignItems(ui.Center).
 		Padding(0, 6).

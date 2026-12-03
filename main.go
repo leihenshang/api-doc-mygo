@@ -30,7 +30,7 @@ func appWindowOptions(titlebar string, content mygo.Content) mygo.WindowOptions 
 	}
 	if titlebar == "hidden" {
 		opts.TitleBarStyle = mygo.TitleBarHidden
-		opts.TitleBarHeight = 44
+		opts.TitleBarHeight = int(appToolbarHeight)
 	} else {
 		opts.TitleBarStyle = mygo.TitleBarDefault
 	}
@@ -114,6 +114,7 @@ func main() {
 	a = newApp(collections)
 	a.persist = true
 	a.prefs = prefs
+	a.splitVertical = !prefs.SplitSideBySide
 	if *panelFlag != "" {
 		a.panel = *panelFlag
 		a.panelOpen = true

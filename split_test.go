@@ -12,7 +12,13 @@ func TestRequestResponseSplitDrag(t *testing.T) {
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])
 	tt := ui.NewTester(a.view, 1120, 760)
-	before := a.panePercent
+	pane := func() float32 {
+		if tb := a.activeTab(); tb != nil {
+			return tb.panePercent
+		}
+		return a.panePercent
+	}
+	before := pane()
 
 	div, ok := tt.Find("Divider")
 	if !ok {
@@ -24,7 +30,7 @@ func TestRequestResponseSplitDrag(t *testing.T) {
 	tt.Release(x+120, y)
 	tt.Frame()
 
-	after := a.panePercent
+	after := pane()
 	if after <= before+2 {
 		t.Errorf("drag did not widen request pane: before=%v after=%v", before, after)
 	}
@@ -35,8 +41,8 @@ func TestRequestResponseSplitDrag(t *testing.T) {
 	tt.SetSize(960, 700)
 	tt.Frame()
 	tt.Frame()
-	if a.panePercent != after {
-		t.Errorf("ratio changed after resize: got %v, want %v", a.panePercent, after)
+	if pane() != after {
+		t.Errorf("ratio changed after resize: got %v, want %v", pane(), after)
 	}
 
 	// Dragging far past the divider's limit must leave both panes usable.
@@ -49,7 +55,36 @@ func TestRequestResponseSplitDrag(t *testing.T) {
 	tt.Move(x2+1000, y2)
 	tt.Release(x2+1000, y2)
 	tt.Frame()
-	if a.panePercent > 80 || a.panePercent < 20 {
-		t.Errorf("ratio not clamped to usable range: %v", a.panePercent)
+	if pane() > 80 || pane() < 20 {
+		t.Errorf("ratio not clamped to usable range: %v", pane())
+	}
+}
+
+// The toolbar switch moves the same splitter to a vertical request/response
+// stack and keeps a separate height ratio on the tab.
+func TestRequestResponseVerticalSplit(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Requests[0])
+	tt := ui.NewTester(a.view, 1120, 760)
+	if err := tt.Click("分栏"); err != nil {
+		t.Fatalf("toggle split: %v", err)
+	}
+	tt.Frame()
+	tb := a.activeTab()
+	if tb == nil || !tb.splitVertical {
+		t.Fatalf("tab did not switch to vertical split: %+v", tb)
+	}
+	before := tb.paneVertical
+	div, ok := tt.Find("Divider")
+	if !ok {
+		t.Fatalf("vertical divider missing: %q", tt.Texts())
+	}
+	x, y := div.X+div.W/2, div.Y+div.H/2
+	tt.Press(x, y)
+	tt.Move(x, y+80)
+	tt.Release(x, y+80)
+	tt.Frame()
+	if tb.paneVertical <= before {
+		t.Errorf("vertical drag did not grow request pane: before=%v after=%v", before, tb.paneVertical)
 	}
 }

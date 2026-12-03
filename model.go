@@ -125,19 +125,23 @@ type result struct {
 // tab is one open item: either a request (Req) or a markdown document (Doc).
 // Req is nil for document tabs; the MD editor state lives in Md.
 type tab struct {
-	Req         *Request
-	Doc         *mdDoc
-	Md          *mdEditor
-	URLHL       *urlHighlight // experimental inline URL variable editor
-	jsonDoc     *jsonDoc      // formatted response body and its colored spans
-	Res         *result
-	Dirty       bool
-	Sending     bool
-	Section     int
-	DocsMode    int // request docs segment: 0 edit, 1 Markdown preview
-	RespSection int
-	Raw         bool
-	Seq         int
+	Req           *Request
+	Doc           *mdDoc
+	Md            *mdEditor
+	URLHL         *urlHighlight // experimental inline URL variable editor
+	jsonDoc       *jsonDoc      // formatted response body and its colored spans
+	Res           *result
+	Dirty         bool
+	Sending       bool
+	Section       int
+	DocsMode      int // request docs segment: 0 edit, 1 Markdown preview
+	RespSection   int
+	Raw           bool
+	Seq           int
+	splitSet      bool
+	splitVertical bool
+	panePercent   float32
+	paneVertical  float32
 }
 
 func (t *tab) isDoc() bool { return t != nil && t.Doc != nil }

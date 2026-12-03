@@ -31,6 +31,7 @@ type app struct {
 	activeCol    int // index into collections shown by the top bar
 	tabs         []*tab
 	active       int
+	overview     bool   // overview tab selected instead of activeTab
 	tabScrollSeq int    // tab to reveal in the strip on the next build
 	tabAction    func() // close/reorder requested while the strip is built
 	seq          int
@@ -78,34 +79,39 @@ type app struct {
 	findOpen bool
 	findText string
 
-	settingsOpen bool
-	panelOpen    bool
-	panel        string // startup panel: "" or "mcp"
-	paletteOpen  bool
-	paletteQuery string
-	titlebarMode string    // -titlebar flag value, shown in settings
-	lastSaved    time.Time // last successful write, shown in the status bar
-	persist      bool      // remember the opened collections (real app only)
-	zoom         float32   // content zoom, applied with Context.SetZoom
+	settingsOpen    bool
+	settingsSection int // left nav: 0 appearance, 1 network, 2 local, 3 MCP, 4 about
+	panelOpen       bool
+	panel           string // startup panel: "" or "mcp"
+	paletteOpen     bool
+	paletteQuery    string
+	titlebarMode    string    // -titlebar flag value, shown in settings
+	lastSaved       time.Time // last successful write, shown in the status bar
+	persist         bool      // remember the opened collections (real app only)
+	zoom            float32   // content zoom, applied with Context.SetZoom
 
-	urlHighlight bool              // experimental: inline {{var}} highlighting in the URL field
-	themeSource  mygo.ThemeSource  // appearance override used by the toolbar toggle
-	panePercent  float32           // request pane width, draggable via the splitter
-	tray         *mygo.Tray        // native notification-area icon, toggled from the toolbar
-	treeOpen     map[string]bool   // tree branches the user collapsed (absent = open)
-	prefs        settings.Settings // settings.json, loaded by main or defaults in tests
-	client       *http.Client      // shared cookie jar, proxy and mTLS settings
-	jobs         *jobs.Queue       // background send/import/runner work
+	urlHighlight  bool              // experimental: inline {{var}} highlighting in the URL field
+	themeSource   mygo.ThemeSource  // appearance override used by the toolbar toggle
+	panePercent   float32           // request pane width, draggable via the splitter
+	paneVertical  float32           // request pane height in vertical split
+	splitVertical bool              // request above response instead of side by side
+	tray          *mygo.Tray        // native notification-area icon, toggled from the toolbar
+	treeOpen      map[string]bool   // tree branches the user collapsed (absent = open)
+	prefs         settings.Settings // settings.json, loaded by main or defaults in tests
+	client        *http.Client      // shared cookie jar, proxy and mTLS settings
+	jobs          *jobs.Queue       // background send/import/runner work
 }
 
 func newApp(collections []*collection) *app {
 	a := &app{
 		collections:  collections,
 		active:       -1,
+		overview:     true,
 		envNames:     map[string]string{},
 		urlHighlight: true,
 		themeSource:  mygo.Theme.Source(),
 		panePercent:  54,
+		paneVertical: 50,
 		zoom:         1.1, // a little larger than 100% on a default 1120px window
 		treeOpen:     map[string]bool{},
 		prefs:        settings.Default(),
@@ -195,7 +201,8 @@ func (a *app) openRequest(r *Request) {
 	a.seq++
 	draft := r.clone()
 	draft.ID = r.ID
-	a.tabs = append(a.tabs, &tab{Req: draft, Section: 0, Seq: a.seq})
+	a.tabs = append(a.tabs, &tab{Req: draft, Section: 0, Seq: a.seq, splitSet: true, splitVertical: a.splitVertical, panePercent: a.panePercent, paneVertical: a.paneVertical})
+	a.overview = false
 	a.active = len(a.tabs) - 1
 	a.tabScrollSeq = a.seq
 	a.selected = r.ID
@@ -217,6 +224,7 @@ func (a *app) openDoc(d *mdDoc) {
 	}
 	a.seq++
 	a.tabs = append(a.tabs, &tab{Doc: d, Md: newMDEditor(d.Content), Seq: a.seq})
+	a.overview = false
 	a.active = len(a.tabs) - 1
 	a.tabScrollSeq = a.seq
 	a.selected = d.ID
@@ -233,6 +241,7 @@ func (a *app) closeTab(i int) {
 	switch {
 	case len(a.tabs) == 0:
 		a.active = -1
+		a.overview = true
 		a.tabScrollSeq = 0
 		return
 	case i < a.active:
@@ -250,7 +259,8 @@ func (a *app) newScratch() {
 	r := newRequest()
 	r.Name = fmt.Sprintf("临时请求 %d", a.seq)
 	r.ID = ""
-	a.tabs = append(a.tabs, &tab{Req: r, Seq: a.seq})
+	a.tabs = append(a.tabs, &tab{Req: r, Seq: a.seq, splitSet: true, splitVertical: a.splitVertical, panePercent: a.panePercent, paneVertical: a.paneVertical})
+	a.overview = false
 	a.active = len(a.tabs) - 1
 	a.tabScrollSeq = a.seq
 	a.setStatus("临时请求不会落盘，用「另存为」保存", false)
@@ -702,7 +712,7 @@ func (a *app) view(c *ui.Context) {
 	ui.Column(c).Fill().Children(func() {
 		a.toolbar(c)
 		ui.Row(c).Fill().MinHeight(0).Children(func() {
-			a.tree(c).Width(260).MaxWidth(260).MinWidth(0).Shrink(0).HeightPercent(100)
+			a.tree(c).Width(appSidebarWidth).MaxWidth(appSidebarWidth).MinWidth(appSidebarMin).Shrink(0).HeightPercent(100)
 			ui.Box(c).Width(1).HeightPercent(100).Background(t.Border)
 			// Fill the row's height: without this the row centers its children
 			// vertically, leaving a large blank band above the tab bar.
@@ -727,7 +737,7 @@ const (
 func (a *app) toolbar(c *ui.Context) {
 	t := c.Theme()
 	bar := c.TitleBar()
-	row := ui.Row(c).Height(44).
+	row := ui.Row(c).Height(appToolbarHeight).
 		Padding(0, 6+bar.Right, 0, bar.Left).
 		Gap(8).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).
@@ -739,6 +749,9 @@ func (a *app) toolbar(c *ui.Context) {
 		a.envChip(c)
 		a.searchChip(c)
 		ui.Spacer(c).Grow(1)
+		if a.topbarIcon(c, iconLayers, "分栏", "切换请求/响应分栏方向").Clicked() {
+			a.toggleSplit()
+		}
 		a.themeButton(c)
 		if a.topbarIcon(c, iconGear, "设置", "设置").Clicked() {
 			a.settingsOpen = true
@@ -762,7 +775,7 @@ func (a *app) brandBlock(c *ui.Context) {
 // environment and search chips.
 func (a *app) chipBase(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(label).Height(28).Padding(0, 8).Radius(6).Gap(6).
+	b := ui.ButtonBase(c).Label(label).Height(appControlHeight).Padding(0, 8).Radius(appControlRadius).Gap(6).
 		Border(1, t.Border).Background(t.Surface).Shrink(1)
 	switch {
 	case b.Pressed():
@@ -847,7 +860,7 @@ func (a *app) envChip(c *ui.Context) {
 
 func (a *app) searchChip(c *ui.Context) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label("打开命令面板").Width(240).MinWidth(140).Height(28).
+	b := ui.ButtonBase(c).Label("打开命令面板").Width(240).MinWidth(140).Height(appControlHeight).
 		Padding(0, 7).Radius(6).Gap(6).
 		Border(1, t.Border).Background(t.Surface).Shrink(1)
 	switch {
@@ -1113,10 +1126,30 @@ func (a *app) paletteCommands() []command {
 // the name, a close button, a trailing + for a new request, and a context
 // menu / drag reorder per tab. The active tab is marked with a bottom accent
 // line rather than a card, as in the desktop client.
+// overviewTab is the fixed leftmost tab. It stays visible with no open tabs
+// and is the only way back to the aggregate view after opening a request.
+func (a *app) overviewTab(c *ui.Context) {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label("标签：概览").Height(appTabBarHeight).Padding(0, 10).Gap(4).Radius(0).Shrink(0)
+	if a.overview {
+		b.BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
+	} else if b.Hovered() {
+		b.Background(t.SurfaceHover)
+	}
+	b.Children(func() {
+		ui.Icon(c, iconLayers).FontSize(12).TextColor(t.TextMuted)
+		ui.Text(c, "概览").FontSize(12.5)
+	})
+	if b.Clicked() {
+		a.overview = true
+	}
+}
+
 func (a *app) tabBar(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Height(38).Padding(0, 8).Gap(2).AlignItems(ui.Center).
+	ui.Row(c).Height(appTabBarHeight).Padding(0, 8).Gap(2).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Background(t.Surface).Children(func() {
+		a.overviewTab(c)
 		if len(a.tabs) == 0 {
 			ui.Text(c, "没有打开的标签 — 从左侧树打开，或点右侧 + 新建请求").
 				FontSize(11.5).TextColor(t.TextMuted).Grow(1).SingleLine()
@@ -1146,7 +1179,7 @@ func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
 	t := c.Theme()
 	title := tb.title()
 	active := i == a.active
-	wrap := ui.Row(c).Height(38).Shrink(0).AlignItems(ui.Center)
+	wrap := ui.Row(c).Height(appTabBarHeight).Shrink(0).AlignItems(ui.Center)
 	if active {
 		wrap.BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
 	}
@@ -1154,7 +1187,7 @@ func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
 	wrap.ContextMenu(func(m *ui.Menu) { a.tabMenu(m, i) })
 	wrap.Children(func() {
 		body := ui.ButtonBase(c).Label("标签："+title).
-			Height(38).Padding(0, 8).Gap(4).Radius(0).Shrink(1).MaxWidth(200)
+			Height(appTabBarHeight).Padding(0, 8).Gap(4).Radius(0).Shrink(1).MaxWidth(200)
 		if body.Hovered() && !active {
 			body.Background(t.SurfaceHover)
 		}
@@ -1167,6 +1200,7 @@ func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
 		})
 		if body.Clicked() {
 			a.active = i
+			a.overview = false
 		}
 		if active && a.tabScrollSeq == tb.Seq {
 			body.ScrollIntoView()
@@ -1224,7 +1258,7 @@ func tabCloseButton(c *ui.Context, label string, run func()) {
 
 func (a *app) tabAddButton(c *ui.Context) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label("新建请求").Width(30).Height(38).Padding(0).Radius(0).Shrink(0)
+	b := ui.ButtonBase(c).Label("新建请求").Width(30).Height(appTabBarHeight).Padding(0).Radius(0).Shrink(0)
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
@@ -1322,7 +1356,8 @@ func (a *app) duplicateTab(i int) {
 	r := src.Req.clone()
 	r.ID = ""
 	r.Name = src.Req.Name + " 副本"
-	a.tabs = append(a.tabs, &tab{Req: r, Section: src.Section, Seq: a.seq})
+	a.tabs = append(a.tabs, &tab{Req: r, Section: src.Section, Seq: a.seq, splitSet: true, splitVertical: src.splitVertical, panePercent: src.panePercent, paneVertical: src.paneVertical})
+	a.overview = false
 	a.active = len(a.tabs) - 1
 	a.tabScrollSeq = a.seq
 	a.setStatus("已复制新建 "+r.Name, false)
@@ -1361,18 +1396,22 @@ func (a *app) closeTabsAfter(i int) {
 func (a *app) closeAllTabs() {
 	a.tabs = nil
 	a.active = -1
+	a.overview = true
 	a.tabScrollSeq = 0
 }
 
 func (a *app) workspace(c *ui.Context) {
-	t := c.Theme()
+	if len(a.collections) == 0 {
+		a.welcomePane(c)
+		return
+	}
+	if a.overview {
+		a.overviewPane(c)
+		return
+	}
 	tb := a.activeTab()
 	if tb == nil {
-		ui.Column(c).Fill().Center().Gap(8).Children(func() {
-			ui.Text(c, "还没有打开的内容").FontSize(18).Bold()
-			ui.Text(c, "从左侧集合树点一条请求或文档，或点「新建请求 / 新建文档」。").TextColor(t.TextMuted)
-			ui.Text(c, "Ctrl/Cmd+Shift+Enter 发送 · Ctrl/Cmd+S 保存").FontSize(11).TextColor(t.TextMuted)
-		})
+		emptyState(c, "还没有打开的内容", "从左侧集合树点一条请求或文档，或点「新建请求 / 新建文档」。")
 		return
 	}
 	if tb.isDoc() {
@@ -1386,17 +1425,48 @@ func (a *app) workspace(c *ui.Context) {
 		})
 		return
 	}
-	// A real splitter keeps the ratio in app state: dragging updates
-	// panePercent, and minimums stop either pane from collapsing.
-	ui.SplitPercent(c, &a.panePercent, func() {
+	// Each request tab remembers its own direction and ratio. The toolbar
+	// toggles both the current tab and the default for newly opened tabs.
+	pct := tb.panePercent
+	if !tb.splitSet || pct <= 0 {
+		pct = a.panePercent
+	}
+	verticalPct := tb.paneVertical
+	if verticalPct <= 0 {
+		verticalPct = a.paneVertical
+	}
+	request := func() {
 		ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Padding(12, 14).Gap(10).Children(func() {
 			a.requestPane(c, tb)
 		})
-	}, func() {
+	}
+	response := func() {
 		ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Padding(12, 14).Children(func() {
 			a.responsePane(c, tb)
 		})
-	}).Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 260, SecondMin: 240})
+	}
+	if tb.splitVertical {
+		tb.paneVertical = verticalPct
+		ui.SplitVerticalPercent(c, &tb.paneVertical, request, response).
+			Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 120, SecondMin: 120})
+		return
+	}
+	tb.panePercent = pct
+	ui.SplitPercent(c, &tb.panePercent, request, response).
+		Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 260, SecondMin: 240})
+}
+
+func (a *app) toggleSplit() {
+	a.splitVertical = !a.splitVertical
+	if tb := a.activeTab(); tb != nil {
+		tb.splitSet = true
+		tb.splitVertical = a.splitVertical
+		if tb.splitVertical && tb.paneVertical <= 0 {
+			tb.paneVertical = a.paneVertical
+		}
+	}
+	a.prefs.SplitSideBySide = !a.splitVertical
+	a.saveSettings()
 }
 
 func (a *app) statusBar(c *ui.Context) {
@@ -1405,7 +1475,7 @@ func (a *app) statusBar(c *ui.Context) {
 	if a.statusErr {
 		col = t.Danger
 	}
-	ui.Row(c).Height(28).Padding(0, 12).Gap(8).AlignItems(ui.Center).
+	ui.Row(c).Height(appControlHeight).Padding(0, 12).Gap(8).AlignItems(ui.Center).
 		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 		status := a.status
 		if status == "" {

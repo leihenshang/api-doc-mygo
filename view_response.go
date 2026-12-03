@@ -34,10 +34,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 		return
 	}
 	if tab.Res == nil {
-		ui.Column(c).Fill().Center().Gap(6).Children(func() {
-			ui.Text(c, "尚未发送").Bold()
-			ui.Text(c, "点地址栏右侧「发送」，或按 Ctrl/Cmd+Shift+Enter。").FontSize(12).TextColor(t.TextMuted)
-		})
+		emptyState(c, "尚未发送", "点地址栏右侧「发送」，或按 Ctrl/Cmd+Shift+Enter。")
 		return
 	}
 	res := tab.Res
