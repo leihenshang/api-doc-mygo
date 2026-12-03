@@ -86,7 +86,10 @@ type grpcConfig struct {
 // Request is one HTTP/gRPC request, with the same sections the checklist lists
 // for a request file: params, body, headers, auth, vars, scripts and docs.
 type Request struct {
-	ID              string
+	ID string
+	// UID is the file's meta.uid. Sync addresses entries by it, while the tree
+	// addresses requests by their relative path (ID); both must survive a save.
+	UID             string
 	Name            string
 	Folder          string
 	Seq             int
@@ -146,6 +149,7 @@ type mdDoc struct {
 
 // folder holds requests, documents and subfolders of a collection.
 type folder struct {
+	UID      string // folder.yml meta.uid; sync addresses folders by it
 	Name     string
 	Path     string
 	Seq      int

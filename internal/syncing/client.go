@@ -1,0 +1,289 @@
+// Package syncing is the mygo verification build's minimal, protocol-faithful
+// sync implementation: it speaks the same wire contract as the desktop client
+// and the server (share/syncapi) and applies changes to the same collection
+// layout, but leaves out the client's conflict-copy and asset pipelines.
+package syncing
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	syncapi "github.com/leihenshang/api-doc-go-share/syncapi"
+)
+
+// Protocol types are aliases of the shared wire contract, so a field added on
+// either end cannot drift: the compiler sees one definition.
+type (
+	Meta     = syncapi.Meta
+	State    = syncapi.State
+	Item     = syncapi.Item
+	Changes  = syncapi.Changes
+	Snapshot = syncapi.Snapshot
+	Op       = syncapi.Op
+	OpResult = syncapi.OpResult
+	PushReq  = syncapi.PushReq
+	PushResp = syncapi.PushResp
+	Payload  = syncapi.Payload
+)
+
+// Sync modes, matching the desktop client's .sync.json `mode`.
+const (
+	ModeAuto   = "auto"   // bidirectional
+	ModeManual = "manual" // push automatically, pull on demand
+	ModeMirror = "mirror" // pull only
+)
+
+// maxBody caps any sync response: a broken or hostile server must not be able
+// to exhaust memory before the JSON decoder runs.
+const maxBody = 32 << 20
+
+// Client talks to /api/sync/* with a PAT.
+type Client struct {
+	BaseURL    string
+	Token      string
+	DeviceID   string
+	DeviceName string
+	HTTP       *http.Client
+}
+
+// NewClient validates and normalizes the server URL. Non-loopback hosts must
+// use https: the PAT travels in an Authorization header on every call, and
+// plaintext http would put a long-lived token on the wire.
+func NewClient(baseURL, token, deviceID, deviceName string) (*Client, error) {
+	base, err := ValidateServerURL(baseURL)
+	if err != nil {
+		return nil, err
+	}
+	return &Client{
+		BaseURL: base, Token: token,
+		DeviceID: deviceID, DeviceName: deviceName,
+		HTTP: &http.Client{Timeout: 60 * time.Second},
+	}, nil
+}
+
+// ValidateServerURL accepts http/https and requires https unless the host is
+// this machine, where local development servers are the norm.
+func ValidateServerURL(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", errors.New("服务端地址为空")
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return "", fmt.Errorf("服务端地址无法解析: %w", err)
+	}
+	if u.Host == "" {
+		return "", fmt.Errorf("服务端地址缺少主机名（需要形如 https://host:port）: %s", trimmed)
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https":
+	case "http":
+		if !isLoopbackHost(u.Hostname()) {
+			return "", fmt.Errorf("服务端地址 %s 使用明文 http，会把访问令牌明文发到网络上；请改用 https（本机回环地址除外）", trimmed)
+		}
+	default:
+		return "", fmt.Errorf("服务端地址只支持 http/https: %s", trimmed)
+	}
+	return strings.TrimRight(u.String(), "/"), nil
+}
+
+func isLoopbackHost(host string) bool {
+	switch strings.ToLower(strings.Trim(host, "[]")) {
+	case "", "localhost":
+		return true
+	}
+	if ip := net.ParseIP(strings.Trim(host, "[]")); ip != nil {
+		return ip.IsLoopback()
+	}
+	return false
+}
+
+// envelope is the server's uniform {code,msg,data} reply.
+type envelope struct {
+	Code int             `json:"code"`
+	Msg  string          `json:"msg"`
+	Data json.RawMessage `json:"data"`
+}
+
+func (c *Client) do(method, path string, body any, out any) error {
+	var rdr io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		rdr = bytes.NewReader(b)
+	}
+	req, err := http.NewRequest(method, c.BaseURL+path, rdr)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	hc := c.HTTP
+	if hc == nil {
+		hc = &http.Client{Timeout: 60 * time.Second}
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return fmt.Errorf("同步请求失败: %w", err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	if err != nil {
+		return err
+	}
+	var env envelope
+	if err := json.Unmarshal(raw, &env); err != nil {
+		return fmt.Errorf("响应解析失败: %s", truncate(string(raw), 200))
+	}
+	if env.Code != 200 {
+		return fmt.Errorf("服务端返回 %d: %s", env.Code, env.Msg)
+	}
+	if out != nil && len(env.Data) > 0 {
+		return json.Unmarshal(env.Data, out)
+	}
+	return nil
+}
+
+// Meta negotiates capabilities. /api/meta is public but sending the token is
+// harmless and keeps one code path.
+func (c *Client) Meta() (*Meta, error) {
+	var m Meta
+	if err := c.do(http.MethodGet, "/api/meta", nil, &m); err != nil {
+		return nil, err
+	}
+	return &m, nil
+}
+
+// CheckProtocol refuses a server whose sync protocol predates this build's
+// minimum. A newer server is fine: unknown fields are ignored by design.
+func CheckProtocol(m *Meta) error {
+	if m == nil {
+		return errors.New("能力协商没有返回数据")
+	}
+	if m.SyncProto < syncapi.Proto {
+		return fmt.Errorf("服务端同步协议 %d 低于本客户端要求的 %d，请升级服务端", m.SyncProto, syncapi.Proto)
+	}
+	return nil
+}
+
+// State reads the project cursor.
+func (c *Client) State(projectID uint64) (*State, error) {
+	var s State
+	err := c.do(http.MethodGet, fmt.Sprintf("/api/sync/state?project_id=%d", projectID), nil, &s)
+	return &s, err
+}
+
+// Changes fetches one incremental page.
+func (c *Client) Changes(projectID uint64, since int64, limit int) (*Changes, error) {
+	var ch Changes
+	err := c.do(http.MethodGet,
+		fmt.Sprintf("/api/sync/changes?project_id=%d&since=%d&limit=%d", projectID, since, limit), nil, &ch)
+	return &ch, err
+}
+
+// Snapshot fetches one full page.
+func (c *Client) Snapshot(projectID uint64, offset, limit int) (*Snapshot, error) {
+	var sn Snapshot
+	err := c.do(http.MethodGet,
+		fmt.Sprintf("/api/sync/snapshot?project_id=%d&offset=%d&limit=%d", projectID, offset, limit), nil, &sn)
+	return &sn, err
+}
+
+// Push submits ops and returns the per-op verdicts.
+func (c *Client) Push(req *PushReq) (*PushResp, error) {
+	if req.DeviceID == "" {
+		req.DeviceID = c.DeviceID
+	}
+	if req.DeviceName == "" {
+		req.DeviceName = c.DeviceName
+	}
+	var pr PushResp
+	err := c.do(http.MethodPost, "/api/sync/push", req, &pr)
+	return &pr, err
+}
+
+// Project is a server project entry for the binding picker.
+type Project struct {
+	ID    uint64 `json:"id"`
+	Title string `json:"title"`
+}
+
+// Projects lists what the token can see (the server caps page_size at 200).
+func (c *Client) Projects() ([]Project, error) {
+	var res struct {
+		Items []Project `json:"items"`
+	}
+	err := c.do(http.MethodGet, "/api/project?page_num=1&page_size=200", nil, &res)
+	return res.Items, err
+}
+
+// UploadAsset posts a file to /api/file/upload and returns its public URL and
+// content hash. The server re-checks the extension, header and size.
+func (c *Client) UploadAsset(data []byte, filename string) (string, string, error) {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fw, err := mw.CreateFormFile("file", filename)
+	if err != nil {
+		return "", "", err
+	}
+	if _, err := fw.Write(data); err != nil {
+		return "", "", err
+	}
+	if err := mw.Close(); err != nil {
+		return "", "", err
+	}
+	req, err := http.NewRequest(http.MethodPost, c.BaseURL+"/api/file/upload", &buf)
+	if err != nil {
+		return "", "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	hc := c.HTTP
+	if hc == nil {
+		hc = &http.Client{Timeout: 60 * time.Second}
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return "", "", fmt.Errorf("上传文件失败: %w", err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	if err != nil {
+		return "", "", err
+	}
+	var env struct {
+		Code int    `json:"code"`
+		Msg  string `json:"msg"`
+		Data struct {
+			URL  string `json:"url"`
+			Hash string `json:"hash"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &env); err != nil {
+		return "", "", fmt.Errorf("上传响应解析失败: %s", truncate(string(raw), 200))
+	}
+	if env.Code != 200 || env.Data.URL == "" {
+		return "", "", fmt.Errorf("服务端拒绝上传: %s", env.Msg)
+	}
+	return env.Data.URL, env.Data.Hash, nil
+}
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "…"
+}

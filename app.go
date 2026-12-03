@@ -14,6 +14,7 @@ import (
 	"api-doc-mygo/internal/jobs"
 	"api-doc-mygo/internal/mcp"
 	"api-doc-mygo/internal/settings"
+	"api-doc-mygo/internal/syncindex"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -139,6 +140,18 @@ type app struct {
 	placeholderOpen    bool
 	syncOpen           bool
 	syncLastCheck      time.Time
+	syncLog            []string    // newest run summaries, shown in the sync panel
+	lastSyncReport     *syncReport // report card of the last run
+	syncBusy           bool        // a run is in flight
+	syncServerDraft    string      // binding form values
+	syncTokenDraft     string
+	syncProjectDraft   string
+	syncModeDraft      string
+	syncBindMsg        string
+	syncPassphrase     string // in-memory passphrase for secret variables
+	syncIndexes        map[string]*syncindex.Index
+	nextAutoSync       time.Time     // next automatic run for auto/mirror roots
+	syncInterval       time.Duration // auto-sync period; tests shorten it
 	placeholderTitle   string
 	placeholderBody    string
 	codeOpen           bool
@@ -955,6 +968,7 @@ func (a *app) view(c *ui.Context) {
 		a.undoActive()
 	}
 	a.autoSaveTick()
+	a.autoSyncTick()
 	if c.Shortcut(ui.Cmd, ui.KeyS) {
 		a.saveActive()
 	}

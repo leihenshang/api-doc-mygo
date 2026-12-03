@@ -16,7 +16,7 @@ func TestRootSyncBadge(t *testing.T) {
 		t.Fatalf("local root badge = %q, want none", label)
 	}
 
-	if err := saveSyncBinding(c.Dir, syncBinding{Mode: syncModeCloud, Remote: "https://sync.example.com"}); err != nil {
+	if err := saveSyncBinding(c.Dir, syncBinding{Linked: true, Mode: syncModeAuto, ServerURL: "https://sync.example.com", ProjectID: 1}); err != nil {
 		t.Fatal(err)
 	}
 	reloaded, err := loadCollection(c.Dir)
@@ -34,7 +34,7 @@ func TestRootSyncBadge(t *testing.T) {
 	}
 
 	// A mirror is read-only by definition, even without the explicit flag.
-	if err := saveSyncBinding(c.Dir, syncBinding{Mode: syncModeMirror, Remote: "https://sync.example.com"}); err != nil {
+	if err := saveSyncBinding(c.Dir, syncBinding{Linked: true, Mode: syncModeMirror, ServerURL: "https://sync.example.com", ProjectID: 1}); err != nil {
 		t.Fatal(err)
 	}
 	reloaded, err = loadCollection(c.Dir)

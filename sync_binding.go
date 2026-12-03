@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -9,38 +11,71 @@ import (
 	"time"
 )
 
-// syncBindingFile is the per-root binding record shared by the tree badge and
-// the P-series sync engine. It lives next to opencollection.yml so moving the
-// directory keeps the binding, and it is deliberately plain JSON: a teammate's
-// older build must be able to ignore it, and a hand edit must stay readable.
+// syncBindingFile is the per-root binding record. The field names and the file
+// name match the desktop client's `.sync.json` exactly, so both apps can read
+// the same directory: a root bound in one is bound in the other, and the
+// cursors do not fight. Unknown keys (the client's hash maps, asset URLs) are
+// kept in raw and written back untouched.
 const syncBindingFile = ".sync.json"
 
-// Sync modes. "local" means the root is not attached to a remote at all; a
-// missing file is the same as local.
+// Sync modes, matching the desktop client's .sync.json `mode`.
 const (
-	syncModeLocal  = "local"
-	syncModeCloud  = "cloud"  // remote is authoritative; local edits push back
-	syncModeMirror = "mirror" // remote mirror, read-only locally
+	syncModeAuto   = "auto"   // bidirectional
+	syncModeManual = "manual" // automatic push, manual pull
+	syncModeMirror = "mirror" // pull only
 )
+
+var syncModeNames = []string{"auto（双向）", "manual（自动推、手动拉）", "mirror（只拉）"}
+
+func syncModeFromName(name string) string {
+	switch {
+	case strings.HasPrefix(name, "auto"):
+		return syncModeAuto
+	case strings.HasPrefix(name, "manual"):
+		return syncModeManual
+	case strings.HasPrefix(name, "mirror"):
+		return syncModeMirror
+	}
+	return syncModeAuto
+}
+
+func syncModeName(mode string) string {
+	switch mode {
+	case syncModeManual:
+		return "manual（自动推、手动拉）"
+	case syncModeMirror:
+		return "mirror（只拉）"
+	}
+	return "auto（双向）"
+}
 
 // syncBinding is one root's attachment to a sync source.
 type syncBinding struct {
-	Version  int       `json:"version"`
-	Mode     string    `json:"mode,omitempty"`     // cloud | mirror | local
-	Remote   string    `json:"remote,omitempty"`   // server base URL
-	DeviceID string    `json:"deviceId,omitempty"` // stable id of this machine
-	ReadOnly bool      `json:"readonly,omitempty"` // local writes refused
-	BoundAt  time.Time `json:"boundAt,omitempty"`
-	// LastSync is the cursor of the last completed pull/push, used by P02 for
-	// incremental sync; it is zero before the first run.
-	LastSync time.Time `json:"lastSync,omitempty"`
-	// LastRev is the server revision the local copy is based on.
-	LastRev int64 `json:"lastRev,omitempty"`
+	Linked       bool      `json:"linked,omitempty"`
+	ServerURL    string    `json:"serverUrl,omitempty"`
+	ProjectID    uint64    `json:"projectId,omitempty"`
+	Mode         string    `json:"mode,omitempty"`
+	Cursor       int64     `json:"cursor,omitempty"`
+	GlobalCursor int64     `json:"globalCursor,omitempty"`
+	TokenEnc     string    `json:"tokenEnc,omitempty"` // pat:v1: ciphertext, never plaintext
+	DeviceID     string    `json:"deviceId,omitempty"`
+	ReadOnly     bool      `json:"readonly,omitempty"`
+	LastSync     time.Time `json:"lastSync,omitempty"`
+	BoundAt      time.Time `json:"boundAt,omitempty"`
+	// Pushed keeps the last pushed content hash per request UID, so a sync run
+	// only sends what changed instead of the whole collection.
+	Pushed map[string]string `json:"pushed,omitempty"`
+	// Revs is the server item revision per UID, sent as base_rev so the server
+	// can detect a concurrent edit instead of blindly overwriting.
+	Revs map[string]int64 `json:"revs,omitempty"`
+	// Raw holds keys this build does not model (the client's hash maps and
+	// asset URLs); they are written back so the two apps can share a root.
+	raw map[string]json.RawMessage
 }
 
-// isBound reports whether the root talks to a remote at all.
+// isBound reports whether the root is attached to a project.
 func (b syncBinding) isBound() bool {
-	return b.Mode != "" && b.Mode != syncModeLocal && b.Remote != ""
+	return b.Linked && b.ServerURL != "" && b.ProjectID != 0
 }
 
 // readOnly reports whether local writes must be refused. A mirror is always
@@ -49,12 +84,13 @@ func (b syncBinding) readOnly() bool {
 	return b.ReadOnly || b.Mode == syncModeMirror
 }
 
-// modeLabel is the short Chinese label used by the tree badge and the sync
-// panel.
+// modeLabel is the short Chinese label used by the tree badge.
 func (b syncBinding) modeLabel() string {
 	switch b.Mode {
-	case syncModeCloud:
+	case syncModeAuto:
 		return "云端"
+	case syncModeManual:
+		return "云端 · 手动拉"
 	case syncModeMirror:
 		return "镜像"
 	}
@@ -68,29 +104,33 @@ func syncBindingPath(dir string) string {
 	return filepath.Join(dir, syncBindingFile)
 }
 
-// loadSyncBinding reads a root's binding. A missing file, an unreadable one or
-// an unknown mode all degrade to "local" rather than failing the collection
-// load: a broken .sync.json must never hide a user's requests.
+// loadSyncBinding reads a root's binding. A missing file, unreadable bytes or
+// an unknown mode degrade to "local" rather than failing the collection load:
+// a broken .sync.json must never hide a user's requests.
 func loadSyncBinding(dir string) syncBinding {
 	path := syncBindingPath(dir)
 	if path == "" {
 		return syncBinding{}
 	}
-	b, err := os.ReadFile(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return syncBinding{}
 	}
-	var sb syncBinding
-	if err := json.Unmarshal(b, &sb); err != nil {
+	var b syncBinding
+	if err := json.Unmarshal(data, &b); err != nil {
 		return syncBinding{}
 	}
-	if sb.Mode == "" {
-		sb.Mode = syncModeLocal
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(data, &raw) == nil {
+		b.raw = raw
 	}
-	return sb
+	if b.Mode == "" {
+		b.Mode = syncModeAuto
+	}
+	return b
 }
 
-// saveSyncBinding writes the binding atomically with 0600: it may carry a
+// saveSyncBinding writes the binding atomically with 0600: it can carry a
 // device id, and a half-written file would read as "local" and silently
 // detach the root.
 func saveSyncBinding(dir string, b syncBinding) error {
@@ -99,23 +139,52 @@ func saveSyncBinding(dir string, b syncBinding) error {
 		return errors.New("集合没有目录，无法写入同步绑定")
 	}
 	if b.Mode == "" {
-		b.Mode = syncModeLocal
+		b.Mode = syncModeAuto
 	}
-	if b.Version == 0 {
-		b.Version = 1
-	}
-	if !b.isBound() {
-		return clearSyncBinding(dir)
-	}
-	data, err := json.MarshalIndent(b, "", "  ")
+	// Merge unknown keys back before removing the raw view from the encoding:
+	// a map keeps the fields, and json.Marshal of the struct would drop them.
+	data, err := b.marshal()
 	if err != nil {
 		return err
 	}
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o600)
+}
+
+// marshal encodes the binding, keeping keys this build does not model.
+func (b syncBinding) marshal() ([]byte, error) {
+	type plain syncBinding
+	base, err := json.Marshal(plain(b))
+	if err != nil {
+		return nil, err
+	}
+	if len(b.raw) == 0 {
+		return append(base, '\n'), nil
+	}
+	var m map[string]any
+	if err := json.Unmarshal(base, &m); err != nil {
+		return nil, err
+	}
+	for k, v := range b.raw {
+		if _, known := m[k]; known {
+			continue
+		}
+		var anyVal any
+		if json.Unmarshal(v, &anyVal) == nil {
+			m[k] = anyVal
+		}
+	}
+	out, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(out, '\n'), nil
 }
 
 // clearSyncBinding removes the binding, returning the root to local.
@@ -146,7 +215,7 @@ func syncBadge(col *collection) (label string, readOnly bool) {
 		label += " · 只读"
 		readOnly = true
 	}
-	return strings.TrimSpace(label), readOnly
+	return label, readOnly
 }
 
 // setSyncBinding updates the in-memory badge and the file together, so a
@@ -160,4 +229,20 @@ func (a *app) setSyncBinding(col *collection, b syncBinding) error {
 	}
 	col.Binding = b
 	return nil
+}
+
+// deviceID returns this machine's stable sync id, creating and remembering it
+// on first use. It lives in settings, not in a collection: one machine has one
+// id even when it syncs several roots.
+func (a *app) deviceID() string {
+	if a.prefs.SyncDeviceID != "" {
+		return a.prefs.SyncDeviceID
+	}
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		return "mygo-device"
+	}
+	a.prefs.SyncDeviceID = hex.EncodeToString(buf)
+	a.saveSettings()
+	return a.prefs.SyncDeviceID
 }

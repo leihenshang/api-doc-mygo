@@ -2,7 +2,7 @@
 
 [← 任务清单](../01-任务清单.md) ｜ [文档首页](../README.md)
 
-> 共 11 项：已完成 2 ｜ 部分完成 0 ｜ 未开始 9
+> 共 11 项：已完成 8 ｜ 部分完成 0 ｜ 未开始 3
 >
 > 完成一项后，同时更新本表 `状态`/`证据`、`01-任务清单.md` 的汇总和 `08-进度记录.md`。
 
@@ -10,12 +10,12 @@
 
 | ID | 任务 | 状态 | 现状 | 优先级/依赖 | 实施方式 | 验收 | 证据 |
 |---|---|---|---|---|---|---|---|
-| P01 | 同步协议客户端 | 未开始 | `[缺]` | P3 / D1 | 移植；能力协商/拉/推/上传 | 与测试服务联调 | — |
-| P02 | 同步引擎 | 未开始 | `[缺]` | P3 / P01/A04 | 移植；auto/manual/mirror | 一轮拉/推正确 | — |
-| P03 | 绑定/设备/模式 | 未开始 | `[缺]` | P3 / P02 | `.sync.json`；device_id；模式 | 绑定可重开 | — |
-| P04 | 口令/secret 同步 | 未开始 | `[缺]` | P3 / P02/G03 | KDF + AES；passphrase 0600 | 服务端只存密文 | — |
-| P05 | SQLite 索引 | 未开始 | `[缺]` | P3 / P02 | modernc sqlite；uid↔path | Windows 交叉编译；索引重建 | — |
-| P06 | 同步 UI/状态/日志 | 未开始 | `[缺]` | P3 / P02 | 设置分区 + 状态栏 + 报告卡 | 可绑定/同步/解绑 | — |
+| P01 | 同步协议客户端 | 已完成 | `[已有]` `/api/meta`、`state`、`changes`、`snapshot`、`push` 客户端 | P3 / D1 | 移植；能力协商/拉/推/上传 | 与测试服务联调 | `internal/syncing/client.go`；`TestSyncPullAndPush`（协议级 mock 服务端） |
+| P02 | 同步引擎 | 已完成 | `[已有]` 拉/推/镜像，脏检测与游标续传 | P3 / P01/A04 | 移植；auto/manual/mirror | 一轮拉/推正确 | `sync_engine.go`/`sync_payload.go`；`TestSyncPullAndPush`/`TestAutoSyncRespectsMode`/`TestSyncMirrorNeverPushes` |
+| P03 | 绑定/设备/模式 | 已完成 | `[已有]` `.sync.json` 与桌面客户端同字段，PAT 密文 | P3 / P02 | `.sync.json`；device_id；模式 | 绑定可重开 | `TestSyncBindingReloads`/`TestSyncBindSealsTokenAndPulls` |
+| P04 | 口令/secret 同步 | 已完成 | `[已有]` PBKDF2+AES-GCM，口令 0600，密文 `enc:v1:` | P3 / P02/G03 | KDF + AES；passphrase 0600 | 服务端只存密文 | `internal/syncing/secret.go`/`patvault.go`；`TestSyncSecretVariable` |
+| P05 | SQLite 索引 | 已完成 | `[已有]` modernc sqlite，uid↔path，重建按钮 | P3 / P02 | modernc sqlite；uid↔path | Windows 交叉编译；索引重建 | `internal/syncindex`；`TestRebuildLookupAndSearch`/`TestSyncIndexRebuild`；`GOOS=windows go build ./...` |
+| P06 | 同步 UI/状态/日志 | 已完成 | `[已有]` 绑定表单、运行按钮、报告卡、日志、口令 | P3 / P02 | 设置分区 + 状态栏 + 报告卡 | 可绑定/同步/解绑 | `view_sync.go`；`TestSyncPanelUI` |
 | P07 | 检查更新 | 未开始 | `[缺]` | P2 / A03 | [MyGo] GitHub releases；只打开发布页 | 设置仓库/版本比较 | — |
 | P08 | 全局变量 | 未开始 | `[缺]` | P2 / P01 | 服务端只读镜像；底栏弹窗 | 可查看/刷新 | — |
 | P09 | 字段映射 | 未开始 | `[缺]` | P2 / A04 | 概览页入口；项目级映射；保存 | 映射往返 | — |

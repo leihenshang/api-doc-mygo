@@ -248,6 +248,7 @@ func loadFolder(base, name, prefix string) *folder {
 			f.Name = ff.Info.Name
 		}
 		f.Seq = ff.Info.Seq
+		f.UID = ff.Meta.UID
 	}
 	entries, err := os.ReadDir(path)
 	if err != nil {
@@ -304,6 +305,7 @@ func loadRequestFile(path, folderPath, root string) *Request {
 	}
 	r := &Request{
 		ID:         relID(path, root),
+		UID:        rf.Meta.UID,
 		Kind:       kind,
 		Root:       root,
 		Name:       rf.Info.Name,
@@ -468,6 +470,9 @@ func saveRequest(c *collection, r *Request) error {
 			rf.HTTP.Body.Data = old.HTTP.Body.Data
 			rf.HTTP.Body.Descs = old.HTTP.Body.Descs
 		}
+	}
+	if r.UID != "" {
+		rf.Meta.UID = r.UID
 	}
 	if rf.Extra == nil {
 		rf.Extra = map[string]any{}
@@ -642,6 +647,7 @@ func createRequest(c *collection, folder, name string) (*Request, error) {
 		if _, err := os.Stat(filepath.Join(c.Dir, filepath.FromSlash(id))); os.IsNotExist(err) {
 			r := newRequest()
 			r.ID = id
+			r.UID = newPackageUID("request")
 			r.Name = name
 			r.Folder = folder
 			seedRequestDefaults(c, r)
@@ -794,6 +800,7 @@ func createFolder(c *collection, parent, name string) (string, error) {
 	ff.Info.Name = name
 	ff.Info.Type = "folder"
 	ff.Info.Seq = nextFolderSeq(c, parent)
+	ff.Meta.UID = newPackageUID("folder")
 	if err := explorer.WriteFolder(filepath.Join(dir, "folder.yml"), ff); err != nil {
 		return "", err
 	}

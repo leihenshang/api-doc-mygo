@@ -379,7 +379,25 @@ func (a *app) settingsSync(c *ui.Context) {
 	if ui.TextInput(c, &recent).Placeholder("集合路径，分号分隔").Width(420).Label("最近集合").Changed() {
 		a.prefs.RecentCollections = splitList(recent)
 	}
-	ui.Text(c, "同步面板在状态栏「同步状态」；这里保存远端与本地选择。").FontSize(11).TextColor(t.TextMuted)
+	col := a.currentCollection()
+	if col != nil && col.Dir != "" {
+		b := col.Binding
+		if b.isBound() {
+			ui.Textf(c, "当前根已绑定：项目 %d · %s（%s）", b.ProjectID, b.modeLabel(), b.ServerURL).FontSize(11).TextColor(t.TextMuted)
+		} else {
+			ui.Text(c, "当前根未绑定同步项目。").FontSize(11).TextColor(t.TextMuted)
+		}
+		ui.Row(c).Gap(8).Children(func() {
+			if ui.Button(c, "打开同步面板").Label("打开同步面板").Clicked() {
+				a.settingsOpen = false
+				a.syncOpen = true
+			}
+			if ui.Button(c, "重建索引").Label("重建索引").Clicked() {
+				a.rebuildIndex(col)
+			}
+		})
+	}
+	ui.Text(c, "同步面板也在状态栏「同步状态」；绑定信息写在各集合目录的 .sync.json。").FontSize(11).TextColor(t.TextMuted)
 }
 
 func (a *app) settingsMCP(c *ui.Context) {

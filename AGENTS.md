@@ -16,6 +16,9 @@
 - 目的不是做完整客户端，而是验证 mygo 能否承载这套界面：集合树、九分段请求编辑器、
   `{{var}}` 替换、真实发送、断言、JSON 响应查看、MD 文档编辑、托盘与无边框标题栏。
 - 没有集合启动是**正常路径**：`demoCollection()` + 内置 Mock 保证窗口有内容可画，不要改成报错退出。
+- 同步（P 系列）走 `internal/syncing`（线协议客户端、口令/PAT 密文）与 `internal/syncindex`
+  （uid↔path 的 sqlite 缓存）；引擎在 `sync_engine.go`/`sync_payload.go`，`.sync.json` 与桌面
+  客户端同字段。同步只落地 group/api/doc/环境变量，example 与字段字典不在范围内。
 
 ## 上游资料与 skills（先查再猜 API）
 
@@ -54,7 +57,11 @@
 # 若 go 不在 PATH，先把 Go 的 bin 目录加进 PATH
 
 GOWORK=off go build ./... && GOWORK=off go vet ./... && GOWORK=off go test ./...
-bash scripts/check.sh            # 统一门禁
+bash scripts/check.sh            # 统一门禁（含 static、e2e 截图基线）
+bash scripts/static.sh           # 只跑 gofmt/遗留标记/文档一致性
+GOWORK=off go test -run 'TestE2E|TestGoldenScreens' -count=1 .   # 场景与截图门禁
+UPDATE_GOLDEN=1 GOWORK=off go test -run TestGoldenScreens -count=1 .  # 重建截图基线（需人工复核）
+GOWORK=off GOOS=windows GOARCH=amd64 go build ./...  # 交叉编译（sqlite 为纯 Go 实现）
 # 或手动：gofmt -l . 应为空；格式化用 gofmt -w .
 GOWORK=off go tool mygo vet .   # 检查存进结构体的 build 值、goroutine 捕获（go.mod 里已 pin tool）
 GOWORK=off go tool mygo dev .   # 热重载开发窗口，产物在 .mygo/dev/<os>-<arch>/

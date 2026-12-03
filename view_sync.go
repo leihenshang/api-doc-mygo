@@ -1,49 +1,344 @@
 package main
 
 import (
+	"fmt"
+	"strconv"
+	"strings"
 	"time"
+
+	"api-doc-mygo/internal/syncing"
 
 	"github.com/egoist/mygo/ui"
 )
 
-// syncDialog is the status-bar entry for synchronization. The transport and
-// conflict engine arrive with P; this panel reports the current binding and
-// lets the user re-check local state without pretending a remote is attached.
+// syncDialog is the sync surface: binding form, run buttons, report card, log
+// and the secret passphrase. It is the only place that starts a run, so the
+// auto/manual/mirror rules live here and in runSync, not spread over the app.
 func (a *app) syncDialog(c *ui.Context) {
 	if !a.syncOpen {
 		return
 	}
+	a.initSyncForm()
 	appModal(c, &a.syncOpen, func() {
 		t := c.Theme()
-		ui.Text(c, "同步状态").Bold().FontSize(16)
 		col := a.currentCollection()
+		ui.Text(c, "同步").Bold().FontSize(16)
+		ui.Text(c, "绑定一个服务端项目后，集合目录即成为该项目的本地副本；绑定信息写在该目录的 .sync.json。").FontSize(11).TextColor(t.TextMuted)
 		if col == nil {
 			ui.Text(c, "未打开集合。").TextColor(t.TextMuted)
-		} else {
-			ui.Text(c, "集合："+col.Name).FontSize(12)
-			ui.Text(c, "路径："+col.Dir).FontSize(11).TextColor(t.TextMuted).Selectable()
-			ui.Textf(c, "请求 %d · 文档 %d", len(allRequests(col)), len(allDocs(col))).FontSize(11).TextColor(t.TextMuted)
+			return
 		}
-		ui.Text(c, "绑定：未绑定（P 系列接入远端/本地同步）").FontSize(12)
-		if a.syncLastCheck.IsZero() {
-			ui.Text(c, "尚未检查本地状态。").FontSize(11).TextColor(t.TextMuted)
-		} else {
-			ui.Text(c, "上次检查："+a.syncLastCheck.Format("15:04:05")).FontSize(11).TextColor(t.TextMuted)
+		ui.Textf(c, "当前集合：%s", col.Name).FontSize(12)
+		if col.Dir == "" {
+			ui.Text(c, "内置示例集合没有目录，无法同步。").FontSize(11).TextColor(t.Warning)
+			return
 		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, "检查状态").Label("检查同步状态").Clicked() {
-				a.syncLastCheck = time.Now()
-				a.setStatus("同步状态已检查：未绑定", false)
-			}
-			if ui.Button(c, "设置").Label("打开同步设置").Clicked() {
-				a.syncOpen = false
-				a.settingsOpen = true
-			}
-		})
+
+		b := col.Binding
+		if b.isBound() {
+			a.syncBoundPanel(c, col, b)
+		} else {
+			a.syncBindForm(c, col)
+		}
+		a.syncPassphraseForm(c)
+		a.syncReportCard(c)
+		a.syncLogView(c)
+
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if ui.PrimaryButton(c, "关闭").Label("关闭同步面板").Clicked() {
 				a.syncOpen = false
 			}
 		})
 	})
+}
+
+// initSyncForm fills the binding form from settings and the saved binding, so
+// reopening the panel shows the last values instead of blanks.
+func (a *app) initSyncForm() {
+	if a.syncModeDraft == "" {
+		a.syncModeDraft = syncModeName(syncModeAuto)
+	}
+	if col := a.currentCollection(); col != nil && col.Binding.isBound() {
+		b := col.Binding
+		a.syncServerDraft = b.ServerURL
+		a.syncProjectDraft = strconv.FormatUint(b.ProjectID, 10)
+		a.syncModeDraft = syncModeName(b.Mode)
+		return
+	}
+	if a.syncServerDraft == "" && a.prefs.SyncServer != "" {
+		a.syncServerDraft = a.prefs.SyncServer
+		a.syncProjectDraft = strconv.FormatUint(a.prefs.SyncProject, 10)
+	}
+}
+
+// syncBoundPanel is the state after binding: what is bound, run buttons and
+// the unbind action. Pull-only is explicit so a mirror user is never surprised
+// by a push.
+func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
+	t := c.Theme()
+	ui.Row(c).Gap(16).PaddingY(4).Children(func() {
+		ui.Text(c, "已绑定").FontSize(12).Bold().TextColor(t.Success)
+		ui.Textf(c, "项目 %d · %s", b.ProjectID, b.modeLabel()).FontSize(12)
+		ui.Text(c, b.ServerURL).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(b.ServerURL)
+	})
+	ui.Textf(c, "游标 %d · 上次同步 %s", b.Cursor, formatSyncTime(b.LastSync)).FontSize(11).TextColor(t.TextMuted)
+	if b.TokenEnc == "" {
+		ui.Text(c, "访问令牌未保存（或无法解密），请重新绑定。").FontSize(11).TextColor(t.Warning)
+	}
+	ui.Row(c).Gap(8).Children(func() {
+		if a.syncBusy {
+			ui.Spinner(c)
+			ui.Text(c, "同步中…").FontSize(11).TextColor(t.TextMuted)
+		}
+		if ui.PrimaryButton(c, "同步").Label("立即同步").Disabled(a.syncBusy).Clicked() {
+			a.startSync(col, true, b.Mode != syncModeMirror)
+		}
+		if ui.Button(c, "仅拉取").Label("仅拉取").Disabled(a.syncBusy).Clicked() {
+			a.startSync(col, true, false)
+		}
+		if b.Mode != syncModeMirror && ui.Button(c, "仅推送").Label("仅推送").Disabled(a.syncBusy).Clicked() {
+			a.startSync(col, false, true)
+		}
+		if ui.Button(c, "重建索引").Label("重建索引").Clicked() {
+			a.rebuildIndex(col)
+		}
+		if ui.Button(c, "解绑…").Label("解除同步绑定").Clicked() {
+			a.confirmTitle = "解除同步绑定"
+			a.confirmText = "只删除本目录的 .sync.json，不会删除本地文件，也不会动服务端数据。"
+			a.confirmOK = "解绑"
+			a.confirmRun = func() {
+				if err := clearSyncBinding(col.Dir); err != nil {
+					a.setStatus("解绑失败："+err.Error(), true)
+					return
+				}
+				col.Binding = syncBinding{}
+				a.setStatus("已解除同步绑定", false)
+			}
+			a.confirmOpen = true
+		}
+	})
+}
+
+// syncBindForm collects the server, PAT, project and mode. The PAT is sealed
+// with the local key before it touches disk; the form field itself is cleared
+// on success so the token is not left on screen.
+func (a *app) syncBindForm(c *ui.Context, col *collection) {
+	t := c.Theme()
+	ui.Text(c, "绑定项目").Bold().FontSize(12)
+	ui.TextInput(c, &a.syncServerDraft).Placeholder("https://api-doc.example.com").Width(420).Label("同步服务器")
+	ui.TextInput(c, &a.syncTokenDraft).Password().Placeholder("PAT 或个人访问令牌").Width(420).Label("同步令牌")
+	ui.TextInput(c, &a.syncProjectDraft).Placeholder("项目 ID").Width(200).Label("同步项目")
+	ui.Select(c, &a.syncModeDraft, syncModeNames).Width(240).Label("同步模式")
+	ui.Text(c, "mirror 只拉不推；auto 双向；manual 自动推、手动拉。").FontSize(10.5).TextColor(t.TextMuted)
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		if ui.PrimaryButton(c, "绑定").Label("绑定同步").Clicked() {
+			a.bindSync(col)
+		}
+		if a.syncBindMsg != "" {
+			ui.Text(c, a.syncBindMsg).FontSize(11).TextColor(t.TextMuted)
+		}
+	})
+}
+
+// syncPassphraseForm sets the passphrase used to encrypt secret variable
+// values in transit. Without it, secret values are not pushed at all.
+func (a *app) syncPassphraseForm(c *ui.Context) {
+	t := c.Theme()
+	ui.Text(c, "敏感值口令").Bold().FontSize(12)
+	path, _ := syncing.PassphrasePath()
+	_, saved, _ := syncing.LoadPassphrase(path)
+	status := "未设置：secret 变量不会推送"
+	if saved {
+		status = "已设置（" + path + "，0600）"
+	}
+	ui.Text(c, status).FontSize(10.5).TextColor(t.TextMuted).SingleLine().Tooltip(path)
+	ui.TextInput(c, &a.syncPassphrase).Password().Placeholder("同步口令（至少 8 位）").Width(300).Label("同步口令")
+	ui.Row(c).Gap(8).Children(func() {
+		if ui.Button(c, "保存口令").Label("保存同步口令").Clicked() {
+			if len(strings.TrimSpace(a.syncPassphrase)) < 8 {
+				a.setStatus("同步口令至少 8 位", true)
+				return
+			}
+			if err := syncing.SavePassphrase(path, a.syncPassphrase); err != nil {
+				a.setStatus("保存口令失败："+err.Error(), true)
+				return
+			}
+			a.setStatus("同步口令已保存（0600）", false)
+		}
+		if ui.Button(c, "清除口令").Label("清除同步口令").Disabled(!saved).Clicked() {
+			if err := syncing.ClearPassphrase(path); err != nil {
+				a.setStatus(err.Error(), true)
+				return
+			}
+			a.syncPassphrase = ""
+			a.setStatus("已清除同步口令", false)
+		}
+	})
+}
+
+// syncReportCard shows the last run's counts and errors.
+func (a *app) syncReportCard(c *ui.Context) {
+	rep := a.lastSyncReport
+	if rep == nil {
+		return
+	}
+	t := c.Theme()
+	ui.Text(c, "上次同步").Bold().FontSize(12)
+	color := t.TextMuted
+	if rep.hasErrors() {
+		color = t.Danger
+	}
+	ui.Textf(c, "%s · 用时 %d ms", rep.summary(), rep.Duration.Milliseconds()).FontSize(11).TextColor(color)
+	for _, e := range rep.Errors {
+		ui.Text(c, "· "+e).FontSize(10.5).TextColor(t.Danger).SingleLine().Tooltip(e)
+	}
+}
+
+// syncLogView lists recent runs, newest first.
+func (a *app) syncLogView(c *ui.Context) {
+	if len(a.syncLog) == 0 {
+		return
+	}
+	t := c.Theme()
+	ui.Text(c, "同步日志").Bold().FontSize(12)
+	ui.Scroll(c).MaxHeight(120).Border(1, t.Border).Padding(6).Children(func() {
+		for _, line := range a.syncLog {
+			ui.Text(c, line).Font("monospace").FontSize(10.5).SingleLine().TextColor(t.TextMuted).Selectable()
+		}
+	})
+}
+
+// bindSync validates the form, seals the token and stores the binding. The
+// first pull runs immediately: a binding without data is not useful, and it
+// surfaces a wrong URL or token while the user is still looking at the form.
+func (a *app) bindSync(col *collection) {
+	base, err := syncing.ValidateServerURL(a.syncServerDraft)
+	if err != nil {
+		a.syncBindMsg = err.Error()
+		a.setStatus(err.Error(), true)
+		return
+	}
+	token := strings.TrimSpace(a.syncTokenDraft)
+	if token == "" {
+		a.syncBindMsg = "请填写访问令牌"
+		a.setStatus("请填写访问令牌", true)
+		return
+	}
+	projectID, err := strconv.ParseUint(strings.TrimSpace(a.syncProjectDraft), 10, 64)
+	if err != nil || projectID == 0 {
+		a.syncBindMsg = "项目 ID 必须是正整数"
+		a.setStatus("项目 ID 必须是正整数", true)
+		return
+	}
+	sealed, err := syncing.SealPAT(token, "")
+	if err != nil {
+		a.syncBindMsg = "令牌加密失败：" + err.Error()
+		a.setStatus(a.syncBindMsg, true)
+		return
+	}
+	mode := syncModeFromName(a.syncModeDraft)
+	b := syncBinding{
+		Linked: true, ServerURL: base, ProjectID: projectID, Mode: mode,
+		TokenEnc: sealed, DeviceID: a.deviceID(), BoundAt: time.Now(),
+		Pushed: map[string]string{}, Revs: map[string]int64{},
+	}
+	// A rebind to a different project must not reuse the old cursor.
+	if col.Binding.ProjectID != projectID || col.Binding.ServerURL != base {
+		b.Cursor = 0
+	}
+	if err := a.setSyncBinding(col, b); err != nil {
+		a.syncBindMsg = "保存绑定失败：" + err.Error()
+		a.setStatus(a.syncBindMsg, true)
+		return
+	}
+	a.prefs.SyncServer, a.prefs.SyncProject = base, projectID
+	a.saveSettings()
+	a.syncTokenDraft = ""
+	a.syncBindMsg = ""
+	a.setStatus("已绑定项目 "+strconv.FormatUint(projectID, 10), false)
+	a.startSync(col, true, mode != syncModeMirror)
+}
+
+// startSync runs one sync in the background when there is a window, inline in
+// tests (no window). syncBusy keeps two runs from interleaving cursors.
+func (a *app) startSync(col *collection, pull, push bool) {
+	if a.syncBusy {
+		a.setStatus("已有同步在进行", true)
+		return
+	}
+	if col == nil || !col.Binding.isBound() {
+		a.setStatus("请先绑定同步项目", true)
+		return
+	}
+	a.syncBusy = true
+	a.refreshIndex(col)
+	run := func() {
+		rep := a.runSync(col, pull, push)
+		done := func() {
+			a.syncBusy = false
+			if rep.hasErrors() {
+				a.setStatus("同步有问题："+rep.summary(), true)
+			}
+		}
+		if a.win != nil {
+			a.win.Update(done)
+		} else {
+			done()
+		}
+	}
+	if a.win != nil {
+		// The HTTP calls are not UI work; only the state change is marshalled
+		// back to the main thread.
+		a.jobs.Go(run)
+		return
+	}
+	run()
+}
+
+// refreshIndex rebuilds the uid → path index from the current tree. The index
+// is a cache: rebuilding it is always safe and is what the panel's button does.
+func (a *app) refreshIndex(col *collection) {
+	if col == nil || col.Dir == "" {
+		return
+	}
+	idx, err := a.indexFor(col)
+	if err != nil {
+		return
+	}
+	entries := make([]syncIndexEntry, 0, 64)
+	for _, r := range allRequests(col) {
+		entries = append(entries, syncIndexEntry{UID: r.UID, Path: r.ID, Kind: "api", Hash: syncRequestHash(r)})
+	}
+	for _, d := range allDocs(col) {
+		entries = append(entries, syncIndexEntry{UID: d.ID, Path: d.Path, Kind: "doc"})
+	}
+	var walk func([]*folder)
+	walk = func(folders []*folder) {
+		for _, f := range folders {
+			entries = append(entries, syncIndexEntry{UID: f.UID, Path: f.Path, Kind: "group"})
+			walk(f.Children)
+		}
+	}
+	walk(col.Folders)
+	_, _ = idx.Rebuild(entries)
+}
+
+// rebuildIndex is the user-facing action behind the panel button.
+func (a *app) rebuildIndex(col *collection) {
+	start := time.Now()
+	a.refreshIndex(col)
+	idx, err := a.indexFor(col)
+	if err != nil {
+		a.setStatus("重建索引失败："+err.Error(), true)
+		return
+	}
+	n, _ := idx.Count()
+	a.setStatus(fmt.Sprintf("已重建索引：%d 条（%d ms）", n, time.Since(start).Milliseconds()), false)
+}
+
+func formatSyncTime(t time.Time) string {
+	if t.IsZero() {
+		return "从未"
+	}
+	return t.Format("2006-01-02 15:04:05")
 }

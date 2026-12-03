@@ -139,6 +139,7 @@ func (a *app) shutdown() {
 	if a.mock != nil {
 		_ = a.mock.Close()
 	}
+	a.closeSyncIndexes()
 }
 
 // installWindowIcon applies the same rasterized SVG to the window/taskbar.

@@ -66,6 +66,16 @@ type Settings struct {
 	// these two are additions of this client and are ignored by older builds.
 	MaxResponseMiB int    `json:"maxResponseMiB"` // response read cap, 1..200
 	MdEditorMode   string `json:"mdEditorMode"`   // rich | source | preview
+
+	// SyncDeviceID is this machine's stable id in sync pushes. One machine has
+	// one id even when it syncs several roots.
+	SyncDeviceID string `json:"syncDeviceId,omitempty"`
+	// SyncServer / SyncToken / SyncProject are the last binding form values, so
+	// the sync panel reopens where the user left it. The token here is a PAT;
+	// a bound root keeps only its ciphertext (W07 hardens this further).
+	SyncServer     string `json:"syncServer,omitempty"`
+	SyncProject    uint64 `json:"syncProject,omitempty"`
+	SyncDeviceName string `json:"syncDeviceName,omitempty"`
 }
 
 // Default returns the launch defaults used before a settings file exists.
