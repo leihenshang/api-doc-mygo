@@ -291,6 +291,7 @@ internal/fields/        JSON → 字段表；Field 类型
 internal/iconbutton/    紧凑 SVG 图标按钮 + 图标资源
 internal/explorer/      共享集合格式、旧 enabled 默认值与未知字段保留
 internal/scripts/       goja 脚本与 JS 断言
+internal/xmlview/       XML 响应着色
 
 # 构建
 scripts/build-windows.sh   Linux/macOS/WSL 交叉编译 Windows 版

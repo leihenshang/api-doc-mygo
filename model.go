@@ -72,6 +72,7 @@ type Request struct {
 	FollowRedirects *bool
 	MaxRedirects    int
 	EncodeURL       *bool
+	Examples        []responseExample
 	DefaultHeaders  []KV
 	DefaultAuth     *authDefaults
 	DiskHash        string
@@ -135,6 +136,10 @@ type result struct {
 	Body        string
 	Headers     []KV
 	ContentType string
+	Proto       string
+	TLS         string
+	Host        string
+	Truncated   bool
 	Err         error
 	URL         string
 	Method      string
@@ -153,7 +158,9 @@ type tab struct {
 	Md            *mdEditor
 	URLHL         *urlHighlight // experimental inline URL variable editor
 	jsonDoc       *jsonDoc      // formatted response body and its colored spans
+	xmlDoc        *xmlDoc       // colored XML response body
 	Res           *result
+	exampleName   string
 	Dirty         bool
 	undo          []*Request
 	redo          []*Request

@@ -487,7 +487,19 @@ func (a *app) findDialog(c *ui.Context) {
 	appModal(c, &a.findOpen, func() {
 		ui.Text(c, "查找响应正文").Bold().FontSize(16)
 		in := ui.TextInput(c, &a.findText).Placeholder("文本").Width(320).AutoFocus().Label("查找内容")
-		ui.Text(c, "命中数在「正文」页显示。").FontSize(11).TextColor(c.Theme().TextMuted)
+		ui.Checkbox(c, &a.findCase, "区分大小写").Label("查找区分大小写")
+		ui.Checkbox(c, &a.findRegex, "正则").Label("查找使用正则")
+		text := a.responseSearchText()
+		matches := findMatches(text, a.findText, a.findCase, a.findRegex)
+		ui.Textf(c, "命中 %d 处", len(matches)).FontSize(11).TextColor(c.Theme().TextMuted)
+		ui.Row(c).Gap(8).Children(func() {
+			if ui.Button(c, "上一处").Label("查找上一处").Clicked() {
+				a.findStep(-1, len(matches))
+			}
+			if ui.Button(c, "下一处").Label("查找下一处").Clicked() {
+				a.findStep(1, len(matches))
+			}
+		})
 		if in.Submitted() || ui.PrimaryButton(c, "完成").Label("完成查找").Clicked() {
 			a.findOpen = false
 			if tab := a.activeTab(); tab != nil {

@@ -99,6 +99,7 @@ bash scripts/build-windows.sh --arch arm64
 | `icons.go` | SVG 图标兼容别名；资源在 `internal/iconbutton` |
 | `internal/iconbutton/` | 紧凑 SVG 图标按钮与图标资源（不依赖系统字体里的符号） |
 | `internal/scripts/` | goja 前置/后置脚本与 JS 断言，5 秒中断 |
+| `internal/xmlview/` | XML 响应着色 spans |
 | `native_experiment.go` | SVG→PNG 栅格化、窗口/托盘图标、退出清理 |
 | `*_test.go` | 行为测试 + `ui.NewTester` 界面测试 + 磁盘 round-trip |
 

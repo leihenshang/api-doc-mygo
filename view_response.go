@@ -2,8 +2,11 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -20,6 +23,14 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 				ui.Text(c, tab.Res.timing()).FontSize(12).TextColor(t.TextMuted)
 			} else {
 				ui.Text(c, tab.Res.summary()).FontSize(12).TextColor(color)
+			}
+			if ui.Button(c, "复制").Width(52).Label("复制响应正文").Clicked() {
+				mygo.Clipboard.WriteText(tab.Res.Body)
+				if tab.Res.Truncated {
+					a.setStatus("已复制截断正文（超过 1 MB）", false)
+				} else {
+					a.setStatus("已复制响应正文", false)
+				}
 			}
 			if ui.Button(c, "查找").Width(52).Label("查找响应").Clicked() {
 				a.findOpen = true
@@ -42,12 +53,49 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).PaddingY(4).Children(func() {
 		ui.Checkbox(c, &tab.Raw, "原始正文").Label("原始正文")
 		ui.Textf(c, "%s · %s", res.Method, res.URL).FontSize(11).TextColor(t.TextMuted).SingleLine().Grow(1)
+		ui.Text(c, res.connection()).FontSize(10.5).TextColor(t.TextMuted).SingleLine().Tooltip(res.connection())
 	})
+	if res.Truncated {
+		ui.Text(c, "响应超过 1 MB，已截断显示与复制；保存时也只写入截断内容。").FontSize(11).TextColor(t.Warning)
+	}
+	a.responseExamplesTools(c, tab)
+	searchText := a.responseSearchText()
+	matches := findMatches(searchText, a.findText, a.findCase, a.findRegex)
+	current := a.findIndex
+	if len(matches) == 0 {
+		current = 0
+	} else if current >= len(matches) {
+		current = len(matches) - 1
+	}
+	if a.findText != "" {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Textf(c, "查找 %q：%d / %d", a.findText, map[bool]int{true: current + 1, false: 0}[len(matches) > 0], len(matches)).FontSize(11).TextColor(t.TextMuted)
+			if ui.Button(c, "上一处").Label("查找上一处").Clicked() {
+				a.findStep(-1, len(matches))
+			}
+			if ui.Button(c, "下一处").Label("查找下一处").Clicked() {
+				a.findStep(1, len(matches))
+			}
+		})
+	}
 	ui.Scroll(c).Grow(1).Fill().Background(t.Surface).Radius(8).Padding(10).Children(func() {
 		switch tab.RespSection {
 		case 0:
 			if res.Err != nil {
 				ui.Text(c, res.Err.Error()).TextColor(t.Danger).Selectable()
+				return
+			}
+			if responseLooksBinary(res) {
+				ui.Column(c).Gap(8).Padding(12).Children(func() {
+					ui.Text(c, "文件类响应").Bold()
+					ui.Textf(c, "%s · %s", res.ContentType, formatBytes(res.Size)).FontSize(11).TextColor(t.TextMuted)
+					if res.Truncated {
+						ui.Text(c, "内容超过 1 MB，已截断；保存文件不完整。").FontSize(11).TextColor(t.Warning)
+					}
+					if ui.Button(c, "保存响应…").Label("保存响应文件").Clicked() {
+						a.saveResponse(res)
+					}
+				})
 				return
 			}
 			body := res.Body
@@ -69,6 +117,19 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			}
 			if highlighted {
 				ui.RichText(c, doc.Spans(c.Theme().Dark)...).Font("monospace").FontSize(12).Selectable()
+				return
+			}
+			if !tab.Raw {
+				if xdoc, ok := tab.xmlTokens(body); ok {
+					if a.findOpen && a.findText != "" && strings.Contains(xdoc.Text, a.findText) {
+						ui.Text(c, "命中 "+"1"+" 处").FontSize(11).TextColor(t.Warning)
+					}
+					ui.RichText(c, xdoc.Spans(c.Theme().Dark)...).Font("monospace").FontSize(12).Selectable()
+					return
+				}
+			}
+			if len(matches) > 0 {
+				ui.RichText(c, highlightRanges(body, matches, current, t.Accent, t.Text)...).Font("monospace").FontSize(12).Selectable()
 				return
 			}
 			ui.Text(c, body).Font("monospace").FontSize(12).Selectable()
@@ -109,4 +170,154 @@ func kvTable(c *ui.Context, rows []KV) {
 		}
 		_ = t
 	})
+}
+
+func (r *result) connection() string {
+	parts := []string{}
+	if r.Proto != "" {
+		parts = append(parts, r.Proto)
+	}
+	if r.TLS != "" {
+		parts = append(parts, r.TLS)
+	}
+	if r.Host != "" {
+		parts = append(parts, r.Host)
+	}
+	if len(parts) == 0 {
+		return "未连接"
+	}
+	return strings.Join(parts, " · ")
+}
+
+func responseLooksBinary(r *result) bool {
+	if r == nil {
+		return false
+	}
+	disp := ""
+	for _, h := range r.Headers {
+		if strings.EqualFold(h.Name, "Content-Disposition") {
+			disp = strings.ToLower(h.Value)
+		}
+	}
+	if strings.Contains(disp, "attachment") {
+		return true
+	}
+	media := strings.ToLower(strings.TrimSpace(strings.Split(r.ContentType, ";")[0]))
+	if media == "" {
+		return false
+	}
+	if strings.HasPrefix(media, "text/") {
+		return false
+	}
+	switch media {
+	case "application/json", "application/xml", "application/javascript", "application/x-www-form-urlencoded", "application/problem+json":
+		return false
+	}
+	return true
+}
+
+func (a *app) saveResponse(r *result) {
+	if r == nil {
+		return
+	}
+	name := responseFilename(r)
+	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{DefaultPath: name})
+	if err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
+	if path == "" {
+		return
+	}
+	if err := os.WriteFile(path, []byte(r.Body), 0o644); err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
+	a.setStatus("已保存响应 "+filepath.Base(path), false)
+}
+
+func responseFilename(r *result) string {
+	for _, h := range r.Headers {
+		if strings.EqualFold(h.Name, "Content-Disposition") {
+			for _, part := range strings.Split(h.Value, ";") {
+				part = strings.TrimSpace(part)
+				if strings.HasPrefix(strings.ToLower(part), "filename=") {
+					name := strings.Trim(strings.TrimSpace(part[len("filename="):]), `"'`)
+					if name != "" {
+						return filepath.Base(name)
+					}
+				}
+			}
+		}
+	}
+	return "response.bin"
+}
+
+func (a *app) responseExamplesTools(c *ui.Context, tab *tab) {
+	if tab == nil || tab.Req == nil {
+		return
+	}
+	t := c.Theme()
+	examples := tab.Req.Examples
+	if len(examples) == 0 && tab.Res == nil {
+		return
+	}
+	ui.Row(c).Gap(8).AlignItems(ui.Center).PaddingY(2).Children(func() {
+		ui.Text(c, "响应示例").FontSize(11).TextColor(t.TextMuted)
+		if len(examples) > 0 {
+			names := make([]string, 0, len(examples))
+			selected := ""
+			for _, ex := range examples {
+				names = append(names, ex.Name)
+				if ex.Name == tab.exampleName {
+					selected = ex.Name
+				}
+			}
+			if selected == "" {
+				selected = names[0]
+			}
+			ui.Select(c, &selected, names).Width(180).Label("响应示例")
+			if selected != tab.exampleName {
+				for _, ex := range examples {
+					if ex.Name == selected {
+						tab.exampleName = ex.Name
+						tab.Res = ex.result()
+						tab.Raw = false
+						break
+					}
+				}
+			}
+			if ui.Button(c, "删除示例").Label("删除当前响应示例").Clicked() {
+				if err := deleteResponseExample(a.currentCollection(), tab.Req, tab.exampleName); err != nil {
+					a.setStatus(err.Error(), true)
+				} else {
+					tab.Req.Examples = removeExample(tab.Req.Examples, tab.exampleName)
+					tab.exampleName = ""
+					a.setStatus("已删除响应示例", false)
+				}
+			}
+		}
+		if tab.Res != nil {
+			if ui.Button(c, "存为示例").Label("保存当前响应为示例").Clicked() {
+				ex, err := saveResponseExample(a.currentCollection(), tab.Req, "", tab.Res)
+				if err != nil {
+					a.setStatus(err.Error(), true)
+				} else {
+					tab.Req.Examples = append([]responseExample{ex}, tab.Req.Examples...)
+					tab.exampleName = ex.Name
+					a.setStatus("已保存响应示例 "+ex.Name, false)
+				}
+			}
+		}
+	})
+}
+
+func removeExample(in []responseExample, name string) []responseExample {
+	out := in[:0]
+	for _, ex := range in {
+		if ex.Name != name {
+			out = append(out, ex)
+		}
+	}
+	return out
 }

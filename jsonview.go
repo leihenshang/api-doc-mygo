@@ -1,6 +1,9 @@
 package main
 
-import "api-doc-mygo/internal/jsonview"
+import (
+	"api-doc-mygo/internal/jsonview"
+	"api-doc-mygo/internal/xmlview"
+)
 
 // jsonDoc is the formatted response body kept on a tab. Parsing and coloring
 // live in internal/jsonview; the tab only caches the last body.
@@ -14,5 +17,16 @@ func (t *tab) jsonTokens(body string) (*jsonDoc, bool) {
 	}
 	doc, ok := jsonview.Parse(body)
 	t.jsonDoc = doc
+	return doc, ok
+}
+
+type xmlDoc = xmlview.Doc
+
+func (t *tab) xmlTokens(body string) (*xmlDoc, bool) {
+	if t.xmlDoc != nil && t.xmlDoc.Body == body {
+		return t.xmlDoc, len(t.xmlDoc.Tokens) > 0
+	}
+	doc, ok := xmlview.Parse(body)
+	t.xmlDoc = doc
 	return doc, ok
 }

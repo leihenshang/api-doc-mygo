@@ -147,3 +147,19 @@ func TestURLCompletions(t *testing.T) {
 		t.Fatalf("builtin items = %+v", got)
 	}
 }
+
+func TestFindMatches(t *testing.T) {
+	text := "Alpha alpha ALPHA"
+	if got := findMatches(text, "alpha", false, false); len(got) != 3 {
+		t.Fatalf("case-insensitive matches = %d", len(got))
+	}
+	if got := findMatches(text, "alpha", true, false); len(got) != 1 {
+		t.Fatalf("case-sensitive matches = %d", len(got))
+	}
+	if got := findMatches("a1 b22", `\d+`, true, true); len(got) != 2 {
+		t.Fatalf("regex matches = %d", len(got))
+	}
+	if got := findMatches(text, "[", false, true); len(got) != 0 {
+		t.Fatalf("invalid regex matches = %d", len(got))
+	}
+}

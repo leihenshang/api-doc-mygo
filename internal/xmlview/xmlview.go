@@ -1,0 +1,167 @@
+// Package xmlview colors XML response bodies with the same theme-aware span
+// pipeline as JSON. It is a tokenizer, not a validating parser: half-written
+// XML still renders.
+package xmlview
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+type Kind uint8
+
+const (
+	Text Kind = iota
+	Tag
+	Attr
+	Value
+	Punct
+)
+
+type Token struct {
+	Text string
+	Kind Kind
+}
+
+type Doc struct {
+	Body   string
+	Text   string
+	Tokens []Token
+	Light  []ui.Span
+	Dark   []ui.Span
+}
+
+func Parse(body string) (*Doc, bool) {
+	trimmed := strings.TrimSpace(body)
+	if !strings.HasPrefix(trimmed, "<") || !strings.Contains(trimmed, ">") {
+		return &Doc{Body: body}, false
+	}
+	tokens := tokenize(body)
+	if len(tokens) == 0 {
+		return &Doc{Body: body}, false
+	}
+	doc := &Doc{Body: body, Tokens: tokens, Text: tokensText(tokens)}
+	doc.Light = spans(tokens, false)
+	doc.Dark = spans(tokens, true)
+	return doc, true
+}
+
+func (d *Doc) Spans(dark bool) []ui.Span {
+	if dark {
+		return d.Dark
+	}
+	return d.Light
+}
+
+func tokenize(src string) []Token {
+	var out []Token
+	for i := 0; i < len(src); {
+		if src[i] != '<' {
+			end := strings.IndexByte(src[i:], '<')
+			if end < 0 {
+				end = len(src)
+			} else {
+				end += i
+			}
+			out = append(out, Token{Text: src[i:end], Kind: Text})
+			i = end
+			continue
+		}
+		end := strings.IndexByte(src[i:], '>')
+		if end < 0 {
+			out = append(out, Token{Text: src[i:], Kind: Text})
+			break
+		}
+		end += i + 1
+		tokenizeTag(src[i:end], &out)
+		i = end
+	}
+	return out
+}
+
+func tokenizeTag(tag string, out *[]Token) {
+	if strings.HasPrefix(tag, "<!--") || strings.HasPrefix(tag, "<![CDATA[") {
+		*out = append(*out, Token{Text: tag, Kind: Punct})
+		return
+	}
+	i := 0
+	for i < len(tag) {
+		switch {
+		case tag[i] == '<' || tag[i] == '>' || tag[i] == '/' || tag[i] == '=':
+			*out = append(*out, Token{Text: tag[i : i+1], Kind: Punct})
+			i++
+		case tag[i] == '"' || tag[i] == '\'':
+			q := tag[i]
+			j := i + 1
+			for j < len(tag) && tag[j] != q {
+				j++
+			}
+			if j < len(tag) {
+				j++
+			}
+			*out = append(*out, Token{Text: tag[i:j], Kind: Value})
+			i = j
+		case tag[i] == ' ' || tag[i] == '\t' || tag[i] == '\n' || tag[i] == '\r':
+			j := i + 1
+			for j < len(tag) && (tag[j] == ' ' || tag[j] == '\t' || tag[j] == '\n' || tag[j] == '\r') {
+				j++
+			}
+			*out = append(*out, Token{Text: tag[i:j], Kind: Text})
+			i = j
+		default:
+			j := i + 1
+			for j < len(tag) && !strings.ContainsRune(" \t\r\n<>/=\"'", rune(tag[j])) {
+				j++
+			}
+			*out = append(*out, Token{Text: tag[i:j], Kind: Tag})
+			i = j
+		}
+	}
+}
+
+func tokensText(tokens []Token) string {
+	var b strings.Builder
+	for _, t := range tokens {
+		b.WriteString(t.Text)
+	}
+	return b.String()
+}
+
+func spans(tokens []Token, dark bool) []ui.Span {
+	out := make([]ui.Span, 0, len(tokens))
+	for _, t := range tokens {
+		span := ui.Span{Text: t.Text}
+		if t.Kind != Text {
+			span.Color = tint(t.Kind, dark)
+		}
+		out = append(out, span)
+	}
+	return out
+}
+
+func tint(kind Kind, dark bool) ui.Color {
+	if dark {
+		switch kind {
+		case Tag:
+			return ui.RGB(0x7e, 0xc7, 0xff)
+		case Attr:
+			return ui.RGB(0xc4, 0xa7, 0xff)
+		case Value:
+			return ui.RGB(0xf2, 0xc9, 0x7d)
+		case Punct:
+			return ui.RGB(0x9a, 0xa0, 0xa6)
+		}
+	}
+	switch kind {
+	case Tag:
+		return ui.RGB(0x05, 0x50, 0xae)
+	case Attr:
+		return ui.RGB(0x82, 0x50, 0xdf)
+	case Value:
+		return ui.RGB(0xd4, 0x6b, 0x08)
+	case Punct:
+		return ui.RGB(0x8a, 0x91, 0x99)
+	}
+	return ui.Color{}
+}

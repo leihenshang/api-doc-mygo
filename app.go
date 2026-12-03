@@ -79,8 +79,11 @@ type app struct {
 	confirmRun   func()
 	confirmOK    string
 
-	findOpen bool
-	findText string
+	findOpen  bool
+	findText  string
+	findCase  bool
+	findRegex bool
+	findIndex int
 
 	settingsOpen     bool
 	settingsSection  int // left nav: 0 appearance, 1 network, 2 local, 3 MCP, 4 about
@@ -217,6 +220,7 @@ func (a *app) openRequest(r *Request) {
 	a.seq++
 	draft := r.clone()
 	draft.ID = r.ID
+	draft.Examples = loadResponseExamples(a.currentCollection(), draft)
 	a.tabs = append(a.tabs, &tab{Req: draft, Section: 0, Seq: a.seq, splitSet: true, splitVertical: a.splitVertical, panePercent: a.panePercent, paneVertical: a.paneVertical})
 	a.overview = false
 	a.active = len(a.tabs) - 1

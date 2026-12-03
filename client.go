@@ -295,7 +295,7 @@ func sendWithStream(ctx context.Context, r *Request, env *environment, client *h
 		return res
 	}
 	defer resp.Body.Close()
-	b, err := readResponseBody(resp.Body, 1<<20, onChunk)
+	b, truncated, err := readResponseBody(resp.Body, 1<<20, onChunk)
 	if err != nil {
 		res.Err = fmt.Errorf("读响应失败：%w", err)
 		return res
@@ -304,7 +304,13 @@ func sendWithStream(ctx context.Context, r *Request, env *environment, client *h
 	res.StatusText = http.StatusText(resp.StatusCode)
 	res.Body = string(b)
 	res.Size = len(b)
+	res.Truncated = truncated
 	res.ContentType = resp.Header.Get("Content-Type")
+	res.Proto = resp.Proto
+	res.Host = resp.Request.URL.Host
+	if resp.TLS != nil {
+		res.TLS = tlsVersionName(resp.TLS.Version)
+	}
 	names := make([]string, 0, len(resp.Header))
 	for n := range resp.Header {
 		names = append(names, n)
@@ -330,9 +336,13 @@ func sendWithStream(ctx context.Context, r *Request, env *environment, client *h
 
 // readResponseBody reads at most limit bytes. With a callback it forwards each
 // chunk as it arrives, which is what long-lived text/SSE responses need.
-func readResponseBody(body io.Reader, limit int64, onChunk func([]byte)) ([]byte, error) {
+func readResponseBody(body io.Reader, limit int64, onChunk func([]byte)) ([]byte, bool, error) {
 	if onChunk == nil {
-		return io.ReadAll(io.LimitReader(body, limit))
+		b, err := io.ReadAll(io.LimitReader(body, limit+1))
+		if int64(len(b)) > limit {
+			return b[:limit], true, err
+		}
+		return b, false, err
 	}
 	var out bytes.Buffer
 	buf := make([]byte, 32*1024)
@@ -354,10 +364,31 @@ func readResponseBody(body io.Reader, limit int64, onChunk func([]byte)) ([]byte
 			break
 		}
 		if err != nil {
-			return out.Bytes(), err
+			return out.Bytes(), false, err
 		}
 	}
-	return out.Bytes(), nil
+	truncated := false
+	if int64(out.Len()) >= limit {
+		var one [1]byte
+		if n, _ := body.Read(one[:]); n > 0 {
+			truncated = true
+		}
+	}
+	return out.Bytes(), truncated, nil
+}
+
+func tlsVersionName(v uint16) string {
+	switch v {
+	case tls.VersionTLS13:
+		return "TLS 1.3"
+	case tls.VersionTLS12:
+		return "TLS 1.2"
+	case tls.VersionTLS11:
+		return "TLS 1.1"
+	case tls.VersionTLS10:
+		return "TLS 1.0"
+	}
+	return "TLS"
 }
 
 func applyAuth(req *http.Request, r *Request, env *environment, vars []KV) error {
