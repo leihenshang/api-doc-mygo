@@ -81,16 +81,19 @@ type app struct {
 	findOpen bool
 	findText string
 
-	settingsOpen    bool
-	settingsSection int // left nav: 0 appearance, 1 network, 2 local, 3 MCP, 4 about
-	panelOpen       bool
-	panel           string // startup panel: "" or "mcp"
-	paletteOpen     bool
-	paletteQuery    string
-	titlebarMode    string    // -titlebar flag value, shown in settings
-	lastSaved       time.Time // last successful write, shown in the status bar
-	persist         bool      // remember the opened collections (real app only)
-	zoom            float32   // content zoom, applied with Context.SetZoom
+	settingsOpen     bool
+	settingsSection  int // left nav: 0 appearance, 1 network, 2 local, 3 MCP, 4 about
+	panelOpen        bool
+	panel            string // startup panel: "" or "mcp"
+	placeholderOpen  bool
+	placeholderTitle string
+	placeholderBody  string
+	paletteOpen      bool
+	paletteQuery     string
+	titlebarMode     string    // -titlebar flag value, shown in settings
+	lastSaved        time.Time // last successful write, shown in the status bar
+	persist          bool      // remember the opened collections (real app only)
+	zoom             float32   // content zoom, applied with Context.SetZoom
 
 	urlHighlight  bool              // experimental: inline {{var}} highlighting in the URL field
 	themeSource   mygo.ThemeSource  // appearance override used by the toolbar toggle
@@ -1518,6 +1521,18 @@ func (a *app) statusBar(c *ui.Context) {
 		statusAction(c, iconClock, "请求历史", false, func() { a.historyOpen = true })
 		statusAction(c, iconGlobe, "环境", false, func() { a.envOpen = true })
 		statusAction(c, iconCode, "Mock", a.mockOn, func() { a.toggleMock() })
+		statusAction(c, iconLayers, "MCP", false, func() {
+			a.panel, a.panelOpen = "mcp", true
+		})
+		statusAction(c, iconSearch, "Cookie", false, func() {
+			a.openPlaceholder("Cookie", "Cookie Jar 面板将在 J 系列接入；当前入口为占位，不会修改 Cookie。")
+		})
+		statusAction(c, iconClose, "回收站", false, func() {
+			a.openPlaceholder("回收站", "回收站/恢复功能将在 J 系列接入；当前删除仍按原有逻辑直接执行。")
+		})
+		statusAction(c, iconSort, "同步", false, func() {
+			a.openPlaceholder("同步", "同步面板将在 P 系列接入；当前没有绑定或游标状态。")
+		})
 		statusAction(c, iconGear, "全局设置", false, func() { a.settingsOpen = true })
 
 		if col := a.currentCollection(); col != nil {
@@ -1533,6 +1548,12 @@ func (a *app) statusBar(c *ui.Context) {
 
 // statusAction is a status-bar entry: icon + label, with an optional state
 // dot for services such as the local Mock server.
+func (a *app) openPlaceholder(title, body string) {
+	a.placeholderTitle = title
+	a.placeholderBody = body
+	a.placeholderOpen = true
+}
+
 func statusAction(c *ui.Context, icon *ui.SVG, label string, running bool, run func()) {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Label(label).Height(20).Padding(0, 6).Radius(4).Gap(4).Shrink(0)

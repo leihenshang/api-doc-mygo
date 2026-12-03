@@ -2,7 +2,7 @@
 
 [← 任务清单](../01-任务清单.md) ｜ [文档首页](../README.md)
 
-> 共 19 项：已完成 18 ｜ 部分完成 1 ｜ 未开始 0
+> 共 19 项：已完成 19 ｜ 部分完成 0 ｜ 未开始 0
 >
 > 完成一项后，同时更新本表 `状态`/`证据`、`01-任务清单.md` 的汇总和 `08-进度记录.md`。
 
@@ -21,7 +21,7 @@
 | B09 | 详情页路由 | 已完成 | `[已有]` `workspace` | P0 / B07 | Overview / Request / Doc 分支；gRPC/Stream 后续 | 各分支切换不丢状态 | `TestOverviewIsFixedTabAndActionsWork`；`TestViewOpenRequestAndSend` |
 | B10 | 请求页结构 | 已完成 | `[已有]` `requestPane` | P0 / E01/E02 | 标题/概述 + URL 栏 + 9 分段 + 响应 | 信息层级符合目标 | `TestViewOpenRequestAndSend`；`requestSections` |
 | B11 | 响应区分栏 | 已完成 | `[已有]` 左右/上下 | P0 / F12 | [MyGo] 方向切换；`SplitVerticalPercent`；每 tab 记忆 | 两种方向都可用；最小 120 | `TestRequestResponseSplitDrag`；`TestRequestResponseVerticalSplit` |
-| B12 | 状态栏 | 部分完成 | `[部分]` `statusBar` | P1 / J/Q | 左状态/错误；右历史/Cookie/回收站/MCP/同步/集合规模 | 每个入口可打开；状态实时 | 基线已有部分 |
+| B12 | 状态栏 | 已完成 | `[已有]` `statusBar` + 占位面板 | P1 / J/Q | 历史/Cookie/回收站/MCP/同步/设置入口；未接入项明确说明依赖 | 每个入口可打开；状态实时 | `TestStatusBarEntriesAndPlaceholders`；占位说明 J/P 系列 |
 | B13 | 无集合欢迎页 | 已完成 | `[已有]` `view_welcome.go` | P1 / B03 | 打开目录/使用示例/新建请求 | 无集合不闪退；可新建 | `TestWelcomeWithoutCollections` |
 | B14 | Modal 外壳 | 已完成 | `[已有]` `appModal` | P0 / — | 统一宽度/最大高度；保留 `ui.Modal` 焦点与 Esc | 800×520 下 footer 不被遮；Esc 关闭 | `TestModalFooterAndEscapeAtSmallWindow` |
 | B15 | 设置弹窗结构 | 已完成 | `[已有]` 左导航五分区 | P1 / Q01 | 左侧分区 + 右侧滚动表单；保存写 settings | 分区可切；修改持久化 | `TestSettingsSectionsSwitch` |

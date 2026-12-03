@@ -30,6 +30,7 @@ func (a *app) dialogs(c *ui.Context) {
 	a.paletteDialog(c)
 	a.settingsDialog(c)
 	a.mcpPanel(c)
+	a.placeholderDialog(c)
 	a.findDialog(c)
 	a.aboutDialog(c)
 	a.shortcutsDialog(c)
@@ -285,6 +286,19 @@ func (a *app) settingsAbout(c *ui.Context) {
 	ui.Text(c, "api-doc-mygo "+appVersion).FontSize(13).Bold()
 	ui.Text(c, "MyGo 原生 UI 验证版；集合格式来自 api-doc-go-share。").FontSize(12).TextColor(t.TextMuted)
 	ui.Text(c, "配置：settings.json（0600，原子写）；旧 session.json 仅迁移。").FontSize(11).TextColor(t.TextMuted)
+}
+
+func (a *app) placeholderDialog(c *ui.Context) {
+	appModal(c, &a.placeholderOpen, func() {
+		t := c.Theme()
+		ui.Text(c, a.placeholderTitle).Bold().FontSize(16)
+		ui.Text(c, a.placeholderBody).FontSize(12).TextColor(t.TextMuted)
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if ui.PrimaryButton(c, "知道了").Label("关闭占位面板").Clicked() {
+				a.placeholderOpen = false
+			}
+		})
+	})
 }
 
 func (a *app) envDialog(c *ui.Context) {
