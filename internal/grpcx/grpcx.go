@@ -1,0 +1,251 @@
+// Package grpcx compiles .proto files at runtime and calls gRPC methods with
+// dynamic messages, so the verification app needs no generated stubs.
+package grpcx
+
+import (
+	"context"
+	"crypto/tls"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/bufbuild/protocompile"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/encoding/gzip"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/dynamicpb"
+)
+
+type Loaded struct {
+	File     protoreflect.FileDescriptor
+	Services map[string]protoreflect.ServiceDescriptor
+}
+
+type Options struct {
+	Target             string
+	TLS                bool
+	InsecureSkipVerify bool
+	CertFile           string
+	KeyFile            string
+	Gzip               bool
+	Timeout            time.Duration
+	Metadata           map[string]string
+}
+
+type Result struct {
+	Status   string
+	Code     string
+	Body     string
+	Duration time.Duration
+	Messages []string
+}
+
+func Load(ctx context.Context, protoPath string, imports []string) (*Loaded, error) {
+	protoPath = strings.TrimSpace(protoPath)
+	if protoPath == "" {
+		return nil, fmt.Errorf("proto 路径为空")
+	}
+	abs, err := filepath.Abs(protoPath)
+	if err != nil {
+		return nil, err
+	}
+	paths := []string{filepath.Dir(abs)}
+	paths = append(paths, imports...)
+	compiler := protocompile.Compiler{
+		Resolver: &protocompile.SourceResolver{ImportPaths: paths},
+	}
+	files, err := compiler.Compile(ctx, filepath.Base(abs))
+	if err != nil {
+		return nil, fmt.Errorf("编译 proto 失败：%w", err)
+	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("proto 没有文件描述符")
+	}
+	fd, ok := files[0].(protoreflect.FileDescriptor)
+	if !ok {
+		return nil, fmt.Errorf("proto 描述符不可用")
+	}
+	l := &Loaded{File: fd, Services: map[string]protoreflect.ServiceDescriptor{}}
+	svcs := fd.Services()
+	for i := 0; i < svcs.Len(); i++ {
+		svc := svcs.Get(i)
+		l.Services[string(svc.FullName())] = svc
+		l.Services[string(svc.Name())] = svc
+	}
+	return l, nil
+}
+
+func (l *Loaded) Method(name string) (protoreflect.MethodDescriptor, error) {
+	name = strings.TrimPrefix(strings.TrimSpace(name), "/")
+	if name == "" {
+		return nil, fmt.Errorf("gRPC 方法为空")
+	}
+	var serviceName, methodName string
+	if i := strings.LastIndex(name, "/"); i >= 0 {
+		serviceName, methodName = name[:i], name[i+1:]
+	} else {
+		parts := strings.Split(name, ".")
+		if len(parts) < 2 {
+			return nil, fmt.Errorf("方法应写成 Service/Method")
+		}
+		serviceName, methodName = strings.Join(parts[:len(parts)-1], "."), parts[len(parts)-1]
+	}
+	svc, ok := l.Services[serviceName]
+	if !ok {
+		// Allow a short service name.
+		for full, s := range l.Services {
+			if strings.HasSuffix(full, "."+serviceName) {
+				svc, ok = s, true
+				break
+			}
+		}
+	}
+	if !ok {
+		return nil, fmt.Errorf("找不到 service %q", serviceName)
+	}
+	m := svc.Methods().ByName(protoreflect.Name(methodName))
+	if m == nil {
+		return nil, fmt.Errorf("service %s 没有方法 %s", serviceName, methodName)
+	}
+	return m, nil
+}
+
+func dial(opts Options) (*grpc.ClientConn, error) {
+	if strings.TrimSpace(opts.Target) == "" {
+		return nil, fmt.Errorf("gRPC 地址为空")
+	}
+	var creds credentials.TransportCredentials
+	if opts.TLS {
+		cfg := &tls.Config{InsecureSkipVerify: opts.InsecureSkipVerify} // #nosec G402 -- explicit user option
+		if opts.CertFile != "" || opts.KeyFile != "" {
+			cert, err := tls.LoadX509KeyPair(opts.CertFile, opts.KeyFile)
+			if err != nil {
+				return nil, fmt.Errorf("加载客户端证书：%w", err)
+			}
+			cfg.Certificates = []tls.Certificate{cert}
+		}
+		creds = credentials.NewTLS(cfg)
+	} else {
+		creds = insecure.NewCredentials()
+	}
+	callOpts := []grpc.DialOption{grpc.WithTransportCredentials(creds)}
+	if opts.Gzip {
+		callOpts = append(callOpts, grpc.WithDefaultCallOptions(grpc.UseCompressor(gzip.Name)))
+	}
+	return grpc.NewClient(opts.Target, callOpts...)
+}
+
+func contextWithOptions(ctx context.Context, opts Options) (context.Context, context.CancelFunc) {
+	if opts.Timeout <= 0 {
+		opts.Timeout = 20 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, opts.Timeout)
+	if len(opts.Metadata) > 0 {
+		md := metadata.New(opts.Metadata)
+		ctx = metadata.NewOutgoingContext(ctx, md)
+	}
+	return ctx, cancel
+}
+
+func Invoke(ctx context.Context, l *Loaded, methodName, reqJSON string, opts Options) (Result, error) {
+	m, err := l.Method(methodName)
+	if err != nil {
+		return Result{}, err
+	}
+	conn, err := dial(opts)
+	if err != nil {
+		return Result{}, err
+	}
+	defer conn.Close()
+	in := dynamicpb.NewMessage(m.Input())
+	if strings.TrimSpace(reqJSON) == "" {
+		reqJSON = "{}"
+	}
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal([]byte(reqJSON), in); err != nil {
+		return Result{}, fmt.Errorf("请求 JSON 无效：%w", err)
+	}
+	out := dynamicpb.NewMessage(m.Output())
+	ctx, cancel := contextWithOptions(ctx, opts)
+	defer cancel()
+	path := "/" + string(m.Parent().FullName()) + "/" + string(m.Name())
+	start := time.Now()
+	err = conn.Invoke(ctx, path, in, out)
+	res := Result{Duration: time.Since(start), Code: status.Code(err).String()}
+	if err != nil {
+		res.Status = err.Error()
+		res.Body = fmt.Sprintf(`{"error":%q}`, err.Error())
+		return res, nil
+	}
+	b, _ := protojson.MarshalOptions{Multiline: true, Indent: "  ", EmitUnpopulated: true}.Marshal(out)
+	res.Status = "OK"
+	res.Body = string(b)
+	return res, nil
+}
+
+func InvokeServerStream(ctx context.Context, l *Loaded, methodName, reqJSON string, opts Options) (Result, error) {
+	m, err := l.Method(methodName)
+	if err != nil {
+		return Result{}, err
+	}
+	conn, err := dial(opts)
+	if err != nil {
+		return Result{}, err
+	}
+	defer conn.Close()
+	in := dynamicpb.NewMessage(m.Input())
+	if strings.TrimSpace(reqJSON) == "" {
+		reqJSON = "{}"
+	}
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal([]byte(reqJSON), in); err != nil {
+		return Result{}, fmt.Errorf("请求 JSON 无效：%w", err)
+	}
+	path := "/" + string(m.Parent().FullName()) + "/" + string(m.Name())
+	ctx, cancel := contextWithOptions(ctx, opts)
+	defer cancel()
+	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{ServerStreams: true}, path)
+	if err != nil {
+		return Result{}, err
+	}
+	start := time.Now()
+	if err := stream.SendMsg(in); err != nil {
+		return Result{}, err
+	}
+	if err := stream.CloseSend(); err != nil {
+		return Result{}, err
+	}
+	res := Result{Status: "OK"}
+	for {
+		out := dynamicpb.NewMessage(m.Output())
+		err := stream.RecvMsg(out)
+		if err != nil {
+			if err.Error() == "EOF" {
+				break
+			}
+			res.Code = status.Code(err).String()
+			res.Status = err.Error()
+			break
+		}
+		b, _ := protojson.MarshalOptions{Multiline: true, Indent: "  ", EmitUnpopulated: true}.Marshal(out)
+		res.Messages = append(res.Messages, string(b))
+	}
+	res.Duration = time.Since(start)
+	res.Body = strings.Join(res.Messages, "\n")
+	return res, nil
+}
+
+// Read imports a file only to keep os imported for callers that build paths
+// through this package (and to make missing file errors clearer in tests).
+func Read(path string) ([]byte, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("读取 %s：%w", path, err)
+	}
+	return b, nil
+}
