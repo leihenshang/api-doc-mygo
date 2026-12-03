@@ -246,7 +246,16 @@ func (a *app) openDoc(d *mdDoc) {
 		}
 	}
 	a.seq++
-	a.tabs = append(a.tabs, &tab{Doc: d, Md: newMDEditor(d.Content), Seq: a.seq})
+	ed := newMDEditor(d.Content)
+	var tb *tab
+	ed.onEdit = func() {
+		if tb != nil {
+			tb.Dirty = true
+			tb.lastEdit = time.Now()
+		}
+	}
+	tb = &tab{Doc: d, Md: ed, Seq: a.seq}
+	a.tabs = append(a.tabs, tb)
 	a.overview = false
 	a.active = len(a.tabs) - 1
 	a.tabScrollSeq = a.seq
@@ -1691,6 +1700,7 @@ func (a *app) workspace(c *ui.Context) {
 			tb.Md = newMDEditor(tb.Doc.Content)
 		}
 		tb.Md.onSave = a.saveActiveDoc
+		tb.Md.onExport = a.exportDoc
 		ui.Column(c).Fill().MinHeight(0).Children(func() {
 			tb.Md.embeddedView(c)
 		})

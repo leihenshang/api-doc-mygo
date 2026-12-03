@@ -30,9 +30,10 @@ const (
 	modeRich    = iota // 富文本所见即所得
 	modeSource         // Markdown 源码
 	modePreview        // 渲染预览
+	modeSplit          // 左源码右预览
 )
 
-var modeNames = []string{"富文本", "源码", "预览"}
+var modeNames = []string{"富文本", "源码", "预览", "分屏"}
 
 // mdDemoSource 是一份覆盖常见语法的示例文档，用于直观看到三种模式的效果。
 // 用双引号拼接以便直接写出反引号。
@@ -95,6 +96,8 @@ type mdEditor struct {
 	showHints bool
 	richDirty bool   // 富文本内容被改动、尚未导出到 source
 	onSave    func() // 文档页签的保存回调；nil 表示实验窗口
+	onExport  func() // 文档导出回调
+	onEdit    func() // 文档内容变化回调
 	dirty     bool   // 自上次保存以来有改动
 }
 
@@ -123,7 +126,7 @@ func (e *mdEditor) reload(src string) {
 // currentSource 返回当前视图里的 Markdown 真相源：切模式前先把正在编辑的
 // 视图内容收进 source，避免保存时漏掉源码模式或富文本模式的未同步改动。
 func (e *mdEditor) currentSource() string {
-	if e.mode == modeSource {
+	if e.mode == modeSource || e.mode == modeSplit {
 		return e.code.Buffer.String()
 	}
 	if e.mode == modeRich && e.richDirty {
@@ -135,6 +138,9 @@ func (e *mdEditor) currentSource() string {
 // markEdited 记录一次编辑（用于页签脏标记）。
 func (e *mdEditor) markEdited() {
 	e.dirty = true
+	if e.onEdit != nil {
+		e.onEdit()
+	}
 }
 
 // view 是实验窗口的根视图。
@@ -185,6 +191,8 @@ func (e *mdEditor) body(c *ui.Context, standalone bool) {
 			e.sourceView(c)
 		case modePreview:
 			e.previewView(c)
+		case modeSplit:
+			e.splitView(c)
 		}
 
 		// 只有富文本真的被改动才重新序列化；单纯切换模式不破坏原 Markdown
@@ -260,6 +268,27 @@ func (e *mdEditor) sourceView(c *ui.Context) {
 		e.status = "源码已编辑，切回富文本将重新解析"
 		e.markEdited()
 	}
+}
+
+// splitView is the document page's left-source/right-preview mode. Editing
+// the source updates the preview source on the same frame.
+func (e *mdEditor) splitView(c *ui.Context) {
+	t := c.Theme()
+	ui.Row(c).Grow(1).MinHeight(0).Gap(8).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).Border(1, t.Border).Radius(t.Radius).Children(func() {
+			v0 := e.code.Buffer.Version()
+			editor.View(c, e.code).Grow(1).FillWidth()
+			if e.code.Buffer.Version() != v0 {
+				e.source = e.code.Buffer.String()
+				e.markEdited()
+			}
+		})
+		ui.Scroll(c).Grow(1).MinWidth(0).Border(1, t.Border).Radius(t.Radius).Background(t.Background).Children(func() {
+			ui.Column(c).Fill().Padding(10, 14).Children(func() {
+				markdown.View(c, e.code.Buffer.String(), &e.mdOpts)
+			})
+		})
+	})
 }
 
 // previewView 是只读的 Markdown 渲染视图。
@@ -373,6 +402,9 @@ func (e *mdEditor) docStatusBar(c *ui.Context) {
 			mark = " · 未保存"
 		}
 		ui.Textf(c, "%d 字%s · %s", words, mark, modeNames[e.mode]).FontSize(11).TextColor(t.TextMuted).Grow(1)
+		if e.onExport != nil && ui.Button(c, "导出").Label("导出文档").Clicked() {
+			e.onExport()
+		}
 		if e.onSave != nil && ui.PrimaryButton(c, "保存文档").Label("保存文档").Clicked() {
 			e.onSave()
 		}

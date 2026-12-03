@@ -84,12 +84,13 @@ type Request struct {
 // .md files (frontmatter uid/name/seq + body). It is a first-class tree node
 // like a request, but opens in the MD editor instead of the HTTP panes.
 type mdDoc struct {
-	ID      string // uid from frontmatter, or the relative path when absent
-	Name    string
-	Folder  string // folder path, "" for the collection root
-	Path    string // path relative to the collection dir
-	Content string // body without frontmatter
-	Seq     int
+	ID       string // uid from frontmatter, or the relative path when absent
+	Name     string
+	Folder   string // folder path, "" for the collection root
+	Path     string // path relative to the collection dir
+	Content  string // body without frontmatter
+	Seq      int
+	DiskHash string
 }
 
 // folder holds requests, documents and subfolders of a collection.

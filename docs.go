@@ -74,11 +74,12 @@ func loadDocFile(path, folderPath, root string) *mdDoc {
 	}
 	src := string(b)
 	d := &mdDoc{
-		ID:      relID(path, root),
-		Name:    strings.TrimSuffix(name, filepath.Ext(name)),
-		Folder:  folderPath,
-		Path:    relID(path, root),
-		Content: src,
+		ID:       relID(path, root),
+		Name:     strings.TrimSuffix(name, filepath.Ext(name)),
+		Folder:   folderPath,
+		Path:     relID(path, root),
+		Content:  src,
+		DiskHash: fileHash(b),
 	}
 	if head, body, ok := splitFrontmatter(src); ok {
 		var fm docFrontmatter
@@ -260,6 +261,11 @@ func saveDoc(c *collection, d *mdDoc) error {
 		}
 	}
 	path := filepath.Join(c.Dir, filepath.FromSlash(rel))
+	if d.DiskHash != "" {
+		if old, err := os.ReadFile(path); err == nil && fileHash(old) != d.DiskHash {
+			return fmt.Errorf("文档已被其他程序修改，已拒绝覆盖：%s", rel)
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -273,7 +279,13 @@ func saveDoc(c *collection, d *mdDoc) error {
 	if !strings.HasSuffix(d.Content, "\n") {
 		b.WriteString("\n")
 	}
-	return os.WriteFile(path, []byte(b.String()), 0o644)
+	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+		return err
+	}
+	if data, err := os.ReadFile(path); err == nil {
+		d.DiskHash = fileHash(data)
+	}
+	return nil
 }
 
 // allDocs returns every document in a collection, root and folders alike.

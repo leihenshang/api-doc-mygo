@@ -76,17 +76,21 @@ func (a *app) autoSaveTick() {
 	if a.prefs.NoAutoSave || sec <= 0 {
 		return
 	}
-	t := a.activeRequestTab()
-	if t == nil || !t.Dirty || t.Req == nil || t.Req.ID == "" || t.lastEdit.IsZero() {
+	t := a.activeTab()
+	if t == nil || !t.Dirty || t.lastEdit.IsZero() {
+		return
+	}
+	if !t.isDoc() && (t.Req == nil || t.Req.ID == "") {
 		return
 	}
 	if time.Since(t.lastEdit) < time.Duration(sec)*time.Second {
 		return
 	}
-	if _, err := a.saveTab(t); err != nil {
+	msg, err := a.saveTab(t)
+	if err != nil {
 		a.setStatus("自动保存失败："+err.Error(), true)
 		return
 	}
 	a.lastSaved = time.Now()
-	a.setStatus("已自动保存 "+t.Req.Name, false)
+	a.setStatus("已自动保存："+msg, false)
 }
