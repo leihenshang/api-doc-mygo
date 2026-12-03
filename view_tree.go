@@ -28,6 +28,12 @@ const (
 // treeEntry is one child of a container, whichever kind it is. Requests,
 // documents and folders are sorted together by info.seq (the desktop
 // client's order) so the tree reads the same as the Wails version.
+type treeDrag struct {
+	kind   int
+	id     string
+	folder string
+}
+
 type treeEntry struct {
 	kind   int
 	folder *folder
@@ -412,6 +418,9 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 	if row.Clicked() {
 		a.setActiveCollection(idx)
 	}
+	if from, ok := ui.Drop[treeDrag](row); ok {
+		a.moveTreeEntry(from, "")
+	}
 	if open {
 		item.Group(func() {
 			a.renderEntries(c, tree, col, nil, entries, 1, nil)
@@ -453,6 +462,9 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 			rowMoreButton(c, "分组菜单 "+f.Name, func(m *ui.Menu) { a.folderMenu(m, col, f) })
 		}
 	})
+	if from, ok := ui.Drop[treeDrag](row); ok {
+		a.moveTreeEntry(from, f.Path)
+	}
 	if !open {
 		return
 	}
@@ -481,6 +493,7 @@ func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *
 	case row.Hovered():
 		row.Background(t.SurfaceHover)
 	}
+	row.Drag(treeDrag{kind: entryRequest, id: r.ID, folder: r.Folder})
 	row.ContextMenu(func(m *ui.Menu) { a.requestMenu(m, r) })
 	row.Children(func() {
 		a.guides(c, depth, last, ancestry, 26)
@@ -509,6 +522,7 @@ func (a *app) docNode(c *ui.Context, tree ui.TreeParts, col *collection, d *mdDo
 	case row.Hovered():
 		row.Background(t.SurfaceHover)
 	}
+	row.Drag(treeDrag{kind: entryDoc, id: d.Path, folder: d.Folder})
 	row.ContextMenu(func(m *ui.Menu) { a.docMenu(m, d) })
 	row.Children(func() {
 		a.guides(c, depth, last, ancestry, 26)
@@ -581,6 +595,9 @@ func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
 		if err := openPath(col.Dir + "/" + f.Path); err != nil {
 			a.setStatus(err.Error(), true)
 		}
+	}
+	if m.Item("克隆分组").Chosen() {
+		a.cloneFolderAt(f)
 	}
 	m.Separator()
 	if m.Item("刷新集合").Chosen() {
@@ -706,6 +723,72 @@ func (a *app) closeCollection(col *collection) {
 			return
 		}
 	}
+}
+
+func (a *app) moveTreeEntry(from treeDrag, target string) {
+	c := a.currentCollection()
+	if c == nil || c.Dir == "" || from.id == "" {
+		return
+	}
+	var newID string
+	switch from.kind {
+	case entryRequest:
+		r := findRequest(c, from.id)
+		if r == nil {
+			return
+		}
+		id, err := moveRequestFile(c, r, target)
+		if err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
+		newID = id
+		for _, tb := range a.tabs {
+			if tb.Req != nil && tb.Req.ID == from.id {
+				tb.Req.ID, tb.Req.Folder = id, target
+			}
+		}
+		if a.selected == from.id {
+			a.selected = id
+		}
+	case entryDoc:
+		d := findDoc(c, from.id)
+		if d == nil {
+			return
+		}
+		if err := moveDocFile(c, d, target); err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
+		newID = d.Path
+		for _, tb := range a.tabs {
+			if tb.Doc != nil && tb.Doc.ID == from.id {
+				tb.Doc.Path, tb.Doc.Folder = d.Path, target
+			}
+		}
+	default:
+		return
+	}
+	a.reloadCollection(c)
+	if newID != "" {
+		a.selected = newID
+	}
+	a.setStatus("已移动到 "+target, false)
+}
+
+func (a *app) cloneFolderAt(f *folder) {
+	c := a.currentCollection()
+	if c == nil || c.Dir == "" {
+		a.setStatus("请先打开磁盘集合再克隆分组", true)
+		return
+	}
+	rel, err := cloneFolder(c, f)
+	if err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
+	a.reloadCollection(c)
+	a.setStatus("已克隆分组到 "+rel, false)
 }
 
 func (a *app) newRequestInFolder(folder string) {

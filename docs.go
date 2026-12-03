@@ -409,5 +409,41 @@ func deleteDocFile(c *collection, d *mdDoc) error {
 	if rel == "" {
 		return fmt.Errorf("找不到文档的磁盘路径")
 	}
-	return os.Remove(filepath.Join(c.Dir, filepath.FromSlash(rel)))
+	_, err := moveToTrash(c, rel)
+	return err
+}
+
+// moveDocFile moves a document into another folder ("" is the collection
+// root), keeping its UID and body. The caller reloads the collection.
+func moveDocFile(c *collection, d *mdDoc, targetFolder string) error {
+	if c == nil || c.Dir == "" || d == nil {
+		return fmt.Errorf("文档没有关联的磁盘集合")
+	}
+	targetFolder = strings.Trim(filepath.ToSlash(targetFolder), "/")
+	if targetFolder != "" && findFolder(c, targetFolder) == nil {
+		return fmt.Errorf("目标分组 %q 不存在", targetFolder)
+	}
+	oldRel := docRelPath(d)
+	if oldRel == "" {
+		return fmt.Errorf("找不到文档的磁盘路径")
+	}
+	name := filepath.Base(filepath.FromSlash(oldRel))
+	newRel := name
+	if targetFolder != "" {
+		newRel = targetFolder + "/" + name
+	}
+	if newRel == oldRel {
+		return nil
+	}
+	oldPath := filepath.Join(c.Dir, filepath.FromSlash(oldRel))
+	newPath := filepath.Join(c.Dir, filepath.FromSlash(newRel))
+	if _, err := os.Stat(newPath); err == nil {
+		return fmt.Errorf("目标分组已有同名文档 %q", name)
+	}
+	if err := os.Rename(oldPath, newPath); err != nil {
+		return err
+	}
+	d.Path = newRel
+	d.Folder = targetFolder
+	return nil
 }

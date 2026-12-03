@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"api-doc-mygo/internal/explorer"
 
@@ -541,7 +542,8 @@ func deleteRequestFile(c *collection, r *Request) error {
 	if c == nil || c.Dir == "" || r == nil || r.ID == "" {
 		return fmt.Errorf("临时请求没有可删除的文件")
 	}
-	return os.Remove(filepath.Join(c.Dir, filepath.FromSlash(r.ID)))
+	_, err := moveToTrash(c, r.ID)
+	return err
 }
 
 // moveRequestFile moves a request into another folder ("" is the collection
@@ -626,4 +628,160 @@ func createFolder(c *collection, parent, name string) (string, error) {
 		return "", err
 	}
 	return rel, nil
+}
+
+const trashDir = ".trash"
+
+// moveToTrash moves a collection-relative file or directory into .trash and
+// returns its trash-relative path. The original path is gone, so callers can
+// reload the tree exactly as before.
+func moveToTrash(c *collection, rel string) (string, error) {
+	if c == nil || c.Dir == "" || rel == "" {
+		return "", fmt.Errorf("没有可删除的磁盘条目")
+	}
+	src := filepath.Join(c.Dir, filepath.FromSlash(rel))
+	if _, err := os.Stat(src); err != nil {
+		return "", err
+	}
+	dir := filepath.Join(c.Dir, trashDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	name := time.Now().Format("20060102-150405.000") + "-" + filepath.Base(rel)
+	dest := filepath.Join(dir, name)
+	if err := os.Rename(src, dest); err != nil {
+		return "", err
+	}
+	return filepath.ToSlash(filepath.Join(trashDir, name)), nil
+}
+
+// restoreFromTrash moves a .trash entry back to a collection-relative path.
+func restoreFromTrash(c *collection, trashRel, destRel string) error {
+	if c == nil || c.Dir == "" || trashRel == "" || destRel == "" {
+		return fmt.Errorf("无效的回收站恢复路径")
+	}
+	src := filepath.Join(c.Dir, filepath.FromSlash(trashRel))
+	dest := filepath.Join(c.Dir, filepath.FromSlash(destRel))
+	if _, err := os.Stat(src); err != nil {
+		return err
+	}
+	if _, err := os.Stat(dest); err == nil {
+		return fmt.Errorf("目标位置已存在：%s", destRel)
+	}
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return err
+	}
+	return os.Rename(src, dest)
+}
+
+// trashEntries lists .trash contents for a future restore panel.
+func trashEntries(c *collection) []string {
+	if c == nil || c.Dir == "" {
+		return nil
+	}
+	entries, err := os.ReadDir(filepath.Join(c.Dir, trashDir))
+	if err != nil {
+		return nil
+	}
+	out := make([]string, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, filepath.ToSlash(filepath.Join(trashDir, e.Name())))
+	}
+	return out
+}
+
+// cloneFolder deep-copies a folder, gives every copied folder/request/doc a
+// fresh uid, and returns the new folder's collection-relative path.
+func cloneFolder(c *collection, src *folder) (string, error) {
+	if c == nil || c.Dir == "" || src == nil || src.Path == "" {
+		return "", fmt.Errorf("没有可克隆的分组")
+	}
+	parent := filepath.ToSlash(filepath.Dir(filepath.FromSlash(src.Path)))
+	if parent == "." {
+		parent = ""
+	}
+	base := src.Name + " 副本"
+	name := base
+	for n := 2; ; n++ {
+		rel := name
+		if parent != "" {
+			rel = parent + "/" + name
+		}
+		if findFolder(c, rel) == nil {
+			break
+		}
+		name = fmt.Sprintf("%s-%d", base, n)
+	}
+	destRel := name
+	if parent != "" {
+		destRel = parent + "/" + name
+	}
+	srcDir := filepath.Join(c.Dir, filepath.FromSlash(src.Path))
+	destDir := filepath.Join(c.Dir, filepath.FromSlash(destRel))
+	if err := copyTree(srcDir, destDir); err != nil {
+		return "", err
+	}
+	if err := rewriteCloneUIDs(c, destRel, name); err != nil {
+		_ = os.RemoveAll(destDir)
+		return "", err
+	}
+	return destRel, nil
+}
+
+func copyTree(src, dst string) error {
+	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if info.IsDir() {
+			return os.MkdirAll(target, info.Mode().Perm())
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, b, info.Mode().Perm())
+	})
+}
+
+func rewriteCloneUIDs(c *collection, rel, rootName string) error {
+	rootDir := filepath.Join(c.Dir, filepath.FromSlash(rel))
+	return filepath.Walk(rootDir, func(path string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return err
+		}
+		name := info.Name()
+		switch {
+		case name == "folder.yml":
+			ff, err := explorer.ReadFolder(path)
+			if err != nil {
+				return err
+			}
+			ff.Meta.UID = fmt.Sprintf("folder-%d", time.Now().UnixNano())
+			if filepath.Dir(path) == rootDir {
+				ff.Info.Name = rootName
+			}
+			return explorer.WriteFolder(path, ff)
+		case strings.HasSuffix(name, ".yml") || strings.HasSuffix(name, ".yaml"):
+			rf, err := explorer.ReadRequest(path)
+			if err != nil {
+				return err
+			}
+			rf.Meta.UID = fmt.Sprintf("request-%d", time.Now().UnixNano())
+			return explorer.WriteRequest(path, rf)
+		case strings.HasSuffix(name, ".md") || strings.HasSuffix(name, ".markdown"):
+			d := loadDocFile(path, "", c.Dir)
+			if d == nil {
+				return nil
+			}
+			d.ID = newDocUID(d.Name)
+			return saveDoc(c, d)
+		}
+		return nil
+	})
 }
