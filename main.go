@@ -114,6 +114,7 @@ func main() {
 
 	a = newApp(collections)
 	a.persist = true
+	a.history = loadHistoryFile()
 	a.prefs = prefs
 	if strings.TrimSpace(prefs.MockAddr) != "" {
 		a.mockAddr = prefs.MockAddr
@@ -134,6 +135,10 @@ func main() {
 		log.Println("HTTP 客户端设置：", err)
 	} else {
 		a.client = client
+		a.cookies, _ = client.Jar.(*cookieJar)
+	}
+	if a.cookies == nil {
+		a.cookies = newCookieJar(!prefs.NoCookiePersist)
 	}
 	if savedZoom >= 0.5 && savedZoom <= 2 {
 		a.zoom = savedZoom

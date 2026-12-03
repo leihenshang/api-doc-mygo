@@ -73,10 +73,25 @@ func (a *app) redoActive() {
 // Scratch requests have no ID, so they are left for 「另存为」.
 func (a *app) autoSaveTick() {
 	sec := a.prefs.AutoSaveSec
-	if a.prefs.NoAutoSave || sec <= 0 {
+	t := a.activeTab()
+	if t == nil {
 		return
 	}
-	t := a.activeTab()
+	if a.prefs.NoAutoSave || sec <= 0 {
+		if !t.Dirty || t.Req == nil || t.Req.ID == "" || time.Since(t.lastDraft) < time.Second {
+			return
+		}
+		c := a.currentCollection()
+		if c != nil && c.Dir != "" {
+			if err := saveDraft(c, t.Req); err != nil {
+				a.setStatus("保存草稿失败："+err.Error(), true)
+			} else {
+				t.lastDraft = time.Now()
+				a.setStatus("已保存草稿", false)
+			}
+		}
+		return
+	}
 	if t == nil || !t.Dirty || t.lastEdit.IsZero() {
 		return
 	}

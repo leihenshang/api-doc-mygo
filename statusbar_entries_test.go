@@ -18,10 +18,10 @@ func TestStatusBarEntriesAndPlaceholders(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.placeholderOpen || a.placeholderTitle != "Cookie" {
-		t.Fatalf("placeholder did not open: %+v", a)
+	if !a.cookieOpen {
+		t.Fatalf("cookie panel did not open: %+v", a)
 	}
-	if !tt.HasText("J 系列接入") {
-		t.Errorf("placeholder should explain the dependency: %q", tt.Texts())
+	if !tt.HasText("Cookie Jar") {
+		t.Errorf("cookie panel missing: %q", tt.Texts())
 	}
 }

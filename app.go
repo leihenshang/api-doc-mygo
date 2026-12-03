@@ -51,26 +51,29 @@ type app struct {
 	mockPanelOpen bool
 	mockRoots     map[string]bool
 
-	history       []*result
-	envOpen       bool
-	envKey        string // collection name of the env being edited
-	envDraftName  string
-	envDraftVal   string
-	envNewName    string
-	envRenameName string
-	envShowSecret bool
-	historyOpen   bool
-	newColOpen    bool
-	newColName    string
-	newColDir     string
-	saveAsOpen    bool
-	saveAsName    string
-	newDocOpen    bool
-	newDocName    string
-	newDocFolder  string
-	newDocLoc     string // dialog's selected location label (maps back to folder)
-	aboutOpen     bool
-	shortcutsOpen bool
+	history         []*result
+	historyFilter   string
+	historySelected int
+	envOpen         bool
+	envKey          string // collection name of the env being edited
+	envDraftName    string
+	envDraftVal     string
+	envNewName      string
+	envRenameName   string
+	envShowSecret   bool
+	historyOpen     bool
+	trashOpen       bool
+	newColOpen      bool
+	newColName      string
+	newColDir       string
+	saveAsOpen      bool
+	saveAsName      string
+	newDocOpen      bool
+	newDocName      string
+	newDocFolder    string
+	newDocLoc       string // dialog's selected location label (maps back to folder)
+	aboutOpen       bool
+	shortcutsOpen   bool
 
 	newFolderOpen   bool
 	newFolderName   string
@@ -124,7 +127,9 @@ type app struct {
 	dragHoverAt   time.Time
 	prefs         settings.Settings // settings.json, loaded by main or defaults in tests
 	client        *http.Client      // shared cookie jar, proxy and mTLS settings
-	jobs          *jobs.Queue       // background send/import/runner work
+	cookies       *cookieJar
+	cookieOpen    bool
+	jobs          *jobs.Queue // background send/import/runner work
 }
 
 func newApp(collections []*collection) *app {
@@ -149,6 +154,12 @@ func newApp(collections []*collection) *app {
 		jobs:         jobs.New(2),
 	}
 	a.client, _ = newHTTPClient(a.prefs)
+	if a.client != nil {
+		a.cookies, _ = a.client.Jar.(*cookieJar)
+	}
+	if a.cookies == nil {
+		a.cookies = newCookieJar(!a.prefs.NoCookiePersist)
+	}
 	for _, c := range collections {
 		if len(c.EnvOrder) > 0 {
 			a.envNames[c.Name] = c.EnvOrder[0]
@@ -232,6 +243,11 @@ func (a *app) openRequest(r *Request) {
 	a.seq++
 	draft := r.clone()
 	draft.ID = r.ID
+	if saved := loadDraft(a.currentCollection(), r.ID); saved != nil {
+		draft = saved
+		draft.ID = r.ID
+		a.setStatus("已恢复草稿 "+displayName(r), false)
+	}
 	draft.Examples = loadResponseExamples(a.currentCollection(), draft)
 	a.tabs = append(a.tabs, &tab{Req: draft, Section: 0, Seq: a.seq, splitSet: true, splitVertical: a.splitVertical, panePercent: a.panePercent, paneVertical: a.paneVertical})
 	a.overview = false
@@ -364,10 +380,7 @@ func (a *app) send() {
 				a.setStatus(res.Err.Error(), true)
 			} else {
 				a.setStatus(res.summary(), false)
-				a.history = append(a.history, res)
-				if len(a.history) > 100 {
-					a.history = a.history[len(a.history)-100:]
-				}
+				a.addHistory(res)
 			}
 		}
 		if a.win != nil {
@@ -430,6 +443,7 @@ func (a *app) saveTab(t *tab) (string, error) {
 	if err := saveRequest(a.currentCollection(), t.Req); err != nil {
 		return "", err
 	}
+	deleteDraft(a.currentCollection(), t.Req.ID)
 	t.Dirty = false
 	return "已保存 " + t.Req.Name, nil
 }
@@ -1814,12 +1828,8 @@ func (a *app) statusBar(c *ui.Context) {
 		statusAction(c, iconLayers, "MCP", false, func() {
 			a.panel, a.panelOpen = "mcp", true
 		})
-		statusAction(c, iconSearch, "Cookie", false, func() {
-			a.openPlaceholder("Cookie", "Cookie Jar 面板将在 J 系列接入；当前入口为占位，不会修改 Cookie。")
-		})
-		statusAction(c, iconClose, "回收站", false, func() {
-			a.openPlaceholder("回收站", "回收站/恢复功能将在 J 系列接入；当前删除仍按原有逻辑直接执行。")
-		})
+		statusAction(c, iconSearch, "Cookie", false, func() { a.cookieOpen = true })
+		statusAction(c, iconClose, "回收站", false, func() { a.trashOpen = true })
 		statusAction(c, iconSort, "同步", false, func() {
 			a.openPlaceholder("同步", "同步面板将在 P 系列接入；当前没有绑定或游标状态。")
 		})

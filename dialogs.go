@@ -22,6 +22,8 @@ func (a *app) dialogs(c *ui.Context) {
 	a.envDialog(c)
 	a.mockPanel(c)
 	a.historyDialog(c)
+	a.trashDialog(c)
+	a.cookieDialog(c)
 	a.openCollectionDialog(c)
 	a.saveAsDialog(c)
 	a.newDocDialog(c)
@@ -465,19 +467,61 @@ func (a *app) envDialog(c *ui.Context) {
 
 func (a *app) historyDialog(c *ui.Context) {
 	appModal(c, &a.historyOpen, func() {
+		t := c.Theme()
 		ui.Text(c, "请求历史").Bold().FontSize(16)
-		ui.Text(c, fmt.Sprintf("本次会话共 %d 条，最多保留 100 条。", len(a.history))).FontSize(11).TextColor(c.Theme().TextMuted)
-		ui.Scroll(c).MinHeight(160).MaxHeight(340).Children(func() {
-			if len(a.history) == 0 {
-				ui.Text(c, "还没有发送记录。").TextColor(c.Theme().TextMuted)
+		ui.Text(c, fmt.Sprintf("共 %d 条，最多保留 %d 条；JSONL 持久化。", len(a.history), historyLimit)).FontSize(11).TextColor(t.TextMuted)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.TextInput(c, &a.historyFilter).Placeholder("过滤 URL / 方法 / 状态码").Width(300).Label("历史过滤")
+			if ui.Button(c, "清空历史").Label("清空请求历史").Clicked() {
+				a.clearHistory()
 			}
-			for i, h := range a.history {
-				i := i
-				h := h
-				ui.Row(c.Key(fmt.Sprintf("history-%d", i))).Gap(8).AlignItems(ui.Center).PaddingY(4).Children(func() {
-					ui.Text(c, h.Method).Width(54).FontSize(11).Bold()
-					ui.Text(c, h.URL).Grow(1).FontSize(11).SingleLine()
-					ui.Text(c, h.summary()).FontSize(11).TextColor(statusColor(h.Status, h.Err != nil, c.Theme().Danger, c.Theme().Success, c.Theme().TextMuted))
+		})
+		rows := a.historyMatches(a.historyFilter)
+		if a.historySelected >= len(rows) {
+			a.historySelected = max(0, len(rows)-1)
+		}
+		ui.Row(c).Grow(1).Gap(10).Children(func() {
+			ui.Scroll(c).Width(420).MinHeight(180).MaxHeight(360).Children(func() {
+				if len(rows) == 0 {
+					ui.Text(c, "没有匹配的记录。").TextColor(t.TextMuted)
+				}
+				for i, h := range rows {
+					i, h := i, h
+					b := ui.ButtonBase(c).Label(fmt.Sprintf("历史记录 %d", i+1)).FillWidth().Padding(4, 8).Radius(4)
+					if i == a.historySelected {
+						b.Background(t.SurfaceHover)
+					}
+					b.Children(func() {
+						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, h.Method).Width(52).FontSize(11).Bold()
+							ui.Text(c, h.URL).Grow(1).FontSize(11).SingleLine()
+							ui.Text(c, h.summary()).FontSize(10.5).TextColor(statusColor(h.Status, h.Err != nil, t.Danger, t.Success, t.TextMuted))
+						})
+					})
+					if b.Clicked() {
+						a.historySelected = i
+					}
+				}
+			})
+			if len(rows) > 0 {
+				h := rows[a.historySelected]
+				ui.Column(c).Grow(1).Gap(6).Children(func() {
+					ui.Textf(c, "%s %s", h.Method, h.URL).Bold().Selectable()
+					ui.Textf(c, "%s · %s", h.summary(), h.At.Format("2006-01-02 15:04:05")).FontSize(11).TextColor(t.TextMuted)
+					if h.Err != nil {
+						ui.Text(c, h.Err.Error()).TextColor(t.Danger).Selectable()
+					} else {
+						body := h.Body
+						if len(body) > 2000 {
+							body = body[:2000] + "\n…"
+						}
+						ui.Scroll(c).MinHeight(120).MaxHeight(220).Border(1, t.Border).Padding(6).Children(func() {
+							ui.Text(c, body).Font("monospace").FontSize(11).Selectable()
+						})
+					}
+					if ui.PrimaryButton(c, "回到请求").Label("从历史回到请求").Clicked() {
+						a.reopenHistory(h)
+					}
 				})
 			}
 		})

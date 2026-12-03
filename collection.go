@@ -746,6 +746,7 @@ func moveToTrash(c *collection, rel string) (string, error) {
 	if err := os.Rename(src, dest); err != nil {
 		return "", err
 	}
+	_ = os.WriteFile(dest+".origin", []byte(filepath.ToSlash(rel)), 0o600)
 	return filepath.ToSlash(filepath.Join(trashDir, name)), nil
 }
 
@@ -779,9 +780,59 @@ func trashEntries(c *collection) []string {
 	}
 	out := make([]string, 0, len(entries))
 	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".origin") {
+			continue
+		}
 		out = append(out, filepath.ToSlash(filepath.Join(trashDir, e.Name())))
 	}
 	return out
+}
+
+// trashOrigin reads the original collection-relative path recorded when the
+// entry was deleted. Old trash entries without a sidecar fall back to the file
+// name after the timestamp.
+func trashOrigin(c *collection, trashRel string) string {
+	if c == nil || c.Dir == "" || trashRel == "" {
+		return ""
+	}
+	src := filepath.Join(c.Dir, filepath.FromSlash(trashRel))
+	if b, err := os.ReadFile(src + ".origin"); err == nil && strings.TrimSpace(string(b)) != "" {
+		return filepath.ToSlash(strings.TrimSpace(string(b)))
+	}
+	name := filepath.Base(trashRel)
+	if i := strings.Index(name, "-"); i >= 0 {
+		name = name[i+1:]
+	}
+	return name
+}
+
+func restoreTrashEntry(c *collection, trashRel string) error {
+	origin := trashOrigin(c, trashRel)
+	if origin == "" {
+		return fmt.Errorf("找不到回收站条目的原路径")
+	}
+	return restoreFromTrash(c, trashRel, origin)
+}
+
+func deleteTrashEntry(c *collection, trashRel string) error {
+	if c == nil || c.Dir == "" || trashRel == "" {
+		return fmt.Errorf("没有可删除的回收站条目")
+	}
+	path := filepath.Join(c.Dir, filepath.FromSlash(trashRel))
+	if err := os.RemoveAll(path); err != nil {
+		return err
+	}
+	_ = os.Remove(path + ".origin")
+	return nil
+}
+
+func emptyTrash(c *collection) error {
+	for _, rel := range trashEntries(c) {
+		if err := deleteTrashEntry(c, rel); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // cloneFolder deep-copies a folder, gives every copied folder/request/doc a

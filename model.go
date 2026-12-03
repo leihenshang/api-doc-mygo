@@ -186,6 +186,7 @@ type tab struct {
 	undoBase      *Request
 	undoAt        time.Time
 	lastEdit      time.Time
+	lastDraft     time.Time
 	Sending       bool
 	Section       int
 	DocsMode      int // request docs segment: 0 edit, 1 Markdown preview

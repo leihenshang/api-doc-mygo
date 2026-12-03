@@ -4,7 +4,6 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net/http"
-	"net/http/cookiejar"
 	"net/url"
 	"time"
 
@@ -40,10 +39,7 @@ func newHTTPClient(prefs settings.Settings) (*http.Client, error) {
 	if prefs.InsecureSSL || len(tlsCfg.Certificates) > 0 {
 		tr.TLSClientConfig = tlsCfg
 	}
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		return nil, err
-	}
+	jar := newCookieJar(!prefs.NoCookiePersist)
 	client := &http.Client{Transport: tr, Jar: jar, Timeout: 60 * time.Second}
 	if prefs.NoFollowRedirects {
 		client.CheckRedirect = func(*http.Request, []*http.Request) error {
