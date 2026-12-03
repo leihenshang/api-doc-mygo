@@ -76,6 +76,9 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			kvTable(c, res.Headers)
 		case 2:
 			ui.Column(c).Gap(6).Children(func() {
+				if res.ScriptErr != "" {
+					ui.Text(c, "后置脚本："+res.ScriptErr).TextColor(t.Danger)
+				}
 				ui.Textf(c, "%d / %d 通过", res.Passed, res.Passed+res.Failed).Bold()
 				if len(res.Failures) == 0 {
 					ui.Text(c, "没有断言失败。").TextColor(t.TextMuted)

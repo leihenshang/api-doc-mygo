@@ -89,6 +89,12 @@ type app struct {
 	placeholderOpen  bool
 	placeholderTitle string
 	placeholderBody  string
+	codeOpen         bool
+	codeLang         string
+	codeText         string
+	curlOpen         bool
+	curlText         string
+	reqSettingsOpen  bool
 	paletteOpen      bool
 	paletteQuery     string
 	titlebarMode     string    // -titlebar flag value, shown in settings
@@ -269,6 +275,15 @@ func (a *app) newScratch() {
 	r := newRequest()
 	r.Name = fmt.Sprintf("临时请求 %d", a.seq)
 	r.ID = ""
+	if c := a.currentCollection(); c != nil {
+		if len(c.DefaultHeaders) > 0 {
+			r.Headers = append(cloneKVs(c.DefaultHeaders), r.Headers...)
+		}
+		if c.DefaultAuth != nil && r.AuthType == "none" {
+			r.AuthType = "inherit"
+			r.DefaultAuth = c.DefaultAuth
+		}
+	}
 	a.tabs = append(a.tabs, &tab{Req: r, Seq: a.seq, splitSet: true, splitVertical: a.splitVertical, panePercent: a.panePercent, paneVertical: a.paneVertical})
 	a.overview = false
 	a.active = len(a.tabs) - 1
@@ -291,6 +306,9 @@ func (a *app) send() {
 	t.Res = nil
 	seq := t.Seq
 	r := t.Req.clone()
+	if r.TimeoutSec <= 0 {
+		r.TimeoutSec = a.prefs.TimeoutSec
+	}
 	env := a.currentEnv()
 	do := func() {
 		res := send(context.Background(), r, env, a.client)
@@ -777,10 +795,17 @@ func (a *app) view(c *ui.Context) {
 	// times larger, so text and icons stay sharp instead of being upscaled.
 	c.SetZoom(a.zoom)
 	t := c.Theme()
+	a.trackUndo(a.activeRequestTab())
 	// Send is Ctrl/Cmd+Enter, as in the desktop client.
 	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyEnter) {
 		a.send()
 	}
+	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyZ) {
+		a.redoActive()
+	} else if c.Shortcut(ui.Cmd, ui.KeyZ) {
+		a.undoActive()
+	}
+	a.autoSaveTick()
 	if c.Shortcut(ui.Cmd, ui.KeyS) {
 		a.saveActive()
 	}

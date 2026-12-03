@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -62,7 +63,7 @@ func readYAML(path string, out any) error {
 func toKVs(in []kvFile) []KV {
 	out := make([]KV, 0, len(in))
 	for _, k := range in {
-		out = append(out, KV{Name: k.Name, Value: k.Value, Description: k.Description, Enabled: k.Enabled})
+		out = append(out, KV{Name: k.Name, Value: k.Value, Description: k.Description, Enabled: k.Enabled, Type: k.Type})
 	}
 	return out
 }
@@ -103,6 +104,12 @@ func loadCollection(dir string) (*collection, error) {
 		name = filepath.Base(abs)
 	}
 	c := &collection{Name: name, Dir: abs, Envs: map[string]*environment{}}
+	if mf.Defaults != nil {
+		c.DefaultHeaders = toKVs(mf.Defaults.Headers)
+		if a := mf.Defaults.Auth; a != nil {
+			c.DefaultAuth = &authDefaults{Type: a.Type, User: a.Username, Pass: a.Password, Token: a.Token, Key: a.Key, Value: a.Value, In: a.In}
+		}
+	}
 
 	// Envs first: a request's {{vars}} can refer to them.
 	envDir := filepath.Join(abs, "environments")
@@ -157,7 +164,29 @@ func loadCollection(dir string) (*collection, error) {
 	}
 	c.Docs = sortDocs(c.Docs)
 	c.Folders = root.Children
+	applyCollectionDefaults(c, root)
 	return c, nil
+}
+
+func applyCollectionDefaults(c *collection, root *folder) {
+	if c == nil || root == nil || (len(c.DefaultHeaders) == 0 && c.DefaultAuth == nil) {
+		return
+	}
+	var walk func(*folder)
+	walk = func(f *folder) {
+		for _, r := range f.Requests {
+			r.DefaultHeaders = c.DefaultHeaders
+			r.DefaultAuth = c.DefaultAuth
+		}
+		for _, child := range f.Children {
+			walk(child)
+		}
+	}
+	walk(root)
+	for _, r := range c.Requests {
+		r.DefaultHeaders = c.DefaultHeaders
+		r.DefaultAuth = c.DefaultAuth
+	}
 }
 
 func sortDocs(in []*mdDoc) []*mdDoc {
@@ -241,6 +270,7 @@ func loadRequestFile(path, folderPath, root string) *Request {
 		Headers:    toKVs(rf.HTTP.Headers),
 		BodyType:   rf.HTTP.Body.Type,
 		BodyRaw:    rf.HTTP.Body.Raw,
+		BodyForm:   toKVs(rf.HTTP.Body.Form),
 		Fields:     toFields(rf.HTTP.Body.Fields),
 		Vars:       toKVs(vars.Pre),
 		ScriptPre:  script.Pre,
@@ -261,6 +291,9 @@ func loadRequestFile(path, folderPath, root string) *Request {
 		if settings.InsecureSSL != nil {
 			r.InsecureSSL = *settings.InsecureSSL
 		}
+		r.FollowRedirects = settings.FollowRedirects
+		r.MaxRedirects = settings.MaxRedirects
+		r.EncodeURL = settings.EncodeURL
 	}
 	if r.Name == "" {
 		r.Name = strings.TrimSuffix(name, filepath.Ext(name))
@@ -274,13 +307,18 @@ func loadRequestFile(path, folderPath, root string) *Request {
 	if r.AuthType == "" {
 		r.AuthType = "none"
 	}
-	if r.TimeoutSec <= 0 {
-		r.TimeoutSec = 20
-	}
 	for _, a := range asserts {
 		r.Assertions = append(r.Assertions, Assertion{Name: a.Name, Expr: a.Expr})
 	}
+	if b, err := os.ReadFile(path); err == nil {
+		r.DiskHash = fileHash(b)
+	}
 	return r
+}
+
+func fileHash(b []byte) string {
+	sum := sha256.Sum256(b)
+	return fmt.Sprintf("%x", sum)
 }
 
 func relID(path, root string) string {
@@ -298,6 +336,11 @@ func saveRequest(c *collection, r *Request) error {
 		return fmt.Errorf("临时请求只能「另存为」，不能保存到集合")
 	}
 	path := filepath.Join(c.Dir, filepath.FromSlash(r.ID))
+	if r.DiskHash != "" {
+		if old, err := os.ReadFile(path); err == nil && fileHash(old) != r.DiskHash {
+			return fmt.Errorf("文件已被其他程序修改，已拒绝覆盖：%s", r.ID)
+		}
+	}
 	insecure := r.InsecureSSL
 	rf := &explorer.RequestFile{
 		Info:    explorer.FileInfo{Name: r.Name, Type: "http", Seq: r.Seq},
@@ -310,11 +353,18 @@ func saveRequest(c *collection, r *Request) error {
 			Body: explorer.Body{
 				Type:   r.BodyType,
 				Raw:    r.BodyRaw,
+				Form:   fromKVs(r.BodyForm),
 				Fields: fromFields(r.Fields),
 			},
 		},
-		Settings: &explorer.RequestSettings{TimeoutSec: r.TimeoutSec, InsecureSSL: &insecure},
-		Docs:     r.Docs,
+		Settings: &explorer.RequestSettings{
+			TimeoutSec:      r.TimeoutSec,
+			InsecureSSL:     &insecure,
+			FollowRedirects: r.FollowRedirects,
+			MaxRedirects:    r.MaxRedirects,
+			EncodeURL:       r.EncodeURL,
+		},
+		Docs: r.Docs,
 	}
 	if r.AuthType != "" && r.AuthType != "none" {
 		rf.HTTP.Auth = &explorer.Auth{
@@ -332,7 +382,6 @@ func saveRequest(c *collection, r *Request) error {
 		rf.Meta = old.Meta
 		rf.Extra = old.Extra
 		rf.HTTP.Body.Data = old.HTTP.Body.Data
-		rf.HTTP.Body.Form = old.HTTP.Body.Form
 		rf.HTTP.Body.Descs = old.HTTP.Body.Descs
 	}
 	if rf.Extra == nil {
@@ -345,13 +394,19 @@ func saveRequest(c *collection, r *Request) error {
 		asserts = append(asserts, requestAssertFile{Name: a.Name, Expr: a.Expr})
 	}
 	rf.Extra["assert"] = asserts
-	return explorer.WriteRequest(path, rf)
+	if err := explorer.WriteRequest(path, rf); err != nil {
+		return err
+	}
+	if b, err := os.ReadFile(path); err == nil {
+		r.DiskHash = fileHash(b)
+	}
+	return nil
 }
 
 func fromKVs(in []KV) []kvFile {
 	out := make([]kvFile, 0, len(in))
 	for _, k := range in {
-		out = append(out, kvFile{Name: k.Name, Value: k.Value, Description: k.Description, Enabled: k.Enabled})
+		out = append(out, kvFile{Name: k.Name, Value: k.Value, Description: k.Description, Enabled: k.Enabled, Type: k.Type})
 	}
 	return out
 }

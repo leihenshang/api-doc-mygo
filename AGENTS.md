@@ -98,6 +98,7 @@ bash scripts/build-windows.sh --arch arm64
 | `internal/fields/` | 请求体 JSON → 字段表（`a.b`、`a[].b`）；`Field` 类型来源 |
 | `icons.go` | SVG 图标兼容别名；资源在 `internal/iconbutton` |
 | `internal/iconbutton/` | 紧凑 SVG 图标按钮与图标资源（不依赖系统字体里的符号） |
+| `internal/scripts/` | goja 前置/后置脚本与 JS 断言，5 秒中断 |
 | `native_experiment.go` | SVG→PNG 栅格化、窗口/托盘图标、退出清理 |
 | `*_test.go` | 行为测试 + `ui.NewTester` 界面测试 + 磁盘 round-trip |
 
@@ -195,6 +196,7 @@ bash scripts/build-windows.sh --arch arm64
 | `api-doc-go-client` | Wails 桌面客户端，本项目的对照基线 |
 | `api-doc-go-viva` | Viva 原生 GPU 绘制验证版，树键/滚动/弹窗规范可互相参考 |
 | `api-doc-go-share` | 共享集合文件类型；本项目通过 `internal/explorer` 使用 v0.15.3 |
+| `goja` | 请求脚本与 JS 断言运行时，见 `internal/scripts` |
 | `mygo` | 上游框架，v0.11.1（见 `go.mod`），源码、示例与文档在 `../mygo` |
 
 ## 提交前检查清单

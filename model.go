@@ -15,6 +15,7 @@ type KV struct {
 	Value       string `yaml:"value"`
 	Description string `yaml:"description,omitempty"`
 	Enabled     bool   `yaml:"enabled"`
+	Type        string `yaml:"type,omitempty"`
 }
 
 // Field is the field-table row shared with internal/fields.
@@ -26,35 +27,54 @@ type Assertion struct {
 	Expr string `yaml:"expr"`
 }
 
+// authDefaults is the collection-level auth copied into requests. It is
+// runtime-only: requests with auth: inherit apply it without rewriting YAML.
+type authDefaults struct {
+	Type  string
+	User  string
+	Pass  string
+	Token string
+	Key   string
+	Value string
+	In    string
+}
+
 // Request is one HTTP request, with the same sections the checklist lists
 // for a request file: params, body, headers, auth, vars, scripts and docs.
 type Request struct {
-	ID          string
-	Name        string
-	Folder      string
-	Seq         int
-	Method      string
-	URL         string
-	Summary     string
-	Params      []KV
-	Headers     []KV
-	BodyType    string // none / json / text / form
-	BodyRaw     string
-	Fields      []Field
-	AuthType    string // none / basic / bearer / apikey
-	AuthUser    string
-	AuthPass    string
-	AuthToken   string
-	AuthKey     string
-	AuthValue   string
-	AuthIn      string // header / query
-	Vars        []KV
-	ScriptPre   string
-	ScriptPost  string
-	Assertions  []Assertion
-	Docs        string
-	TimeoutSec  int
-	InsecureSSL bool
+	ID              string
+	Name            string
+	Folder          string
+	Seq             int
+	Method          string
+	URL             string
+	Summary         string
+	Params          []KV
+	Headers         []KV
+	BodyType        string // none / json / text / form
+	BodyRaw         string
+	BodyForm        []KV
+	Fields          []Field
+	AuthType        string // none / basic / bearer / apikey
+	AuthUser        string
+	AuthPass        string
+	AuthToken       string
+	AuthKey         string
+	AuthValue       string
+	AuthIn          string // header / query
+	Vars            []KV
+	ScriptPre       string
+	ScriptPost      string
+	Assertions      []Assertion
+	Docs            string
+	TimeoutSec      int
+	InsecureSSL     bool
+	FollowRedirects *bool
+	MaxRedirects    int
+	EncodeURL       *bool
+	DefaultHeaders  []KV
+	DefaultAuth     *authDefaults
+	DiskHash        string
 }
 
 // mdDoc is a Markdown document inside a collection, mirroring api-doc-go's
@@ -93,15 +113,17 @@ type environment struct {
 
 // collection is one root opened in the tree.
 type collection struct {
-	Name     string
-	Dir      string
-	Folders  []*folder
-	Requests []*Request // requests at the collection root
-	Docs     []*mdDoc   // markdown documents at the collection root
-	Envs     map[string]*environment
-	EnvOrder []string
-	SortMode int // 0 disk, 1 name asc, 2 name desc
-	Filter   string
+	Name           string
+	DefaultHeaders []KV
+	DefaultAuth    *authDefaults
+	Dir            string
+	Folders        []*folder
+	Requests       []*Request // requests at the collection root
+	Docs           []*mdDoc   // markdown documents at the collection root
+	Envs           map[string]*environment
+	EnvOrder       []string
+	SortMode       int // 0 disk, 1 name asc, 2 name desc
+	Filter         string
 }
 
 // result is the outcome of one send, kept for the response pane and history.
@@ -120,6 +142,7 @@ type result struct {
 	Passed      int
 	Failed      int
 	Failures    []string
+	ScriptErr   string
 }
 
 // tab is one open item: either a request (Req) or a markdown document (Doc).
@@ -132,6 +155,11 @@ type tab struct {
 	jsonDoc       *jsonDoc      // formatted response body and its colored spans
 	Res           *result
 	Dirty         bool
+	undo          []*Request
+	redo          []*Request
+	undoBase      *Request
+	undoAt        time.Time
+	lastEdit      time.Time
 	Sending       bool
 	Section       int
 	DocsMode      int // request docs segment: 0 edit, 1 Markdown preview
@@ -162,7 +190,7 @@ func newRequest() *Request {
 		Method: "GET", URL: "http://127.0.0.1:2027/echo",
 		Params: []KV{{Enabled: true}}, Headers: []KV{{Enabled: true}},
 		Vars: []KV{{Enabled: true}}, BodyType: "none", AuthType: "none",
-		TimeoutSec: 20,
+		TimeoutSec: 0, // 0 follows settings.json
 	}
 }
 
@@ -172,6 +200,7 @@ func (r *Request) clone() *Request {
 	c := *r
 	c.Params = cloneKVs(r.Params)
 	c.Headers = cloneKVs(r.Headers)
+	c.BodyForm = cloneKVs(r.BodyForm)
 	c.Vars = cloneKVs(r.Vars)
 	c.Fields = append([]Field(nil), r.Fields...)
 	c.Assertions = append([]Assertion(nil), r.Assertions...)

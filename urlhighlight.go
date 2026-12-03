@@ -143,3 +143,26 @@ func (h *urlHighlight) showVarHover(a *app, tab *tab, r editor.HoverRequest) {
 	}
 	h.state.ShowHover(info.Start, info.End, h.hoverText, nil)
 }
+
+// showCompletions offers variables after an unclosed {{ before the caret.
+// Typing a name filters the list; Tab/Enter accepts the editor's selection.
+func (h *urlHighlight) showCompletions(a *app, tab *tab, r editor.CompletionRequest) {
+	src := h.state.Buffer.String()
+	if r.Offset < 0 || r.Offset > len(src) {
+		return
+	}
+	left := src[:r.Offset]
+	open := strings.LastIndex(left, "{{")
+	if open < 0 || strings.Contains(left[open+2:], "}}") {
+		return
+	}
+	typed := left[open+2:]
+	if strings.ContainsAny(typed, " \t\r\n") {
+		return
+	}
+	items := a.urlCompletionItems(tab, typed)
+	if len(items) == 0 {
+		return
+	}
+	h.state.ShowCompletions(open+2, items)
+}

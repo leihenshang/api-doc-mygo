@@ -3,17 +3,23 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"api-doc-mygo/internal/scripts"
 )
 
 var varPattern = regexp.MustCompile(`\{\{\s*([^{}]+?)\s*\}\}`)
@@ -35,6 +41,9 @@ func resolve(s string, env *environment, reqVars []KV) (string, []string) {
 			if v, ok := env.value(name); ok {
 				return v
 			}
+		}
+		if v, ok := builtinVar(name); ok {
+			return v
 		}
 		if hasFallback {
 			return fallback
@@ -73,7 +82,7 @@ func resolveKVs(in []KV, env *environment, reqVars []KV) []KV {
 		}
 		n, _ := resolve(k.Name, env, reqVars)
 		v, _ := resolve(k.Value, env, reqVars)
-		out = append(out, KV{Name: n, Value: v, Description: k.Description, Enabled: true})
+		out = append(out, KV{Name: n, Value: v, Description: k.Description, Enabled: true, Type: k.Type})
 	}
 	return out
 }
@@ -90,6 +99,27 @@ func send(ctx context.Context, r *Request, env *environment, client *http.Client
 func sendWithStream(ctx context.Context, r *Request, env *environment, client *http.Client, onChunk func([]byte)) *result {
 	res := &result{URL: r.URL, Method: r.Method, At: time.Now()}
 	reqVars := r.Vars
+	if strings.TrimSpace(r.ScriptPre) != "" {
+		seed := map[string]string{}
+		if env != nil {
+			for _, v := range env.Vars {
+				if v.Enabled {
+					seed[v.Name] = v.Value
+				}
+			}
+		}
+		for _, v := range reqVars {
+			if v.Enabled {
+				seed[v.Name] = v.Value
+			}
+		}
+		updated, err := scripts.Run(r.ScriptPre, seed, nil, 5*time.Second)
+		if err != nil {
+			res.Err = err
+			return res
+		}
+		reqVars = kvsFromMap(updated)
+	}
 	rawURL, missing := resolve(r.URL, env, reqVars)
 	if len(missing) > 0 {
 		res.Err = fmt.Errorf("缺少变量：%s", strings.Join(missing, ", "))
@@ -107,31 +137,79 @@ func sendWithStream(ctx context.Context, r *Request, env *environment, client *h
 			res.Err = fmt.Errorf("地址格式错误：%w", err)
 			return res
 		}
-		q := u.Query()
-		for _, p := range ps {
-			q.Add(p.Name, p.Value)
+		if r.EncodeURL != nil && !*r.EncodeURL {
+			parts := make([]string, 0, len(ps))
+			for _, p := range ps {
+				parts = append(parts, p.Name+"="+p.Value)
+			}
+			if u.RawQuery != "" {
+				u.RawQuery += "&"
+			}
+			u.RawQuery += strings.Join(parts, "&")
+		} else {
+			q := u.Query()
+			for _, p := range ps {
+				q.Add(p.Name, p.Value)
+			}
+			u.RawQuery = q.Encode()
 		}
-		u.RawQuery = q.Encode()
 		rawURL = u.String()
 	}
 	res.URL = rawURL
 
 	var body io.Reader
+	var contentType string
 	switch r.BodyType {
-	case "json", "text":
+	case "json", "text", "raw":
 		b, _ := resolve(r.BodyRaw, env, reqVars)
 		body = strings.NewReader(b)
 	case "form":
 		values := url.Values{}
-		for _, k := range resolveKVs(r.Params, env, reqVars) {
+		for _, k := range resolveKVs(r.BodyForm, env, reqVars) {
 			values.Add(k.Name, k.Value)
 		}
 		if len(values) == 0 {
-			for _, f := range r.Fields {
-				values.Add(f.Name, f.Example)
+			for _, k := range resolveKVs(r.Params, env, reqVars) {
+				values.Add(k.Name, k.Value)
 			}
 		}
 		body = strings.NewReader(values.Encode())
+		contentType = "application/x-www-form-urlencoded"
+	case "multipart":
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		for _, k := range resolveKVs(r.BodyForm, env, reqVars) {
+			if k.Name == "" {
+				continue
+			}
+			if k.Type == "file" && strings.TrimSpace(k.Value) != "" {
+				f, err := os.Open(filepath.Clean(k.Value))
+				if err != nil {
+					res.Err = fmt.Errorf("读取文件 %s：%w", k.Value, err)
+					return res
+				}
+				part, err := mw.CreateFormFile(k.Name, filepath.Base(k.Value))
+				if err == nil {
+					_, err = io.Copy(part, f)
+				}
+				_ = f.Close()
+				if err != nil {
+					res.Err = fmt.Errorf("写入 multipart：%w", err)
+					return res
+				}
+				continue
+			}
+			if err := mw.WriteField(k.Name, k.Value); err != nil {
+				res.Err = fmt.Errorf("写入 multipart：%w", err)
+				return res
+			}
+		}
+		if err := mw.Close(); err != nil {
+			res.Err = fmt.Errorf("写入 multipart：%w", err)
+			return res
+		}
+		body = &buf
+		contentType = mw.FormDataContentType()
 	}
 	if r.BodyType == "json" && !json.Valid([]byte(func() string {
 		b, _ := resolve(r.BodyRaw, env, reqVars)
@@ -150,13 +228,23 @@ func sendWithStream(ctx context.Context, r *Request, env *environment, client *h
 		res.Err = fmt.Errorf("构造请求失败：%w", err)
 		return res
 	}
-	for _, h := range resolveKVs(r.Headers, env, reqVars) {
+	for _, h := range resolveKVs(r.DefaultHeaders, env, reqVars) {
 		if h.Name != "" {
-			httpReq.Header.Add(h.Name, h.Value)
+			httpReq.Header.Set(h.Name, h.Value)
 		}
 	}
-	if r.BodyType == "json" && httpReq.Header.Get("Content-Type") == "" {
-		httpReq.Header.Set("Content-Type", "application/json")
+	for _, h := range resolveKVs(r.Headers, env, reqVars) {
+		if h.Name != "" {
+			httpReq.Header.Set(h.Name, h.Value)
+		}
+	}
+	if httpReq.Header.Get("Content-Type") == "" {
+		switch r.BodyType {
+		case "json":
+			httpReq.Header.Set("Content-Type", "application/json")
+		case "form", "multipart":
+			httpReq.Header.Set("Content-Type", contentType)
+		}
 	}
 	if err := applyAuth(httpReq, r, env, reqVars); err != nil {
 		res.Err = err
@@ -180,6 +268,22 @@ func sendWithStream(ctx context.Context, r *Request, env *environment, client *h
 		tr := http.DefaultTransport.(*http.Transport).Clone()
 		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} // #nosec G402 -- explicit user opt-in
 		cp.Transport = tr
+		cli = &cp
+	}
+
+	if r.FollowRedirects != nil && !*r.FollowRedirects {
+		cp := *cli
+		cp.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		cli = &cp
+	} else if r.MaxRedirects > 0 {
+		cp := *cli
+		max := r.MaxRedirects
+		cp.CheckRedirect = func(_ *http.Request, via []*http.Request) error {
+			if len(via) >= max {
+				return http.ErrUseLastResponse
+			}
+			return nil
+		}
 		cli = &cp
 	}
 
@@ -208,6 +312,17 @@ func sendWithStream(ctx context.Context, r *Request, env *environment, client *h
 	sort.Strings(names)
 	for _, n := range names {
 		res.Headers = append(res.Headers, KV{Name: n, Value: strings.Join(resp.Header[n], ", "), Enabled: true})
+	}
+	if strings.TrimSpace(r.ScriptPost) != "" {
+		headers := map[string]string{}
+		for _, h := range res.Headers {
+			headers[h.Name] = h.Value
+		}
+		if _, err := scripts.Run(r.ScriptPost, map[string]string{}, &scripts.Response{
+			Status: res.Status, Body: res.Body, JSON: scripts.DecodeJSON(res.Body), Headers: headers,
+		}, 5*time.Second); err != nil {
+			res.ScriptErr = err.Error()
+		}
 	}
 	evaluateAssertions(res, r.Assertions)
 	return res
@@ -250,17 +365,26 @@ func applyAuth(req *http.Request, r *Request, env *environment, vars []KV) error
 		v, _ := resolve(s, env, vars)
 		return v
 	}
-	switch r.AuthType {
+	authType, user, pass, token, keyName, keyValue, in := r.AuthType, r.AuthUser, r.AuthPass, r.AuthToken, r.AuthKey, r.AuthValue, r.AuthIn
+	if authType == "" || authType == "inherit" {
+		if r.DefaultAuth == nil {
+			return nil
+		}
+		authType = r.DefaultAuth.Type
+		user, pass, token = r.DefaultAuth.User, r.DefaultAuth.Pass, r.DefaultAuth.Token
+		keyName, keyValue, in = r.DefaultAuth.Key, r.DefaultAuth.Value, r.DefaultAuth.In
+	}
+	switch authType {
 	case "basic":
-		req.SetBasicAuth(val(r.AuthUser), val(r.AuthPass))
+		req.SetBasicAuth(val(user), val(pass))
 	case "bearer":
-		req.Header.Set("Authorization", "Bearer "+val(r.AuthToken))
+		req.Header.Set("Authorization", "Bearer "+val(token))
 	case "apikey":
-		key, value := val(r.AuthKey), val(r.AuthValue)
+		key, value := val(keyName), val(keyValue)
 		if key == "" {
 			return fmt.Errorf("API Key 的名称不能为空")
 		}
-		if strings.EqualFold(r.AuthIn, "query") {
+		if strings.EqualFold(in, "query") {
 			q := req.URL.Query()
 			q.Set(key, value)
 			req.URL.RawQuery = q.Encode()
@@ -308,7 +432,14 @@ func evalAssertion(res *result, expr string) (bool, string) {
 	case strings.HasPrefix(expr, "response.json."):
 		return jsonAssertion(res.Body, strings.TrimPrefix(expr, "response.json."))
 	default:
-		return false, "不支持的表达式"
+		pass, err := scripts.EvalBool(expr, scripts.Response{Status: res.Status, Body: res.Body, JSON: scripts.DecodeJSON(res.Body)}, 5*time.Second)
+		if err != nil {
+			return false, err.Error()
+		}
+		if !pass {
+			return false, "表达式结果为 false"
+		}
+		return true, ""
 	}
 }
 
@@ -401,4 +532,45 @@ func compareNumbers(left float64, expr string) (bool, string) {
 		}
 	}
 	return false, "不支持的比较运算符"
+}
+
+func builtinVar(name string) (string, bool) {
+	switch name {
+	case "$uuid", "uuid":
+		var b [16]byte
+		if _, err := rand.Read(b[:]); err != nil {
+			return "", false
+		}
+		b[6] = (b[6] & 0x0f) | 0x40
+		b[8] = (b[8] & 0x3f) | 0x80
+		return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), true
+	case "$timestamp", "timestamp":
+		return strconv.FormatInt(time.Now().Unix(), 10), true
+	case "$isoTimestamp", "isoTimestamp":
+		return time.Now().UTC().Format(time.RFC3339), true
+	case "$randomInt", "randomInt":
+		var b [4]byte
+		if _, err := rand.Read(b[:]); err != nil {
+			return "0", true
+		}
+		n := int(b[0])<<24 | int(b[1])<<16 | int(b[2])<<8 | int(b[3])
+		if n < 0 {
+			n = -n
+		}
+		return strconv.Itoa(n % 1000000), true
+	}
+	return "", false
+}
+
+func kvsFromMap(vars map[string]string) []KV {
+	names := make([]string, 0, len(vars))
+	for name := range vars {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	out := make([]KV, 0, len(names))
+	for _, name := range names {
+		out = append(out, KV{Name: name, Value: vars[name], Enabled: true})
+	}
+	return out
 }

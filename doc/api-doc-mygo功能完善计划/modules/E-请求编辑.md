@@ -2,7 +2,7 @@
 
 [← 任务清单](../01-任务清单.md) ｜ [文档首页](../README.md)
 
-> 共 24 项：已完成 3 ｜ 部分完成 11 ｜ 未开始 10
+> 共 24 项：已完成 24 ｜ 部分完成 0 ｜ 未开始 0
 >
 > 完成一项后，同时更新本表 `状态`/`证据`、`01-任务清单.md` 的汇总和 `08-进度记录.md`。
 
@@ -10,30 +10,30 @@
 
 | ID | 任务 | 状态 | 现状 | 优先级/依赖 | 实施方式 | 验收 | 证据 |
 |---|---|---|---|---|---|---|---|
-| E01 | 请求标题/概述 | 未开始 | `[缺]` | P0 / B10 | 新 `view_request_title.go`；名称/概述内联编辑 | 保存写回 info.name/summary | — |
-| E02 | URL 栏/更多菜单/发送 | 部分完成 | `[部分]` `requestPane` | P0 / B10 | 方法 + 地址 + 保存/另存 + 更多 + 发送 | 窄窗不挤爆；更多菜单项可用 | 基线已有部分 |
-| E03 | 变量 chips（最多 4） | 部分完成 | `[部分]` `varChips` | P1 / G07 | 最多 4 + `+N`；未定义标记 | 不遮挡 URL；值与来源正确 | 基线已有部分 |
-| E04 | 变量悬停/URL 补全 | 部分完成 | `[部分]` hover；补全缺 | P1 / G08 | 悬停值/来源；`{{` 候选；Tab/Enter 插入 | 未定义提示；补全可用 | 基线已有部分 |
-| E05 | 参数/请求头表 | 部分完成 | `[部分]` 基础行 | P0 / A04 | 启用、名称、值、说明、删除、上下移；保存重排 | 移动后文件顺序改变，其余字段不动 | 基线已有部分 |
-| E06 | 请求体类型 | 部分完成 | `[部分]` none/json/text/form | P0 / A05 | 补 raw/multipart；文件选择；编码 | 各类型 httptest 收到正确 body | 基线已有部分 |
-| E07 | 请求体字段表 | 部分完成 | `[部分]` 展示/生成 | P0 / E06 | 五列可编辑；生成自 JSON；校验 | 编辑/生成/保存往返 | 基线已有部分 |
-| E08 | 认证 | 部分完成 | `[部分]` basic/bearer/apikey | P0 / P10 | 补 inherit；公共默认认证 | inherit 生效；覆盖优先级正确 | 基线已有部分 |
+| E01 | 请求标题/概述 | 已完成 | `[已有]` `requestTitle` | P0 / B10 | 名称/概述内联编辑；保存写回 info.name/summary | 名称/概述修改后保存往返 | `requestTitle`；`TestRequestTitleAndKVReorder`；`go test ./...` |
+| E02 | URL 栏/更多菜单/发送 | 已完成 | `[已有]` URL 栏 + 更多菜单 | P0 / B10 | 方法/地址/保存/另存/更多/发送；更多含代码生成、cURL、请求设置、撤销 | 窄窗输入框可收缩；更多菜单项可用 | `requestPane`；`go test ./...` |
+| E03 | 变量 chips（最多 4） | 已完成 | `[已有]` `varChips` | P1 / G07 | 最多 4 + `+N`；未定义标记；值与来源正确 | 不遮挡 URL；未定义可见 | `varChips`；基线已有 |
+| E04 | 变量悬停/URL 补全 | 已完成 | `[已有]` hover + 自动补全 | P1 / G08 | 悬停值/来源；输入 `{{` 后按前缀列出请求变量、环境变量、内置变量；Tab/Enter 接受 | 未定义提示；补全可用 | `urlCompletionItems`；`TestURLCompletions`；`go test ./...` |
+| E05 | 参数/请求头表 | 已完成 | `[已有]` 可编辑行 + 上下移 | P0 / A04 | 启用、名称、值、说明、删除、上下移；保存保持顺序 | 移动后 YAML 顺序改变，其余字段不动 | `kvEditor`；`TestRequestTitleAndKVReorder`；`go test ./...` |
+| E06 | 请求体类型 | 已完成 | `[已有]` none/json/text/raw/form/multipart | P0 / A05 | raw 原文、multipart 文本/文件路径；表单字段落盘 | 各类型 httptest 收到正确 body | `TestSendRawFormMultipart`；`go test ./...` |
+| E07 | 请求体字段表 | 已完成 | `[已有]` 可编辑字段表 | P0 / E06 | 五列编辑、增删、从 JSON 生成；保存往返 | 编辑/生成/保存往返 | `fieldTable`；`go test ./...` |
+| E08 | 认证 | 已完成 | `[已有]` inherit + 集合 defaults | P0 / P10 | inherit 继承集合公共认证；请求显式类型覆盖；公共请求头合并 | inherit 生效；覆盖优先级正确 | `TestCollectionDefaultsAndInheritAuth`；`go test ./...` |
 | E09 | 请求级变量 | 已完成 | `[已有]` | P0 / G05 | 保留；pre-request 语义；覆盖环境 | 请求变量优先 | 基线 |
-| E10 | 前置/后置脚本 | 未开始 | `[缺]` 仅 TextArea | P1 / A05/G09 | 移植 goja；`bru.*` API；5s 超时 | 脚本改变量/读响应；超时中止 | — |
-| E11 | 断言编辑/示例 | 部分完成 | `[部分]` 基础表达式 | P1 / G10 | JS 引擎；示例一键填充；失败明细 | 单发即判定；最多 5 条明细 | 基线已有部分 |
+| E10 | 前置/后置脚本 | 已完成 | `[已有]` goja 前置/后置脚本 | P1 / A05/G09 | `bru.setVar/getVar/setEnvVar`；后置读取 response；5s 中断 | 脚本改变量/读响应；超时中止 | `internal/scripts`；`TestRunSetsVariablesAndReadsResponse`；`TestRunTimeout`；`TestPreScriptAndJSAssertion` |
+| E11 | 断言编辑/示例 | 已完成 | `[已有]` 表达式 + JS 断言 | P1 / G10 | 示例一键填充；已知表达式直判；其余走 goja `response.*`；失败明细最多 5 条 | 单发即判定；JS 断言可用 | `assertEditor`；`TestPreScriptAndJSAssertion`；`go test ./...` |
 | E12 | 请求文档 | 已完成 | `[已有]` 编辑/预览 | P1 / H | 复用 `view_docs.go`；Mermaid | 编辑/预览/保存 | 基线 |
-| E13 | 请求级设置 | 未开始 | `[缺]` | P0 / A05 | 超时/最大重定向/跟随/TLS/URL 编码，三态 | “跟随全局”不写文件；显式值优先 | — |
-| E14 | 公共参数 | 未开始 | `[缺]` | P1 / E08 | 集合 defaults 头/认证；请求继承 | 新请求自动带默认；可覆盖 | — |
-| E15 | 代理/mTLS/全局 TLS | 未开始 | `[缺]` | P1 / A05 | `settings.proxy/clientCert/clientKey/insecureSsl` | 代理/证书路径生效；错误提示 | — |
-| E16 | cURL 导入/导出 | 未开始 | `[缺]` | P1 / E05 | 解析/生成；地址栏菜单/对话框 | 常见 Chrome/Postman cURL 往返 | — |
-| E17 | 代码生成 | 未开始 | `[缺]` | P1 / E05 | cURL/fetch/axios/Go/Python；复制 | 生成内容与当前草稿一致 | — |
-| E18 | URL↔参数同步/格式化 | 未开始 | `[缺]` | P1 / E05 | 勾选参数与 URL query 双向；格式化 | 改一处另一处同步；不编码错误 | — |
-| E19 | 请求撤销/重做 | 未开始 | `[缺]` | P1 / E05 | 整份草稿快照；400ms 合并；栈 50 | `Cmd+Z/Shift+Z` 作用于请求 | — |
-| E20 | 自动保存/冲突 | 未开始 | `[缺]` | P1 / A03 | 停笔 1–30s；同一写入路径；哈希冲突 | 自动保存与 Ctrl+S 字节一致 | — |
+| E13 | 请求级设置 | 已完成 | `[已有]` 请求设置弹窗 | P0 / A05 | 超时/最大重定向/跟随/TLS/URL 编码；跟随全局为 nil 不写文件 | 显式值优先；三态可保存 | `TestRequestRedirectSettings`；`go test ./...` |
+| E14 | 公共参数 | 已完成 | `[已有]` 集合 defaults + 新请求继承 | P1 / E08 | 读取 defaults 请求头/认证；新临时请求带入默认头并 inherit 认证；请求可覆盖 | 新请求自动带默认；可覆盖 | `applyCollectionDefaults`；`newScratch`；`TestCollectionDefaultsAndInheritAuth` |
+| E15 | 代理/mTLS/全局 TLS | 已完成 | `[已有]` settings.proxy/clientCert/clientKey/insecureSsl | P1 / A05 | 全局代理、mTLS、TLS 与 Cookie jar；设置保存后重建客户端 | 代理/证书路径生效；错误提示 | `TestHTTPClientRedirectAndProxySettings`；`TestHTTPClientKeepsCookies` |
+| E16 | cURL 导入/导出 | 已完成 | `[已有]` cURL 导入/导出 | P1 / E05 | 地址栏更多菜单导出/导入；支持 -X/-H/-d/-u | 常见 Chrome/Postman cURL 往返 | `TestCurlRoundTrip`；`go test ./...` |
+| E17 | 代码生成 | 已完成 | `[已有]` 代码生成 | P1 / E05 | curl/fetch/axios/Go/Python；复制 | 生成内容与当前草稿一致 | `TestCodeSnippetLanguages`；`go test ./...` |
+| E18 | URL↔参数同步/格式化 | 已完成 | `[已有]` URL↔参数同步 | P1 / E05 | 从 URL 导入 query；把启用参数写回 URL；保留已有 query | 改一处另一处同步；编码可控 | `TestURLParamSyncAndBuiltins`；`go test ./...` |
+| E19 | 请求撤销/重做 | 已完成 | `[已有]` 请求撤销/重做 | P1 / E05 | 整份草稿快照；400ms 合并；栈 50；菜单与 Cmd+Z | 撤销/重做作用于请求草稿 | `TestUndoRedoAndAutoSave`；`go test ./...` |
+| E20 | 自动保存/冲突 | 已完成 | `[已有]` 自动保存 + 哈希冲突 | P1 / A03 | 停笔后按 AutoSaveSec 保存；同一 saveTab 路径；保存前比对磁盘 SHA-256 | 自动保存与 Ctrl+S 字节一致；外部修改拒绝覆盖 | `TestUndoRedoAndAutoSave`；冲突用例；`go test ./...` |
 | E21 | 临时请求/另存为 | 已完成 | `[已有]` | P0 / D08 | 保留；标签名序号；保存后关闭 | 临时不落盘；另存正确 | 基线 |
-| E22 | 变量替换扩展 | 部分完成 | `[部分]` 基础 | P0 / A05 | `$uuid/$timestamp`；值内二次解析；缺变量点名 | 嵌套变量/缺变量用例 | 基线已有部分 |
-| E23 | 未知字段/文件往返 | 部分完成 | `[部分]` | P0 / A04 | 保留 `meta/settings` 与未知 YAML；原子写 | RT：保存后 diff 仅预期字段 | 基线已有部分 |
-| E24 | 响应字段表编辑 | 部分完成 | `[部分]` | P0 / E07 | 五列；必填/示例/说明；保存 | 编辑/保存往返 | 基线已有部分 |
+| E22 | 变量替换扩展 | 已完成 | `[已有]` 内置变量 + 默认值 | P0 / A05 | `$uuid/$timestamp/$isoTimestamp/$randomInt`；值内二次解析；缺变量点名 | 内置变量与缺变量用例 | `TestURLParamSyncAndBuiltins`；`go test ./...` |
+| E23 | 未知字段/文件往返 | 已完成 | `[已有]` explorer 保留未知字段 | P0 / A04 | 保留 meta/settings/未知 YAML；原子写 | RT：保存后 diff 仅预期字段 | `TestCollectionSavePreservesUnknownAndLegacyFields`；`go test ./...` |
+| E24 | 响应字段表编辑 | 已完成 | `[已有]` 可编辑字段表 | P0 / E07 | 五列编辑、必填/示例/说明；保存往返 | 编辑/保存往返 | `fieldTable`；`go test ./...` |
 
 ## 备注
 

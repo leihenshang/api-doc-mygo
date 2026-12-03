@@ -7,6 +7,7 @@ import (
 	"api-doc-mygo/internal/fields"
 	"api-doc-mygo/internal/iconbutton"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
@@ -14,11 +15,32 @@ import (
 
 var requestSections = []string{"参数", "请求体", "请求头部", "认证", "响应字段", "变量", "脚本", "断言", "文档"}
 var methods = []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
-var bodyTypes = []string{"none", "json", "text", "form"}
-var authTypes = []string{"none", "basic", "bearer", "apikey"}
+var bodyTypes = []string{"none", "json", "text", "raw", "form", "multipart"}
+var authTypes = []string{"none", "inherit", "basic", "bearer", "apikey"}
+
+func (a *app) requestTitle(c *ui.Context, tab *tab) {
+	if tab.Req == nil {
+		return
+	}
+	t := c.Theme()
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		name := ui.TextInput(c, &tab.Req.Name).Placeholder("请求名称").Label("请求名称").Grow(1).FontSize(14)
+		if name.Changed() {
+			tab.Dirty = true
+		}
+		summary := ui.TextInput(c, &tab.Req.Summary).Placeholder("概述").Label("请求概述").Grow(2)
+		if summary.Changed() {
+			tab.Dirty = true
+		}
+		if tab.Req.ID != "" {
+			ui.Text(c, tab.Req.ID).FontSize(10.5).TextColor(t.TextMuted).SingleLine().Tooltip(tab.Req.ID)
+		}
+	})
+}
 
 func (a *app) requestPane(c *ui.Context, tab *tab) {
 	t := c.Theme()
+	a.requestTitle(c, tab)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		method := tab.Req.Method
 		ui.Select(c, &method, methods).Width(100).Label("请求方法")
@@ -42,6 +64,29 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 			a.saveAsOpen = true
 			a.saveAsName = tab.Req.Name
 		}
+		more := ui.Button(c, "更多").Label("请求更多")
+		more.PopoverMenuButton(func(m *ui.Menu) {
+			if m.Item("复制 cURL").Chosen() {
+				mygo.Clipboard.WriteText(cURLCommand(tab.Req))
+				a.setStatus("已复制 cURL", false)
+			}
+			if m.Item("生成代码…").Chosen() {
+				a.openCodeGen(tab)
+			}
+			if m.Item("从 cURL 导入…").Chosen() {
+				a.curlOpen, a.curlText = true, ""
+			}
+			if m.Item("请求设置…").Chosen() {
+				a.reqSettingsOpen = true
+			}
+			m.Separator()
+			if m.Item("撤销").Disabled(len(tab.undo) == 0).Chosen() {
+				a.undoActive()
+			}
+			if m.Item("重做").Disabled(len(tab.redo) == 0).Chosen() {
+				a.redoActive()
+			}
+		})
 	})
 	// Variable chips: highlight {{var}} and show its resolved value.
 	a.varChips(c, tab)
@@ -49,15 +94,16 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 	ui.Scroll(c).Grow(1).Padding(6, 2).Children(func() {
 		switch tab.Section {
 		case 0:
-			kvEditor(c, "query", &tab.Req.Params, tab, false)
+			a.urlParamTools(c, tab)
+			kvEditor(c, "query", &tab.Req.Params, tab, true)
 		case 1:
 			a.bodyEditor(c, tab)
 		case 2:
-			kvEditor(c, "header", &tab.Req.Headers, tab, false)
+			kvEditor(c, "header", &tab.Req.Headers, tab, true)
 		case 3:
 			a.authEditor(c, tab)
 		case 4:
-			fieldTable(c, tab.Req.Fields)
+			fieldTable(c, &tab.Req.Fields, tab)
 		case 5:
 			kvEditor(c, "var", &tab.Req.Vars, tab, false)
 		case 6:
@@ -133,6 +179,7 @@ func (a *app) urlInput(c *ui.Context, tab *tab) {
 		return false
 	}
 	h.state.OnHover = func(r editor.HoverRequest) { h.showVarHover(a, tab, r) }
+	h.state.OnCompletion = func(r editor.CompletionRequest) { h.showCompletions(a, tab, r) }
 	h.applyTheme(c, a, tab)
 	t := c.Theme()
 	ui.Box(c).Grow(1).MinWidth(0).Padding(4, 8).Background(t.Surface).Radius(6).Children(func() {
@@ -143,6 +190,62 @@ func (a *app) urlInput(c *ui.Context, tab *tab) {
 // varValueWithSource resolves a request-level variable first, then the
 // active environment, matching client.resolve's precedence. The source is
 // shown in the URL variable hover.
+func (a *app) urlParamTools(c *ui.Context, tab *tab) {
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "URL 与参数").FontSize(11).TextColor(c.Theme().TextMuted)
+		if ui.Button(c, "URL → 参数").Label("从 URL 同步参数").Clicked() {
+			if err := syncURLToParams(tab.Req); err != nil {
+				a.setStatus(err.Error(), true)
+			} else {
+				tab.Dirty = true
+				a.setStatus("已从 URL 同步参数", false)
+			}
+		}
+		if ui.Button(c, "参数 → URL").Label("写入 URL 参数").Clicked() {
+			if err := syncParamsToURL(tab.Req); err != nil {
+				a.setStatus(err.Error(), true)
+			} else {
+				tab.Dirty = true
+				a.setStatus("已写入 URL 参数", false)
+			}
+		}
+	})
+}
+
+// urlCompletionItems lists request variables, environment variables and
+// builtins whose names start with prefix. The editor inserts Insert after the
+// already-typed {{, so the closing braces come with the completion.
+func (a *app) urlCompletionItems(tab *tab, prefix string) []editor.Completion {
+	prefix = strings.ToLower(strings.TrimSpace(prefix))
+	seen := map[string]bool{}
+	var out []editor.Completion
+	add := func(name, detail string) {
+		if name == "" || seen[name] || !strings.HasPrefix(strings.ToLower(name), prefix) {
+			return
+		}
+		seen[name] = true
+		out = append(out, editor.Completion{Label: name, Detail: detail, Insert: name + "}}", Kind: editor.CompletionVariable})
+	}
+	if tab != nil && tab.Req != nil {
+		for _, v := range tab.Req.Vars {
+			if v.Enabled {
+				add(v.Name, "请求变量 = "+v.Value)
+			}
+		}
+	}
+	if env := a.currentEnv(); env != nil {
+		for _, v := range env.Vars {
+			if v.Enabled {
+				add(v.Name, "环境 "+env.Name+" = "+v.Value)
+			}
+		}
+	}
+	for _, name := range []string{"$uuid", "$timestamp", "$isoTimestamp", "$randomInt"} {
+		add(name, "内置变量")
+	}
+	return out
+}
+
 func (a *app) varValueWithSource(tab *tab, name string) (string, bool, string) {
 	if value, ok := requestVar(tab.Req.Vars, name); ok {
 		return value, true, "请求变量"
@@ -188,7 +291,8 @@ func (a *app) varChips(c *ui.Context, tab *tab) {
 	})
 }
 
-func kvEditor(c *ui.Context, key string, rows *[]KV, tab *tab, withDescription bool) {
+func kvEditor(c *ui.Context, key string, rows *[]KV, tab *tab, withDescription bool, fileMode ...bool) {
+	files := len(fileMode) > 0 && fileMode[0]
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(4).Children(func() {
 		ui.Row(c).Gap(6).PaddingX(6).Children(func() {
@@ -207,8 +311,31 @@ func kvEditor(c *ui.Context, key string, rows *[]KV, tab *tab, withDescription b
 				ui.Checkbox(c, &(*rows)[i].Enabled, "").Label(fmt.Sprintf("%s 启用 %d", key, i+1)).Width(42)
 				ui.TextInput(c, &(*rows)[i].Name).Placeholder("名称").Grow(1).Label(fmt.Sprintf("%s 名称 %d", key, i+1))
 				ui.TextInput(c, &(*rows)[i].Value).Placeholder("值").Grow(2).Label(fmt.Sprintf("%s 值 %d", key, i+1))
+				if files {
+					isFile := (*rows)[i].Type == "file"
+					if ui.Checkbox(c, &isFile, "文件").Label(fmt.Sprintf("%s 文件 %d", key, i+1)).Changed() {
+						if isFile {
+							(*rows)[i].Type = "file"
+						} else {
+							(*rows)[i].Type = ""
+						}
+						tab.Dirty = true
+					}
+				}
 				if withDescription {
 					ui.TextInput(c, &(*rows)[i].Description).Placeholder("说明").Grow(1).Label(fmt.Sprintf("%s 说明 %d", key, i+1))
+				}
+				if i > 0 {
+					if ui.Button(c, "↑").Label(fmt.Sprintf("上移%s%d", key, i+1)).Width(20).Clicked() {
+						(*rows)[i-1], (*rows)[i] = (*rows)[i], (*rows)[i-1]
+						tab.Dirty = true
+					}
+				}
+				if i < len(*rows)-1 {
+					if ui.Button(c, "↓").Label(fmt.Sprintf("下移%s%d", key, i+1)).Width(20).Clicked() {
+						(*rows)[i], (*rows)[i+1] = (*rows)[i+1], (*rows)[i]
+						tab.Dirty = true
+					}
 				}
 				if iconbutton.Button(c, iconClose, fmt.Sprintf("删除%s%d", key, i+1)).Clicked() {
 					*rows = append((*rows)[:i], (*rows)[i+1:]...)
@@ -223,24 +350,35 @@ func kvEditor(c *ui.Context, key string, rows *[]KV, tab *tab, withDescription b
 	})
 }
 
-func fieldTable(c *ui.Context, fields []Field) {
+func fieldTable(c *ui.Context, fields *[]Field, tab *tab) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(4).Children(func() {
 		ui.Row(c).Gap(6).PaddingX(6).Children(func() {
 			for _, h := range []string{"字段名", "类型", "必填", "示例", "说明"} {
 				ui.Text(c, h).Grow(1).FontSize(11).TextColor(t.TextMuted)
 			}
+			ui.Text(c, "").Width(24)
 		})
-		for _, f := range fields {
-			ui.Row(c).Gap(6).PaddingX(6).Children(func() {
-				ui.Text(c, f.Name).Grow(1).FontSize(12)
-				ui.Text(c, f.Type).Grow(1).FontSize(12)
-				ui.Text(c, map[bool]string{true: "是", false: "否"}[f.Required]).Grow(1).FontSize(12)
-				ui.Text(c, f.Example).Grow(1).FontSize(12)
-				ui.Text(c, f.Description).Grow(1).FontSize(12)
+		for i := range *fields {
+			i := i
+			c.Key(fmt.Sprintf("field-%d", i))
+			ui.Row(c).Gap(6).PaddingX(6).AlignItems(ui.Center).Children(func() {
+				ui.TextInput(c, &(*fields)[i].Name).Grow(1).Label(fmt.Sprintf("字段名 %d", i+1))
+				ui.TextInput(c, &(*fields)[i].Type).Grow(1).Label(fmt.Sprintf("字段类型 %d", i+1))
+				ui.Checkbox(c, &(*fields)[i].Required, "").Label(fmt.Sprintf("字段必填 %d", i+1))
+				ui.TextInput(c, &(*fields)[i].Example).Grow(1).Label(fmt.Sprintf("字段示例 %d", i+1))
+				ui.TextInput(c, &(*fields)[i].Description).Grow(1).Label(fmt.Sprintf("字段说明 %d", i+1))
+				if iconbutton.Button(c, iconClose, fmt.Sprintf("删除字段%d", i+1)).Clicked() {
+					*fields = append((*fields)[:i], (*fields)[i+1:]...)
+					tab.Dirty = true
+				}
 			})
 		}
-		if len(fields) == 0 {
+		if ui.Button(c, "+ 添加字段").Label("添加字段").Clicked() {
+			*fields = append(*fields, Field{Type: "string", Required: true})
+			tab.Dirty = true
+		}
+		if len(*fields) == 0 {
 			ui.Text(c, "没有字段表。可在请求体写 JSON，然后点「从请求体生成字段」。").FontSize(11).TextColor(t.TextMuted).Padding(8)
 		}
 	})
@@ -267,13 +405,17 @@ func (a *app) bodyEditor(c *ui.Context, tab *tab) {
 				}
 			}
 		})
-		if tab.Req.BodyType == "none" {
+		switch tab.Req.BodyType {
+		case "none":
 			ui.Text(c, "无请求体（空字符串与 none 同义）").FontSize(12).TextColor(t.TextMuted)
-		} else {
+		case "form", "multipart":
+			ui.Text(c, "表单字段（multipart 的值为文件路径时按文件发送）").FontSize(11).TextColor(t.TextMuted)
+			kvEditor(c, "form", &tab.Req.BodyForm, tab, true, tab.Req.BodyType == "multipart")
+		default:
 			ui.TextArea(c, &tab.Req.BodyRaw).Fill().MinHeight(160).Font("monospace").Label("请求体内容")
 		}
 		ui.Text(c, "请求体字段").Bold().FontSize(12)
-		fieldTable(c, tab.Req.Fields)
+		fieldTable(c, &tab.Req.Fields, tab)
 	})
 }
 
@@ -290,6 +432,12 @@ func (a *app) authEditor(c *ui.Context, tab *tab) {
 			}
 		})
 		switch tab.Req.AuthType {
+		case "inherit":
+			if tab.Req.DefaultAuth != nil {
+				ui.Textf(c, "继承集合公共认证：%s（请求显式选择其他类型可覆盖）", tab.Req.DefaultAuth.Type).FontSize(12).TextColor(t.TextMuted)
+			} else {
+				ui.Text(c, "集合未配置公共认证，inherit 等同于 none。").FontSize(12).TextColor(t.TextMuted)
+			}
 		case "basic":
 			ui.TextInput(c, &tab.Req.AuthUser).Label("用户名").Placeholder("用户名").Width(260)
 			ui.TextInput(c, &tab.Req.AuthPass).Label("密码").Placeholder("密码").Width(260)
@@ -326,10 +474,24 @@ func assertEditor(c *ui.Context, tab *tab) {
 				}
 			})
 		}
-		if ui.Button(c, "+ 添加断言").Label("添加断言").Clicked() {
-			tab.Req.Assertions = append(tab.Req.Assertions, Assertion{Expr: "response.status === 200"})
-			tab.Dirty = true
-		}
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			if ui.Button(c, "+ 添加断言").Label("添加断言").Clicked() {
+				tab.Req.Assertions = append(tab.Req.Assertions, Assertion{Expr: "response.status === 200"})
+				tab.Dirty = true
+			}
+			ui.Text(c, "示例").FontSize(11).TextColor(t.TextMuted)
+			for _, sample := range []struct{ label, expr string }{
+				{"状态 200", "response.status === 200"},
+				{"正文包含", "response.body contains \"\""},
+				{"JSON 非空", "response.json.token != \"\""},
+			} {
+				sample := sample
+				if ui.Button(c, sample.label).Label("断言示例：" + sample.label).Clicked() {
+					tab.Req.Assertions = append(tab.Req.Assertions, Assertion{Name: sample.label, Expr: sample.expr})
+					tab.Dirty = true
+				}
+			}
+		})
 		ui.Text(c, "支持 response.status、response.json.路径、response.body contains。").FontSize(11).TextColor(t.TextMuted)
 		if tab.Res != nil {
 			ui.Textf(c, "上次结果：%d / %d 通过", tab.Res.Passed, tab.Res.Passed+tab.Res.Failed).FontSize(12).TextColor(t.TextMuted)
