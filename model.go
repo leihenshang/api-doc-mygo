@@ -111,11 +111,12 @@ func (d *mdDoc) displayName() string {
 
 // environment is one named set of {{variables}}.
 type environment struct {
-	Name    string
-	UID     string
-	Vars    []KV
-	Secrets map[string]string
-	Extra   map[string]any
+	Name       string
+	UID        string
+	Vars       []KV
+	Secrets    map[string]string
+	SecretsErr string
+	Extra      map[string]any
 }
 
 // collection is one root opened in the tree.
@@ -128,6 +129,7 @@ type collection struct {
 	Requests       []*Request // requests at the collection root
 	Docs           []*mdDoc   // markdown documents at the collection root
 	Envs           map[string]*environment
+	Globals        []KV // read-only globals.yml mirror
 	EnvOrder       []string
 	SortMode       int // 0 disk, 1 name asc, 2 name desc
 	Filter         string

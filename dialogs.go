@@ -393,6 +393,9 @@ func (a *app) envDialog(c *ui.Context) {
 				}
 			}
 		})
+		if env.SecretsErr != "" {
+			ui.Text(c, "敏感值解密失败："+env.SecretsErr).FontSize(11).TextColor(t.Danger)
+		}
 		ui.Checkbox(c, &a.envShowSecret, "显示敏感值").Label("显示敏感值")
 		ui.Row(c).Gap(6).PaddingX(4).Children(func() {
 			for _, h := range []string{"启用", "名称", "值", "敏感", ""} {
@@ -437,6 +440,20 @@ func (a *app) envDialog(c *ui.Context) {
 				}
 			}
 		})
+		if len(col.Globals) > 0 {
+			ui.Text(c, "全局变量（只读镜像）").Bold().FontSize(12).PaddingY(4)
+			ui.Text(c, "来自集合根目录 globals.yml；界面不会写回，避免误改服务端全局配置。").FontSize(11).TextColor(t.TextMuted)
+			for _, v := range col.Globals {
+				ui.Row(c).Gap(8).Children(func() {
+					ui.Text(c, v.Name).Width(160).FontSize(12)
+					if v.Secret {
+						ui.Text(c, "••••••").Grow(1).FontSize(12).TextColor(t.TextMuted)
+					} else {
+						ui.Text(c, v.Value).Grow(1).FontSize(12).Selectable()
+					}
+				})
+			}
+		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if ui.Button(c, "完成").Label("完成").Clicked() {
 				a.envOpen = false

@@ -1771,6 +1771,9 @@ func (a *app) statusBar(c *ui.Context) {
 
 		statusAction(c, iconClock, "请求历史", false, func() { a.historyOpen = true })
 		statusAction(c, iconGlobe, "环境", false, func() { a.envOpen = true })
+		if col := a.currentCollection(); col != nil && len(col.Globals) > 0 {
+			statusAction(c, iconGlobe, "全局变量", false, func() { a.envOpen = true })
+		}
 		statusAction(c, iconCode, "Mock", a.mockOn, func() { a.toggleMock() })
 		statusAction(c, iconLayers, "MCP", false, func() {
 			a.panel, a.panelOpen = "mcp", true

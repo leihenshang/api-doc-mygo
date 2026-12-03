@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"api-doc-mygo/internal/explorer"
+	"api-doc-mygo/internal/secretbox"
 )
 
 func validEnvName(name string) error {
@@ -40,14 +41,20 @@ func saveEnvironment(c *collection, env *environment) error {
 	}
 	secrets := map[string]string{}
 	for k, v := range env.Secrets {
-		secrets[k] = v
+		sealed, err := secretbox.Seal(v)
+		if err != nil {
+			return err
+		}
+		secrets[k] = sealed
 	}
 	vars := make([]explorer.EnvVar, 0, len(env.Vars))
 	for _, v := range env.Vars {
-		if v.Secret {
-			if v.Value != "" {
-				secrets[v.Name] = v.Value
+		if v.Secret && v.Value != "" {
+			sealed, err := secretbox.Seal(v.Value)
+			if err != nil {
+				return err
 			}
+			secrets[v.Name] = sealed
 		}
 		vars = append(vars, explorer.EnvVar{UID: v.UID, Name: v.Name, Value: map[bool]string{true: "", false: v.Value}[v.Secret], Enabled: v.Enabled, Secret: v.Secret})
 	}

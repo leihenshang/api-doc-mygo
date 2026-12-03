@@ -265,30 +265,66 @@ func (a *app) varValue(tab *tab, name string) (string, bool) {
 
 func (a *app) varChips(c *ui.Context, tab *tab) {
 	t := c.Theme()
-	matches := varPattern.FindAllStringSubmatch(tab.Req.URL, -1)
-	if len(matches) == 0 {
+	names := requestVarNames(tab)
+	if len(names) == 0 {
 		return
 	}
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
 		ui.Text(c, "变量").FontSize(11).TextColor(t.TextMuted)
 		shown := 0
-		for _, m := range matches {
+		for _, name := range names {
 			if shown >= 4 {
 				break
 			}
-			name := strings.TrimSpace(m[1])
-			value, ok := a.varValue(tab, name)
+			value, ok, source := a.varValueWithSource(tab, name)
 			label := name + " = " + value
 			if !ok {
 				label = name + " = 未定义"
+				source = "请求变量和环境里都没有"
 			}
-			ui.Text(c, label).FontSize(11).Padding(3, 8).Background(t.Surface).Radius(10).TextColor(t.TextMuted)
+			ui.Text(c, label).FontSize(11).Padding(3, 8).Background(t.Surface).Radius(10).TextColor(t.TextMuted).
+				Tooltip("来源：" + source + "\n值：" + value)
 			shown++
 		}
-		if len(matches) > shown {
-			ui.Textf(c, "+%d", len(matches)-shown).FontSize(11).TextColor(t.TextMuted)
+		if len(names) > shown {
+			ui.Textf(c, "+%d", len(names)-shown).FontSize(11).TextColor(t.TextMuted).
+				Tooltip(strings.Join(names[shown:], ", "))
 		}
 	})
+}
+
+// requestVarNames lists {{var}} references across the request, not just the
+// URL: query/header rows, body, auth, assertions and scripts all participate.
+func requestVarNames(tab *tab) []string {
+	if tab == nil || tab.Req == nil {
+		return nil
+	}
+	r := tab.Req
+	var texts []string
+	texts = append(texts, r.URL, r.BodyRaw, r.AuthUser, r.AuthPass, r.AuthToken, r.AuthKey, r.AuthValue, r.ScriptPre, r.ScriptPost)
+	for _, rows := range [][]KV{r.Params, r.Headers, r.Vars, r.BodyForm} {
+		for _, row := range rows {
+			texts = append(texts, row.Name, row.Value)
+		}
+	}
+	for _, a := range r.Assertions {
+		texts = append(texts, a.Name, a.Expr)
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, src := range texts {
+		for _, m := range varPattern.FindAllStringSubmatch(src, -1) {
+			name := strings.TrimSpace(m[1])
+			if i := strings.IndexByte(name, ':'); i >= 0 {
+				name = strings.TrimSpace(name[:i])
+			}
+			if name != "" && !seen[name] {
+				seen[name] = true
+				out = append(out, name)
+			}
+		}
+	}
+	return out
 }
 
 func kvEditor(c *ui.Context, key string, rows *[]KV, tab *tab, withDescription bool, fileMode ...bool) {

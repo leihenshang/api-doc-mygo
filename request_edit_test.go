@@ -179,3 +179,25 @@ func TestNestedVariablesAndCycle(t *testing.T) {
 		t.Error("cycle/missing variable not reported")
 	}
 }
+
+func TestVarChipsCollectsAllRequestSections(t *testing.T) {
+	a := testApp()
+	r := &Request{
+		URL: "{{host}}/x", Headers: []KV{{Name: "X", Value: "{{token}}", Enabled: true}},
+		BodyRaw: `{"id":"{{id}}"}`, ScriptPre: "bru.setVar('s', '{{scriptVar}}')",
+	}
+	a.openRequest(r)
+	tab := a.activeTab()
+	names := requestVarNames(tab)
+	for _, want := range []string{"host", "token", "id", "scriptVar"} {
+		found := false
+		for _, got := range names {
+			if got == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("missing %s in %v", want, names)
+		}
+	}
+}

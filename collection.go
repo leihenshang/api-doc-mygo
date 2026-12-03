@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"api-doc-mygo/internal/explorer"
+	"api-doc-mygo/internal/secretbox"
 
 	"gopkg.in/yaml.v3"
 )
@@ -135,7 +136,12 @@ func loadCollection(dir string) (*collection, error) {
 			env := &environment{Name: envName, UID: ef.UID, Vars: toEnvKVs(ef.Vars), Secrets: map[string]string{}, Extra: ef.Extra}
 			if sf, err := explorer.ReadSecrets(filepath.Join(envDir, envName+".secrets.yml")); err == nil {
 				for k, v := range sf.Secrets {
-					env.Secrets[k] = v
+					plain, err := secretbox.Unseal(v)
+					if err != nil {
+						env.SecretsErr = err.Error()
+						plain = ""
+					}
+					env.Secrets[k] = plain
 					found := false
 					for _, existing := range env.Vars {
 						if existing.Name == k {
@@ -152,6 +158,13 @@ func loadCollection(dir string) (*collection, error) {
 			c.EnvOrder = append(c.EnvOrder, envName)
 		}
 		sort.Strings(c.EnvOrder)
+	}
+
+	for _, name := range []string{"globals.yml", "globals.yaml"} {
+		if gf, err := explorer.ReadEnv(filepath.Join(abs, name)); err == nil {
+			c.Globals = toEnvKVs(gf.Vars)
+			break
+		}
 	}
 
 	// Requests at the root.

@@ -8,6 +8,7 @@ import (
 )
 
 func TestEnvironmentCRUDAndSecretRoundTrip(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "opencollection.yml"), []byte("opencollection: 1.0.0\ninfo:\n  name: env\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -51,6 +52,10 @@ vars:
 	}
 	if !strings.Contains(string(main), "keep-me") {
 		t.Errorf("unknown field lost: %s", main)
+	}
+	sec, _ := os.ReadFile(filepath.Join(envDir, "dev.secrets.yml"))
+	if !strings.Contains(string(sec), "seal:v1:") || strings.Contains(string(sec), "secret-value") {
+		t.Errorf("secret not sealed: %s", sec)
 	}
 	back, err := loadCollection(dir)
 	if err != nil {
