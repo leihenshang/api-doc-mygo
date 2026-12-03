@@ -1,0 +1,172 @@
+# AGENTS.md
+
+给 AI 编码助手的项目约定。改代码前先读本文件；涉及 MyGo 原生 UI 时，再读
+[`.agents/skills/mygo-maintenance/SKILL.md`](.agents/skills/mygo-maintenance/SKILL.md)
+（见「上游资料与 skills」）。
+
+## 项目是什么
+
+`api-doc-mygo` 是 api-doc-go 桌面客户端的 **MyGo 原生 UI 验证版**：界面全部由
+`github.com/egoist/mygo` 的 `ui` 包（纯 Go、GPU 绘制、无 webview）重写，读取与桌面客户端
+**同一套集合目录**（`opencollection.yml` + `folder.yml` + 请求 `.yml` + `environments/*.yml`
++ `docs/*.md`），并真实发送 HTTP 请求。
+
+- 独立 module（`module api-doc-mygo`），**刻意不 import `api-doc-go-share`**：集合文件结构在
+  `collection.go` / `docs.go` 里手工镜像，保证这个验证 app 零内部依赖、可单独 `go run`。
+- 目的不是做完整客户端，而是验证 mygo 能否承载这套界面：集合树、九分段请求编辑器、
+  `{{var}}` 替换、真实发送、断言、JSON 响应查看、MD 文档编辑、托盘与无边框标题栏。
+- 没有集合启动是**正常路径**：`demoCollection()` + 内置 Mock 保证窗口有内容可画，不要改成报错退出。
+
+## 上游资料与 skills（先查再猜 API）
+
+| 资料 | 位置 |
+|---|---|
+| MyGo 仓库 | https://github.com/egoist/mygo |
+| MyGo 本地源码（权威） | `../mygo`（相对本仓库的兄弟目录） |
+| **MyGo 示例目录** | `../mygo/examples` |
+| 英文文档 | `../mygo/docs/`：`architecture.md` 必读；`ui/` 下 89 个 md（README + 各组件文档）；`ui/testing.md` 讲 `ui.Tester` |
+| 中文文档 | `../mygo/docs-zh/`（不含 `architecture.md`，其余基本对应） |
+| 组件源码 | `../mygo/ui/`；`go doc github.com/egoist/mygo/ui` 是权威清单，里面没有的符号就是不存在 |
+| 技能 | 本仓库 `.agents/skills/mygo-maintenance/SKILL.md`、`.agents/skills/mygo-native-modules/SKILL.md` |
+
+示例目录里与本项目最贴近的几个（路径均在上面的 `../mygo/examples/` 下）：
+
+- `gallery`：原生 UI 组件巡览（`cd ../mygo && go run ./examples/gallery`）
+- `code-editor`：代码编辑器与 diff（本项目的 URL 高亮、MD 源码模式都用 `ui/editor`）
+- `documents`：文档类应用骨架；`notes`、`markdown-chat`、`text-buffer`
+- `tabs`、`context-menu`、`drag-drop`、`clipboard`、`frameless`、`menubar-native`、`todo`
+
+### skills 与 doc 的现状（已确认）
+
+- **有 skills**：`.agents/skills/` 下两个，各有 `SKILL.md` 与 `agents/openai.yaml`。
+  `mygo-maintenance` 讲 UI 生命周期/身份绑定/线程/`ui.NewTester`/`go tool mygo vet`/升级迁移；
+  `mygo-native-modules` 讲 Swift、Kotlin、Rust、Zig 原生模块——**本项目目前没有 `_native.go`
+  或 `swift/`、`kotlin/`、`rust/`、`zig/` 目录，暂不涉及**，但保留技能不要删。
+  这两个技能是上游 mygo 随版本拷贝进来的，**不要就地改**；升 mygo 后重新拷贝。
+- **本仓库没有 `doc/` 目录**：当前事实来源是代码注释、测试和本文件。需要留设计记录时，按兄弟仓库
+  惯例新建 `doc/`（`规范/ 设计/ 踩坑/ 测试记录/`），**不要为一次性调查新建 md**。
+- `../mygo/docs`、`../mygo/docs-zh` 是上游仓库内容，只读参考，不要复制进本仓库。
+- `.mygo/dev/` 是 `go tool mygo dev` 的构建产物（已 gitignore），不要提交。
+
+## 常用命令
+
+```bash
+# 若 go 不在 PATH，先把 Go 的 bin 目录加进 PATH
+
+go build ./... && go vet ./... && go test ./...
+gofmt -l .                      # 应为空；格式化用 gofmt -w .
+go tool mygo vet .              # 检查存进结构体的 build 值、goroutine 捕获（go.mod 里已 pin tool）
+go tool mygo dev .              # 热重载开发窗口，产物在 .mygo/dev/<os>-<arch>/
+go tool mygo build .            # 打包到 build/
+go test -race ./...             # 改动共享状态（app/tab）时
+
+# 只跑界面/文档相关用例
+go test -run 'TestView|TestDoc|TestURL|TestMD' ./...
+```
+
+父目录 `../go.work`（相对本仓库）**已包含本模块**，工作区模式下
+`go build ./...` 正常；只想验证「本模块能独立构建」时加 `GOWORK=off`。
+
+## 文件地图
+
+| 文件 | 职责 |
+|---|---|
+| `main.go` | 命令行参数、窗口选项（含 `-titlebar hidden` 的顶栏融合）、菜单、启动 Mock 与托盘 |
+| `app.go` | `app` 状态；打开/关闭页签、发送、保存、另存为、主题、分栏；根视图 `view` |
+| `model.go` | `KV` / `Field` / `Assertion` / `Request` / `mdDoc` / `folder` / `collection` / `result` / `tab` |
+| `collection.go` | 集合 YAML 的读取与写回（**请求落盘的唯一入口**） |
+| `client.go` | `{{var}}` 替换、真实 HTTP 发送、认证、断言求值（不碰 UI，可跑在 goroutine） |
+| `docs.go` | `.md` frontmatter 解析、新建、保存、挂到内存树 |
+| `mock.go` | 内置示例集合 `demoCollection()` + `127.0.0.1:2027` 的本地 Mock 服务 |
+| `view_tree.go` | 集合树（`ui.TreeBase` 自定义行）、右键/⋯ 菜单、系统目录选择 |
+| `view_request.go` | 九分段请求编辑器、变量 chips、URL 高亮入口 |
+| `view_response.go` | 响应三段（正文/响应头/断言）、JSON 高亮展示 |
+| `dialogs.go` | 环境、历史、打开集合、另存为、新建文档、查找、关于、快捷键弹窗 |
+| `mdeditor.go` | 富文本 / 源码 / 预览三模式（独立实验窗口 + 文档页签内嵌） |
+| `urlhighlight.go` | 用 `ui/editor` 实现 `{{var}}` 行内高亮、hover 显示值与来源 |
+| `jsonview.go` | JSON 缩进 + 按主题缓存两套着色 span |
+| `fields.go` | 请求体 JSON → 字段表（`a.b`、`a[].b`） |
+| `iconbutton.go` | SVG 图标按钮（不依赖系统字体里的符号） |
+| `native_experiment.go` | SVG→PNG 栅格化、窗口/托盘图标、退出清理 |
+| `*_test.go` | 行为测试 + `ui.NewTester` 界面测试 + 磁盘 round-trip |
+
+数据流：`main` → `app`（唯一状态容器）→ 各 `view_*` 绘制；`collection.go` 只负责磁盘 ↔ 模型；
+`client.go` 只负责请求与断言。**不要新增层**，这个仓库就是单包 `main`。
+
+## 硬规则（违反会 panic、丢数据或返工）
+
+1. **文档页签的 `tab.Req` 是 nil**。所有 HTTP 入口必须走 `activeRequestTab()`（`send`、
+   `saveAs` 已如此），不要直接 `activeTab().Req`，否则打开文档后点请求会崩。
+2. **绘制函数每帧重建**：`ui.Element`、`TreeItemParts`、各种 `Parts` 都只能在当前这一遍构建里用。
+   跨帧只存 `app`/`tab` 字段、`ui.Handle`、`ui.Context.Services()`；需要跨帧身份用
+   `c.Key(...)`（同一父级内唯一）或 `.Bind(&handle)`。
+3. **线程**：状态只在主线程改。发送在 goroutine，结果经 `a.win.Update(...)` 回到主线程；
+   `a.win == nil`（`ui.Tester` 无窗口）时必须**内联执行**，否则测试观察不到结果。
+4. **树键必须唯一**：现在用 `"col:"+col.Name`、`"folder:"+f.Path`。两个根出现**同名集合**或
+   **同名相对路径**时会重键（参考 viva 版用 `dirKey(rootDir, …)` 带上根目录）。新增树节点请把
+   根目录纳入键，并保持 `a.treeOpen` 的键与行键一致。
+5. **落盘格式只有一个真源**：`collection.go` 的 `requestFile`（`http` / `body.fields` / `auth` /
+   `vars.pre` / `script` / `assert` / `docs` / `settings`）与 `docs.go` 的 frontmatter
+   （固定 `uid` / `name` / `seq`）。**改字段必须同时改读与写**，并补 round-trip 测试。
+6. **文档保存前先同步当前模式**：`Md.currentSource()`（源码模式取 buffer、富文本脏时取
+   `Markdown()`）；文件名过 `safeFileName`，并拒绝 `/ \ : * ? " < > |`。保存位置默认 `docs/`，
+   `"."` 表示集合根。
+7. **环境变量编辑只在内存**：`environment.set/remove` 没有写盘，「刷新集合」会重新加载并丢弃。
+   不要声称它持久化，也不要在 `.secrets.yml` 上做写操作（只读合入）。
+8. **发送侧限制**：响应最多读 1 MiB；`body.type=json` 发送前必须能通过 `json.Valid`；超时默认
+   20s；`insecureSsl` 只复制本次请求的 transport，不改全局。
+9. **图标不要用字体符号**（`×`、`⋯` 在部分系统是豆腐块）：界面用 `ui.Icon` +
+   `ui.MustParseSVG`；窗口/托盘图标必须 PNG，走 `appIconPNG` 栅格化，并清理 SVG 的
+   `<!DOCTYPE>` 与编辑器属性（`t=`、`p-id=`）。
+10. **交互元素要有 `Label(...)`**：它既是无障碍名称，也是 `ui.Tester` 的查找键
+    （测试里 `tt.Click("发送")` 就靠这个）。
+11. **已知不一致**：快捷键弹窗写了 `Ctrl/Cmd+F 查找响应`，但 `app.view` 只绑定了
+    `Cmd|Shift+Enter` 与 `Cmd+S`，查找只有按钮入口。要么补绑定、要么改文案，不要两边都留着。
+12. **不要新增第三方依赖**（`yaml.v3` 已在用；uid 用 FNV 自制），也不要引入对
+    `api-doc-go-share` 的引用——那会破坏「独立可运行」这个前提。
+
+## 集合目录格式（外部契约，改动要同步文档）
+
+```text
+<root>/opencollection.yml            info.name + opencollection 版本（缺这个文件即不是集合）
+<root>/folder.yml                    根目录显示名（可选）
+<root>/<分组>/folder.yml             info.name / info.type=folder / info.seq
+<root>/<分组>/<请求>.yml             info.name / type=http / seq，加上 http、auth、
+                                     vars.pre-request、script、assert、docs、settings
+<root>/environments/<env>.yml        vars[]（name / value / description / enabled）
+<root>/environments/<env>.secrets.yml  secrets{name: value}（加载时合入环境，不写回）
+<root>/docs/*.md                     文档（frontmatter uid/name/seq + 正文）
+<root>/assets/                       跳过，不当作分组
+```
+
+`loadCollection` 只接受 `info.type` 为空或 `http` 的请求文件；`.md` 是文档，其余 `.yml` 才按请求尝试。
+
+## 测试约定
+
+- 三层：行为（`send`/`resolve`/`loadCollection`）、UI（`ui.NewTester` + `Click`/`Type`/`RightClick`）、
+  磁盘 round-trip（`t.TempDir()` 写盘 → 重载断言）。
+- UI 断言前先 `tt.Frame()`；`tt.Find`/`tt.Click` 用的是 `Label` 文案，改文案会连带改测试。
+- 发送测试用 `httptest` 或 `newMockServer("127.0.0.1:0")`，**不要绑固定 2027**（本机可能已被占用）。
+- 主题/颜色相关改动要同时覆盖 light 与 dark（参考 `theme_test.go`）。
+- 改完跑 `gofmt -l .`、`go vet ./...`、`go test ./...`、`go tool mygo vet .`。
+- 真窗口（托盘、无边框拖动、窗口图标、GPU 观感）**只在用户明确要求时**验证，并如实说明
+  验到哪一步：单测 / 无头 Tester / 真窗口，三者不要混着说。
+
+## 与其它仓库的关系
+
+| 仓库 | 关系 |
+|---|---|
+| `api-doc-go` | 服务端 + Web 前端，集合格式的最终定义方 |
+| `api-doc-go-client` | Wails 桌面客户端，本项目的对照基线 |
+| `api-doc-go-viva` | Viva 原生 GPU 绘制验证版，树键/滚动/弹窗规范可互相参考 |
+| `api-doc-go-share` | 共享集合读写与发送逻辑；**本项目故意不依赖**，只对齐格式 |
+| `mygo` | 上游框架，v0.11.1（见 `go.mod`），源码、示例与文档在 `../mygo` |
+
+## 提交前检查清单
+
+1. `gofmt -l .` 为空；
+2. `go build ./... && go vet ./... && go test ./...` 通过；
+3. `go tool mygo vet .` 无告警；
+4. 新增交互有 `Label` 与至少一条测试；
+5. 没有提交 `.mygo/`、`build/`、`api-doc-mygo` 二进制、临时集合或截图；
+6. 只改了 README/AGENTS 之外的代码时，确认没有顺手改 `.agents/skills`（上游只读拷贝）。
