@@ -113,6 +113,11 @@ func loadCollection(dir string) (*collection, error) {
 		name = filepath.Base(abs)
 	}
 	c := &collection{Name: name, Dir: abs, Envs: map[string]*environment{}}
+	c.Binding = loadSyncBinding(abs)
+	// A missing version means a file from before the field existed: it is
+	// 1.0.0 by definition. A newer major still loads, with a warning, because
+	// unknown fields are preserved and refusing to open would hide the data.
+	c.Version, c.VersionWarning = explorer.CheckManifestVersion(mf)
 	if mf.Defaults != nil {
 		c.DefaultHeaders = toKVs(mf.Defaults.Headers)
 		if a := mf.Defaults.Auth; a != nil {

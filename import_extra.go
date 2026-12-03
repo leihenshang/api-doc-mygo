@@ -336,18 +336,14 @@ func normalizeImportedPackage(dest, name string) error {
 	mf := &explorer.Manifest{OpenCollection: "1.0.0"}
 	mf.Info.Name = name
 	mf.Meta.UID = newPackageUID("collection")
-	b, err := mf.Encode("1.0.0")
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(dest, "opencollection.yml"), b, 0o644); err != nil {
+	if err := explorer.WriteManifest(filepath.Join(dest, "opencollection.yml"), mf, "1.0.0"); err != nil {
 		return err
 	}
 	docsDir := filepath.Join(dest, "docs")
 	if err := os.MkdirAll(docsDir, 0o755); err != nil {
 		return err
 	}
-	err = filepath.Walk(dest, func(path string, info os.FileInfo, err error) error {
+	err := filepath.Walk(dest, func(path string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() {
 			return err
 		}

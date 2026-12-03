@@ -26,6 +26,22 @@ type historyEntry struct {
 	Error       string    `json:"error,omitempty"`
 	ContentType string    `json:"contentType,omitempty"`
 	Body        string    `json:"body,omitempty"`
+
+	// Root/RootName isolate history per collection root; ReqID/ReqName make a
+	// row jump back to the saved request. Old files lack them, and such rows
+	// are shown under every root because their origin is unknown.
+	Root     string `json:"root,omitempty"`
+	RootName string `json:"rootName,omitempty"`
+	ReqID    string `json:"reqId,omitempty"`
+	ReqName  string `json:"reqName,omitempty"`
+
+	// Snapshot of the response envelope, so the detail pane can show what was
+	// received without replaying the request.
+	Headers   []KV   `json:"headers,omitempty"`
+	Proto     string `json:"proto,omitempty"`
+	TLS       string `json:"tls,omitempty"`
+	Truncated bool   `json:"truncated,omitempty"`
+	Binary    bool   `json:"binary,omitempty"`
 }
 
 func historyFile() (string, error) {
@@ -59,6 +75,9 @@ func loadHistoryFile() []*result {
 			URL: e.URL, Method: e.Method, At: e.At, Passed: e.Passed,
 			Failed: e.Failed, ContentType: e.ContentType, Body: e.Body,
 			Duration: time.Duration(e.DurationMs) * time.Millisecond,
+			Root:     e.Root, RootName: e.RootName, ReqID: e.ReqID, ReqName: e.ReqName,
+			Headers: e.Headers, Proto: e.Proto, TLS: e.TLS,
+			Truncated: e.Truncated, Binary: e.Binary,
 		}
 		if e.Error != "" {
 			r.Err = errors.New(e.Error)
@@ -88,6 +107,9 @@ func saveHistoryFile(rows []*result) error {
 			Status: r.Status, StatusText: r.StatusText, DurationMs: r.Duration.Milliseconds(),
 			Size: r.Size, URL: r.URL, Method: r.Method, At: r.At, Passed: r.Passed,
 			Failed: r.Failed, ContentType: r.ContentType, Body: r.Body,
+			Root: r.Root, RootName: r.RootName, ReqID: r.ReqID, ReqName: r.ReqName,
+			Headers: r.Headers, Proto: r.Proto, TLS: r.TLS,
+			Truncated: r.Truncated, Binary: r.Binary,
 		}
 		if r.Err != nil {
 			e.Error = r.Err.Error()
@@ -128,18 +150,76 @@ func (a *app) clearHistory() {
 	a.setStatus("已清空请求历史", false)
 }
 
+// currentRoot is the directory of the collection the history pane is scoped
+// to; the built-in demo collection has none, so its rows stay unscoped.
+func (a *app) currentRoot() string {
+	if col := a.currentCollection(); col != nil {
+		return col.Dir
+	}
+	return ""
+}
+
+// collectionNameByDir maps a root directory back to its display name.
+func (a *app) collectionNameByDir(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	for _, col := range a.collections {
+		if col.Dir == dir {
+			return col.Name
+		}
+	}
+	return ""
+}
+
+// historyInRoot reports whether a row belongs in the current root's list.
+// Rows written before roots were recorded (empty Root) are kept everywhere,
+// because their origin cannot be proven either way.
+func (a *app) historyInRoot(h *result, root string) bool {
+	if h == nil || a.historyAllRoots {
+		return true
+	}
+	if h.Root == "" || root == "" {
+		return true
+	}
+	return h.Root == root
+}
+
+// historyMatches filters by root first, then by the text box. The text box
+// also matches the root name, so "云端" finds rows from that root even when
+// the URL says nothing about it.
 func (a *app) historyMatches(filter string) []*result {
 	filter = strings.ToLower(strings.TrimSpace(filter))
-	if filter == "" {
-		return a.history
-	}
+	root := a.currentRoot()
 	out := make([]*result, 0, len(a.history))
 	for _, h := range a.history {
-		if strings.Contains(strings.ToLower(h.Method+" "+h.URL), filter) || fmt.Sprint(h.Status) == filter {
+		if !a.historyInRoot(h, root) {
+			continue
+		}
+		if filter == "" {
+			out = append(out, h)
+			continue
+		}
+		hay := strings.ToLower(h.Method + " " + h.URL + " " + h.RootName + " " + h.ReqName)
+		if strings.Contains(hay, filter) || fmt.Sprint(h.Status) == filter {
 			out = append(out, h)
 		}
 	}
 	return out
+}
+
+// historyRootLabel is the scope shown above the list.
+func (a *app) historyRootLabel() string {
+	if a.historyAllRoots {
+		return "全部根"
+	}
+	if col := a.currentCollection(); col != nil {
+		if col.Dir == "" {
+			return "内置示例（无根目录）"
+		}
+		return col.Name
+	}
+	return "未打开集合"
 }
 
 // reopenHistory puts a history item's method and URL into a fresh scratch
@@ -150,6 +230,7 @@ func (a *app) reopenHistory(h *result) {
 	}
 	r := newRequest()
 	r.Method, r.URL = h.Method, h.URL
+	r.Root = h.Root
 	r.Name = "历史 " + h.Method + " " + h.URL
 	a.seq++
 	a.tabs = append(a.tabs, &tab{Req: r, Seq: a.seq, splitSet: true, splitVertical: a.splitVertical, panePercent: a.panePercent, paneVertical: a.paneVertical})
@@ -157,4 +238,42 @@ func (a *app) reopenHistory(h *result) {
 	a.active = len(a.tabs) - 1
 	a.historyOpen = false
 	a.setStatus("已从历史新建请求", false)
+}
+
+// locateHistoryRequest jumps from a history row to the saved request that
+// produced it: switch to its root, select it in the tree and open its tab.
+// It reports false when the request was deleted or renamed away, so the
+// caller can fall back to reopening a scratch copy.
+func (a *app) locateHistoryRequest(h *result) bool {
+	if h == nil || h.ReqID == "" {
+		return false
+	}
+	target := -1
+	for i, col := range a.collections {
+		if h.Root != "" && col.Dir != h.Root {
+			continue
+		}
+		if h.Root == "" && findRequest(col, h.ReqID) == nil {
+			continue
+		}
+		if findRequest(col, h.ReqID) != nil {
+			target = i
+			break
+		}
+	}
+	if target < 0 {
+		return false
+	}
+	if target != a.activeCol {
+		a.setActiveCollection(target)
+	}
+	col := a.collections[target]
+	r := findRequest(col, h.ReqID)
+	if r == nil {
+		return false
+	}
+	a.historyOpen = false
+	a.openRequest(r)
+	a.setStatus("已定位到 "+col.Name+" · "+displayName(r), false)
+	return true
 }

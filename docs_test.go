@@ -239,6 +239,14 @@ func TestViewClickRequestWithDocTabPresent(t *testing.T) {
 	a.openDoc(&mdDoc{ID: "tmp-doc", Name: "说明"})
 
 	tt := ui.NewTester(a.view, 1120, 760)
+	// Roots start folded; expand the demo root and its folder, then click the
+	// request the way a user would.
+	if err := tt.Click("集合行 示例集合"); err != nil {
+		t.Fatalf("expand demo root: %v", err)
+	}
+	if err := tt.Click("分组行 用户中心"); err != nil {
+		t.Fatalf("expand demo folder: %v", err)
+	}
 	if err := tt.Click("用户列表"); err != nil {
 		t.Fatalf("click request in tree: %v", err)
 	}

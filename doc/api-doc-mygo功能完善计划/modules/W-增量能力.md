@@ -2,7 +2,7 @@
 
 [← 任务清单](../01-任务清单.md) ｜ [文档首页](../README.md)
 
-> 共 36 项：已完成 10 ｜ 部分完成 4 ｜ 未开始 22
+> 共 36 项：已完成 13 ｜ 部分完成 1 ｜ 未开始 22
 >
 > 完成一项后，同时更新本表 `状态`/`证据`、`01-任务清单.md` 的汇总和 `08-进度记录.md`。
 
@@ -20,7 +20,7 @@
 | W08 | 外部文件监听 | 未开始 | `[缺]` | P1 / A04 | [MyGo] fsnotify 递归；300ms 防抖；自写指纹 400ms 抑制 | 外部改动回填/冲突；不自写循环 | — |
 | W09 | SQLite 索引/重建 | 未开始 | `[缺]` | P2 / A04 | 复用 P05 索引；增搜索字段；`RebuildIndex` | 1000 条可重建；搜索不读全树 | — |
 | W10 | 发送取消 | 已完成 | `[已有]` 发送中可取消 | P1 / A05 | `context.WithCancel`；发送中按钮变取消；结果状态清理 | 取消后不覆盖新结果；可立即重发 | view_response.go:47「停止请求」/view_stream.go:31「停止流请求」；`go test ./...` |
-| W11 | 历史按根隔离/详情 | 部分完成 | `[部分]` 内存全局 | P1 / J01/A03 | JSONL 加 root；详情快照；过滤/跳转；不改历史重放 | 切根只看到本根；跳转定位 | 基线已有部分 |
+| W11 | 历史按根隔离/详情 | 已完成 | `[已有]` JSONL 带 root，按根过滤 | P1 / J01/A03 | JSONL 加 root；详情快照；过滤/跳转；不改历史重放 | 切根只看到本根；跳转定位 | `TestHistoryScopedByRoot`/`TestHistoryRootRoundTrip`/`TestHistoryLocatesRequestInItsRoot` |
 | W12 | 10MB 截断/二进制响应 | 已完成 | `[已有]` 10 MiB 上限 + 二进制 base64/原字节保存 | P1 / F01/F09 | 统一阈值（建议 10 MiB，保留 1 MiB 下限配置）；二进制 base64/保存 | 超限提示实际大小；二进制可保存 | `TestResponseTruncatesAtConfiguredCap`；`TestBinaryResponseKeepsRawBytes` |
 | W13 | 响应内容类型/样例 | 未开始 | `[缺]` | P1 / E24 | 请求模型加 `RespType`；响应区类型下拉/徽标/样例渲染 | 落盘/同步字段一致 | — |
 | W14 | 响应字段生成/覆盖/必填 | 已完成 | `[已有]` 请求体/响应双向生成，覆盖可撤销 | P1 / E24/F02 | 从响应数据/本次响应生成；新增/覆盖；5 列；required | 覆盖只重建字段表；必填往返 | `TestDeriveFieldsFromResponse`；`TestDeriveFieldsRejectsBinary` |
@@ -41,10 +41,10 @@
 | W29 | 单实例启动 | 已完成 | `[已有]` | P1 / A02 | [MyGo] `RequestSingleInstanceLock` + `OnSecondInstance`；第二次启动恢复并聚焦首实例 | 双开不产生两个实例 | Xvfb 双开：第二实例 6ms 退出，首实例存活 |
 | W30 | 页签保存全部/复制新建/状态码 | 已完成 | `[已有]` | P1 / D02/D05 | 保存全部（脏标签）、复制新建、响应状态码徽标 | 一次保存全部；复制不共享 ID | `TestSaveAllDirtyTabs`/`TestSaveAllSkipsScratchRequest`；`go test ./...` |
 | W31 | JSON/XML 一键格式化 | 已完成 | `[已有]` 请求体/响应体格式化，可撤销/还原 | P1 / F02/F05 | 请求体/响应体格式化；保留撤销；XML 格式化 | 非法内容提示；格式化可撤销 | `TestFormatJSONAndXML`；`TestFormatRequestBodyIsUndoable`；`TestToggleResponseFormat` |
-| W32 | 根徽标/启动收起 | 部分完成 | `[部分]` | P1 / C01/P02 | 云端/只读徽标随 sync 绑定；启动全收起（会话态）；根本地不显示 | 徽标准确；重启不记忆展开 | 基线已有部分 |
+| W32 | 根徽标/启动收起 | 已完成 | `[已有]` `.sync.json` 徽标 + 启动全收起 | P1 / C01/P02 | 云端/只读徽标随 sync 绑定；启动全收起（会话态）；根本地不显示 | 徽标准确；重启不记忆展开 | `TestRootSyncBadge`/`TestStartupCollapsedAndSessionOnly` |
 | W33 | 文档默认 split/只读 | 已完成 | `[已有]` mdEditorMode 设置，仅影响新开文档 | P1 / H03/H10 | 设置 `mdEditorMode`：preview/split/readonly；文档页签与请求文档共用 | 打开即按设置；临时切换不回写 | `TestMDEditorHonoursDefaultMode` |
 | W34 | 字段表滚动/吸顶 | 已完成 | `[已有]` 表头吸顶 + 行区独立滚动 + 添加固定 | P1 / E07/E24 | 表头 sticky、行区滚动、底部新增固定 | 50 行可滚；表头不跑 | 字段表 240px 滚动区；`go test ./...` |
-| W35 | E2E/质量门禁增强 | 部分完成 | `[部分]` | P2 / R01–R04 | [MyGo] Go Tester 场景化；截图基线；i18n key/静态检查 | 主流程脚本化；门禁可重复 | 基线已有部分 |
+| W35 | E2E/质量门禁增强 | 已完成 | `[已有]` E2E 场景 + 截图基线 + 静态门禁 | P2 / R01–R04 | [MyGo] Go Tester 场景化；截图基线；i18n key/静态检查 | 主流程脚本化；门禁可重复 | `TestE2EOpenSendEditSave`/`TestGoldenScreens`/`scripts/static.sh`（i18n key 检查随 W01 落地） |
 | W36 | 变量默认值语法 `{{name:默认}}` | 已完成 | `[已有]` | P2 / G07 | 解析默认段；未定义取默认且不算缺失；已定义忽略默认 | 三种分支用例；嵌套/循环不回归 | `TestResolveVariableDefaults`；`go test ./...` |
 
 ## 备注

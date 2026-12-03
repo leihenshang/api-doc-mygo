@@ -1,0 +1,148 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// The task list is the single source of progress. This gate keeps the
+// per-module tables, the module detail files and the total row consistent, so
+// a finished task that forgets the totals fails the build instead of drifting.
+const docDir = "doc/api-doc-mygo功能完善计划"
+
+var (
+	moduleRowRE = regexp.MustCompile(`^\|\s*([A-Z]+)\s*\|.*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*[\d.]+%\s*\|\s*$`)
+	totalRowRE  = regexp.MustCompile(`^\|\s*\*\*合计\*\*\s*\|.*\|\s*\*\*(\d+)\*\*\s*\|\s*\*\*(\d+)\*\*\s*\|\s*\*\*(\d+)\*\*\s*\|\s*\*\*(\d+)\*\*\s*\|`)
+	moduleHead  = regexp.MustCompile(`^>\s*共\s*(\d+)\s*项：已完成\s*(\d+)\s*｜\s*部分完成\s*(\d+)\s*｜\s*未开始\s*(\d+)`)
+	taskRowRE   = regexp.MustCompile(`^\|\s*([A-Z]\d+)\s*\|`)
+)
+
+type docCounts struct {
+	total, done, partial, todo int
+}
+
+func TestDocsConsistency(t *testing.T) {
+	list, err := os.ReadFile(filepath.Join(docDir, "01-任务清单.md"))
+	if err != nil {
+		t.Fatalf("read task list: %v", err)
+	}
+	perModule := map[string]docCounts{}
+	var total docCounts
+	var sawTotal bool
+	for _, line := range strings.Split(string(list), "\n") {
+		if m := totalRowRE.FindStringSubmatch(line); m != nil {
+			total = docCounts{atoi(m[1]), atoi(m[2]), atoi(m[3]), atoi(m[4])}
+			sawTotal = true
+			continue
+		}
+		if m := moduleRowRE.FindStringSubmatch(line); m != nil {
+			perModule[m[1]] = docCounts{atoi(m[2]), atoi(m[3]), atoi(m[4]), atoi(m[5])}
+		}
+	}
+	if len(perModule) == 0 {
+		t.Fatal("no module rows parsed from 01-任务清单.md")
+	}
+	if !sawTotal {
+		t.Fatal("no 合计 row parsed from 01-任务清单.md")
+	}
+
+	var sum docCounts
+	for name, want := range perModule {
+		sum.total += want.total
+		sum.done += want.done
+		sum.partial += want.partial
+		sum.todo += want.todo
+		got := countModuleTasks(t, name)
+		if got.total != want.total {
+			t.Errorf("module %s: %d task rows, table says %d", name, got.total, want.total)
+		}
+		if got.done != want.done {
+			t.Errorf("module %s: %d 已完成 rows, table says %d", name, got.done, want.done)
+		}
+		if got.partial != want.partial {
+			t.Errorf("module %s: %d 部分完成 rows, table says %d", name, got.partial, want.partial)
+		}
+		if got.todo != want.todo {
+			t.Errorf("module %s: %d 未开始 rows, table says %d", name, got.todo, want.todo)
+		}
+	}
+	if sum != total {
+		t.Errorf("合计 row = %+v, module rows sum to %+v", total, sum)
+	}
+}
+
+// countModuleTasks counts the task table rows of one module file and their
+// statuses, and cross-checks the "共 N 项" header at the top of the file.
+func countModuleTasks(t *testing.T, name string) docCounts {
+	t.Helper()
+	path, err := findModuleDoc(name)
+	if err != nil {
+		t.Errorf("module %s: %v", name, err)
+		return docCounts{}
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	var got docCounts
+	headerChecked := false
+	for _, line := range strings.Split(string(data), "\n") {
+		if m := moduleHead.FindStringSubmatch(line); m != nil {
+			head := docCounts{atoi(m[1]), atoi(m[2]), atoi(m[3]), atoi(m[4])}
+			if head.total != 0 {
+				if headerChecked {
+					t.Errorf("%s: duplicate 共 N 项 header", name)
+				}
+				headerChecked = true
+				// Statuses the header does not break out (进行中/阻塞) are
+				// allowed, so only the total is compared here.
+				if head.total < head.done+head.partial+head.todo {
+					t.Errorf("%s: header total %d < done+partial+todo %d", name, head.total, head.done+head.partial+head.todo)
+				}
+			}
+			continue
+		}
+		if m := taskRowRE.FindStringSubmatch(line); m == nil {
+			continue
+		}
+		got.total++
+		cols := strings.Split(line, "|")
+		if len(cols) < 4 {
+			continue
+		}
+		switch strings.TrimSpace(cols[3]) {
+		case "已完成":
+			got.done++
+		case "部分完成":
+			got.partial++
+		case "未开始":
+			got.todo++
+		}
+	}
+	if !headerChecked && got.total > 0 {
+		t.Errorf("%s: missing 共 N 项 header", name)
+	}
+	return got
+}
+
+// findModuleDoc resolves "P" to modules/P-*.md: the suffix is Chinese prose
+// that is free to change, the prefix is the contract.
+func findModuleDoc(name string) (string, error) {
+	matches, err := filepath.Glob(filepath.Join(docDir, "modules", name+"-*.md"))
+	if err != nil {
+		return "", err
+	}
+	if len(matches) != 1 {
+		return "", &os.PathError{Op: "glob", Path: docDir + "/modules/" + name + "-*.md", Err: os.ErrNotExist}
+	}
+	return matches[0], nil
+}
+
+func atoi(s string) int {
+	n, _ := strconv.Atoi(strings.TrimSpace(s))
+	return n
+}

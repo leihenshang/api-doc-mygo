@@ -180,6 +180,13 @@ type collection struct {
 	EnvOrder       []string
 	SortMode       int // 0 disk, 1 name asc, 2 name desc
 	Filter         string
+	// Binding is the .sync.json attachment of this root; zero value is local
+	// and shows no badge in the tree.
+	Binding syncBinding
+	// Version is the effective opencollection format version, and
+	// VersionWarning is set when the file needs a newer build.
+	Version        string
+	VersionWarning string
 }
 
 // result is the outcome of one send, kept for the response pane and history.
@@ -208,6 +215,14 @@ type result struct {
 	Code        string   // gRPC status code
 	Messages    []string // server-stream messages
 	Stream      bool
+
+	// Root/RootName/ReqID/ReqName identify what produced the result. History
+	// is written to one file for every root, so each row must carry its root
+	// to keep switching roots from showing another root's traffic.
+	Root     string
+	RootName string
+	ReqID    string
+	ReqName  string
 }
 
 // tab is one open item: either a request (Req) or a markdown document (Doc).

@@ -195,7 +195,7 @@ func (a *app) urlInput(c *ui.Context, tab *tab) {
 	h.state.OnCompletion = func(r editor.CompletionRequest) { h.showCompletions(a, tab, r) }
 	h.applyTheme(c, a, tab)
 	t := c.Theme()
-	ui.Box(c).Grow(1).MinWidth(0).Padding(4, 8).Background(t.Surface).Radius(6).Children(func() {
+	ui.Box(c).Grow(1).MinWidth(0).Padding(4, 8).Background(t.Surface).Radius(6).Label("请求地址行").Children(func() {
 		editor.View(c, h.state).Grow(1).FillWidth()
 	})
 }

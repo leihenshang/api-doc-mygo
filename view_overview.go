@@ -37,6 +37,16 @@ func (a *app) overviewPane(c *ui.Context) {
 			infoBox(c, "字段映射", "0 条；字段字典同步在 P 系列接入")
 			infoBox(c, "同步", "未绑定；绑定后在这里显示最近同步状态")
 		})
+		if col.VersionWarning != "" {
+			ui.Spacer(c).Height(10)
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(8, 10).
+				Background(t.Danger.Alpha(0.08)).Border(1, t.Danger.Alpha(0.35)).Radius(appControlRadius).Children(func() {
+				ui.Text(c, col.VersionWarning).FontSize(11).TextColor(t.Danger).Grow(1)
+			})
+		} else if col.Version != "" && col.Version != "1.0.0" {
+			ui.Spacer(c).Height(10)
+			ui.Text(c, "集合格式版本 "+col.Version).FontSize(10.5).TextColor(t.TextMuted)
+		}
 	})
 }
 

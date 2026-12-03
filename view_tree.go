@@ -130,6 +130,19 @@ func treeIconButton(c *ui.Context, icon *ui.SVG, label string) ui.Element {
 	return b
 }
 
+// syncBadgeChip is the small pill next to a synced root: accent for a cloud
+// root, muted for a read-only mirror. Local roots show nothing at all.
+func syncBadgeChip(c *ui.Context, label string, readOnly bool) {
+	t := c.Theme()
+	fg := t.Accent
+	if readOnly {
+		fg = t.TextMuted
+	}
+	ui.Row(c).Shrink(0).Padding(0, 5).Background(fg.Alpha(0.12)).Radius(3).Children(func() {
+		ui.Text(c, label).FontSize(9.5).TextColor(fg).SingleLine()
+	})
+}
+
 func collectionKey(col *collection) string {
 	if col == nil {
 		return ""
@@ -159,6 +172,24 @@ func (a *app) branchOpen(key string) bool {
 		return v
 	}
 	return true
+}
+
+// collapseAtStartup folds every root and folder before the first frame. The
+// open state is session-only (treeOpen is never written to the session file),
+// so a relaunch always starts folded; expanding is a deliberate act.
+func (a *app) collapseAtStartup() {
+	a.treeOpen = map[string]bool{}
+	for _, col := range a.collections {
+		a.treeOpen[collectionKey(col)] = false
+		var walk func([]*folder)
+		walk = func(folders []*folder) {
+			for _, f := range folders {
+				a.treeOpen[folderKey(col, f)] = false
+				walk(f.Children)
+			}
+		}
+		walk(col.Folders)
+	}
 }
 
 func (a *app) setBranchOpen(key string, open bool) {
@@ -444,11 +475,20 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 		case len(a.collections) > 1:
 			name.TextColor(t.TextMuted)
 		}
+		if label, ro := syncBadge(col); label != "" {
+			syncBadgeChip(c, label, ro)
+		}
 		ui.Spacer(c).Grow(1)
 		rowMoreButton(c, "集合菜单 "+col.Name, func(m *ui.Menu) { a.collectionMenu(m, col) })
 	})
 	if row.Clicked() {
 		a.setActiveCollection(idx)
+		// Startup folds every root, so a click on the row is the natural way
+		// back in; the chevron still collapses.
+		if !open {
+			open = true
+			a.setBranchOpen(key, true)
+		}
 	}
 	if from, ok := ui.Drop[treeDrag](row); ok {
 		a.moveTreeEntryTo(from, col, "")
@@ -507,6 +547,10 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 	}
 	if from, ok := ui.Drop[treeDrag](row); ok {
 		a.moveTreeEntryTo(from, col, f.Path)
+	}
+	if row.Clicked() {
+		open = !open
+		a.setBranchOpen(key, open)
 	}
 	if !open {
 		return

@@ -60,7 +60,8 @@ func DecodeRequest(data []byte) (*RequestFile, error) {
 	return share.DecodeRequest(normalized)
 }
 
-// WriteRequest encodes a request file, including unknown top-level fields.
+// WriteRequest encodes a request file, including unknown top-level fields and
+// unknown keys nested in blocks this build does not model.
 func WriteRequest(path string, f *RequestFile) error {
 	if f == nil {
 		return fmt.Errorf("request is nil")
@@ -69,7 +70,7 @@ func WriteRequest(path string, f *RequestFile) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0o644)
+	return writePreservingUnknown(path, b, 0o644)
 }
 
 // ReadFolder reads a folder.yml.
@@ -81,7 +82,20 @@ func ReadFolder(path string) (*FolderFile, error) {
 	return share.DecodeFolder(b)
 }
 
-// WriteFolder encodes a folder.yml.
+// WriteManifest encodes opencollection.yml and writes it, keeping nested
+// unknown fields of the file it replaces (top-level ones live in Extra).
+func WriteManifest(path string, m *Manifest, version string) error {
+	if m == nil {
+		return fmt.Errorf("manifest is nil")
+	}
+	b, err := m.Encode(version)
+	if err != nil {
+		return err
+	}
+	return writePreservingUnknown(path, b, 0o644)
+}
+
+// WriteFolder encodes a folder.yml, keeping fields this build does not model.
 func WriteFolder(path string, f *FolderFile) error {
 	if f == nil {
 		return fmt.Errorf("folder is nil")
@@ -90,7 +104,7 @@ func WriteFolder(path string, f *FolderFile) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0o644)
+	return writePreservingUnknown(path, b, 0o644)
 }
 
 // ReadEnv reads one environment file, normalizing omitted enabled flags.
@@ -169,7 +183,7 @@ func WriteEnv(path string, f *EnvFile) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0o644)
+	return writePreservingUnknown(path, b, 0o644)
 }
 
 // WriteSecrets encodes an environment's secret file.
@@ -181,5 +195,5 @@ func WriteSecrets(path string, f *SecretsFile) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0o600)
+	return writePreservingUnknown(path, b, 0o600)
 }

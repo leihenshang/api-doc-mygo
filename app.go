@@ -57,6 +57,7 @@ type app struct {
 	history         []*result
 	historyFilter   string
 	historySelected int
+	historyAllRoots bool // show rows from every root instead of the active one
 	envOpen         bool
 	envKey          string // collection name of the env being edited
 	envDraftName    string
@@ -207,6 +208,9 @@ func newApp(collections []*collection) *app {
 			a.envNames[c.Name] = c.EnvOrder[0]
 		}
 	}
+	// Startup shows roots closed: the first screen stays readable with many
+	// collections open, and the state is never persisted across launches.
+	a.collapseAtStartup()
 	return a
 }
 
@@ -400,6 +404,20 @@ func (a *app) send() {
 	t.sendCancel = cancel
 	seq := t.Seq
 	r := t.Req.clone()
+	// The root is fixed now: the environment and collection defaults used by
+	// this send come from it, even if the user switches roots while it runs.
+	root, rootName := r.Root, ""
+	if col := a.currentCollection(); col != nil {
+		if root == "" {
+			root = col.Dir
+		}
+		if col.Dir == root || root == "" {
+			rootName = col.Name
+		}
+	}
+	if rootName == "" {
+		rootName = a.collectionNameByDir(root)
+	}
 	if r.TimeoutSec <= 0 {
 		r.TimeoutSec = a.prefs.TimeoutSec
 	}
@@ -435,6 +453,10 @@ func (a *app) send() {
 			target := a.tabBySeq(seq)
 			if target == nil {
 				return
+			}
+			if res != nil {
+				res.Root, res.RootName = root, rootName
+				res.ReqID, res.ReqName = r.ID, r.Name
 			}
 			target.Sending = false
 			target.sendCancel = nil

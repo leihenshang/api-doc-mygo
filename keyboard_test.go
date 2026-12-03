@@ -94,6 +94,10 @@ func TestGlobalShortcutsForNewCloseSettingsFind(t *testing.T) {
 func TestTreeRowsHaveAccessibleLabels(t *testing.T) {
 	a := testApp()
 	tt := ui.NewTester(a.view, 1120, 760)
+	// Roots start folded, so expand the demo root before looking for a row.
+	if err := tt.Click("集合行 示例集合"); err != nil {
+		t.Fatal(err)
+	}
 	r := a.collections[0].Requests[0]
 	if _, ok := tt.Find("请求行 " + r.Name); !ok {
 		t.Fatalf("request row label missing: %q", tt.Texts())
