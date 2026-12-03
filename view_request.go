@@ -169,6 +169,11 @@ func (a *app) urlInput(c *ui.Context, tab *tab) {
 		tab.URLHL = newURLHighlight(tab.Req.URL)
 	}
 	h := tab.URLHL
+	if a.lineNumbers {
+		h.state.LineNumbers = editor.LineNumbersOn
+	} else {
+		h.state.LineNumbers = editor.LineNumbersOff
+	}
 	h.sync(tab)
 	h.state.OnInput = func(ev ui.InputEvent) bool {
 		if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEnter && ev.Mods == 0 {

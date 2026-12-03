@@ -108,6 +108,29 @@ func (a *app) toggleTray() {
 	a.setStatus("托盘图标已添加", false)
 }
 
+// startMaximized follows the persisted StartWindowed preference: the desktop
+// client starts maximized unless the user explicitly asks for a window.
+func (a *app) startMaximized() bool { return !a.prefs.StartWindowed }
+
+// handleWindowClose implements 关闭到托盘. Without a tray there is nothing to
+// restore, so the close proceeds instead of trapping the user in a hidden app.
+func (a *app) handleWindowClose(e *mygo.CloseEvent) {
+	if e == nil || !a.prefs.CloseToTray {
+		return
+	}
+	if a.tray == nil {
+		a.toggleTray()
+	}
+	if a.tray == nil {
+		return
+	}
+	e.PreventDefault()
+	if a.win != nil {
+		a.win.Hide()
+	}
+	a.setStatus("已隐藏到托盘；从托盘菜单恢复", false)
+}
+
 func (a *app) shutdown() {
 	if a.tray != nil {
 		a.tray.Destroy()

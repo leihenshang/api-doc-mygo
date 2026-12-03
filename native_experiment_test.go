@@ -79,3 +79,21 @@ func TestTitleBarFusionOption(t *testing.T) {
 		t.Errorf("default title bar: %q", normal.TitleBarStyle)
 	}
 }
+
+func TestWindowStartAndClosePolicy(t *testing.T) {
+	a := testApp()
+	a.prefs.StartWindowed = false
+	if !a.startMaximized() {
+		t.Fatal("default policy should start maximized")
+	}
+	a.prefs.StartWindowed = true
+	if a.startMaximized() {
+		t.Fatal("windowed preference should not maximize")
+	}
+	a.prefs.CloseToTray = false
+	e := &mygo.CloseEvent{}
+	a.handleWindowClose(e)
+	if e.DefaultPrevented() {
+		t.Fatal("close without tray preference should proceed")
+	}
+}

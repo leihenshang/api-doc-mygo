@@ -2,7 +2,7 @@
 
 [← 任务清单](../01-任务清单.md) ｜ [文档首页](../README.md)
 
-> 共 11 项：已完成 10 ｜ 部分完成 1 ｜ 未开始 0
+> 共 11 项：已完成 11 ｜ 部分完成 0 ｜ 未开始 0
 >
 > 完成一项后，同时更新本表 `状态`/`证据`、`01-任务清单.md` 的汇总和 `08-进度记录.md`。
 
@@ -19,7 +19,7 @@
 | J07 | 冲突保护 | 已完成 | `[已有]` 哈希冲突保护 | P1 / J05 | 打开哈希 vs 保存前哈希；拒绝覆盖 | 外部改后不静默覆盖 | `TestUndoRedoAndAutoSave`；`TestDocAutoSaveAndConflict` |
 | J08 | 撤销/重做 | 已完成 | `[已有]` 请求撤销/重做 | P1 / E19 | 400ms 合并；栈 50；跨标签独立 | 连续输入合并；跨页签不串 | `TestUndoRedoAndAutoSave` |
 | J09 | 脏标签关闭确认 | 已完成 | `[已有]` 脏标签关闭确认 | P1 / D04 | 单标签确认；批量提示 | 取消不丢；确认才关 | `TestCloseTab...`；`go test ./...` |
-| J10 | 状态栏入口 | 部分完成 | `[部分]` | P1 / B12 | 历史/Cookie/回收站/MCP/同步 | 每个入口可用 | 基线已有部分 |
+| J10 | 状态栏入口 | 已完成 | `[已有]` 历史/环境/Cookie/回收站/MCP/同步/设置 | P1 / B12 | 各入口打开对应面板；同步提供状态检查与设置入口 | 每个入口可用 | `TestStatusBarEntriesOpenTheirPanels`；`statusbar_entries_test.go` |
 | J11 | 草稿清理 | 已完成 | `[已有]` 草稿清理 | P1 / J06 | saveTab 成功后删除对应草稿 | 无残留草稿 | `TestDraftSaveRestoreAndCleanup`；`deleteDraft` |
 
 ## 备注

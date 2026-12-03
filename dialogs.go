@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"api-doc-mygo/internal/iconbutton"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -36,6 +39,7 @@ func (a *app) dialogs(c *ui.Context) {
 	a.settingsDialog(c)
 	a.mcpPanel(c)
 	a.placeholderDialog(c)
+	a.syncDialog(c)
 	a.codeDialog(c)
 	a.curlImportDialog(c)
 	a.requestSettingsDialog(c)
@@ -125,18 +129,54 @@ func (a *app) paletteDialog(c *ui.Context) {
 	appModal(c, &a.paletteOpen, func() {
 		t := c.Theme()
 		ui.Text(c, "命令").Bold().FontSize(16)
+		before := a.paletteQuery
 		in := ui.TextInput(c, &a.paletteQuery).Placeholder("搜索请求、环境、命令").Width(420).AutoFocus().Label("命令搜索")
+		if a.paletteQuery != before {
+			a.paletteSelected = 0
+		}
 		actions := a.paletteCommands()
+		if a.paletteSelected >= len(actions) {
+			a.paletteSelected = max(0, len(actions)-1)
+		}
+		in.HandleInput(func(ev ui.InputEvent) bool {
+			if ev.Kind != ui.InputKeyDown || ev.Mods != 0 {
+				return false
+			}
+			list := a.paletteCommands()
+			switch ev.Key {
+			case ui.KeyDown:
+				if len(list) > 0 {
+					a.paletteSelected = (a.paletteSelected + 1) % len(list)
+				}
+				return true
+			case ui.KeyUp:
+				if len(list) > 0 {
+					a.paletteSelected = (a.paletteSelected - 1 + len(list)) % len(list)
+				}
+				return true
+			case ui.KeyEnter:
+				if len(list) > 0 {
+					a.runCommand(list[a.paletteSelected])
+				}
+				return true
+			}
+			return false
+		})
 		ui.Scroll(c).MinHeight(120).MaxHeight(360).Children(func() {
 			if len(actions) == 0 {
 				ui.Text(c, "没有匹配项").FontSize(12).TextColor(t.TextMuted).Padding(8)
 				return
 			}
+			lastGroup := ""
 			for i, cmd := range actions {
 				i, cmd := i, cmd
+				if group := paletteGroup(cmd); group != lastGroup {
+					ui.Text(c, group).FontSize(10.5).TextColor(t.TextMuted).PaddingX(8).PaddingY(2)
+					lastGroup = group
+				}
 				c.Key(fmt.Sprintf("cmd-%d", i))
 				row := ui.ButtonBase(c).Label(cmd.label).Padding(6, 8).Radius(t.Radius).FillWidth()
-				if row.Hovered() {
+				if i == a.paletteSelected || row.Hovered() {
 					row.Background(t.SurfaceHover)
 				}
 				row.Children(func() {
@@ -150,11 +190,8 @@ func (a *app) paletteDialog(c *ui.Context) {
 				}
 			}
 		})
-		if in.Submitted() && len(actions) > 0 {
-			a.runCommand(actions[0])
-		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "Enter 执行第一项 · Esc 关闭").FontSize(11).TextColor(t.TextMuted).Grow(1)
+			ui.Text(c, "↑↓ 选择 · Enter 执行 · Esc 关闭").FontSize(11).TextColor(t.TextMuted).Grow(1)
 			if ui.Button(c, "关闭").Label("关闭命令面板").Clicked() {
 				a.paletteOpen = false
 			}
@@ -162,15 +199,15 @@ func (a *app) paletteDialog(c *ui.Context) {
 	})
 }
 
-// settingsDialog is the shell for the six settings areas. Fields that are not
-// wired yet stay visible as read-only/phase labels instead of disappearing.
+// settingsDialog is the six-area shell: appearance, network, local, sync,
+// MCP and about. Every preference the desktop client stores is reachable here.
 func (a *app) settingsDialog(c *ui.Context) {
 	appModal(c, &a.settingsOpen, func() {
 		t := c.Theme()
 		ui.Text(c, "设置").Bold().FontSize(16)
 		ui.Row(c).Grow(1).Gap(12).Children(func() {
 			ui.Column(c).Width(120).Gap(2).Children(func() {
-				for i, label := range []string{"外观", "网络", "本地", "MCP", "关于"} {
+				for i, label := range []string{"外观", "网络", "本地", "同步", "MCP", "关于"} {
 					i, label := i, label
 					b := ui.ButtonBase(c).Label("设置分区："+label).Height(appControlHeight).
 						Padding(0, 8).Radius(appControlRadius).Gap(6)
@@ -192,6 +229,8 @@ func (a *app) settingsDialog(c *ui.Context) {
 				case 2:
 					a.settingsLocal(c)
 				case 3:
+					a.settingsSync(c)
+				case 4:
 					a.settingsMCP(c)
 				default:
 					a.settingsAbout(c)
@@ -228,6 +267,24 @@ func (a *app) settingsAppearance(c *ui.Context) {
 		a.remember()
 		c.SetZoom(a.zoom)
 	}
+	ui.Text(c, "分栏与窗口").Bold().FontSize(12)
+	if ui.Checkbox(c, &a.prefs.SplitSideBySide, "左右分栏").Label("左右分栏").Changed() {
+		a.applySplitSettings()
+	}
+	docSplit := float64(a.prefs.DocSplit)
+	if ui.NumberInput(c, &docSplit, 10, 90, 1).Label("文档分屏比例").Changed() {
+		a.prefs.DocSplit = float32(docSplit)
+		if tb := a.activeTab(); tb != nil && tb.isDoc() {
+			a.docSplits[tb.Doc.ID] = float32(docSplit)
+			if tb.Md != nil {
+				tb.Md.splitPercent = float32(docSplit)
+			}
+		}
+	}
+	ui.Checkbox(c, &a.prefs.StartWindowed, "启动时窗口化").Label("启动时窗口化")
+	ui.Checkbox(c, &a.prefs.CloseToTray, "关闭到托盘").Label("关闭到托盘")
+	ui.Checkbox(c, &a.lineNumbers, "编辑器行号").Label("编辑器行号")
+	ui.Checkbox(c, &a.urlHighlight, "地址栏变量高亮").Label("地址栏变量高亮")
 	ui.Text(c, "顶栏").Bold().FontSize(12)
 	current := "融合（-titlebar hidden）"
 	if a.titlebarMode == "default" {
@@ -235,17 +292,22 @@ func (a *app) settingsAppearance(c *ui.Context) {
 	}
 	ui.Text(c, "当前："+current).FontSize(12)
 	ui.Text(c, "运行中不能切换；用 -titlebar 参数启动另一种模式。").FontSize(11).TextColor(t.TextMuted)
-	ui.Checkbox(c, &a.urlHighlight, "地址栏变量高亮").Label("地址栏变量高亮")
 }
 
 func (a *app) settingsNetwork(c *ui.Context) {
 	t := c.Theme()
 	ui.Text(c, "网络").Bold().FontSize(12)
+	timeout := float64(a.prefs.TimeoutSec)
+	if ui.NumberInput(c, &timeout, 0, 300, 1).Label("默认超时（秒）").Changed() {
+		a.prefs.TimeoutSec = int(timeout)
+	}
 	ui.TextInput(c, &a.prefs.Proxy).Placeholder("http://127.0.0.1:7890").Width(340).Label("代理")
 	ui.TextInput(c, &a.prefs.ClientCert).Placeholder("客户端证书路径").Width(340).Label("mTLS 证书")
 	ui.TextInput(c, &a.prefs.ClientKey).Placeholder("客户端私钥路径").Width(340).Label("mTLS 私钥")
 	ui.Checkbox(c, &a.prefs.NoFollowRedirects, "不跟随重定向").Label("不跟随重定向")
 	ui.Checkbox(c, &a.prefs.InsecureSSL, "忽略证书校验").Label("忽略证书校验")
+	ui.Checkbox(c, &a.prefs.NoCookiePersist, "不持久化 Cookie").Label("不持久化 Cookie")
+	ui.Checkbox(c, &a.prefs.NoSealSecrets, "不加密敏感值").Label("不加密敏感值")
 	ui.Text(c, "修改后点「保存」，新的发送任务会使用新的客户端。").FontSize(11).TextColor(t.TextMuted)
 }
 
@@ -253,8 +315,17 @@ func (a *app) settingsLocal(c *ui.Context) {
 	t := c.Theme()
 	ui.Text(c, "本地").Bold().FontSize(12)
 	ui.Checkbox(c, &a.prefs.NoAutoSave, "关闭自动保存").Label("关闭自动保存")
-	ui.Textf(c, "自动保存间隔：%d 秒（详情写入在 J 系列接入）", a.prefs.AutoSaveSec).FontSize(12)
+	autoSave := float64(a.prefs.AutoSaveSec)
+	if ui.NumberInput(c, &autoSave, 1, 600, 1).Label("自动保存间隔（秒）").Changed() {
+		a.prefs.AutoSaveSec = int(autoSave)
+	}
 	ui.TextInput(c, &a.prefs.CollectionRoot).Placeholder("新建集合默认根目录").Width(340).Label("默认集合根")
+	sortMode := float64(a.prefs.SortMode)
+	if ui.NumberInput(c, &sortMode, 0, 5, 1).Label("集合排序模式").Changed() {
+		a.prefs.SortMode = int(sortMode)
+	}
+	ui.Checkbox(c, &a.prefs.MockEnabled, "启动 Mock").Label("启动 Mock")
+	ui.TextInput(c, &a.prefs.MockAddr).Placeholder("127.0.0.1:2027").Width(220).Label("Mock 地址")
 	ui.Row(c).Gap(8).Children(func() {
 		mock := "启动 Mock"
 		if a.mockOn {
@@ -275,7 +346,24 @@ func (a *app) settingsLocal(c *ui.Context) {
 			a.shortcutsOpen = true
 		}
 	})
-	ui.Text(c, "自动保存/回收站/历史将在 J 系列接入。").FontSize(11).TextColor(t.TextMuted)
+	ui.Textf(c, "最近集合：%d 个 · 环境覆盖：%d 个 · Mock 目录：%d 个",
+		len(a.prefs.RecentCollections), len(a.prefs.Envs), len(a.prefs.MockDirs)).FontSize(11).TextColor(t.TextMuted)
+}
+
+func (a *app) settingsSync(c *ui.Context) {
+	t := c.Theme()
+	ui.Text(c, "同步").Bold().FontSize(12)
+	ui.TextInput(c, &a.prefs.UpdateRepo).Placeholder("https://github.com/owner/repo").Width(420).Label("更新/同步仓库")
+	ui.TextInput(c, &a.prefs.LastCollection).Placeholder("上次打开的集合").Width(420).Label("上次集合")
+	active := float64(a.prefs.ActiveCollection)
+	if ui.NumberInput(c, &active, 0, 20, 1).Label("活动集合序号").Changed() {
+		a.prefs.ActiveCollection = int(active)
+	}
+	recent := strings.Join(a.prefs.RecentCollections, "; ")
+	if ui.TextInput(c, &recent).Placeholder("集合路径，分号分隔").Width(420).Label("最近集合").Changed() {
+		a.prefs.RecentCollections = splitList(recent)
+	}
+	ui.Text(c, "同步面板在状态栏「同步状态」；这里保存远端与本地选择。").FontSize(11).TextColor(t.TextMuted)
 }
 
 func (a *app) settingsMCP(c *ui.Context) {
@@ -285,6 +373,19 @@ func (a *app) settingsMCP(c *ui.Context) {
 	ui.TextInput(c, &a.prefs.MCPAddr).Placeholder("127.0.0.1:3010").Width(280).Label("MCP 地址")
 	ui.Checkbox(c, &a.prefs.MCPReadOnly, "只读模式").Label("MCP 只读模式")
 	ui.TextInput(c, &a.prefs.MCPToken).Placeholder("访问令牌").Width(360).Label("MCP 令牌")
+	origins := strings.Join(a.prefs.MCPAllowOrigins, ", ")
+	if ui.TextInput(c, &origins).Placeholder("允许来源，逗号分隔").Width(360).Label("MCP 允许来源").Changed() {
+		a.prefs.MCPAllowOrigins = splitList(origins)
+	}
+	ui.Checkbox(c, &a.prefs.MCPConsentDisabled, "关闭授权确认").Label("关闭 MCP 授权确认")
+	groups := strings.Join(a.prefs.MCPGroups, ", ")
+	if ui.TextInput(c, &groups).Placeholder("工具分组，逗号分隔").Width(360).Label("MCP 分组").Changed() {
+		a.prefs.MCPGroups = splitList(groups)
+	}
+	allow := strings.Join(a.prefs.MCPAllow, ", ")
+	if ui.TextInput(c, &allow).Placeholder("允许工具，逗号分隔").Width(360).Label("MCP 允许工具").Changed() {
+		a.prefs.MCPAllow = splitList(allow)
+	}
 	ui.Text(c, "工具服务本体在 O 系列接入；这里先保存设置。").FontSize(11).TextColor(t.TextMuted)
 }
 
@@ -293,7 +394,62 @@ func (a *app) settingsAbout(c *ui.Context) {
 	ui.Text(c, "关于").Bold().FontSize(12)
 	ui.Text(c, "api-doc-mygo "+appVersion).FontSize(13).Bold()
 	ui.Text(c, "MyGo 原生 UI 验证版；集合格式来自 api-doc-go-share。").FontSize(12).TextColor(t.TextMuted)
+	repo := a.prefs.UpdateRepo
+	if repo == "" {
+		repo = "未配置（设置 → 同步 填写仓库地址）"
+	}
+	ui.Text(c, "仓库："+repo).FontSize(11).TextColor(t.TextMuted).Selectable()
+	ui.Text(c, "许可：THIRD_PARTY_NOTICES.md（第三方依赖、资源与发布许可）").FontSize(11).TextColor(t.TextMuted)
 	ui.Text(c, "配置：settings.json（0600，原子写）；旧 session.json 仅迁移。").FontSize(11).TextColor(t.TextMuted)
+	if a.aboutStatus != "" {
+		ui.Text(c, a.aboutStatus).FontSize(11).TextColor(t.TextMuted)
+	}
+	ui.Row(c).Gap(8).Children(func() {
+		if ui.Button(c, "检查更新").Label("检查更新").Clicked() {
+			a.checkUpdates()
+		}
+		if ui.Button(c, "复制仓库").Label("复制仓库地址").Clicked() {
+			mygo.Clipboard.WriteText(a.prefs.UpdateRepo)
+			a.setStatus("已复制仓库地址", false)
+		}
+		if ui.Button(c, "复制许可路径").Label("复制许可路径").Clicked() {
+			mygo.Clipboard.WriteText("THIRD_PARTY_NOTICES.md")
+			a.setStatus("已复制许可路径", false)
+		}
+	})
+}
+
+func splitList(s string) []string {
+	parts := strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == '\n' })
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (a *app) checkUpdates() {
+	if !mygo.Updater.Enabled() {
+		a.aboutStatus = "当前构建未启用更新源；发布构建配置 P07 后可检查。"
+		a.setStatus(a.aboutStatus, false)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	update, err := mygo.Updater.Check(ctx)
+	if err != nil {
+		a.aboutStatus = "检查更新失败：" + err.Error()
+		a.setStatus(a.aboutStatus, true)
+		return
+	}
+	if update == nil {
+		a.aboutStatus = "已是最新版本。"
+	} else {
+		a.aboutStatus = "发现新版本：" + update.Version
+	}
+	a.setStatus(a.aboutStatus, false)
 }
 
 func (a *app) placeholderDialog(c *ui.Context) {
@@ -662,10 +818,33 @@ func (a *app) findDialog(c *ui.Context) {
 
 func (a *app) aboutDialog(c *ui.Context) {
 	appModal(c, &a.aboutOpen, func() {
+		t := c.Theme()
 		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, "api-doc-mygo").Bold().FontSize(18)
+			ui.Text(c, "api-doc-mygo "+appVersion).Bold().FontSize(18)
 			ui.Text(c, "基于 mygo 原生 UI（github.com/egoist/mygo）的 api-doc-go client 验证版。").FontSize(12)
 			ui.Text(c, "覆盖：集合树 / 多根 / 过滤排序 / 请求九分段 / 变量替换 / 真实发送 / 断言 / 响应查看 / 历史 / 本地 Mock。").FontSize(12)
+			repo := a.prefs.UpdateRepo
+			if repo == "" {
+				repo = "未配置（设置 → 同步）"
+			}
+			ui.Text(c, "仓库："+repo).FontSize(11).TextColor(t.TextMuted).Selectable()
+			ui.Text(c, "许可：THIRD_PARTY_NOTICES.md").FontSize(11).TextColor(t.TextMuted)
+			if a.aboutStatus != "" {
+				ui.Text(c, a.aboutStatus).FontSize(11).TextColor(t.TextMuted)
+			}
+			ui.Row(c).Gap(8).Children(func() {
+				if ui.Button(c, "检查更新").Label("检查更新").Clicked() {
+					a.checkUpdates()
+				}
+				if ui.Button(c, "复制仓库").Label("复制仓库地址").Clicked() {
+					mygo.Clipboard.WriteText(a.prefs.UpdateRepo)
+					a.setStatus("已复制仓库地址", false)
+				}
+				if ui.Button(c, "复制许可路径").Label("复制许可路径").Clicked() {
+					mygo.Clipboard.WriteText("THIRD_PARTY_NOTICES.md")
+					a.setStatus("已复制许可路径", false)
+				}
+			})
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 				if ui.Button(c, "关闭").Label("关闭关于").Clicked() {
 					a.aboutOpen = false
@@ -696,6 +875,17 @@ func (a *app) shortcutsDialog(c *ui.Context) {
 			}
 		})
 	})
+}
+
+func paletteGroup(cmd command) string {
+	switch {
+	case strings.HasPrefix(cmd.label, "打开文档："):
+		return "文档"
+	case strings.HasPrefix(cmd.label, "打开："):
+		return "请求"
+	default:
+		return "命令"
+	}
 }
 
 // docLocations returns the labels and folder values offered by the new-doc

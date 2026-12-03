@@ -469,6 +469,7 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 	c.Key(key)
 	item := tree.Item(&open)
 	row := a.treeRow(c, item, depth)
+	row.Label("分组行 " + f.Name)
 	if row.Hovered() {
 		row.Background(t.SurfaceHover)
 	}
@@ -516,6 +517,7 @@ func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *
 	t := c.Theme()
 	item := tree.Item(nil)
 	row := a.treeRow(c, item, depth)
+	row.Label("请求行 " + r.Name)
 	selected := a.selected == r.ID
 	multi := a.selectedIDs["req|"+r.ID]
 	switch {
@@ -555,6 +557,7 @@ func (a *app) docNode(c *ui.Context, tree ui.TreeParts, col *collection, d *mdDo
 	t := c.Theme()
 	item := tree.Item(nil)
 	row := a.treeRow(c, item, depth)
+	row.Label("文档行 " + d.Name)
 	selected := a.selected == d.ID
 	multi := a.selectedIDs["doc|"+d.Path]
 	switch {

@@ -1,0 +1,470 @@
+// Package mcp implements the transport-neutral JSON-RPC surface used by the
+// MCP client. It deliberately owns no app state: the desktop layer registers
+// tools whose handlers operate on collections.
+package mcp
+
+import (
+	"bufio"
+	"crypto/subtle"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Tool is one callable MCP tool.
+type Tool struct {
+	Name        string         `json:"name"`
+	Title       string         `json:"title,omitempty"`
+	Description string         `json:"description"`
+	Group       string         `json:"-"`
+	Write       bool           `json:"-"`
+	InputSchema map[string]any `json:"inputSchema"`
+	Handler     func(args map[string]any) (string, error)
+}
+
+// AuditEntry is one JSONL audit row. Arguments are redacted before storage.
+type AuditEntry struct {
+	Time       time.Time      `json:"time"`
+	Tool       string         `json:"tool"`
+	Args       map[string]any `json:"args,omitempty"`
+	OK         bool           `json:"ok"`
+	Error      string         `json:"error,omitempty"`
+	DurationMs int64          `json:"durationMs"`
+}
+
+// AuditLog stores recent calls in memory and appends JSONL to path.
+type AuditLog struct {
+	mu      sync.Mutex
+	path    string
+	entries []AuditEntry
+	limit   int
+}
+
+func NewAuditLog(path string) *AuditLog {
+	return &AuditLog{path: path, limit: 500}
+}
+
+func (l *AuditLog) Record(e AuditEntry) {
+	if l == nil {
+		return
+	}
+	e.Args = redactMap(e.Args)
+	l.mu.Lock()
+	l.entries = append(l.entries, e)
+	if len(l.entries) > l.limit {
+		l.entries = l.entries[len(l.entries)-l.limit:]
+	}
+	path := l.path
+	l.mu.Unlock()
+	if path == "" {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return
+	}
+	b, err := json.Marshal(e)
+	if err != nil {
+		return
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	_, _ = f.Write(append(b, '\n'))
+	_ = f.Close()
+}
+
+func (l *AuditLog) Recent(n int) []AuditEntry {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if n <= 0 || n > len(l.entries) {
+		n = len(l.entries)
+	}
+	out := append([]AuditEntry(nil), l.entries[len(l.entries)-n:]...)
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	return out
+}
+
+func (l *AuditLog) Clear() {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	l.entries = nil
+	path := l.path
+	l.mu.Unlock()
+	if path != "" {
+		_ = os.Remove(path)
+	}
+}
+
+func (l *AuditLog) Export() string {
+	if l == nil {
+		return ""
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var b strings.Builder
+	for _, e := range l.entries {
+		data, _ := json.Marshal(e)
+		b.Write(data)
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+func redactMap(in map[string]any) map[string]any {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]any, len(in))
+	for k, v := range in {
+		lower := strings.ToLower(k)
+		if strings.Contains(lower, "token") || strings.Contains(lower, "password") ||
+			strings.Contains(lower, "secret") || strings.Contains(lower, "authorization") {
+			out[k] = "[REDACTED]"
+			continue
+		}
+		out[k] = redactValue(v)
+	}
+	return out
+}
+
+func redactValue(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		return redactMap(x)
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			out[i] = redactValue(item)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+// Server serves MCP over HTTP. A client POSTs JSON-RPC 2.0 requests to Path.
+type Server struct {
+	Token       string
+	ReadOnly    bool
+	Groups      []string
+	AllowTools  []string
+	Origins     []string
+	Audit       *AuditLog
+	Confirm     func(tool string, args map[string]any) bool
+	ServerName  string
+	ServerVer   string
+	mu          sync.Mutex
+	tools       []Tool
+	toolByName  map[string]Tool
+	initialized bool
+}
+
+func NewServer() *Server {
+	s := &Server{
+		ServerName: "api-doc-mygo",
+		ServerVer:  "0.1.0",
+		Audit:      NewAuditLog(""),
+	}
+	s.rebuild()
+	return s
+}
+
+func (s *Server) SetTools(tools []Tool) {
+	s.mu.Lock()
+	s.tools = append([]Tool(nil), tools...)
+	s.mu.Unlock()
+	s.rebuild()
+}
+
+func (s *Server) rebuild() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.toolByName = make(map[string]Tool, len(s.tools))
+	for _, t := range s.tools {
+		s.toolByName[t.Name] = t
+	}
+}
+
+func (s *Server) Tools() []Tool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]Tool, 0, len(s.tools))
+	for _, t := range s.tools {
+		if s.visibleLocked(t) {
+			out = append(out, t)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+func (s *Server) visibleLocked(t Tool) bool {
+	if s.ReadOnly && t.Write {
+		return false
+	}
+	if len(s.Groups) > 0 && !contains(s.Groups, t.Group) {
+		return false
+	}
+	if len(s.AllowTools) > 0 && !contains(s.AllowTools, t.Name) {
+		return false
+	}
+	return true
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/mcp", s.handleMCP)
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	})
+	return mux
+}
+
+func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		w.Header().Set("Allow", "POST")
+		http.Error(w, "use POST for MCP JSON-RPC", http.StatusMethodNotAllowed)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.originAllowed(r.Header.Get("Origin")) {
+		http.Error(w, "origin not allowed", http.StatusForbidden)
+		return
+	}
+	if !s.authorized(r.Header.Get("Authorization")) {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="api-doc-mygo"`)
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	var req rpcRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20))
+	if err := dec.Decode(&req); err != nil {
+		writeRPC(w, rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "parse error"}})
+		return
+	}
+	if req.JSONRPC != "2.0" || req.Method == "" {
+		writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32600, Message: "invalid request"}})
+		return
+	}
+	if strings.HasPrefix(req.Method, "notifications/") {
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	result, rerr := s.call(req)
+	if rerr != nil {
+		writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: rerr})
+		return
+	}
+	writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: result})
+}
+
+func (s *Server) call(req rpcRequest) (any, *rpcError) {
+	switch req.Method {
+	case "initialize":
+		s.mu.Lock()
+		s.initialized = true
+		s.mu.Unlock()
+		return map[string]any{
+			"protocolVersion": "2024-11-05",
+			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
+			"serverInfo":      map[string]any{"name": s.ServerName, "version": s.ServerVer},
+		}, nil
+	case "ping":
+		return map[string]any{}, nil
+	case "tools/list":
+		tools := s.Tools()
+		list := make([]map[string]any, 0, len(tools))
+		for _, t := range tools {
+			m := map[string]any{"name": t.Name, "description": t.Description, "inputSchema": t.InputSchema}
+			if t.Title != "" {
+				m["title"] = t.Title
+			}
+			list = append(list, m)
+		}
+		return map[string]any{"tools": list}, nil
+	case "tools/call":
+		var p struct {
+			Name      string         `json:"name"`
+			Arguments map[string]any `json:"arguments"`
+		}
+		if err := json.Unmarshal(req.Params, &p); err != nil || p.Name == "" {
+			return nil, &rpcError{Code: -32602, Message: "tools/call needs name and arguments"}
+		}
+		return s.callTool(p.Name, p.Arguments)
+	default:
+		return nil, &rpcError{Code: -32601, Message: "method not found: " + req.Method}
+	}
+}
+
+func (s *Server) callTool(name string, args map[string]any) (any, *rpcError) {
+	s.mu.Lock()
+	tool, ok := s.toolByName[name]
+	visible := ok && s.visibleLocked(tool)
+	s.mu.Unlock()
+	if !ok || !visible {
+		return nil, &rpcError{Code: -32602, Message: "tool not available: " + name}
+	}
+	if tool.Write && s.Confirm != nil && !s.Confirm(name, args) {
+		return toolText("已拒绝写操作：" + name), nil
+	}
+	start := time.Now()
+	text, err := tool.Handler(args)
+	entry := AuditEntry{Time: start, Tool: name, Args: args, OK: err == nil, DurationMs: time.Since(start).Milliseconds()}
+	if err != nil {
+		entry.Error = err.Error()
+	}
+	s.Audit.Record(entry)
+	if err != nil {
+		return map[string]any{"content": []any{map[string]any{"type": "text", "text": err.Error()}}, "isError": true}, nil
+	}
+	return toolText(text), nil
+}
+
+func toolText(text string) map[string]any {
+	return map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}}
+}
+
+func (s *Server) authorized(header string) bool {
+	if s.Token == "" {
+		return true
+	}
+	const prefix = "Bearer "
+	if !strings.HasPrefix(header, prefix) {
+		return false
+	}
+	got := strings.TrimSpace(strings.TrimPrefix(header, prefix))
+	return subtle.ConstantTimeCompare([]byte(got), []byte(s.Token)) == 1
+}
+
+func (s *Server) originAllowed(origin string) bool {
+	if origin == "" || len(s.Origins) == 0 {
+		return true
+	}
+	for _, allowed := range s.Origins {
+		if allowed == "*" || strings.EqualFold(strings.TrimSpace(allowed), strings.TrimSpace(origin)) {
+			return true
+		}
+	}
+	return false
+}
+
+func contains(list []string, v string) bool {
+	for _, item := range list {
+		if strings.EqualFold(strings.TrimSpace(item), v) {
+			return true
+		}
+	}
+	return false
+}
+
+type rpcRequest struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params,omitempty"`
+}
+
+type rpcResponse struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"`
+	Result  any             `json:"result,omitempty"`
+	Error   *rpcError       `json:"error,omitempty"`
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+func writeRPC(w http.ResponseWriter, resp rpcResponse) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// Listen starts an HTTP server and returns its address. Callers own Close.
+func Listen(addr string, handler http.Handler) (net.Listener, *http.Server, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, nil, err
+	}
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	return ln, srv, nil
+}
+
+// ReadAuditFile reads the JSONL audit file, newest first.
+func ReadAuditFile(path string, limit int) ([]AuditEntry, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer f.Close()
+	var out []AuditEntry
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		var e AuditEntry
+		if json.Unmarshal(sc.Bytes(), &e) == nil {
+			out = append(out, e)
+		}
+	}
+	if limit > 0 && len(out) > limit {
+		out = out[len(out)-limit:]
+	}
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	return out, sc.Err()
+}
+
+// Config is the JSON file the MCP panel edits. It intentionally excludes the
+// token, which lives in settings.json.
+type Config struct {
+	Roots    []string `json:"roots"`
+	Writable bool     `json:"writable"`
+}
+
+func LoadConfig(path string) (Config, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return Config{}, err
+	}
+	var c Config
+	return c, json.Unmarshal(b, &c)
+}
+
+func SaveConfig(path string, c Config) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(b, '\n'), 0o600)
+}
+
+func (s *Server) String() string {
+	return fmt.Sprintf("mcp tools=%d readonly=%v", len(s.Tools()), s.ReadOnly)
+}

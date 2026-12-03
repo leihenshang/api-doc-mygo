@@ -116,6 +116,7 @@ func main() {
 	a.persist = true
 	a.history = loadHistoryFile()
 	a.prefs = prefs
+	a.loadMCPConfig()
 	if strings.TrimSpace(prefs.MockAddr) != "" {
 		a.mockAddr = prefs.MockAddr
 	}
@@ -126,7 +127,7 @@ func main() {
 	if a.docSplits == nil {
 		a.docSplits = map[string]float32{}
 	}
-	a.splitVertical = !prefs.SplitSideBySide
+	a.applySplitSettings()
 	if *panelFlag != "" {
 		a.panel = *panelFlag
 		a.panelOpen = true
@@ -205,9 +206,20 @@ func main() {
 		installWindowIcon(a.win)
 		// GTK can drop an icon set before the first frame; set it again once
 		// the native window is ready so the taskbar gets it on every platform.
-		a.win.OnReadyToShow(func() { installWindowIcon(a.win) })
-		if *trayFlag {
+		a.win.OnReadyToShow(func() {
+			installWindowIcon(a.win)
+			if a.startMaximized() {
+				a.win.Maximize()
+			}
+		})
+		a.win.OnClose(func(e *mygo.CloseEvent) { a.handleWindowClose(e) })
+		if *trayFlag || prefs.CloseToTray {
 			a.toggleTray()
+		}
+		if prefs.MCPEnabled {
+			if err := a.startMCP(); err != nil {
+				log.Println("MCP 启动：", err)
+			}
 		}
 	})
 	if err := mygo.App.Run(); err != nil {

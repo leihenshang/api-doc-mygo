@@ -290,9 +290,16 @@ func exportMarkdownCollection(c *collection) string {
 	if c == nil {
 		return ""
 	}
+	return exportMarkdownScope(c, allRequests(c), allDocs(c))
+}
+
+func exportMarkdownScope(c *collection, reqs []*Request, docs []*mdDoc) string {
+	if c == nil {
+		return ""
+	}
 	var b strings.Builder
 	b.WriteString("# " + c.Name + "\n\n")
-	for _, r := range allRequests(c) {
+	for _, r := range reqs {
 		b.WriteString("## " + r.Method + " " + r.Name + "\n\n")
 		b.WriteString("`" + r.Method + " " + r.URL + "`\n\n")
 		if r.Summary != "" {
@@ -325,7 +332,7 @@ func exportMarkdownCollection(c *collection) string {
 			b.WriteString(r.Docs + "\n\n")
 		}
 	}
-	for _, d := range allDocs(c) {
+	for _, d := range docs {
 		b.WriteString("## " + d.Name + "\n\n" + d.Content + "\n\n")
 	}
 	return b.String()
@@ -339,8 +346,15 @@ func exportOpenAPI(c *collection) ([]byte, error) {
 	if c == nil {
 		return nil, fmt.Errorf("没有集合")
 	}
+	return exportOpenAPIScope(c, allRequests(c))
+}
+
+func exportOpenAPIScope(c *collection, reqs []*Request) ([]byte, error) {
+	if c == nil {
+		return nil, fmt.Errorf("没有集合")
+	}
 	paths := map[string]any{}
-	for _, r := range allRequests(c) {
+	for _, r := range reqs {
 		u := r.URL
 		if i := strings.Index(u, "?"); i >= 0 {
 			u = u[:i]

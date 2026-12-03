@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
+
+	"api-doc-mygo/internal/explorer"
 )
 
 // ---- Insomnia export v4 ----
@@ -278,16 +281,13 @@ func importBruno(c *collection, folder, path string) (importReport, error) {
 
 // ---- OpenCollection package ----
 
-func importCollectionPackage(parentDir, srcDir, name string) (string, error) {
-	info, err := os.Stat(filepath.Join(srcDir, "opencollection.yml"))
+func importCollectionPackage(parentDir, src, name string) (string, error) {
+	info, err := os.Stat(src)
 	if err != nil {
-		return "", fmt.Errorf("目录里没有 opencollection.yml")
-	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("opencollection.yml 不是文件")
+		return "", err
 	}
 	if strings.TrimSpace(name) == "" {
-		name = filepath.Base(srcDir)
+		name = strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))
 	}
 	name = safeFileName(name)
 	if name == "" {
@@ -300,8 +300,179 @@ func importCollectionPackage(parentDir, srcDir, name string) (string, error) {
 		}
 		dest = filepath.Join(parentDir, fmt.Sprintf("%s-%d", name, i))
 	}
-	if err := copyTree(srcDir, dest); err != nil {
+	if info.IsDir() {
+		if _, err := os.Stat(filepath.Join(src, "opencollection.yml")); err != nil {
+			return "", fmt.Errorf("目录里没有 opencollection.yml")
+		}
+		if err := copyTree(src, dest); err != nil {
+			return "", err
+		}
+	} else {
+		data, err := os.ReadFile(src)
+		if err != nil {
+			return "", err
+		}
+		if err := importCollectionJSON(dest, name, data); err != nil {
+			return "", err
+		}
+	}
+	if err := normalizeImportedPackage(dest, name); err != nil {
 		return "", err
 	}
 	return dest, nil
+}
+
+func newPackageUID(prefix string) string {
+	if v, ok := builtinVar("$uuid"); ok {
+		return prefix + "-" + v
+	}
+	return fmt.Sprintf("%s-%d", prefix, time.Now().UnixNano())
+}
+
+// normalizeImportedPackage gives every imported node a fresh UID and keeps
+// Markdown documents in docs/. Copying keeps the original files readable even
+// when the package came from another machine with conflicting UIDs.
+func normalizeImportedPackage(dest, name string) error {
+	mf := &explorer.Manifest{OpenCollection: "1.0.0"}
+	mf.Info.Name = name
+	mf.Meta.UID = newPackageUID("collection")
+	b, err := mf.Encode("1.0.0")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dest, "opencollection.yml"), b, 0o644); err != nil {
+		return err
+	}
+	docsDir := filepath.Join(dest, "docs")
+	if err := os.MkdirAll(docsDir, 0o755); err != nil {
+		return err
+	}
+	err = filepath.Walk(dest, func(path string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return err
+		}
+		name := info.Name()
+		lower := strings.ToLower(name)
+		switch {
+		case lower == "folder.yml":
+			ff, err := explorer.ReadFolder(path)
+			if err != nil {
+				return err
+			}
+			ff.Meta.UID = newPackageUID("folder")
+			return explorer.WriteFolder(path, ff)
+		case strings.HasSuffix(lower, ".yml") || strings.HasSuffix(lower, ".yaml"):
+			if lower == "opencollection.yml" || strings.Contains(lower, ".secrets.") {
+				return nil
+			}
+			rf, err := explorer.ReadRequest(path)
+			if err != nil {
+				return nil
+			}
+			rf.Meta.UID = newPackageUID("request")
+			return explorer.WriteRequest(path, rf)
+		case strings.HasSuffix(lower, ".md") || strings.HasSuffix(lower, ".markdown"):
+			rel, _ := filepath.Rel(dest, path)
+			if strings.HasPrefix(filepath.ToSlash(rel), "docs/") || strings.EqualFold(name, "README.md") {
+				return nil
+			}
+			target := filepath.Join(docsDir, name)
+			for i := 2; ; i++ {
+				if _, err := os.Stat(target); os.IsNotExist(err) {
+					break
+				}
+				target = filepath.Join(docsDir, fmt.Sprintf("%s-%d%s", strings.TrimSuffix(name, filepath.Ext(name)), i, filepath.Ext(name)))
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(target, data, info.Mode().Perm()); err != nil {
+				return err
+			}
+			return os.Remove(path)
+		}
+		return nil
+	})
+	return err
+}
+
+// collectionPackageJSON is the portable JSON form accepted by the importer.
+// It mirrors request files rather than depending on UI-only model fields.
+type collectionPackageJSON struct {
+	Info struct {
+		Name string `json:"name"`
+	} `json:"info"`
+	Requests []struct {
+		Folder   string `json:"folder"`
+		Name     string `json:"name"`
+		Method   string `json:"method"`
+		URL      string `json:"url"`
+		Summary  string `json:"summary"`
+		Params   []KV   `json:"params"`
+		Headers  []KV   `json:"headers"`
+		BodyType string `json:"bodyType"`
+		BodyRaw  string `json:"bodyRaw"`
+		BodyForm []KV   `json:"bodyForm"`
+		Vars     []KV   `json:"vars"`
+		Docs     string `json:"docs"`
+	} `json:"requests"`
+	Docs []struct {
+		Name    string `json:"name"`
+		Folder  string `json:"folder"`
+		Content string `json:"content"`
+	} `json:"docs"`
+}
+
+func importCollectionJSON(dest, name string, data []byte) error {
+	var pkg collectionPackageJSON
+	if err := json.Unmarshal(data, &pkg); err != nil {
+		return fmt.Errorf("集合包 JSON 解析失败：%w", err)
+	}
+	if pkg.Info.Name != "" {
+		name = pkg.Info.Name
+	}
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return err
+	}
+	c := &collection{Name: name, Dir: dest, Envs: map[string]*environment{}}
+	for i, item := range pkg.Requests {
+		r := &Request{
+			Name: item.Name, Folder: strings.Trim(item.Folder, "/"), Method: strings.ToUpper(item.Method),
+			URL: item.URL, Summary: item.Summary, Params: item.Params, Headers: item.Headers,
+			BodyType: item.BodyType, BodyRaw: item.BodyRaw, BodyForm: item.BodyForm,
+			Vars: item.Vars, Docs: item.Docs, Seq: i + 1, AuthType: "none",
+		}
+		if r.Method == "" {
+			r.Method = "GET"
+		}
+		if r.BodyType == "" {
+			r.BodyType = "none"
+		}
+		if err := writeImportedRequest(c, r); err != nil {
+			return err
+		}
+	}
+	for i, d := range pkg.Docs {
+		dir := dest
+		if strings.TrimSpace(d.Folder) != "" {
+			dir = filepath.Join(dest, filepath.FromSlash(strings.Trim(d.Folder, "/")))
+		}
+		dir = filepath.Join(dir, "docs")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		fileName := safeFileName(d.Name)
+		if fileName == "" {
+			fileName = fmt.Sprintf("doc-%d", i+1)
+		}
+		if !strings.HasSuffix(strings.ToLower(fileName), ".md") {
+			fileName += ".md"
+		}
+		content := fmt.Sprintf("---\nuid: %s\nname: %s\nseq: %d\n---\n\n%s\n", newPackageUID("doc"), d.Name, i+1, d.Content)
+		if err := os.WriteFile(filepath.Join(dir, fileName), []byte(content), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
 }

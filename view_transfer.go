@@ -49,8 +49,9 @@ func (a *app) transferDialog(c *ui.Context) {
 				a.runImport(col)
 			}
 		} else {
-			ui.Text(c, "导出当前集合；Markdown/HTML 含请求、字段、文档；OpenAPI 为 3.0 JSON。").FontSize(11).TextColor(t.TextMuted)
-			ui.Textf(c, "范围：%d 个请求 · %d 个文档", len(allRequests(col)), len(allDocs(col))).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, "勾选导出范围；Markdown/HTML 含请求、字段、文档；OpenAPI 为 3.0 JSON。").FontSize(11).TextColor(t.TextMuted)
+			a.ensureExportSelection(col)
+			a.exportScopeTree(c, col)
 			format := a.transferFormat
 			if format == "" {
 				format = "Markdown"
@@ -99,7 +100,17 @@ func (a *app) runImport(col *collection) {
 	case statErr == nil && info.IsDir():
 		rep, err = importBruno(col, folder, path)
 	case statErr == nil && a.importFormat == "集合包":
-		a.transferMsg = "集合包需要选择包含 opencollection.yml 的目录"
+		dest, ierr := importCollectionPackage(filepath.Dir(col.Dir), path, "")
+		if ierr != nil {
+			a.transferMsg = ierr.Error()
+			return
+		}
+		if nc, lerr := loadCollection(dest); lerr == nil {
+			a.collections = append(a.collections, nc)
+			a.activeCol = len(a.collections) - 1
+			a.transferMsg = "已导入集合包 " + dest
+			a.setStatus(a.transferMsg, false)
+		}
 		return
 	default:
 		data, rerr := os.ReadFile(path)
@@ -142,14 +153,19 @@ func (a *app) runImport(col *collection) {
 }
 
 func (a *app) runExport(col *collection, format string) {
+	reqs, docs := a.selectedExport(col)
+	if len(reqs) == 0 && len(docs) == 0 {
+		a.transferMsg = "没有勾选任何请求或文档"
+		return
+	}
 	var content []byte
 	defaultName := safeFileName(col.Name)
 	switch format {
 	case "HTML":
-		content = []byte(docExportHTML(col.Name, exportMarkdownCollection(col)))
+		content = []byte(docExportHTML(col.Name, exportMarkdownScope(col, reqs, docs)))
 		defaultName += ".html"
 	case "OpenAPI":
-		b, err := exportOpenAPI(col)
+		b, err := exportOpenAPIScope(col, reqs)
 		if err != nil {
 			a.transferMsg = err.Error()
 			return
@@ -157,7 +173,7 @@ func (a *app) runExport(col *collection, format string) {
 		content = b
 		defaultName += "-openapi.json"
 	default:
-		content = []byte(exportMarkdownCollection(col))
+		content = []byte(exportMarkdownScope(col, reqs, docs))
 		defaultName += ".md"
 	}
 	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{DefaultPath: defaultName})

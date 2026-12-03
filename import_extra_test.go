@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"api-doc-mygo/internal/explorer"
 )
 
 func TestImportInsomnia(t *testing.T) {
@@ -101,4 +103,65 @@ func TestImportCollectionPackageCopiesTree(t *testing.T) {
 	if !strings.Contains(string(data), "name: A") {
 		t.Errorf("copy = %s", data)
 	}
+}
+
+func TestCollectionPackageRenewsUIDAndMovesDocs(t *testing.T) {
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "opencollection.yml"), []byte("opencollection: 1.0.0\ninfo:\n  name: pkg\nmeta:\n  uid: old-root\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	req := "info:\n  name: A\n  type: http\nmeta:\n  uid: old-request\nhttp:\n  method: GET\n  url: http://x\n"
+	if err := os.WriteFile(filepath.Join(src, "a.yml"), []byte(req), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "notes.md"), []byte("# Notes\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dest, err := importCollectionPackage(t.TempDir(), src, "pkg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "docs", "notes.md")); err != nil {
+		t.Fatalf("docs not moved: %v", err)
+	}
+	data, _ := os.ReadFile(filepath.Join(dest, "a.yml"))
+	if strings.Contains(string(data), "old-request") {
+		t.Errorf("uid not regenerated: %s", data)
+	}
+	mf, err := explorer.ReadManifest(filepath.Join(dest, "opencollection.yml"))
+	if err != nil || mf.Meta.UID == "" || mf.Meta.UID == "old-root" {
+		t.Fatalf("manifest uid = %+v,%v", mf, err)
+	}
+}
+
+func TestImportCollectionJSON(t *testing.T) {
+	parent := t.TempDir()
+	data := []byte(`{
+	  "info":{"name":"json-pkg"},
+	  "requests":[{"name":"List","method":"GET","url":"http://example.test/users","folder":"Users"}],
+	  "docs":[{"name":"Guide","content":"# Guide"}]
+	}`)
+	dest, err := importCollectionPackage(parent, filepath.Join(writeTempJSON(t, data), "pkg.json"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := loadCollection(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(allRequests(back)) != 1 || allRequests(back)[0].Name != "List" {
+		t.Fatalf("requests = %+v", allRequests(back))
+	}
+	if got := allDocs(back); len(got) != 1 || got[0].Name != "Guide" {
+		t.Fatalf("docs = %+v", got)
+	}
+}
+
+func writeTempJSON(t *testing.T, data []byte) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "pkg.json"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }

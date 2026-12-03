@@ -33,7 +33,7 @@ func TestStatusBarCountsActionsAndSavedTime(t *testing.T) {
 	a.historyOpen = false
 	tt.Frame()
 
-	if err := tt.Click("环境"); err != nil {
+	if err := tt.Click("环境变量"); err != nil {
 		t.Fatalf("env action: %v", err)
 	}
 	if !a.envOpen {

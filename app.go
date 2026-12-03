@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -11,10 +12,12 @@ import (
 	"time"
 
 	"api-doc-mygo/internal/jobs"
+	"api-doc-mygo/internal/mcp"
 	"api-doc-mygo/internal/settings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 const mockAddr = "127.0.0.1:2027"
@@ -67,6 +70,8 @@ type app struct {
 	transferMode    string
 	transferPath    string
 	transferFormat  string
+	exportSelected  map[string]bool
+	exportScope     string
 	importFormat    string
 	transferFolder  string
 	transferMsg     string
@@ -88,6 +93,7 @@ type app struct {
 	newDocFolder    string
 	newDocLoc       string // dialog's selected location label (maps back to folder)
 	aboutOpen       bool
+	aboutStatus     string
 	shortcutsOpen   bool
 
 	newFolderOpen   bool
@@ -111,25 +117,42 @@ type app struct {
 	findRegex bool
 	findIndex int
 
-	settingsOpen     bool
-	settingsSection  int // left nav: 0 appearance, 1 network, 2 local, 3 MCP, 4 about
-	panelOpen        bool
-	panel            string // startup panel: "" or "mcp"
-	placeholderOpen  bool
-	placeholderTitle string
-	placeholderBody  string
-	codeOpen         bool
-	codeLang         string
-	codeText         string
-	curlOpen         bool
-	curlText         string
-	reqSettingsOpen  bool
-	paletteOpen      bool
-	paletteQuery     string
-	titlebarMode     string    // -titlebar flag value, shown in settings
-	lastSaved        time.Time // last successful write, shown in the status bar
-	persist          bool      // remember the opened collections (real app only)
-	zoom             float32   // content zoom, applied with Context.SetZoom
+	settingsOpen       bool
+	lineNumbers        bool
+	settingsSection    int // left nav: 0 appearance, 1 network, 2 local, 3 sync, 4 MCP, 5 about
+	panelOpen          bool
+	panel              string // startup panel: "" or "mcp"
+	mcpSrv             *mcp.Server
+	mcpHTTP            *http.Server
+	mcpListener        net.Listener
+	mcpOn              bool
+	mcpErr             string
+	mcpRoots           []string
+	mcpWritable        bool
+	mcpSection         int
+	mcpConfirmOpen     bool
+	mcpConfirmTool     string
+	mcpConfirmArgs     string
+	mcpConfirmCh       chan bool
+	mcpConfirmDeadline time.Time
+	placeholderOpen    bool
+	syncOpen           bool
+	syncLastCheck      time.Time
+	placeholderTitle   string
+	placeholderBody    string
+	codeOpen           bool
+	codeLang           string
+	codeText           string
+	curlOpen           bool
+	curlText           string
+	reqSettingsOpen    bool
+	paletteOpen        bool
+	paletteQuery       string
+	paletteSelected    int
+	titlebarMode       string    // -titlebar flag value, shown in settings
+	lastSaved          time.Time // last successful write, shown in the status bar
+	persist            bool      // remember the opened collections (real app only)
+	zoom               float32   // content zoom, applied with Context.SetZoom
 
 	urlHighlight  bool             // experimental: inline {{var}} highlighting in the URL field
 	themeSource   mygo.ThemeSource // appearance override used by the toolbar toggle
@@ -156,6 +179,7 @@ func newApp(collections []*collection) *app {
 		mockAddr:       mockAddr,
 		mockRoots:      map[string]bool{},
 		runnerSelected: map[string]bool{},
+		exportSelected: map[string]bool{},
 		docModes:       map[string]int{},
 		docSplits:      map[string]float32{},
 		urlHighlight:   true,
@@ -308,6 +332,8 @@ func (a *app) openDoc(d *mdDoc) {
 	}
 	if split, ok := a.docSplits[d.ID]; ok && split >= 10 && split <= 90 {
 		ed.splitPercent = split
+	} else if a.prefs.DocSplit >= 10 && a.prefs.DocSplit <= 90 {
+		ed.splitPercent = a.prefs.DocSplit
 	}
 	tb = &tab{Doc: d, Md: ed, Seq: a.seq}
 	a.tabs = append(a.tabs, tb)
@@ -892,6 +918,20 @@ func (a *app) view(c *ui.Context) {
 	if !a.paletteOpen && c.Shortcut(ui.Cmd, ui.KeyK) {
 		a.openPalette()
 	}
+	if c.Shortcut(ui.Cmd, ui.KeyN) {
+		a.newScratch()
+	}
+	if c.Shortcut(ui.Cmd, ui.KeyW) {
+		a.requestCloseTab(a.active)
+	}
+	if c.Shortcut(ui.Cmd, ui.KeyComma) {
+		a.settingsOpen = true
+	}
+	if c.Shortcut(ui.Cmd, ui.KeyF) {
+		if tb := a.activeRequestTab(); tb != nil && tb.Res != nil {
+			a.findOpen = true
+		}
+	}
 	ui.Column(c).Fill().Children(func() {
 		a.toolbar(c)
 		ui.Row(c).Fill().MinHeight(0).Children(func() {
@@ -1249,6 +1289,7 @@ type command struct {
 func (a *app) openPalette() {
 	a.paletteOpen = true
 	a.paletteQuery = ""
+	a.paletteSelected = 0
 }
 
 func (a *app) runCommand(cmd command) {
@@ -1816,6 +1857,34 @@ func (a *app) workspace(c *ui.Context) {
 		Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 260, SecondMin: 240})
 }
 
+// toggleLineNumbers is the status-bar entry for editor gutters. It is a view
+// preference, not collection data, so it stays in the running app.
+func (a *app) toggleLineNumbers() {
+	a.lineNumbers = !a.lineNumbers
+	for _, tb := range a.tabs {
+		if tb != nil && tb.URLHL != nil {
+			if a.lineNumbers {
+				tb.URLHL.state.LineNumbers = editor.LineNumbersOn
+			} else {
+				tb.URLHL.state.LineNumbers = editor.LineNumbersOff
+			}
+		}
+	}
+	a.setStatus("编辑器行号："+map[bool]string{true: "开", false: "关"}[a.lineNumbers], false)
+}
+
+// applySplitSettings applies the persisted left/right preference to the
+// global default and every open request tab.
+func (a *app) applySplitSettings() {
+	a.splitVertical = !a.prefs.SplitSideBySide
+	for _, tb := range a.tabs {
+		if tb != nil {
+			tb.splitSet = true
+			tb.splitVertical = a.splitVertical
+		}
+	}
+}
+
 func (a *app) toggleSplit() {
 	a.splitVertical = !a.splitVertical
 	if tb := a.activeTab(); tb != nil {
@@ -1847,7 +1916,7 @@ func (a *app) statusBar(c *ui.Context) {
 		}
 
 		statusAction(c, iconClock, "请求历史", false, func() { a.historyOpen = true })
-		statusAction(c, iconGlobe, "环境", false, func() { a.envOpen = true })
+		statusAction(c, iconGlobe, "环境变量", false, func() { a.envOpen = true })
 		if col := a.currentCollection(); col != nil && len(col.Globals) > 0 {
 			statusAction(c, iconGlobe, "全局变量", false, func() { a.envOpen = true })
 		}
@@ -1857,9 +1926,9 @@ func (a *app) statusBar(c *ui.Context) {
 		})
 		statusAction(c, iconSearch, "Cookie", false, func() { a.cookieOpen = true })
 		statusAction(c, iconClose, "回收站", false, func() { a.trashOpen = true })
-		statusAction(c, iconSort, "同步", false, func() {
-			a.openPlaceholder("同步", "同步面板将在 P 系列接入；当前没有绑定或游标状态。")
-		})
+		statusAction(c, iconSort, "同步状态", false, func() { a.syncOpen = true })
+		running := a.lineNumbers
+		statusAction(c, iconCode, "行号", running, func() { a.toggleLineNumbers() })
 		statusAction(c, iconGear, "全局设置", false, func() { a.settingsOpen = true })
 
 		if col := a.currentCollection(); col != nil {
