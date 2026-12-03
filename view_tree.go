@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -206,6 +207,20 @@ func (a *app) rootGuide(c *ui.Context) {
 }
 
 // branchArrow draws the chevron, rotated when open, and toggles the branch.
+func (a *app) dragHover(key string) bool {
+	now := time.Now()
+	if a.dragHoverKey != key {
+		a.dragHoverKey, a.dragHoverAt = key, now
+	}
+	return now.Sub(a.dragHoverAt) >= 600*time.Millisecond
+}
+
+func (a *app) dragLeave(key string) {
+	if a.dragHoverKey == key {
+		a.dragHoverKey = ""
+	}
+}
+
 func (a *app) branchArrow(c *ui.Context, key string, open *bool) {
 	t := c.Theme()
 	arrow := ui.Icon(c, iconChevron).FontSize(11).TextColor(t.TextMuted).Shrink(0)
@@ -419,7 +434,7 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 		a.setActiveCollection(idx)
 	}
 	if from, ok := ui.Drop[treeDrag](row); ok {
-		a.moveTreeEntry(from, "")
+		a.moveTreeEntryTo(from, col, "")
 	}
 	if open {
 		item.Group(func() {
@@ -452,6 +467,7 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 	if row.Hovered() {
 		row.Background(t.SurfaceHover)
 	}
+	row.Drag(treeDrag{kind: entryFolder, id: f.Path})
 	row.ContextMenu(func(m *ui.Menu) { a.folderMenu(m, col, f) })
 	row.Children(func() {
 		a.guides(c, depth, last, ancestry, 26)
@@ -462,8 +478,17 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 			rowMoreButton(c, "分组菜单 "+f.Name, func(m *ui.Menu) { a.folderMenu(m, col, f) })
 		}
 	})
+	if _, over := ui.DragOver[treeDrag](row); over {
+		if a.dragHover(key) && !open {
+			open = true
+			a.setBranchOpen(key, true)
+		}
+		c.After(50 * time.Millisecond)
+	} else {
+		a.dragLeave(key)
+	}
 	if from, ok := ui.Drop[treeDrag](row); ok {
-		a.moveTreeEntry(from, f.Path)
+		a.moveTreeEntryTo(from, col, f.Path)
 	}
 	if !open {
 		return
@@ -599,6 +624,12 @@ func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
 	if m.Item("克隆分组").Chosen() {
 		a.cloneFolderAt(f)
 	}
+	if m.Item("重命名分组…").Chosen() {
+		a.openRenameFolder(f)
+	}
+	if m.Item("删除分组…").Chosen() {
+		a.confirmDeleteFolder(f)
+	}
 	m.Separator()
 	if m.Item("刷新集合").Chosen() {
 		a.reloadCollection(col)
@@ -726,18 +757,54 @@ func (a *app) closeCollection(col *collection) {
 }
 
 func (a *app) moveTreeEntry(from treeDrag, target string) {
-	c := a.currentCollection()
-	if c == nil || c.Dir == "" || from.id == "" {
+	a.moveTreeEntryTo(from, a.currentCollection(), target)
+}
+
+func (a *app) moveTreeEntryTo(from treeDrag, targetCol *collection, target string) {
+	srcCol := a.currentCollection()
+	if srcCol == nil || targetCol == nil || srcCol.Dir == "" {
+		return
+	}
+	if from.kind == entryFolder {
+		destRel, err := moveFolderBetweenCollections(srcCol, from.id, targetCol, target)
+		if err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
+		for _, tb := range a.tabs {
+			if tb.Req != nil && strings.HasPrefix(tb.Req.ID, from.id+"/") {
+				tb.Req.ID = destRel + strings.TrimPrefix(tb.Req.ID, from.id)
+				tb.Req.Folder = strings.TrimPrefix(filepath.ToSlash(filepath.Dir(filepath.FromSlash(tb.Req.ID))), ".")
+			}
+			if tb.Doc != nil && strings.HasPrefix(tb.Doc.Path, from.id+"/") {
+				tb.Doc.Path = destRel + strings.TrimPrefix(tb.Doc.Path, from.id)
+				tb.Doc.Folder = target
+			}
+		}
+		if strings.HasPrefix(a.selected, from.id+"/") {
+			a.selected = destRel + strings.TrimPrefix(a.selected, from.id)
+		}
+		targetIdx := -1
+		for i, c := range a.collections {
+			if c == targetCol {
+				targetIdx = i
+			}
+		}
+		a.reloadCollection(srcCol)
+		if targetIdx >= 0 && targetIdx < len(a.collections) && a.collections[targetIdx] != srcCol {
+			a.reloadCollection(a.collections[targetIdx])
+		}
+		a.setStatus("已移动分组到 "+targetCol.Name, false)
 		return
 	}
 	var newID string
 	switch from.kind {
 	case entryRequest:
-		r := findRequest(c, from.id)
+		r := findRequest(srcCol, from.id)
 		if r == nil {
 			return
 		}
-		id, err := moveRequestFile(c, r, target)
+		id, err := moveRequestFile(srcCol, r, target)
 		if err != nil {
 			a.setStatus(err.Error(), true)
 			return
@@ -752,11 +819,11 @@ func (a *app) moveTreeEntry(from treeDrag, target string) {
 			a.selected = id
 		}
 	case entryDoc:
-		d := findDoc(c, from.id)
+		d := findDoc(srcCol, from.id)
 		if d == nil {
 			return
 		}
-		if err := moveDocFile(c, d, target); err != nil {
+		if err := moveDocFile(srcCol, d, target); err != nil {
 			a.setStatus(err.Error(), true)
 			return
 		}
@@ -769,7 +836,7 @@ func (a *app) moveTreeEntry(from treeDrag, target string) {
 	default:
 		return
 	}
-	a.reloadCollection(c)
+	a.reloadCollection(srcCol)
 	if newID != "" {
 		a.selected = newID
 	}

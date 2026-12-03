@@ -785,3 +785,102 @@ func rewriteCloneUIDs(c *collection, rel, rootName string) error {
 		return nil
 	})
 }
+
+// moveFolderBetweenCollections moves a folder directory, preserving its
+// contents, and returns the destination-relative path. Cross-device moves fall
+// back to a copy followed by removal.
+func moveFolderBetweenCollections(srcCol *collection, srcRel string, dstCol *collection, targetParent string) (string, error) {
+	if srcCol == nil || dstCol == nil || srcCol.Dir == "" || dstCol.Dir == "" {
+		return "", fmt.Errorf("跨根移动需要两个磁盘集合")
+	}
+	srcRel = strings.Trim(filepath.ToSlash(srcRel), "/")
+	targetParent = strings.Trim(filepath.ToSlash(targetParent), "/")
+	if srcRel == "" {
+		return "", fmt.Errorf("不能移动集合根")
+	}
+	if targetParent == srcRel || strings.HasPrefix(targetParent, srcRel+"/") {
+		return "", fmt.Errorf("不能把分组移动到自身内部")
+	}
+	if targetParent != "" && findFolder(dstCol, targetParent) == nil {
+		return "", fmt.Errorf("目标分组 %q 不存在", targetParent)
+	}
+	name := filepath.Base(filepath.FromSlash(srcRel))
+	destRel := name
+	if targetParent != "" {
+		destRel = targetParent + "/" + name
+	}
+	if srcCol == dstCol {
+		if destRel == srcRel {
+			return srcRel, nil
+		}
+		if strings.HasPrefix(destRel, srcRel+"/") {
+			return "", fmt.Errorf("不能把分组移动到自身内部")
+		}
+	}
+	src := filepath.Join(srcCol.Dir, filepath.FromSlash(srcRel))
+	dest := filepath.Join(dstCol.Dir, filepath.FromSlash(destRel))
+	if _, err := os.Stat(dest); err == nil {
+		return "", fmt.Errorf("目标位置已有同名分组 %q", name)
+	}
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return "", err
+	}
+	if err := os.Rename(src, dest); err != nil {
+		if err := copyTree(src, dest); err != nil {
+			return "", err
+		}
+		if err := os.RemoveAll(src); err != nil {
+			return "", err
+		}
+	}
+	return destRel, nil
+}
+
+// renameFolder moves the directory and rewrites folder.yml info.name.
+func renameFolder(c *collection, f *folder, newName string) (string, error) {
+	if c == nil || c.Dir == "" || f == nil || f.Path == "" {
+		return "", fmt.Errorf("没有可重命名的分组")
+	}
+	newName = strings.TrimSpace(newName)
+	if err := validEntryName(newName); err != nil {
+		return "", err
+	}
+	parent := filepath.ToSlash(filepath.Dir(filepath.FromSlash(f.Path)))
+	if parent == "." {
+		parent = ""
+	}
+	newRel := newName
+	if parent != "" {
+		newRel = parent + "/" + newName
+	}
+	if newRel == f.Path {
+		return f.Path, nil
+	}
+	oldPath := filepath.Join(c.Dir, filepath.FromSlash(f.Path))
+	newPath := filepath.Join(c.Dir, filepath.FromSlash(newRel))
+	if _, err := os.Stat(newPath); err == nil {
+		return "", fmt.Errorf("分组 %q 已存在", newName)
+	}
+	if err := os.Rename(oldPath, newPath); err != nil {
+		return "", err
+	}
+	ff, err := explorer.ReadFolder(filepath.Join(newPath, "folder.yml"))
+	if err != nil {
+		_ = os.Rename(newPath, oldPath)
+		return "", err
+	}
+	ff.Info.Name = newName
+	if err := explorer.WriteFolder(filepath.Join(newPath, "folder.yml"), ff); err != nil {
+		_ = os.Rename(newPath, oldPath)
+		return "", err
+	}
+	return newRel, nil
+}
+
+// deleteFolder moves a folder into .trash.
+func deleteFolder(c *collection, f *folder) (string, error) {
+	if f == nil || f.Path == "" {
+		return "", fmt.Errorf("没有可删除的分组")
+	}
+	return moveToTrash(c, f.Path)
+}

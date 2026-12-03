@@ -95,13 +95,15 @@ type app struct {
 	persist          bool      // remember the opened collections (real app only)
 	zoom             float32   // content zoom, applied with Context.SetZoom
 
-	urlHighlight  bool              // experimental: inline {{var}} highlighting in the URL field
-	themeSource   mygo.ThemeSource  // appearance override used by the toolbar toggle
-	panePercent   float32           // request pane width, draggable via the splitter
-	paneVertical  float32           // request pane height in vertical split
-	splitVertical bool              // request above response instead of side by side
-	tray          *mygo.Tray        // native notification-area icon, toggled from the toolbar
-	treeOpen      map[string]bool   // tree branches the user collapsed (absent = open)
+	urlHighlight  bool             // experimental: inline {{var}} highlighting in the URL field
+	themeSource   mygo.ThemeSource // appearance override used by the toolbar toggle
+	panePercent   float32          // request pane width, draggable via the splitter
+	paneVertical  float32          // request pane height in vertical split
+	splitVertical bool             // request above response instead of side by side
+	tray          *mygo.Tray       // native notification-area icon, toggled from the toolbar
+	treeOpen      map[string]bool  // tree branches the user collapsed (absent = open)
+	dragHoverKey  string
+	dragHoverAt   time.Time
 	prefs         settings.Settings // settings.json, loaded by main or defaults in tests
 	client        *http.Client      // shared cookie jar, proxy and mTLS settings
 	jobs          *jobs.Queue       // background send/import/runner work
@@ -517,6 +519,47 @@ func (a *app) openRenameDoc(d *mdDoc) {
 	a.renameOpen = true
 }
 
+func (a *app) openRenameFolder(f *folder) {
+	if f == nil {
+		return
+	}
+	a.renameKind, a.renameID, a.renameName = "folder", f.Path, f.Name
+	a.renameOpen = true
+}
+
+func (a *app) confirmDeleteFolder(f *folder) {
+	if f == nil {
+		return
+	}
+	path := f.Path
+	a.confirmTitle = "删除分组"
+	a.confirmText = "将把「" + f.Name + "」移动到 .trash，可从回收站恢复。"
+	a.confirmOK = "删除分组"
+	a.confirmRun = func() { a.deleteFolderAt(path) }
+	a.confirmOpen = true
+}
+
+func (a *app) deleteFolderAt(path string) {
+	c := a.currentCollection()
+	f := findFolder(c, path)
+	if f == nil {
+		a.setStatus("分组已不存在", true)
+		return
+	}
+	trash, err := deleteFolder(c, f)
+	if err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
+	a.dropTabs(func(t *tab) bool {
+		return !(t.Req != nil && strings.HasPrefix(t.Req.ID, path+"/")) &&
+			!(t.Doc != nil && strings.HasPrefix(t.Doc.Path, path+"/"))
+	})
+	a.selected = ""
+	a.reloadCollection(c)
+	a.setStatus("已移动分组到回收站 "+trash, false)
+}
+
 // newFolderAt creates a real folder (with folder.yml) under parent, then
 // reloads the collection and expands the parent so the new node is visible.
 func (a *app) newFolderAt(parent string) {
@@ -577,6 +620,31 @@ func (a *app) applyRename() {
 			return
 		}
 		a.dropTabs(func(t *tab) bool { return t.Doc == nil || t.Doc.ID != a.renameID })
+	case "folder":
+		f := findFolder(c, a.renameID)
+		if f == nil {
+			a.setStatus("分组已不存在", true)
+			return
+		}
+		newRel, err := renameFolder(c, f, name)
+		if err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
+		old := a.renameID
+		for _, t := range a.tabs {
+			if t.Req != nil && strings.HasPrefix(t.Req.ID, old+"/") {
+				t.Req.ID = newRel + strings.TrimPrefix(t.Req.ID, old)
+				t.Req.Folder = filepath.ToSlash(filepath.Dir(filepath.FromSlash(t.Req.ID)))
+			}
+			if t.Doc != nil && strings.HasPrefix(t.Doc.Path, old+"/") {
+				t.Doc.Path = newRel + strings.TrimPrefix(t.Doc.Path, old)
+				t.Doc.Folder = filepath.ToSlash(filepath.Dir(filepath.FromSlash(t.Doc.Path)))
+			}
+		}
+		if strings.HasPrefix(a.selected, old+"/") {
+			a.selected = newRel + strings.TrimPrefix(a.selected, old)
+		}
 	default:
 		a.setStatus("没有可重命名的条目", true)
 		return

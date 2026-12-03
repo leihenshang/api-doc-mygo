@@ -2,7 +2,7 @@
 
 [← 任务清单](../01-任务清单.md) ｜ [文档首页](../README.md)
 
-> 共 19 项：已完成 12 ｜ 部分完成 4 ｜ 未开始 3
+> 共 19 项：已完成 15 ｜ 部分完成 3 ｜ 未开始 1
 >
 > 完成一项后，同时更新本表 `状态`/`证据`、`01-任务清单.md` 的汇总和 `08-进度记录.md`。
 
@@ -16,15 +16,15 @@
 | C04 | 排序 seq/名称升/降 | 已完成 | `[已有]` 三态 | P0 / A03 | 按根持久化；名称排序禁用拖拽 | 顺序与磁盘一致；重启保持 | 基线 |
 | C05 | 过滤保留祖先/展开命中 | 已完成 | `[已有]` | P0 / — | 保留；文档参与计数 | 只命中文档时分组不消失 | 基线 |
 | C06 | 根行更多菜单 | 已完成 | `[已有]` | P0 / B03 | 新建请求/文档/分组；刷新/展开/折叠；打开目录；关闭确认 | 菜单动作全可用 | `TestCollectionContextMenu`；`TestCloseCollectionNeedsConfirmation` |
-| C07 | 分组右键 | 部分完成 | `[部分]` 已补新建请求 | P0 / C09/C11/C12 | 新建请求/子分组；克隆；重命名；删除到回收站；打开目录 | 每项有落盘结果 | `TestCreateRequestInFolder`；克隆/回收站待 C11/C12 |
+| C07 | 分组右键 | 已完成 | `[已有]` | P0 / C09/C11/C12 | 新建请求/子分组；克隆；重命名；删除到回收站；打开目录 | 每项有落盘结果 | `TestCreateRequestInFolder`；`TestRenameAndTrashFolder`；克隆测试 |
 | C08 | 条目右键 | 已完成 | `[已有]` | P0 / — | 打开/重命名/删除；文档同样 | 重命名后标签/选中跟随 | 基线 |
 | C09 | 新建请求/文档/分组 | 已完成 | `[已有]` 基础 | P0 / A04 | 名称校验、重名 `-2`、分组 seq；新建后选中/展开 | 文件内容/目录正确；重名不覆盖 | 基线 |
 | C10 | 重命名请求/文档/分组 | 已完成 | `[已有]` 请求/文档；分组? | P0 / C09 | 请求/文档改文件+info.name；分组只改 folder.yml name | 标签/树/选中路径同步 | 基线 |
 | C11 | 克隆分组 | 已完成 | `[已有]` `cloneFolder` | P1 / C07 | 深拷贝子树、换新 uid、重名 `-2` | 克隆后两树独立；文件 uid 全换 | `TestCloneFolderDeepCopiesAndRenewsUIDs` |
 | C12 | 删除到回收站 | 已完成 | `[已有]` `.trash` | P1 / A04 | 删除移动到 `.trash/<时间戳>-<名>`；提供 `restoreFromTrash` | 可恢复；不丢内容 | `TestDeleteMovesToTrashAndCanRestore` |
 | C13 | 拖动条目排序/移入分组 | 部分完成 | `[部分]` 已支持拖入分组/根 | P0 / C09 | [MyGo] `ui.Drag/Drop`；上下缘 seq 重排待补 | 拖入分组可用；排序待补 | `treeDrag` + `moveTreeEntry`；`TestMoveDocFileAndTabRemap` |
-| C14 | 拖动分组/跨根移动 | 未开始 | `[缺]` | P0 / C13 | [MyGo] 移动目录；跨根重扫；同名分组拒绝；remap 标签 | 跨根后源/目标计数正确；标签路径更新 | — |
-| C15 | 拖拽悬停展开 | 未开始 | `[缺]` | P1 / C13 | [MyGo] 0.6s 定时；只展开不落盘 | 停 0.6s 展开；移走取消 | — |
+| C14 | 拖动分组/跨根移动 | 已完成 | `[已有]` | P0 / C13 | 移动目录；跨根重扫；同名拒绝；remap 标签 | 跨根后计数正确；标签路径更新 | `TestMoveFolderAcrossCollections` |
+| C15 | 拖拽悬停展开 | 已完成 | `[已有]` 600ms | P1 / C13 | `dragHover/dragLeave`；只展开不落盘 | 停 0.6s 展开；移走取消 | `TestDragHoverExpandsAfterDelay` |
 | C16 | 路径/键 remap | 已完成 | `[已有]` | P0 / C14 | 移动/删除后同步 tabs/req/selected | 不出现幽灵标签/错文件 | `TestMoveDocFileAndTabRemap`；`deleteRequest` dropTabs |
 | C17 | 每根环境/过滤/选中/滚动 | 部分完成 | `[部分]` filter/selected/env | P0 / C01 | 根快照；已恢复 filter/selected/env；标签/滚动待补 | 切根后过滤词/选中不串 | `TestPerRootFilterAndSelection` |
 | C18 | 打开所在目录 | 已完成 | `[已有]` | P1 / C07 | 根/分组/请求/文档菜单；平台命令 | Linux/Windows 可用；失败有提示 | `TestOpenContainingDir`；`openPath` 可注入 |
