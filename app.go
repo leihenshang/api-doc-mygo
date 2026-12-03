@@ -63,6 +63,12 @@ type app struct {
 	envShowSecret   bool
 	historyOpen     bool
 	trashOpen       bool
+	transferOpen    bool
+	transferMode    string
+	transferPath    string
+	transferFormat  string
+	transferFolder  string
+	transferMsg     string
 	newColOpen      bool
 	newColName      string
 	newColDir       string
@@ -1126,6 +1132,11 @@ func (a *app) moreMenu(m *ui.Menu) {
 	if m.Item("打开集合…").Chosen() {
 		a.chooseCollectionDir(nil)
 	}
+	if m.Item("导入 / 导出…").Chosen() {
+		a.transferOpen = true
+		a.transferMode = "import"
+		a.transferMsg = ""
+	}
 	m.Separator()
 	hl := "变量高亮：关"
 	if a.urlHighlight {
@@ -1296,6 +1307,7 @@ func (a *app) paletteCommands() []command {
 			a.newFolderParent = ""
 		}},
 		{"打开集合…", "选择含 opencollection.yml 的目录", func() { a.chooseCollectionDir(nil) }},
+		{"导入 / 导出…", "Postman / OpenAPI / Markdown", func() { a.transferOpen = true; a.transferMode = "import" }},
 		{hl, "地址栏 {{var}} 行内高亮", func() { a.urlHighlight = !a.urlHighlight }},
 		{mock, a.mockAddr, a.toggleMock},
 		{"Mock 面板…", "集合开关、端口、路由", func() { a.mockPanelOpen = true }},

@@ -24,6 +24,7 @@ func (a *app) dialogs(c *ui.Context) {
 	a.historyDialog(c)
 	a.trashDialog(c)
 	a.cookieDialog(c)
+	a.transferDialog(c)
 	a.openCollectionDialog(c)
 	a.saveAsDialog(c)
 	a.newDocDialog(c)

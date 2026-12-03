@@ -253,7 +253,7 @@ func loadFolder(base, name, prefix string) *folder {
 			if strings.HasPrefix(e.Name(), ".") || e.Name() == "assets" {
 				continue
 			}
-			f.Children = append(f.Children, loadFolder(base, e.Name(), full))
+			f.Children = append(f.Children, loadFolder(path, e.Name(), full))
 			continue
 		}
 		if strings.HasSuffix(e.Name(), ".md") || strings.HasSuffix(e.Name(), ".markdown") {
