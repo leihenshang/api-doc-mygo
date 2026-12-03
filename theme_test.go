@@ -8,11 +8,13 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 )
 
-// The toolbar toggle must change both the app's displayed state and mygo's
-// appearance source, then flip back without leaving the global modified.
+// The toolbar toggle must change both the app's displayed state and the
+// appearance source passed to mygo, then flip back cleanly.
 func TestToggleThemeState(t *testing.T) {
-	orig := mygo.Theme.Source()
-	t.Cleanup(func() { mygo.Theme.SetSource(orig) })
+	old := setThemeSource
+	var calls []mygo.ThemeSource
+	setThemeSource = func(s mygo.ThemeSource) { calls = append(calls, s) }
+	t.Cleanup(func() { setThemeSource = old })
 
 	a := testApp()
 	a.themeSource = mygo.ThemeLight
@@ -24,8 +26,8 @@ func TestToggleThemeState(t *testing.T) {
 	if err := tt.Click("深色模式"); err != nil {
 		t.Fatalf("click dark mode: %v", err)
 	}
-	if a.themeSource != mygo.ThemeDark || mygo.Theme.Source() != mygo.ThemeDark {
-		t.Errorf("theme source = %q, app = %q, want dark", mygo.Theme.Source(), a.themeSource)
+	if a.themeSource != mygo.ThemeDark {
+		t.Errorf("app theme = %q, want dark", a.themeSource)
 	}
 	tt.Frame()
 	if !tt.HasText("浅色模式") {
@@ -35,8 +37,11 @@ func TestToggleThemeState(t *testing.T) {
 	if err := tt.Click("浅色模式"); err != nil {
 		t.Fatalf("click light mode: %v", err)
 	}
-	if a.themeSource != mygo.ThemeLight || mygo.Theme.Source() != mygo.ThemeLight {
-		t.Errorf("theme source = %q, app = %q, want light", mygo.Theme.Source(), a.themeSource)
+	if a.themeSource != mygo.ThemeLight {
+		t.Errorf("app theme = %q, want light", a.themeSource)
+	}
+	if len(calls) != 2 || calls[0] != mygo.ThemeDark || calls[1] != mygo.ThemeLight {
+		t.Errorf("theme source calls = %v, want [dark light]", calls)
 	}
 }
 

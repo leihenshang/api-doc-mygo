@@ -13,6 +13,10 @@ import (
 
 const mockAddr = "127.0.0.1:2027"
 
+// setThemeSource is a variable so headless UI tests can observe appearance
+// changes without driving mygo's real main loop.
+var setThemeSource = func(s mygo.ThemeSource) { mygo.Theme.SetSource(s) }
+
 // app holds all state the window draws. It is read and changed on the main
 // thread; send results come back through Window.Update.
 type app struct {
@@ -53,6 +57,7 @@ type app struct {
 
 	urlHighlight bool             // experimental: inline {{var}} highlighting in the URL field
 	themeSource  mygo.ThemeSource // appearance override used by the toolbar toggle
+	panePercent  float32          // request pane width, draggable via the splitter
 }
 
 func newApp(collections []*collection) *app {
@@ -62,6 +67,7 @@ func newApp(collections []*collection) *app {
 		envNames:     map[string]string{},
 		urlHighlight: true,
 		themeSource:  mygo.Theme.Source(),
+		panePercent:  54,
 	}
 	for _, c := range collections {
 		if len(c.EnvOrder) > 0 {
@@ -117,7 +123,7 @@ func (a *app) toggleTheme() {
 	} else {
 		a.themeSource = mygo.ThemeDark
 	}
-	mygo.Theme.SetSource(a.themeSource)
+	setThemeSource(a.themeSource)
 }
 
 func (a *app) openRequest(r *Request) {
@@ -512,15 +518,17 @@ func (a *app) workspace(c *ui.Context) {
 		})
 		return
 	}
-	ui.Row(c).Fill().MinHeight(0).Children(func() {
-		ui.Column(c).Grow(54).MinWidth(0).HeightPercent(100).Padding(12, 14).Gap(10).Children(func() {
+	// A real splitter keeps the ratio in app state: dragging updates
+	// panePercent, and minimums stop either pane from collapsing.
+	ui.SplitPercent(c, &a.panePercent, func() {
+		ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Padding(12, 14).Gap(10).Children(func() {
 			a.requestPane(c, tb)
 		})
-		ui.Box(c).Width(1).HeightPercent(100).Background(t.Border)
-		ui.Column(c).Grow(46).MinWidth(0).HeightPercent(100).Padding(12, 14).Children(func() {
+	}, func() {
+		ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Padding(12, 14).Children(func() {
 			a.responsePane(c, tb)
 		})
-	})
+	}).Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 260, SecondMin: 240})
 }
 
 func (a *app) statusBar(c *ui.Context) {
