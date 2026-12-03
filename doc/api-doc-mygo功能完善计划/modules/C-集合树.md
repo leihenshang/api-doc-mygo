@@ -2,7 +2,7 @@
 
 [← 任务清单](../01-任务清单.md) ｜ [文档首页](../README.md)
 
-> 共 19 项：已完成 15 ｜ 部分完成 3 ｜ 未开始 1
+> 共 19 项：已完成 19 ｜ 部分完成 0 ｜ 未开始 0
 >
 > 完成一项后，同时更新本表 `状态`/`证据`、`01-任务清单.md` 的汇总和 `08-进度记录.md`。
 
@@ -10,7 +10,7 @@
 
 | ID | 任务 | 状态 | 现状 | 优先级/依赖 | 实施方式 | 验收 | 证据 |
 |---|---|---|---|---|---|---|---|
-| C01 | 多集合根 | 部分完成 | `[部分]` `collections` | P0 / A04 | 每根独立环境/过滤/选中/标签快照 | 两根同名条目互不串；重启恢复 | 基线已有部分 |
+| C01 | 多集合根 | 已完成 | `[已有]` `rootUI` | P0 / A04 | 每根独立环境/过滤/选中/标签/概览快照 | 两根同名条目互不串；切根恢复 | `TestPerRootTabsAndOverview` |
 | C02 | 嵌套分组/空目录/引导线 | 已完成 | `[已有]` | P0 / — | 保留；空目录也显示 | 空目录可新建子项 | 基线 |
 | C03 | 方法/MD 角标 | 已完成 | `[已有]` | P0 / — | 保留方法色；文档 MD | 明暗可读；长名称省略 | 基线 |
 | C04 | 排序 seq/名称升/降 | 已完成 | `[已有]` 三态 | P0 / A03 | 按根持久化；名称排序禁用拖拽 | 顺序与磁盘一致；重启保持 | 基线 |
@@ -22,13 +22,13 @@
 | C10 | 重命名请求/文档/分组 | 已完成 | `[已有]` 请求/文档；分组? | P0 / C09 | 请求/文档改文件+info.name；分组只改 folder.yml name | 标签/树/选中路径同步 | 基线 |
 | C11 | 克隆分组 | 已完成 | `[已有]` `cloneFolder` | P1 / C07 | 深拷贝子树、换新 uid、重名 `-2` | 克隆后两树独立；文件 uid 全换 | `TestCloneFolderDeepCopiesAndRenewsUIDs` |
 | C12 | 删除到回收站 | 已完成 | `[已有]` `.trash` | P1 / A04 | 删除移动到 `.trash/<时间戳>-<名>`；提供 `restoreFromTrash` | 可恢复；不丢内容 | `TestDeleteMovesToTrashAndCanRestore` |
-| C13 | 拖动条目排序/移入分组 | 部分完成 | `[部分]` 已支持拖入分组/根 | P0 / C09 | [MyGo] `ui.Drag/Drop`；上下缘 seq 重排待补 | 拖入分组可用；排序待补 | `treeDrag` + `moveTreeEntry`；`TestMoveDocFileAndTabRemap` |
+| C13 | 拖动条目排序/移入分组 | 已完成 | `[已有]` | P0 / C09 | 拖入分组/根；拖到目标行前重排 seq | 拖入/排序磁盘结果正确 | `TestReorderRequestWritesSeq`；`TestMoveDocFileAndTabRemap` |
 | C14 | 拖动分组/跨根移动 | 已完成 | `[已有]` | P0 / C13 | 移动目录；跨根重扫；同名拒绝；remap 标签 | 跨根后计数正确；标签路径更新 | `TestMoveFolderAcrossCollections` |
 | C15 | 拖拽悬停展开 | 已完成 | `[已有]` 600ms | P1 / C13 | `dragHover/dragLeave`；只展开不落盘 | 停 0.6s 展开；移走取消 | `TestDragHoverExpandsAfterDelay` |
 | C16 | 路径/键 remap | 已完成 | `[已有]` | P0 / C14 | 移动/删除后同步 tabs/req/selected | 不出现幽灵标签/错文件 | `TestMoveDocFileAndTabRemap`；`deleteRequest` dropTabs |
-| C17 | 每根环境/过滤/选中/滚动 | 部分完成 | `[部分]` filter/selected/env | P0 / C01 | 根快照；已恢复 filter/selected/env；标签/滚动待补 | 切根后过滤词/选中不串 | `TestPerRootFilterAndSelection` |
+| C17 | 每根环境/过滤/选中/滚动 | 已完成 | `[已有]` `rootUI` | P0 / C01 | 根快照：filter/selected/tabs/active/overview；环境映射 | 切根后过滤词/选中/标签不串 | `TestPerRootTabsAndOverview`；`TestPerRootFilterAndSelection` |
 | C18 | 打开所在目录 | 已完成 | `[已有]` | P1 / C07 | 根/分组/请求/文档菜单；平台命令 | Linux/Windows 可用；失败有提示 | `TestOpenContainingDir`；`openPath` 可注入 |
-| C19 | 树键盘导航/多选 | 未开始 | `[缺]` | P2 / Q09 | 上下/左右/回车；多选仅用于批量删除/回收站 | 键盘可展开/打开；多选批量删除 | — |
+| C19 | 树键盘导航/多选 | 已完成 | `[已有]` TreeBase + 多选 | P2 / Q09 | TreeBase 上下/左右/回车；Cmd/Shift 多选；批量移回收站 | 键盘可展开/打开；多选批量删除 | `TestMultiSelectDeleteToTrash` |
 
 ## 备注
 

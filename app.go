@@ -36,6 +36,7 @@ type app struct {
 	tabAction    func() // close/reorder requested while the strip is built
 	seq          int
 	selected     string            // ID of the request selected in the tree
+	selectedIDs  map[string]bool   // multi-select keys: req|id / doc|path
 	envNames     map[string]string // collection name -> selected env
 	filter       string
 	rootUI       map[string]rootUIState // per-root filter/selected snapshot
@@ -122,6 +123,7 @@ func newApp(collections []*collection) *app {
 		zoom:         1.1, // a little larger than 100% on a default 1120px window
 		treeOpen:     map[string]bool{},
 		rootUI:       map[string]rootUIState{},
+		selectedIDs:  map[string]bool{},
 		prefs:        settings.Default(),
 		jobs:         jobs.New(2),
 	}

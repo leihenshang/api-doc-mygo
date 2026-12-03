@@ -85,6 +85,11 @@ func (a *app) treeToolbar(c *ui.Context) {
 				a.newColDir, _ = os.Getwd()
 			}
 		}
+		if len(a.selectedIDs) > 0 {
+			if treeIconButton(c, iconClose, "删除所选").Clicked() {
+				a.confirmDeleteSelected()
+			}
+		}
 		ui.Spacer(c).Grow(1)
 		if col := a.currentCollection(); col != nil {
 			label := []string{"顺序", "A→Z", "Z→A"}[col.SortMode%3]
@@ -512,8 +517,9 @@ func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *
 	item := tree.Item(nil)
 	row := a.treeRow(c, item, depth)
 	selected := a.selected == r.ID
+	multi := a.selectedIDs["req|"+r.ID]
 	switch {
-	case selected:
+	case selected || multi:
 		row.Background(t.Accent.Alpha(0.14))
 	case row.Hovered():
 		row.Background(t.SurfaceHover)
@@ -531,8 +537,17 @@ func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *
 			rowMoreButton(c, "请求菜单 "+r.Name, func(m *ui.Menu) { a.requestMenu(m, r) })
 		}
 	})
+	if from, ok := ui.Drop[treeDrag](row); ok {
+		a.reorderTreeEntry(from, treeDrag{kind: entryRequest, id: r.ID, folder: r.Folder})
+	}
 	if row.Clicked() {
-		a.openRequest(r)
+		mods := row.ClickModifiers()
+		if mods&ui.Cmd != 0 || mods&ui.Shift != 0 {
+			a.toggleSelected("req", r.ID)
+		} else {
+			a.selectedIDs = map[string]bool{}
+			a.openRequest(r)
+		}
 	}
 }
 
@@ -541,8 +556,9 @@ func (a *app) docNode(c *ui.Context, tree ui.TreeParts, col *collection, d *mdDo
 	item := tree.Item(nil)
 	row := a.treeRow(c, item, depth)
 	selected := a.selected == d.ID
+	multi := a.selectedIDs["doc|"+d.Path]
 	switch {
-	case selected:
+	case selected || multi:
 		row.Background(t.Accent.Alpha(0.14))
 	case row.Hovered():
 		row.Background(t.SurfaceHover)
@@ -560,8 +576,17 @@ func (a *app) docNode(c *ui.Context, tree ui.TreeParts, col *collection, d *mdDo
 			rowMoreButton(c, "文档菜单 "+d.Name, func(m *ui.Menu) { a.docMenu(m, d) })
 		}
 	})
+	if from, ok := ui.Drop[treeDrag](row); ok {
+		a.reorderTreeEntry(from, treeDrag{kind: entryDoc, id: d.Path, folder: d.Folder})
+	}
 	if row.Clicked() {
-		a.openDoc(d)
+		mods := row.ClickModifiers()
+		if mods&ui.Cmd != 0 || mods&ui.Shift != 0 {
+			a.toggleSelected("doc", d.Path)
+		} else {
+			a.selectedIDs = map[string]bool{}
+			a.openDoc(d)
+		}
 	}
 }
 
@@ -756,6 +781,57 @@ func (a *app) closeCollection(col *collection) {
 	}
 }
 
+func (a *app) reorderTreeEntry(from, target treeDrag) {
+	if from.folder != target.folder || from.id == target.id {
+		return
+	}
+	c := a.currentCollection()
+	if c == nil || c.Dir == "" {
+		return
+	}
+	f := findFolder(c, from.folder)
+	entries := a.treeEntries(c, f)
+	src, dst := -1, -1
+	for i, e := range entries {
+		if e.kind == from.kind && (e.req != nil && e.req.ID == from.id || e.doc != nil && e.doc.Path == from.id) {
+			src = i
+		}
+		if e.kind == target.kind && (e.req != nil && e.req.ID == target.id || e.doc != nil && e.doc.Path == target.id) {
+			dst = i
+		}
+	}
+	if src < 0 || dst < 0 || src == dst {
+		return
+	}
+	moved := entries[src]
+	entries = append(entries[:src], entries[src+1:]...)
+	if src < dst {
+		dst--
+	}
+	entries = append(entries, treeEntry{})
+	copy(entries[dst+1:], entries[dst:])
+	entries[dst] = moved
+	for i, e := range entries {
+		seq := i + 1
+		switch {
+		case e.req != nil:
+			e.req.Seq = seq
+			if err := saveRequest(c, e.req); err != nil {
+				a.setStatus(err.Error(), true)
+				return
+			}
+		case e.doc != nil:
+			e.doc.Seq = seq
+			if err := saveDoc(c, e.doc); err != nil {
+				a.setStatus(err.Error(), true)
+				return
+			}
+		}
+	}
+	a.reloadCollection(c)
+	a.setStatus("已调整顺序", false)
+}
+
 func (a *app) moveTreeEntry(from treeDrag, target string) {
 	a.moveTreeEntryTo(from, a.currentCollection(), target)
 }
@@ -841,6 +917,89 @@ func (a *app) moveTreeEntryTo(from treeDrag, targetCol *collection, target strin
 		a.selected = newID
 	}
 	a.setStatus("已移动到 "+target, false)
+}
+
+func (a *app) toggleSelected(kind, id string) {
+	if a.selectedIDs == nil {
+		a.selectedIDs = map[string]bool{}
+	}
+	key := kind + "|" + id
+	if a.selectedIDs[key] {
+		delete(a.selectedIDs, key)
+	} else {
+		a.selectedIDs[key] = true
+	}
+}
+
+func (a *app) confirmDeleteSelected() {
+	if len(a.selectedIDs) == 0 {
+		return
+	}
+	n := len(a.selectedIDs)
+	a.confirmTitle = "删除所选"
+	a.confirmText = "将把选中的 " + itoa(n) + " 项移动到 .trash，可从回收站恢复。"
+	a.confirmOK = "删除所选"
+	a.confirmRun = a.deleteSelected
+	a.confirmOpen = true
+}
+
+func (a *app) deleteSelected() {
+	c := a.currentCollection()
+	if c == nil {
+		return
+	}
+	keys := make([]string, 0, len(a.selectedIDs))
+	for k := range a.selectedIDs {
+		keys = append(keys, k)
+	}
+	for _, key := range keys {
+		parts := strings.SplitN(key, "|", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		switch parts[0] {
+		case "req":
+			if r := findRequest(c, parts[1]); r != nil {
+				if err := deleteRequestFile(c, r); err != nil {
+					a.setStatus(err.Error(), true)
+					return
+				}
+			}
+		case "doc":
+			if d := findDoc(c, parts[1]); d != nil {
+				if err := deleteDocFile(c, d); err != nil {
+					a.setStatus(err.Error(), true)
+					return
+				}
+			}
+		}
+	}
+	a.dropTabs(func(t *tab) bool {
+		if t.Req != nil {
+			return !a.selectedIDs["req|"+t.Req.ID]
+		}
+		if t.Doc != nil {
+			return !a.selectedIDs["doc|"+t.Doc.Path]
+		}
+		return true
+	})
+	a.selectedIDs = map[string]bool{}
+	a.reloadCollection(c)
+	a.setStatus("已移动所选到回收站", false)
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var b [20]byte
+	i := len(b)
+	for n > 0 {
+		i--
+		b[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(b[i:])
 }
 
 func (a *app) cloneFolderAt(f *folder) {
