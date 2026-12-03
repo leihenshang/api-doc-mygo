@@ -278,7 +278,19 @@ func methodColor(method string, dark bool) ui.Color {
 
 // methodTag is the fixed column the method and the MD badge share, so request
 // and document names line up in the tree.
-func methodTag(c *ui.Context, method string) {
+func methodTag(c *ui.Context, method string, kind ...string) {
+	if len(kind) > 0 && kind[0] == "grpc" {
+		ui.Text(c, "GRPC").FontSize(12.5).FontWeight(500).MinWidth(34).SingleLine().TextColor(ui.RGB(0x7c, 0x3a, 0xed))
+		return
+	}
+	if len(kind) > 0 && kind[0] == "sse" {
+		ui.Text(c, "SSE").FontSize(12.5).FontWeight(500).MinWidth(34).SingleLine().TextColor(ui.RGB(0x0e, 0x74, 0x90))
+		return
+	}
+	if len(kind) > 0 && kind[0] == "websocket" {
+		ui.Text(c, "WS").FontSize(12.5).FontWeight(500).MinWidth(34).SingleLine().TextColor(ui.RGB(0x0f, 0x76, 0x6e))
+		return
+	}
 	m := strings.ToUpper(strings.TrimSpace(method))
 	if m == "" {
 		m = "GET"
@@ -530,7 +542,7 @@ func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *
 	row.ContextMenu(func(m *ui.Menu) { a.requestMenu(m, r) })
 	row.Children(func() {
 		a.guides(c, depth, last, ancestry, 26)
-		methodTag(c, r.Method)
+		methodTag(c, r.Method, r.Kind)
 		name := ui.Text(c, r.Name).FontSize(12.5).SingleLine().Tooltip(r.Name).Grow(1)
 		if selected {
 			name.FontWeight(500)

@@ -61,6 +61,11 @@ type Settings struct {
 	MockDirs    []string `json:"mockDirs"`
 	MockEnabled bool     `json:"mockEnabled"`
 	MockAddr    string   `json:"mockAddr"`
+
+	// App-only preferences. The 36 fields above are the desktop contract;
+	// these two are additions of this client and are ignored by older builds.
+	MaxResponseMiB int    `json:"maxResponseMiB"` // response read cap, 1..200
+	MdEditorMode   string `json:"mdEditorMode"`   // rich | source | preview
 }
 
 // Default returns the launch defaults used before a settings file exists.
@@ -76,7 +81,21 @@ func Default() Settings {
 		Envs:             map[string]string{},
 		CollapsedFolders: map[string]bool{},
 		MockAddr:         "127.0.0.1:2027",
+		MaxResponseMiB:   10,
+		MdEditorMode:     "rich",
 	}
+}
+
+// MaxResponseMB is the effective response cap in MiB, clamped so a hand-edited
+// settings.json cannot set 0 (no cap) or an absurd value.
+func (s Settings) MaxResponseMB() int {
+	if s.MaxResponseMiB < 1 {
+		return 1
+	}
+	if s.MaxResponseMiB > 200 {
+		return 200
+	}
+	return s.MaxResponseMiB
 }
 
 // Path returns ~/.config/api-doc-mygo/settings.json (os.UserConfigDir on every
@@ -120,6 +139,12 @@ func LoadFrom(path string) (Settings, bool, error) {
 	}
 	if s.CollapsedFolders == nil {
 		s.CollapsedFolders = map[string]bool{}
+	}
+	if s.MaxResponseMiB <= 0 {
+		s.MaxResponseMiB = Default().MaxResponseMiB
+	}
+	if s.MdEditorMode == "" {
+		s.MdEditorMode = Default().MdEditorMode
 	}
 	return s, true, nil
 }

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"api-doc-mygo/internal/explorer"
 	"api-doc-mygo/internal/mcp"
@@ -142,13 +143,17 @@ func applyRequestArgs(r *Request, args map[string]any) {
 }
 
 func requestMap(r *Request) map[string]any {
-	return map[string]any{
+	out := map[string]any{
 		"id": r.ID, "name": r.Name, "folder": r.Folder, "method": r.Method,
 		"url": r.URL, "summary": r.Summary, "headers": r.Headers, "params": r.Params,
 		"bodyType": r.BodyType, "bodyRaw": r.BodyRaw, "bodyForm": r.BodyForm,
 		"vars": r.Vars, "docs": r.Docs, "assertions": r.Assertions,
-		"timeoutSec": r.TimeoutSec,
+		"timeoutSec": r.TimeoutSec, "kind": r.Kind,
 	}
+	if r.GRPC != nil {
+		out["grpc"] = r.GRPC
+	}
+	return out
 }
 
 func docMap(d *mdDoc) map[string]any {
@@ -258,7 +263,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 				if folder != "" && strings.Trim(r.Folder, "/") != folder {
 					continue
 				}
-				out = append(out, map[string]any{"id": r.ID, "name": r.Name, "method": r.Method, "url": r.URL, "folder": r.Folder})
+				out = append(out, map[string]any{"id": r.ID, "name": r.Name, "method": r.Method, "url": r.URL, "folder": r.Folder, "kind": r.Kind})
 			}
 			return mcpJSON(out)
 		}),
@@ -779,6 +784,25 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 }
 
 func (a *app) mcpSend(c *collection, r *Request) map[string]any {
+	if r.Kind == "sse" || r.Kind == "websocket" {
+		return a.mcpStream(c, r)
+	}
+	if r.Kind == "grpc" {
+		res := a.sendGRPC(context.Background(), r.clone(), c.Envs[a.envNames[c.Name]])
+		target := ""
+		if r.GRPC != nil {
+			target = r.GRPC.Target
+		}
+		out := map[string]any{
+			"id": r.ID, "name": r.Name, "kind": "grpc", "url": target,
+			"code": res.Code, "status": res.StatusText, "durationMs": res.Duration.Milliseconds(),
+			"body": res.Body, "messages": res.Messages,
+		}
+		if res.Err != nil {
+			out["error"] = res.Err.Error()
+		}
+		return out
+	}
 	env := c.Envs[a.envNames[c.Name]]
 	clone := r.clone()
 	if clone.TimeoutSec <= 0 {
@@ -798,6 +822,42 @@ func (a *app) mcpSend(c *collection, r *Request) map[string]any {
 		out["truncated"] = true
 	} else {
 		out["body"] = res.Body
+	}
+	return out
+}
+
+// mcpStream mirrors the UI stream path but caps MCP output at 50 events or
+// 10 seconds so a long-lived SSE/WS connection cannot block the tool call.
+func (a *app) mcpStream(c *collection, r *Request) map[string]any {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	env := c.Envs[a.envNames[c.Name]]
+	var events []StreamEvent
+	truncated := false
+	onEvent := func(ev StreamEvent) {
+		if len(events) >= 50 {
+			truncated = true
+			cancel()
+			return
+		}
+		events = append(events, ev)
+	}
+	var res *result
+	if r.Kind == "sse" {
+		res = sendSSE(ctx, r.clone(), env, a.client, onEvent)
+	} else {
+		res = sendWebSocket(ctx, r.clone(), env, onEvent)
+	}
+	if len(events) >= 50 {
+		truncated = true
+	}
+	out := map[string]any{
+		"id": r.ID, "name": r.Name, "kind": r.Kind, "url": r.URL,
+		"status": res.Status, "code": res.Code, "durationMs": res.Duration.Milliseconds(),
+		"events": events, "truncated": truncated,
+	}
+	if res.Err != nil && ctx.Err() == nil {
+		out["error"] = res.Err.Error()
 	}
 	return out
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,11 +27,60 @@ func TestResponseConnectionAndTruncation(t *testing.T) {
 	if res.TLS == "" {
 		t.Error("TLS version missing for https response")
 	}
-	if !res.Truncated || res.Size != 1<<20 {
+	// Default cap is 10 MiB, so 1 MiB+64 arrives whole.
+	if res.Truncated || res.Size != 1<<20+64 {
 		t.Fatalf("truncation = %v size=%d", res.Truncated, res.Size)
 	}
 	if !strings.Contains(res.connection(), res.Host) {
 		t.Errorf("connection = %q", res.connection())
+	}
+}
+
+// The cap follows settings (maxResponseMiB) and still truncates at its floor.
+func TestResponseTruncatesAtConfiguredCap(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write([]byte(strings.Repeat("y", 1<<20+64)))
+	}))
+	defer srv.Close()
+
+	old := maxResponseBytes
+	setMaxResponseMiB(1)
+	t.Cleanup(func() { maxResponseBytes = old })
+
+	res := send(context.Background(), &Request{Method: "GET", URL: srv.URL, TimeoutSec: 5}, nil, srv.Client())
+	if res.Err != nil {
+		t.Fatal(res.Err)
+	}
+	if !res.Truncated || res.Size != 1<<20 {
+		t.Fatalf("truncation = %v size=%d, want true and %d", res.Truncated, res.Size, 1<<20)
+	}
+}
+
+// Binary bodies keep their bytes for saving and are shown as base64.
+func TestBinaryResponseKeepsRawBytes(t *testing.T) {
+	payload := []byte{0x00, 0x01, 0x02, 0xff, 0xfe, 0x00}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		_, _ = w.Write(payload)
+	}))
+	defer srv.Close()
+
+	res := send(context.Background(), &Request{Method: "GET", URL: srv.URL, TimeoutSec: 5}, nil, srv.Client())
+	if res.Err != nil {
+		t.Fatal(res.Err)
+	}
+	if !res.Binary {
+		t.Fatal("octet-stream response should be marked binary")
+	}
+	if string(res.Raw) != string(payload) {
+		t.Errorf("raw bytes = %v, want %v", res.Raw, payload)
+	}
+	if res.Body == string(payload) {
+		t.Error("body should be base64 for display, not raw bytes")
+	}
+	if decoded, err := base64.StdEncoding.DecodeString(res.Body); err != nil || string(decoded) != string(payload) {
+		t.Errorf("base64 body = %q (err %v)", res.Body, err)
 	}
 }
 

@@ -2,7 +2,7 @@
 
 [← 任务清单](../01-任务清单.md) ｜ [文档首页](../README.md)
 
-> 共 14 项：已完成 13 ｜ 部分完成 0 ｜ 未开始 1
+> 共 14 项：已完成 14 ｜ 部分完成 0 ｜ 未开始 0
 >
 > 完成一项后，同时更新本表 `状态`/`证据`、`01-任务清单.md` 的汇总和 `08-进度记录.md`。
 
@@ -23,7 +23,7 @@
 | F11 | 响应头/主体状态 | 已完成 | `[已有]` 每标签独立 Res | P0 / D10 | 响应保存在 tab.Res，不串标签 | 切 tab 不串 | `TestResponseStaysWithItsTab` |
 | F12 | 请求/响应分栏 | 已完成 | `[已有]` 左右/上下分栏 | P0 / B11 | 拖动分栏、最小尺寸、方向持久化 | 两种方向都保存 | `split_test.go`；`toggleSplit` |
 | F13 | 大响应/性能 | 已完成 | `[已有]` 1MB 限制 + 截断提示 | P0 / A06 | 读取上限；截断标记；UI 不冻结算 | 1MB 可滚动；无卡死 | `TestResponseConnectionAndTruncation`；`readResponseBody` |
-| F14 | gRPC/流式响应 | 未开始 | `[缺]` | P2 / M/N | 见 M/N | 对应域验收 | — |
+| F14 | gRPC/流式响应 | 已完成 | `[已有]` gRPC/SSE/WS 响应 | P2 / M/N | 见 M/N | 对应域验收 | `TestGRPCRequestRoundTripAndPane`；`TestSSEAndWebSocketAgainstMock` |
 
 ## 备注
 

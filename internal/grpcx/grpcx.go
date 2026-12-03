@@ -5,10 +5,12 @@ package grpcx
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bufbuild/protocompile"
@@ -34,6 +36,7 @@ type Options struct {
 	InsecureSkipVerify bool
 	CertFile           string
 	KeyFile            string
+	CAFile             string
 	Gzip               bool
 	Timeout            time.Duration
 	Metadata           map[string]string
@@ -47,6 +50,13 @@ type Result struct {
 	Messages []string
 }
 
+var loadCache sync.Map
+
+type cacheEntry struct {
+	mod time.Time
+	l   *Loaded
+}
+
 func Load(ctx context.Context, protoPath string, imports []string) (*Loaded, error) {
 	protoPath = strings.TrimSpace(protoPath)
 	if protoPath == "" {
@@ -55,6 +65,13 @@ func Load(ctx context.Context, protoPath string, imports []string) (*Loaded, err
 	abs, err := filepath.Abs(protoPath)
 	if err != nil {
 		return nil, err
+	}
+	if info, err := os.Stat(abs); err == nil {
+		if cached, ok := loadCache.Load(abs); ok {
+			if entry := cached.(cacheEntry); entry.mod.Equal(info.ModTime()) {
+				return entry.l, nil
+			}
+		}
 	}
 	paths := []string{filepath.Dir(abs)}
 	paths = append(paths, imports...)
@@ -78,6 +95,9 @@ func Load(ctx context.Context, protoPath string, imports []string) (*Loaded, err
 		svc := svcs.Get(i)
 		l.Services[string(svc.FullName())] = svc
 		l.Services[string(svc.Name())] = svc
+	}
+	if info, err := os.Stat(abs); err == nil {
+		loadCache.Store(abs, cacheEntry{mod: info.ModTime(), l: l})
 	}
 	return l, nil
 }
@@ -124,6 +144,17 @@ func dial(opts Options) (*grpc.ClientConn, error) {
 	var creds credentials.TransportCredentials
 	if opts.TLS {
 		cfg := &tls.Config{InsecureSkipVerify: opts.InsecureSkipVerify} // #nosec G402 -- explicit user option
+		if opts.CAFile != "" {
+			pem, err := os.ReadFile(opts.CAFile)
+			if err != nil {
+				return nil, fmt.Errorf("读取 CA：%w", err)
+			}
+			pool := x509.NewCertPool()
+			if !pool.AppendCertsFromPEM(pem) {
+				return nil, fmt.Errorf("CA 文件没有证书")
+			}
+			cfg.RootCAs = pool
+		}
 		if opts.CertFile != "" || opts.KeyFile != "" {
 			cert, err := tls.LoadX509KeyPair(opts.CertFile, opts.KeyFile)
 			if err != nil {

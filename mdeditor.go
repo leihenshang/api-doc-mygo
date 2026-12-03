@@ -106,13 +106,33 @@ type mdEditor struct {
 	onImage      func([]byte) (string, error)
 }
 
+// mdDefaultMode is the view a document opens in. It follows settings.json
+// (mdEditorMode) and only affects newly opened editors, so a temporary switch
+// inside a tab is never written back to disk.
+var mdDefaultMode = modeRich
+
+// mdModeFromName maps the settings value to the internal mode constant.
+func mdModeFromName(name string) int {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "source":
+		return modeSource
+	case "preview":
+		return modePreview
+	case "split":
+		return modeSplit
+	default:
+		return modeRich
+	}
+}
+
 func newMDEditor(src string) *mdEditor {
-	e := &mdEditor{source: src, lastMode: modeRich, status: "就绪", showHints: true, splitPercent: 50}
+	e := &mdEditor{source: src, lastMode: mdDefaultMode, status: "就绪", showHints: true, splitPercent: 50}
 	// Mermaid fences render with native mygo painting; unsupported syntax
 	// falls back to the highlighted code block with an explanation. The same
 	// options serve the request-docs preview in view_request.go.
 	e.mdOpts = *mermaid.Options()
 	e.reload(src)
+	e.mode, e.lastMode = mdDefaultMode, mdDefaultMode
 	return e
 }
 

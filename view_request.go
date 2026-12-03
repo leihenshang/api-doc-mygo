@@ -41,6 +41,14 @@ func (a *app) requestTitle(c *ui.Context, tab *tab) {
 func (a *app) requestPane(c *ui.Context, tab *tab) {
 	t := c.Theme()
 	a.requestTitle(c, tab)
+	if tab.Req.Kind == "grpc" {
+		a.grpcRequestPane(c, tab)
+		return
+	}
+	if tab.Req.Kind == "sse" || tab.Req.Kind == "websocket" {
+		a.streamRequestPane(c, tab)
+		return
+	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		method := tab.Req.Method
 		ui.Select(c, &method, methods).Width(100).Label("请求方法")
@@ -362,6 +370,11 @@ func kvEditor(c *ui.Context, key string, rows *[]KV, tab *tab, withDescription b
 						}
 						tab.Dirty = true
 					}
+					if (*rows)[i].Type == "file" {
+						if ui.Button(c, "选择…").Width(58).Label(fmt.Sprintf("%s 选择文件 %d", key, i+1)).Clicked() {
+							pickUploadPath(c, &(*rows)[i].Value, tab)
+						}
+					}
 				}
 				if withDescription {
 					ui.TextInput(c, &(*rows)[i].Description).Placeholder("说明").Grow(1).Label(fmt.Sprintf("%s 说明 %d", key, i+1))
@@ -391,37 +404,88 @@ func kvEditor(c *ui.Context, key string, rows *[]KV, tab *tab, withDescription b
 	})
 }
 
+// formatRequestBody indents the body in place. The snapshot is pushed before
+// the rewrite so 「撤销」 restores the exact previous text.
+func (a *app) formatRequestBody(tab *tab) {
+	if tab == nil || tab.Req == nil {
+		return
+	}
+	kind := tab.Req.BodyType
+	if kind == "form" || kind == "multipart" || kind == "none" {
+		a.setStatus("当前请求体类型没有可格式化的文本", true)
+		return
+	}
+	out, err := formatBody(tab.Req.BodyRaw, kind)
+	if err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
+	prev := tab.Req.clone()
+	tab.Req.BodyRaw = out
+	tab.Dirty = true
+	a.pushUndoSnapshot(tab, prev)
+	a.setStatus("已格式化请求体（可撤销）", false)
+}
+
+// fieldTable keeps the header and the add button outside the scroll region, so
+// a long field list scrolls under a fixed header instead of pushing it away.
+// pickUploadFile is a variable so headless tests can answer without a dialog.
+var pickUploadFile = func() ([]string, error) {
+	return mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "选择上传文件", Multiple: true})
+}
+
+// pickUploadPath opens the file chooser and writes the chosen path back into
+// the row. The dialog is modal, so running it inside the click handler is the
+// same behaviour the user gets from any native file picker.
+func pickUploadPath(c *ui.Context, value *string, tab *tab) {
+	paths, err := pickUploadFile()
+	if err != nil || len(paths) == 0 {
+		return
+	}
+	*value = paths[0]
+	tab.Dirty = true
+	if c != nil {
+		c.Invalidate()
+	}
+}
+
 func fieldTable(c *ui.Context, fields *[]Field, tab *tab) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(4).Children(func() {
+	ui.Column(c).FillWidth().Gap(4).Children(func() {
 		ui.Row(c).Gap(6).PaddingX(6).Children(func() {
 			for _, h := range []string{"字段名", "类型", "必填", "示例", "说明"} {
 				ui.Text(c, h).Grow(1).FontSize(11).TextColor(t.TextMuted)
 			}
 			ui.Text(c, "").Width(24)
 		})
-		for i := range *fields {
-			i := i
-			c.Key(fmt.Sprintf("field-%d", i))
-			ui.Row(c).Gap(6).PaddingX(6).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c, &(*fields)[i].Name).Grow(1).Label(fmt.Sprintf("字段名 %d", i+1))
-				ui.TextInput(c, &(*fields)[i].Type).Grow(1).Label(fmt.Sprintf("字段类型 %d", i+1))
-				ui.Checkbox(c, &(*fields)[i].Required, "").Label(fmt.Sprintf("字段必填 %d", i+1))
-				ui.TextInput(c, &(*fields)[i].Example).Grow(1).Label(fmt.Sprintf("字段示例 %d", i+1))
-				ui.TextInput(c, &(*fields)[i].Description).Grow(1).Label(fmt.Sprintf("字段说明 %d", i+1))
-				if iconbutton.Button(c, iconClose, fmt.Sprintf("删除字段%d", i+1)).Clicked() {
-					*fields = append((*fields)[:i], (*fields)[i+1:]...)
-					tab.Dirty = true
-				}
-			})
-		}
-		if ui.Button(c, "+ 添加字段").Label("添加字段").Clicked() {
-			*fields = append(*fields, Field{Type: "string", Required: true})
-			tab.Dirty = true
-		}
-		if len(*fields) == 0 {
-			ui.Text(c, "没有字段表。可在请求体写 JSON，然后点「从请求体生成字段」。").FontSize(11).TextColor(t.TextMuted).Padding(8)
-		}
+		ui.Scroll(c).FillWidth().Height(240).Children(func() {
+			for i := range *fields {
+				i := i
+				c.Key(fmt.Sprintf("field-%d", i))
+				ui.Row(c).Gap(6).PaddingX(6).AlignItems(ui.Center).Children(func() {
+					ui.TextInput(c, &(*fields)[i].Name).Grow(1).Label(fmt.Sprintf("字段名 %d", i+1))
+					ui.TextInput(c, &(*fields)[i].Type).Grow(1).Label(fmt.Sprintf("字段类型 %d", i+1))
+					ui.Checkbox(c, &(*fields)[i].Required, "").Label(fmt.Sprintf("字段必填 %d", i+1))
+					ui.TextInput(c, &(*fields)[i].Example).Grow(1).Label(fmt.Sprintf("字段示例 %d", i+1))
+					ui.TextInput(c, &(*fields)[i].Description).Grow(1).Label(fmt.Sprintf("字段说明 %d", i+1))
+					if iconbutton.Button(c, iconClose, fmt.Sprintf("删除字段%d", i+1)).Clicked() {
+						*fields = append((*fields)[:i], (*fields)[i+1:]...)
+						tab.Dirty = true
+					}
+				})
+			}
+			if len(*fields) == 0 {
+				ui.Text(c, "没有字段表。可在请求体写 JSON，然后点「从请求体生成字段」。").
+					FontSize(11).TextColor(t.TextMuted).Padding(8)
+			}
+		})
+		ui.Row(c).Gap(8).AlignItems(ui.Center).PaddingX(6).Children(func() {
+			if ui.Button(c, "+ 添加字段").Label("添加字段").Clicked() {
+				*fields = append(*fields, Field{Type: "string", Required: true})
+				tab.Dirty = true
+			}
+			ui.Textf(c, "共 %d 个字段", len(*fields)).FontSize(11).TextColor(t.TextMuted)
+		})
 	})
 }
 
@@ -444,6 +508,9 @@ func (a *app) bodyEditor(c *ui.Context, tab *tab) {
 				} else {
 					a.setStatus(err.Error(), true)
 				}
+			}
+			if ui.Button(c, "格式化").Label("格式化请求体").Clicked() {
+				a.formatRequestBody(tab)
 			}
 		})
 		switch tab.Req.BodyType {

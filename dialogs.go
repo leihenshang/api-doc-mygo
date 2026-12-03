@@ -285,6 +285,22 @@ func (a *app) settingsAppearance(c *ui.Context) {
 	ui.Checkbox(c, &a.prefs.CloseToTray, "关闭到托盘").Label("关闭到托盘")
 	ui.Checkbox(c, &a.lineNumbers, "编辑器行号").Label("编辑器行号")
 	ui.Checkbox(c, &a.urlHighlight, "地址栏变量高亮").Label("地址栏变量高亮")
+	ui.Text(c, "文档与响应").Bold().FontSize(12)
+	mdMode := a.prefs.MdEditorMode
+	if mdMode == "" {
+		mdMode = "rich"
+	}
+	ui.Select(c, &mdMode, []string{"rich", "source", "preview", "split"}).Width(140).Label("Markdown 默认模式")
+	if mdMode != a.prefs.MdEditorMode {
+		a.prefs.MdEditorMode = mdMode
+		mdDefaultMode = mdModeFromName(mdMode)
+	}
+	capMiB := float64(a.prefs.MaxResponseMB())
+	if ui.NumberInput(c, &capMiB, 1, 200, 1).Label("响应读取上限（MB）").Changed() {
+		a.prefs.MaxResponseMiB = int(capMiB)
+		setMaxResponseMiB(a.prefs.MaxResponseMiB)
+	}
+	ui.Text(c, "两项都立即生效；默认模式只影响新打开的文档。").FontSize(11).TextColor(t.TextMuted)
 	ui.Text(c, "顶栏").Bold().FontSize(12)
 	current := "融合（-titlebar hidden）"
 	if a.titlebarMode == "default" {

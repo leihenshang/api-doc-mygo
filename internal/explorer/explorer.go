@@ -24,6 +24,8 @@ type (
 	KV              = share.KV
 	BodyField       = share.BodyField
 	RequestSettings = share.RequestSettings
+	GRPCBlock       = share.GRPCBlock
+	GRPCTLS         = share.GRPCTLS
 	EnvFile         = share.EnvFile
 	EnvVar          = share.EnvVar
 	SecretsFile     = share.SecretsFile

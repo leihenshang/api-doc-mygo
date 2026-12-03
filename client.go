@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"api-doc-mygo/internal/scripts"
 )
@@ -214,7 +216,22 @@ func sendWithStream(ctx context.Context, r *Request, env *environment, client *h
 				continue
 			}
 			if k.Type == "file" && strings.TrimSpace(k.Value) != "" {
-				f, err := os.Open(filepath.Clean(k.Value))
+				path := filepath.Clean(k.Value)
+				info, statErr := os.Stat(path)
+				if statErr != nil {
+					res.Err = fmt.Errorf("读取文件 %s：%w", k.Value, statErr)
+					return res
+				}
+				if info.IsDir() {
+					res.Err = fmt.Errorf("文件字段 %s 指向目录：%s", k.Name, k.Value)
+					return res
+				}
+				if info.Size() > maxUploadBytes {
+					res.Err = fmt.Errorf("文件 %s 为 %s，超过单文件 %s 上限",
+						filepath.Base(path), formatBytes(int(info.Size())), formatBytes(int(maxUploadBytes)))
+					return res
+				}
+				f, err := os.Open(path)
 				if err != nil {
 					res.Err = fmt.Errorf("读取文件 %s：%w", k.Value, err)
 					return res
@@ -326,17 +343,25 @@ func sendWithStream(ctx context.Context, r *Request, env *environment, client *h
 		return res
 	}
 	defer resp.Body.Close()
-	b, truncated, err := readResponseBody(resp.Body, 1<<20, onChunk)
+	b, truncated, err := readResponseBody(resp.Body, maxResponseBytes, onChunk)
 	if err != nil {
 		res.Err = fmt.Errorf("读响应失败：%w", err)
 		return res
 	}
 	res.Status = resp.StatusCode
 	res.StatusText = http.StatusText(resp.StatusCode)
-	res.Body = string(b)
+	res.Raw = append([]byte(nil), b...)
 	res.Size = len(b)
 	res.Truncated = truncated
 	res.ContentType = resp.Header.Get("Content-Type")
+	if looksBinaryBody(b, res.ContentType) {
+		// Binary responses are kept as base64 for display/copy; Raw holds the
+		// original bytes so 保存 writes a usable file.
+		res.Binary = true
+		res.Body = base64.StdEncoding.EncodeToString(b)
+	} else {
+		res.Body = string(b)
+	}
 	res.Proto = resp.Proto
 	res.Host = resp.Request.URL.Host
 	if resp.TLS != nil {
@@ -363,6 +388,53 @@ func sendWithStream(ctx context.Context, r *Request, env *environment, client *h
 	}
 	evaluateAssertions(res, r.Assertions)
 	return res
+}
+
+// maxResponseBytes caps how much of a response body is read. It is a variable
+// so settings.json (maxResponseMiB) and tests can change it; the floor is
+// 1 MiB, the same minimum the checklist requires.
+var maxResponseBytes int64 = 10 << 20
+
+// maxUploadBytes is the per-file multipart limit (W15). A variable so tests
+// can lower it instead of writing a 100 MiB file.
+var maxUploadBytes int64 = 100 << 20
+
+func setMaxResponseMiB(mib int) {
+	if mib < 1 {
+		mib = 1
+	}
+	if mib > 200 {
+		mib = 200
+	}
+	maxResponseBytes = int64(mib) << 20
+}
+
+// looksBinaryBody decides whether a body needs base64 display. The content
+// type wins when it is explicit; otherwise a NUL byte or invalid UTF-8 in the
+// first 512 bytes is treated as binary, which is what the checklist's
+// "二进制响应" case means in practice.
+func looksBinaryBody(b []byte, contentType string) bool {
+	media := strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0]))
+	switch {
+	case media == "":
+		// sniff below
+	case strings.HasPrefix(media, "text/"):
+		return false
+	case strings.Contains(media, "json"), strings.Contains(media, "xml"),
+		strings.Contains(media, "javascript"), strings.Contains(media, "x-www-form-urlencoded"),
+		strings.Contains(media, "yaml"), strings.Contains(media, "csv"):
+		return false
+	default:
+		return true
+	}
+	head := b
+	if len(head) > 512 {
+		head = head[:512]
+	}
+	if bytes.IndexByte(head, 0) >= 0 {
+		return true
+	}
+	return !utf8.Valid(head)
 }
 
 // readResponseBody reads at most limit bytes. With a callback it forwards each

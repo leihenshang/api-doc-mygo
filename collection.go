@@ -279,7 +279,7 @@ func loadRequestFile(path, folderPath, root string) *Request {
 	if err != nil {
 		return nil
 	}
-	if rf.Info.Type != "" && rf.Info.Type != "http" {
+	if rf.Info.Type != "" && rf.Info.Type != "http" && rf.Info.Type != "grpc" && rf.Info.Type != "sse" && rf.Info.Type != "websocket" {
 		return nil
 	}
 	var vars requestVarsFile
@@ -293,8 +293,14 @@ func loadRequestFile(path, folderPath, root string) *Request {
 	var extracts []ExtractRule
 	extraYAML(rf.Extra, "extract", &extracts)
 
+	kind := rf.Info.Type
+	if kind == "" {
+		kind = "http"
+	}
 	r := &Request{
 		ID:         relID(path, root),
+		Kind:       kind,
+		Root:       root,
 		Name:       rf.Info.Name,
 		Folder:     folderPath,
 		Seq:        rf.Info.Seq,
@@ -311,6 +317,18 @@ func loadRequestFile(path, folderPath, root string) *Request {
 		ScriptPre:  script.Pre,
 		ScriptPost: script.Post,
 		Docs:       rf.Docs,
+	}
+	if rf.GRPC != nil {
+		r.Kind = "grpc"
+		r.GRPC = &grpcConfig{
+			Target: rf.GRPC.Target, Service: rf.GRPC.Service, Method: rf.GRPC.Method,
+			Proto: rf.GRPC.Proto, Imports: append([]string(nil), rf.GRPC.Imports...),
+			Metadata: toKVs(rf.GRPC.Metadata), Message: rf.GRPC.Message,
+			Stream: rf.GRPC.Stream, Compress: rf.GRPC.Compress,
+		}
+		if rf.GRPC.TLS != nil {
+			r.GRPC.TLS = &grpcTLS{Mode: rf.GRPC.TLS.Mode, CA: rf.GRPC.TLS.CA, Cert: rf.GRPC.TLS.Cert, Key: rf.GRPC.TLS.Key, InsecureSkipVerify: rf.GRPC.TLS.InsecureSkipVerify}
+		}
 	}
 	if auth := rf.HTTP.Auth; auth != nil {
 		r.AuthType = auth.Type
@@ -381,8 +399,12 @@ func saveRequest(c *collection, r *Request) error {
 		}
 	}
 	insecure := r.InsecureSSL
+	kind := r.Kind
+	if kind == "" {
+		kind = "http"
+	}
 	rf := &explorer.RequestFile{
-		Info:    explorer.FileInfo{Name: r.Name, Type: "http", Seq: r.Seq},
+		Info:    explorer.FileInfo{Name: r.Name, Type: kind, Seq: r.Seq},
 		Summary: r.Summary,
 		HTTP: explorer.HTTPBlock{
 			Method:  r.Method,
@@ -405,7 +427,19 @@ func saveRequest(c *collection, r *Request) error {
 		},
 		Docs: r.Docs,
 	}
-	if r.AuthType != "" && r.AuthType != "none" {
+	if kind == "grpc" && r.GRPC != nil {
+		rf.HTTP = explorer.HTTPBlock{}
+		rf.GRPC = &explorer.GRPCBlock{
+			Target: r.GRPC.Target, Service: r.GRPC.Service, Method: r.GRPC.Method,
+			Proto: r.GRPC.Proto, Imports: append([]string(nil), r.GRPC.Imports...),
+			Metadata: fromKVs(r.GRPC.Metadata), Message: r.GRPC.Message,
+			Stream: r.GRPC.Stream, Compress: r.GRPC.Compress,
+		}
+		if r.GRPC.TLS != nil {
+			rf.GRPC.TLS = &explorer.GRPCTLS{Mode: r.GRPC.TLS.Mode, CA: r.GRPC.TLS.CA, Cert: r.GRPC.TLS.Cert, Key: r.GRPC.TLS.Key, InsecureSkipVerify: r.GRPC.TLS.InsecureSkipVerify}
+		}
+	}
+	if kind != "grpc" && r.AuthType != "" && r.AuthType != "none" {
 		rf.HTTP.Auth = &explorer.Auth{
 			Type:     r.AuthType,
 			Username: r.AuthUser,
@@ -420,8 +454,10 @@ func saveRequest(c *collection, r *Request) error {
 	if old, err := explorer.ReadRequest(path); err == nil {
 		rf.Meta = old.Meta
 		rf.Extra = old.Extra
-		rf.HTTP.Body.Data = old.HTTP.Body.Data
-		rf.HTTP.Body.Descs = old.HTTP.Body.Descs
+		if kind != "grpc" {
+			rf.HTTP.Body.Data = old.HTTP.Body.Data
+			rf.HTTP.Body.Descs = old.HTTP.Body.Descs
+		}
 	}
 	if rf.Extra == nil {
 		rf.Extra = map[string]any{}
@@ -589,12 +625,29 @@ func createRequest(c *collection, folder, name string) (*Request, error) {
 			r.ID = id
 			r.Name = name
 			r.Folder = folder
+			seedRequestDefaults(c, r)
 			if err := saveRequest(c, r); err != nil {
 				return nil, err
 			}
 			return r, nil
 		}
 		name = fmt.Sprintf("%s-%d", base, n)
+	}
+}
+
+// seedRequestDefaults seeds a new request with the manifest's公共参数:
+// default headers become visible rows and a default auth turns into
+// "inherit", so the request follows the collection without copying secrets.
+func seedRequestDefaults(c *collection, r *Request) {
+	if c == nil || r == nil {
+		return
+	}
+	if len(c.DefaultHeaders) > 0 {
+		r.Headers = append(cloneKVs(c.DefaultHeaders), r.Headers...)
+	}
+	if c.DefaultAuth != nil && (r.AuthType == "" || r.AuthType == "none") {
+		r.AuthType = "inherit"
+		r.DefaultAuth = c.DefaultAuth
 	}
 }
 

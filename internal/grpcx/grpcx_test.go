@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -100,5 +101,29 @@ func TestLoadAndInvokeUnaryAndStream(t *testing.T) {
 	}
 	if len(sres.Messages) != 2 {
 		t.Fatalf("stream = %+v", sres)
+	}
+}
+
+func TestLoadCachesAndInvalidates(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cache.proto")
+	if err := os.WriteFile(path, []byte(testProto), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	first, err := Load(context.Background(), path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := Load(context.Background(), path, nil)
+	if err != nil || first != second {
+		t.Fatalf("cache miss: %p %p %v", first, second, err)
+	}
+	time.Sleep(10 * time.Millisecond)
+	if err := os.WriteFile(path, []byte(strings.Replace(testProto, "message Msg", "// changed\nmessage Msg", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	third, err := Load(context.Background(), path, nil)
+	if err != nil || third == first {
+		t.Fatalf("cache not invalidated: %p %p %v", third, first, err)
 	}
 }

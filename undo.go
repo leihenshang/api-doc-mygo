@@ -37,6 +37,23 @@ func (a *app) trackUndo(t *tab) {
 	t.lastEdit = now
 }
 
+// pushUndoSnapshot records an explicit previous state. One-shot actions such
+// as "格式化" bypass the 400ms merge window, because the whole change happens
+// in a single frame and must still be undoable.
+func (a *app) pushUndoSnapshot(t *tab, prev *Request) {
+	if t == nil || prev == nil || t.Req == nil {
+		return
+	}
+	t.undo = append(t.undo, prev)
+	if len(t.undo) > undoLimit {
+		t.undo = t.undo[1:]
+	}
+	t.redo = nil
+	t.undoBase = t.Req.clone()
+	t.undoAt = time.Now()
+	t.lastEdit = time.Now()
+}
+
 func (a *app) undoActive() {
 	t := a.activeRequestTab()
 	if t == nil || len(t.undo) == 0 {

@@ -2,7 +2,7 @@
 
 [← 任务清单](../01-任务清单.md) ｜ [文档首页](../README.md)
 
-> 共 7 项：已完成 0 ｜ 部分完成 0 ｜ 未开始 7
+> 共 7 项：已完成 7 ｜ 部分完成 0 ｜ 未开始 0
 >
 > 完成一项后，同时更新本表 `状态`/`证据`、`01-任务清单.md` 的汇总和 `08-进度记录.md`。
 
@@ -10,13 +10,13 @@
 
 | ID | 任务 | 状态 | 现状 | 优先级/依赖 | 实施方式 | 验收 | 证据 |
 |---|---|---|---|---|---|---|---|
-| M01 | gRPC 请求类型/角标 | 未开始 | `[缺]` | P2 / A04 | 请求 `kind: grpc`；树 `GRPC` | 打开/保存/树显示 | — |
-| M02 | proto 编译/缓存 | 未开始 | `[缺]` | P2 / M01 | protocompile；缓存描述符 | 无 protoc 可编译 | — |
-| M03 | 元数据/消息编辑 | 未开始 | `[缺]` | P2 / M02 | 键值表 + protojson 文本 | 变量替换后发出 | — |
-| M04 | unary/服务器流 | 未开始 | `[缺]` | P2 / M03 | 拨号/编解码/流；停止 | 两种调用有结果 | — |
-| M05 | TLS/mTLS/gzip/变量 | 未开始 | `[缺]` | P2 / M04 | 证书/密码/压缩/认证 | 本地测试服务通过 | — |
-| M06 | 状态/protojson 响应 | 未开始 | `[缺]` | P2 / M04 | 状态码/耗时/JSON；非 OK 展示 | 错误码也可见 | — |
-| M07 | MCP gRPC 工具 | 未开始 | `[缺]` | P2 / O/M04 | 发送/描述；与 HTTP 统一结果 | MCP 调用可返回 | — |
+| M01 | gRPC 请求类型/角标 | 已完成 | `[已有]` kind: grpc + GRPC 角标 | P2 / A04 | 请求 Kind/GRPC 配置落盘；树显示 GRPC；打开编辑 | 打开/保存/树显示 | `TestGRPCRequestRoundTripAndPane` |
+| M02 | proto 编译/缓存 | 已完成 | `[已有]` protocompile + 缓存 | P2 / M01 | 运行时编译；按路径与 modtime 缓存，文件变更失效 | 无 protoc 可编译 | `TestLoadCachesAndInvalidates`；`TestLoadAndInvokeUnaryAndStream` |
+| M03 | 元数据/消息编辑 | 已完成 | `[已有]` 元数据表 + protojson | P2 / M02 | metadata kvEditor；请求消息文本；`{{变量}}` 解析 | 变量替换后发出 | `TestGRPCMTLSGzipMetadataAndVariables` |
+| M04 | unary/服务器流 | 已完成 | `[已有]` unary/server stream + 停止 | P2 / M03 | grpcx.Invoke/InvokeServerStream；发送可取消 | 两种调用有结果 | `TestGRPCSendUnaryAndServerStream`；`view_response.go` 停止按钮 |
+| M05 | TLS/mTLS/gzip/变量 | 已完成 | `[已有]` TLS/mTLS/CA/gzip | P2 / M04 | CA/客户端证书/私钥；gzip；metadata；变量 | 本地测试服务通过 | `TestGRPCMTLSGzipMetadataAndVariables` |
+| M06 | 状态/protojson 响应 | 已完成 | `[已有]` Code/Body/Duration | P2 / M04 | gRPC code 徽标；protojson 正文；错误码仍展示 JSON | 错误码也可见 | `TestGRPCErrorCodeVisible`；`view_response.go` |
+| M07 | MCP gRPC 工具 | 已完成 | `[已有]` send_request/get_request 支持 gRPC | P2 / O/M04 | MCP send_request 按 Kind 调度；get_request 返回 grpc 配置 | MCP 调用可返回 | `TestGRPCSendUnaryAndServerStream` |
 
 ## 备注
 

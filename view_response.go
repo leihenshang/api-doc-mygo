@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"api-doc-mygo/internal/fields"
+
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -18,22 +20,39 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 		ui.Text(c, "响应").Bold().Grow(1)
 		if tab.Res != nil {
 			color := statusColor(tab.Res.Status, tab.Res.Err != nil, t.Danger, t.Success, t.Text)
-			if tab.Res.Status > 0 {
+			if tab.Res.Code != "" {
+				ui.Badge(c, "gRPC "+tab.Res.Code).TextColor(color)
+				ui.Text(c, tab.Res.timing()).FontSize(12).TextColor(t.TextMuted)
+			} else if tab.Res.Status > 0 {
 				ui.Badge(c, fmt.Sprintf("%d %s", tab.Res.Status, tab.Res.StatusText)).TextColor(color)
 				ui.Text(c, tab.Res.timing()).FontSize(12).TextColor(t.TextMuted)
 			} else {
 				ui.Text(c, tab.Res.summary()).FontSize(12).TextColor(color)
 			}
 			if ui.Button(c, "复制").Width(52).Label("复制响应正文").Clicked() {
-				mygo.Clipboard.WriteText(tab.Res.Body)
-				if tab.Res.Truncated {
-					a.setStatus("已复制截断正文（超过 1 MB）", false)
+				if tab.Res.Binary {
+					mygo.Clipboard.WriteText(tab.Res.Body)
+					a.setStatus("已复制二进制正文（base64）", false)
 				} else {
-					a.setStatus("已复制响应正文", false)
+					mygo.Clipboard.WriteText(tab.Res.Body)
+					if tab.Res.Truncated {
+						a.setStatus("已复制截断正文（超过 "+formatBytes(int(maxResponseBytes))+"）", false)
+					} else {
+						a.setStatus("已复制响应正文", false)
+					}
 				}
 			}
 			if ui.Button(c, "查找").Width(52).Label("查找响应").Clicked() {
 				a.findOpen = true
+			}
+			if !tab.Res.Binary && strings.TrimSpace(tab.Res.Body) != "" {
+				label := "格式化"
+				if tab.formattedBody != "" && tab.formattedSrc == tab.Res.Body {
+					label = "还原"
+				}
+				if ui.Button(c, label).Width(52).Label("格式化响应正文").Clicked() {
+					a.toggleResponseFormat(tab)
+				}
 			}
 		}
 	})
@@ -41,10 +60,19 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Spinner(c)
 			ui.Text(c, "请求中…").TextColor(t.TextMuted)
+			if ui.Button(c, "停止").Label("停止请求").Clicked() && tab.sendCancel != nil {
+				tab.sendCancel()
+				a.setStatus("已停止请求", false)
+			}
 		})
+		streamEventsView(c, tab)
 		return
 	}
 	if tab.Res == nil {
+		if len(tab.StreamEvents) > 0 {
+			streamEventsView(c, tab)
+			return
+		}
 		emptyState(c, "尚未发送", "点地址栏右侧「发送」，或按 Ctrl/Cmd+Shift+Enter。")
 		return
 	}
@@ -66,8 +94,10 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 		ui.Text(c, res.connection()).FontSize(10.5).TextColor(t.TextMuted).SingleLine().Tooltip(res.connection())
 	})
 	if res.Truncated {
-		ui.Text(c, "响应超过 1 MB，已截断显示与复制；保存时也只写入截断内容。").FontSize(11).TextColor(t.Warning)
+		ui.Textf(c, "响应超过 %s，已截断显示与复制；保存时也只写入截断内容。", formatBytes(int(maxResponseBytes))).
+			FontSize(11).TextColor(t.Warning)
 	}
+	streamEventsView(c, tab)
 	a.responseExamplesTools(c, tab)
 	searchText := a.responseSearchText()
 	matches := findMatches(searchText, a.findText, a.findCase, a.findRegex)
@@ -95,13 +125,16 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 				ui.Text(c, res.Err.Error()).TextColor(t.Danger).Selectable()
 				return
 			}
-			if responseLooksBinary(res) {
+			if res.Binary || responseLooksBinary(res) {
 				ui.Column(c).Gap(8).Padding(12).Children(func() {
 					ui.Text(c, "文件类响应").Bold()
 					ui.Textf(c, "%s · %s", res.ContentType, formatBytes(res.Size)).FontSize(11).TextColor(t.TextMuted)
 					if res.Truncated {
-						ui.Text(c, "内容超过 1 MB，已截断；保存文件不完整。").FontSize(11).TextColor(t.Warning)
+						ui.Textf(c, "内容超过 %s，已截断；保存文件不完整。", formatBytes(int(maxResponseBytes))).
+							FontSize(11).TextColor(t.Warning)
 					}
+					ui.Text(c, "以 base64 预览前 4 KB：").FontSize(11).TextColor(t.TextMuted)
+					ui.Text(c, base64Preview(res.Body, 4096)).Font("monospace").FontSize(11).Selectable()
 					if ui.Button(c, "保存响应…").Label("保存响应文件").Clicked() {
 						a.saveResponse(res)
 					}
@@ -109,6 +142,9 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 				return
 			}
 			body := res.Body
+			if tab.formattedBody != "" && tab.formattedSrc == res.Body {
+				body = tab.formattedBody
+			}
 			if strings.TrimSpace(body) == "" {
 				ui.Text(c, "响应体为空").TextColor(t.TextMuted)
 				return
@@ -226,6 +262,40 @@ func responseLooksBinary(r *result) bool {
 	return true
 }
 
+// toggleResponseFormat indents the response body for reading and switches
+// back to the wire text on the second click. The formatted copy is keyed by
+// the body it came from, so a new response silently drops it.
+func (a *app) toggleResponseFormat(tab *tab) {
+	if tab == nil || tab.Res == nil {
+		return
+	}
+	if tab.formattedBody != "" && tab.formattedSrc == tab.Res.Body {
+		tab.formattedBody, tab.formattedSrc, tab.formattedKind = "", "", ""
+		a.setStatus("已还原响应原文", false)
+		return
+	}
+	kind := sniffBodyKind(tab.Res.ContentType, tab.Res.Body)
+	if kind == "" {
+		a.setStatus("无法判断响应格式，只支持 JSON / XML 格式化", true)
+		return
+	}
+	out, err := formatBody(tab.Res.Body, kind)
+	if err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
+	tab.formattedBody, tab.formattedSrc, tab.formattedKind = out, tab.Res.Body, kind
+	a.setStatus("已格式化响应（"+strings.ToUpper(kind)+"），再点一次还原", false)
+}
+
+// base64Preview trims the base64 text to limit bytes for display.
+func base64Preview(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	return s[:limit] + "…"
+}
+
 func (a *app) saveResponse(r *result) {
 	if r == nil {
 		return
@@ -239,7 +309,11 @@ func (a *app) saveResponse(r *result) {
 	if path == "" {
 		return
 	}
-	if err := os.WriteFile(path, []byte(r.Body), 0o644); err != nil {
+	data := r.Raw
+	if data == nil {
+		data = []byte(r.Body)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
 		a.setStatus(err.Error(), true)
 		return
 	}
@@ -318,8 +392,42 @@ func (a *app) responseExamplesTools(c *ui.Context, tab *tab) {
 					a.setStatus("已保存响应示例 "+ex.Name, false)
 				}
 			}
+			if ui.Button(c, "生成字段").Label("从响应生成字段").Clicked() {
+				a.deriveFieldsFromResponse(tab)
+			}
 		}
 	})
+}
+
+// deriveFieldsFromResponse rebuilds the request's field table from the current
+// response body. It is a deliberate overwrite: the response is the source of
+// truth here, and the action is undoable like any other edit.
+func (a *app) deriveFieldsFromResponse(tab *tab) {
+	if tab == nil || tab.Req == nil || tab.Res == nil {
+		return
+	}
+	if tab.Res.Binary {
+		a.setStatus("二进制响应没有字段结构", true)
+		return
+	}
+	body := tab.Res.Body
+	if tab.formattedBody != "" && tab.formattedSrc == tab.Res.Body {
+		body = tab.formattedBody
+	}
+	derived, err := fields.Derive(body)
+	if err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
+	if len(derived) == 0 {
+		a.setStatus("响应里没有可生成的字段", true)
+		return
+	}
+	prev := tab.Req.clone()
+	tab.Req.Fields = derived
+	tab.Dirty = true
+	a.pushUndoSnapshot(tab, prev)
+	a.setStatus(fmt.Sprintf("已用响应生成 %d 个字段（覆盖原字段表，可撤销）", len(derived)), false)
 }
 
 func removeExample(in []responseExample, name string) []responseExample {

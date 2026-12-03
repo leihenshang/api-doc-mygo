@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -58,13 +59,40 @@ type mockRule struct {
 	Headers []KV   `yaml:"headers" json:"headers,omitempty"`
 }
 
-// Request is one HTTP request, with the same sections the checklist lists
+// grpcTLS mirrors settings for a gRPC request.
+type grpcTLS struct {
+	Mode               string
+	CA                 string
+	Cert               string
+	Key                string
+	InsecureSkipVerify bool
+}
+
+// grpcConfig is the request-level gRPC definition. Service/Method identify the
+// RPC; Proto is relative to the collection root.
+type grpcConfig struct {
+	Target   string
+	Service  string
+	Method   string
+	Proto    string
+	Imports  []string
+	Metadata []KV
+	Message  string
+	Stream   string // unary | server
+	Compress string
+	TLS      *grpcTLS
+}
+
+// Request is one HTTP/gRPC request, with the same sections the checklist lists
 // for a request file: params, body, headers, auth, vars, scripts and docs.
 type Request struct {
 	ID              string
 	Name            string
 	Folder          string
 	Seq             int
+	Kind            string // http | grpc | sse | websocket
+	GRPC            *grpcConfig
+	Root            string // collection directory, runtime only
 	Method          string
 	URL             string
 	Summary         string
@@ -161,6 +189,8 @@ type result struct {
 	Duration    time.Duration
 	Size        int
 	Body        string
+	Raw         []byte // undecoded bytes, kept so binary responses save intact
+	Binary      bool   // content is not text; Body holds a base64 preview
 	Headers     []KV
 	ContentType string
 	Proto       string
@@ -175,6 +205,9 @@ type result struct {
 	Failed      int
 	Failures    []string
 	ScriptErr   string
+	Code        string   // gRPC status code
+	Messages    []string // server-stream messages
+	Stream      bool
 }
 
 // tab is one open item: either a request (Req) or a markdown document (Doc).
@@ -189,6 +222,9 @@ type tab struct {
 	xmlDoc        *xmlDoc       // colored XML response body
 	Res           *result
 	exampleName   string
+	formattedBody string // response body formatted in place; "" means original
+	formattedSrc  string // body the formatting was derived from (auto-invalidates)
+	formattedKind string // json | xml, for the toggle label
 	Dirty         bool
 	undo          []*Request
 	redo          []*Request
@@ -197,6 +233,8 @@ type tab struct {
 	lastEdit      time.Time
 	lastDraft     time.Time
 	Sending       bool
+	sendCancel    context.CancelFunc
+	StreamEvents  []StreamEvent
 	Section       int
 	DocsMode      int // request docs segment: 0 edit, 1 Markdown preview
 	RespSection   int
@@ -240,6 +278,16 @@ func (r *Request) clone() *Request {
 	c.Vars = cloneKVs(r.Vars)
 	c.Fields = append([]Field(nil), r.Fields...)
 	c.Assertions = append([]Assertion(nil), r.Assertions...)
+	if r.GRPC != nil {
+		g := *r.GRPC
+		g.Imports = append([]string(nil), r.GRPC.Imports...)
+		g.Metadata = cloneKVs(r.GRPC.Metadata)
+		if r.GRPC.TLS != nil {
+			t := *r.GRPC.TLS
+			g.TLS = &t
+		}
+		c.GRPC = &g
+	}
 	return &c
 }
 

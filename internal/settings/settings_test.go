@@ -7,10 +7,26 @@ import (
 	"testing"
 )
 
-func TestSettingsHas36Fields(t *testing.T) {
+// The 36 desktop fields are a floor, not a ceiling: this client adds its own
+// preferences (response cap, default Markdown mode) that older builds ignore.
+func TestSettingsKeepsDesktopFields(t *testing.T) {
 	typ := reflect.TypeOf(Settings{})
-	if got := typ.NumField() - 1; got != 36 {
-		t.Fatalf("Settings has %d preference fields, want 36", got)
+	if got := typ.NumField() - 1; got < 36 {
+		t.Fatalf("Settings has %d preference fields, want at least 36", got)
+	}
+	for _, name := range []string{"Theme", "TimeoutSec", "MCPAddr", "MockAddr", "UIScale"} {
+		if _, ok := typ.FieldByName(name); !ok {
+			t.Errorf("desktop field %q missing", name)
+		}
+	}
+}
+
+func TestMaxResponseMBClamps(t *testing.T) {
+	cases := []struct{ in, want int }{{0, 1}, {-5, 1}, {1, 1}, {10, 10}, {200, 200}, {999, 200}}
+	for _, c := range cases {
+		if got := (Settings{MaxResponseMiB: c.in}).MaxResponseMB(); got != c.want {
+			t.Errorf("MaxResponseMB(%d) = %d, want %d", c.in, got, c.want)
+		}
 	}
 }
 
@@ -54,6 +70,8 @@ func TestSaveLoadRoundTripAllFields(t *testing.T) {
 		MockDirs:           []string{"/tmp/mock"},
 		MockEnabled:        true,
 		MockAddr:           "127.0.0.1:2028",
+		MaxResponseMiB:     25,
+		MdEditorMode:       "preview",
 	}
 	if err := SaveTo(path, want); err != nil {
 		t.Fatal(err)
