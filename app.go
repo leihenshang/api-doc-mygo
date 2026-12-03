@@ -268,6 +268,9 @@ func (a *app) openDoc(d *mdDoc) {
 		a.docSplits[d.ID] = split
 		a.remember()
 	}
+	ed.onImage = func(data []byte) (string, error) {
+		return a.attachPastedImage(tb, data)
+	}
 	if mode, ok := a.docModes[d.ID]; ok && mode >= 0 && mode < len(modeNames) {
 		ed.mode, ed.lastMode = mode, mode
 	}

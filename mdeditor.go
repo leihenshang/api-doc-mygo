@@ -19,6 +19,8 @@ import (
 
 	"api-doc-mygo/internal/mermaid"
 
+	"github.com/egoist/mygo/transfer"
+
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -101,6 +103,7 @@ type mdEditor struct {
 	dirty        bool   // 自上次保存以来有改动
 	splitPercent float32
 	onLayout     func(mode int, split float32)
+	onImage      func([]byte) (string, error)
 }
 
 func newMDEditor(src string) *mdEditor {
@@ -254,6 +257,12 @@ func (e *mdEditor) richView(c *ui.Context) {
 		Label:         "MD 富文本编辑器",
 		Placeholder:   "开始写作…",
 		OnLinkCommand: func() { e.openLink() },
+		OnCommand: func(name string) bool {
+			if name == "paste" {
+				return e.pasteImage(c)
+			}
+			return false
+		},
 	}).Grow(1).FillWidth().Changed()
 	if changed {
 		e.source = e.doc.Text().Markdown()
@@ -548,4 +557,35 @@ func runMDEditor(mode int) {
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// pasteImage takes a bitmap paste, stores it through the collection callback
+// and inserts a Markdown image link. Text pastes return false so the editor's
+// normal paste still runs.
+func (e *mdEditor) pasteImage(c *ui.Context) bool {
+	if e.onImage == nil {
+		return false
+	}
+	data := c.Services().ReadClipboardData(transfer.PNG)
+	png, err := data.Read(transfer.PNG)
+	if err != nil || len(png) == 0 {
+		return false
+	}
+	link, err := e.onImage(png)
+	if err != nil {
+		e.status = "插入图片失败：" + err.Error()
+		return true
+	}
+	start, caret := e.doc.Selection()
+	if caret < start {
+		start, caret = caret, start
+	}
+	e.doc.Edit(func(ed *richtext.Edit) {
+		ed.ReplaceString(start, caret, link, richtext.Attributes{})
+	})
+	e.source = e.doc.Text().Markdown()
+	e.richDirty = false
+	e.markEdited()
+	e.status = "已插入图片"
+	return true
 }
