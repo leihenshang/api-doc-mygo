@@ -30,18 +30,31 @@ type Doc struct {
 	Tokens []Token
 	Light  []ui.Span
 	Dark   []ui.Span
+	Depth  int
 }
 
 func Parse(body string) (*Doc, bool) {
-	trimmed := strings.TrimSpace(body)
+	return ParseDepth(body, 0)
+}
+
+// ParseDepth collapses element content deeper than depth. depth 0 preserves
+// the source; 1+ replaces nested children with an ellipsis.
+func ParseDepth(body string, depth int) (*Doc, bool) {
+	src := body
+	if depth > 0 {
+		if collapsed, ok := collapseXML(body, depth); ok {
+			src = collapsed
+		}
+	}
+	trimmed := strings.TrimSpace(src)
 	if !strings.HasPrefix(trimmed, "<") || !strings.Contains(trimmed, ">") {
 		return &Doc{Body: body}, false
 	}
-	tokens := tokenize(body)
+	tokens := tokenize(src)
 	if len(tokens) == 0 {
 		return &Doc{Body: body}, false
 	}
-	doc := &Doc{Body: body, Tokens: tokens, Text: tokensText(tokens)}
+	doc := &Doc{Body: body, Tokens: tokens, Text: tokensText(tokens), Depth: depth}
 	doc.Light = spans(tokens, false)
 	doc.Dark = spans(tokens, true)
 	return doc, true
@@ -164,4 +177,85 @@ func tint(kind Kind, dark bool) ui.Color {
 		return ui.RGB(0x8a, 0x91, 0x99)
 	}
 	return ui.Color{}
+}
+
+func collapseXML(src string, max int) (string, bool) {
+	if !strings.Contains(src, "<") {
+		return src, false
+	}
+	var b strings.Builder
+	depth := 0
+	for i := 0; i < len(src); {
+		if src[i] != '<' {
+			end := strings.IndexByte(src[i:], '<')
+			if end < 0 {
+				b.WriteString(src[i:])
+				break
+			}
+			end += i
+			b.WriteString(src[i:end])
+			i = end
+			continue
+		}
+		end := strings.IndexByte(src[i:], '>')
+		if end < 0 {
+			b.WriteString(src[i:])
+			break
+		}
+		end += i + 1
+		tag := src[i:end]
+		b.WriteString(tag)
+		i = end
+		if strings.HasPrefix(tag, "</") {
+			depth--
+			continue
+		}
+		if strings.HasPrefix(tag, "<!") || strings.HasPrefix(tag, "<?") || strings.HasSuffix(strings.TrimSpace(tag), "/>") {
+			continue
+		}
+		depth++
+		if depth < max {
+			continue
+		}
+		name := tagName(tag)
+		depth--
+		for i < len(src) {
+			next := strings.IndexByte(src[i:], '<')
+			if next < 0 {
+				break
+			}
+			next += i
+			close := strings.IndexByte(src[next:], '>')
+			if close < 0 {
+				break
+			}
+			close += next + 1
+			t := src[next:close]
+			i = close
+			if strings.HasPrefix(t, "</") {
+				depth--
+				if depth < 0 {
+					break
+				}
+				continue
+			}
+			if strings.HasPrefix(t, "<!") || strings.HasPrefix(t, "<?") || strings.HasSuffix(strings.TrimSpace(t), "/>") {
+				continue
+			}
+			depth++
+		}
+		b.WriteString("…")
+		if name != "" {
+			b.WriteString("</" + name + ">")
+		}
+	}
+	return b.String(), true
+}
+
+func tagName(tag string) string {
+	tag = strings.TrimSpace(strings.TrimPrefix(tag, "<"))
+	if i := strings.IndexAny(tag, " \t\r\n/>"); i >= 0 {
+		tag = tag[:i]
+	}
+	return tag
 }

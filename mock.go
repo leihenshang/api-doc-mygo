@@ -103,10 +103,11 @@ type demoUser struct {
 // fully runnable without an external backend. Its routes are listed by
 // GET /__mock/routes, as in the checklist's mock service.
 type mockRoute struct {
-	Method string
-	Path   string
-	Name   string
-	Fields []Field
+	Method  string
+	Path    string
+	Name    string
+	Fields  []Field
+	Example *responseExample
 }
 
 type mockServer struct {
@@ -164,6 +165,24 @@ func isBuiltinMockPath(path string) bool {
 }
 
 func (m *mockServer) writeRoute(w http.ResponseWriter, route mockRoute) {
+	w.Header().Set("X-Mock", "mygo")
+	if route.Example != nil {
+		if route.Example.ContentType != "" {
+			w.Header().Set("Content-Type", route.Example.ContentType)
+		}
+		for _, h := range route.Example.Headers {
+			if !strings.EqualFold(h.Name, "Set-Cookie") && h.Name != "" {
+				w.Header().Set(h.Name, h.Value)
+			}
+		}
+		status := route.Example.Status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(route.Example.Body))
+		return
+	}
 	body := map[string]any{"mock": true}
 	if len(route.Fields) > 0 {
 		body["data"] = fieldsSample(route.Fields)
@@ -208,7 +227,11 @@ func mockRoutesFromCollections(cols []*collection) []mockRoute {
 			if method == "" {
 				method = "GET"
 			}
-			out = append(out, mockRoute{Method: method, Path: path, Name: r.Name, Fields: r.Fields})
+			route := mockRoute{Method: method, Path: path, Name: r.Name, Fields: r.Fields}
+			if examples := loadResponseExamples(c, r); len(examples) > 0 {
+				route.Example = &examples[0]
+			}
+			out = append(out, route)
 		}
 	}
 	return out

@@ -164,6 +164,7 @@ type tab struct {
 	Md            *mdEditor
 	URLHL         *urlHighlight // experimental inline URL variable editor
 	jsonDoc       *jsonDoc      // formatted response body and its colored spans
+	jsonDepth     int           // 0 all, 1-3 collapse deeper containers
 	xmlDoc        *xmlDoc       // colored XML response body
 	Res           *result
 	exampleName   string

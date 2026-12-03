@@ -12,10 +12,10 @@ type jsonDoc = jsonview.Doc
 // jsonTokens returns the formatted body of tab, parsing it at most once per
 // body; ok is false for non-JSON bodies, which the caller draws as plain text.
 func (t *tab) jsonTokens(body string) (*jsonDoc, bool) {
-	if t.jsonDoc != nil && t.jsonDoc.Body == body {
+	if t.jsonDoc != nil && t.jsonDoc.Body == body && t.jsonDoc.Depth == t.jsonDepth {
 		return t.jsonDoc, len(t.jsonDoc.Tokens) > 0
 	}
-	doc, ok := jsonview.Parse(body)
+	doc, ok := jsonview.ParseDepth(body, t.jsonDepth)
 	t.jsonDoc = doc
 	return doc, ok
 }
@@ -23,10 +23,10 @@ func (t *tab) jsonTokens(body string) (*jsonDoc, bool) {
 type xmlDoc = xmlview.Doc
 
 func (t *tab) xmlTokens(body string) (*xmlDoc, bool) {
-	if t.xmlDoc != nil && t.xmlDoc.Body == body {
+	if t.xmlDoc != nil && t.xmlDoc.Body == body && t.xmlDoc.Depth == t.jsonDepth {
 		return t.xmlDoc, len(t.xmlDoc.Tokens) > 0
 	}
-	doc, ok := xmlview.Parse(body)
+	doc, ok := xmlview.ParseDepth(body, t.jsonDepth)
 	t.xmlDoc = doc
 	return doc, ok
 }

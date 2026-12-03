@@ -47,3 +47,25 @@ func newRecorder() *recorder                    { return &recorder{header: http.
 func (r *recorder) Header() http.Header         { return r.header }
 func (r *recorder) Write(b []byte) (int, error) { return r.body.Write(b) }
 func (r *recorder) WriteHeader(code int)        { r.status = code }
+
+func TestMockExampleTakesPriority(t *testing.T) {
+	dir := t.TempDir()
+	c := &collection{Name: "m", Dir: dir}
+	r := &Request{ID: "orders.yml", Name: "orders", Method: "GET", URL: "http://example.test/api/orders"}
+	c.Requests = []*Request{r}
+	if _, err := saveResponseExample(c, r, "saved", &result{Status: 202, Body: `{"from":"example"}`, ContentType: "application/json", Headers: []KV{{Name: "X-Example", Value: "1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	routes := mockRoutesFromCollections([]*collection{c})
+	if len(routes) != 1 || routes[0].Example == nil {
+		t.Fatalf("routes = %+v", routes)
+	}
+	m := newMockServer("127.0.0.1:0")
+	m.setRoutes(routes)
+	req, _ := http.NewRequest("GET", "/api/orders", nil)
+	w := newRecorder()
+	m.serve(w, req)
+	if w.status != 202 || !strings.Contains(w.body.String(), "example") || w.header.Get("X-Example") != "1" {
+		t.Fatalf("status=%d body=%s headers=%v", w.status, w.body.String(), w.header)
+	}
+}

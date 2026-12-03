@@ -4,6 +4,7 @@ package jsonview
 import (
 	"bytes"
 	"encoding/json"
+	"sort"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -36,6 +37,7 @@ type Doc struct {
 	Tokens []Token
 	Light  []ui.Span
 	Dark   []ui.Span
+	Depth  int
 }
 
 // Spans returns the drawable spans for the current theme.
@@ -49,16 +51,87 @@ func (d *Doc) Spans(dark bool) []ui.Span {
 // Parse formats a JSON object or array with two spaces and builds its spans.
 // ok is false for non-JSON bodies, which the caller draws as plain text.
 func Parse(body string) (*Doc, bool) {
-	doc := &Doc{Body: body}
-	tokens, ok := parseJSONBody(body)
-	if !ok {
+	return ParseDepth(body, 0)
+}
+
+// ParseDepth formats JSON and collapses containers deeper than depth. depth 0
+// keeps every level; depth 1/2/3 replaces deeper objects and arrays with
+// {…}/[…], which keeps very large responses cheap to draw.
+func ParseDepth(body string, depth int) (*Doc, bool) {
+	doc := &Doc{Body: body, Depth: depth}
+	var v any
+	trimmed := strings.TrimSpace(body)
+	if trimmed == "" || (trimmed[0] != '{' && trimmed[0] != '[') || json.Unmarshal([]byte(trimmed), &v) != nil {
 		return doc, false
 	}
-	doc.Tokens = tokens
-	doc.Text = tokensText(tokens)
-	doc.Light = spans(tokens, false)
-	doc.Dark = spans(tokens, true)
+	text := pretty(v, 0, depth)
+	doc.Tokens = tokenizeJSON(text)
+	doc.Text = text
+	doc.Light = spans(doc.Tokens, false)
+	doc.Dark = spans(doc.Tokens, true)
 	return doc, true
+}
+
+func pretty(v any, level, max int) string {
+	if max > 0 && level >= max {
+		switch v.(type) {
+		case map[string]any:
+			return "{…}"
+		case []any:
+			return "[…]"
+		}
+	}
+	switch x := v.(type) {
+	case map[string]any:
+		if len(x) == 0 {
+			return "{}"
+		}
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		var b strings.Builder
+		b.WriteString("{\n")
+		for i, k := range keys {
+			b.WriteString(strings.Repeat("  ", level+1))
+			b.WriteString(quote(k))
+			b.WriteString(": ")
+			b.WriteString(pretty(x[k], level+1, max))
+			if i < len(keys)-1 {
+				b.WriteByte(',')
+			}
+			b.WriteByte('\n')
+		}
+		b.WriteString(strings.Repeat("  ", level))
+		b.WriteByte('}')
+		return b.String()
+	case []any:
+		if len(x) == 0 {
+			return "[]"
+		}
+		var b strings.Builder
+		b.WriteString("[\n")
+		for i, item := range x {
+			b.WriteString(strings.Repeat("  ", level+1))
+			b.WriteString(pretty(item, level+1, max))
+			if i < len(x)-1 {
+				b.WriteByte(',')
+			}
+			b.WriteByte('\n')
+		}
+		b.WriteString(strings.Repeat("  ", level))
+		b.WriteByte(']')
+		return b.String()
+	default:
+		b, _ := json.Marshal(v)
+		return string(b)
+	}
+}
+
+func quote(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
 }
 
 // parseJSONBody indents a JSON object or array with two spaces and splits it

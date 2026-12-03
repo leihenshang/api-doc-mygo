@@ -52,6 +52,16 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 	ui.Tabs(c, &tab.RespSection, respSections...).Label("响应分段")
 	ui.Row(c).Gap(10).AlignItems(ui.Center).PaddingY(4).Children(func() {
 		ui.Checkbox(c, &tab.Raw, "原始正文").Label("原始正文")
+		if !tab.Raw {
+			fold := []string{"全部展开", "折叠 1 层", "折叠 2 层", "折叠 3 层"}[tab.jsonDepth]
+			ui.Select(c, &fold, []string{"全部展开", "折叠 1 层", "折叠 2 层", "折叠 3 层"}).Width(110).Label("内容折叠")
+			for i, label := range []string{"全部展开", "折叠 1 层", "折叠 2 层", "折叠 3 层"} {
+				if fold == label && tab.jsonDepth != i {
+					tab.jsonDepth = i
+					tab.jsonDoc = nil
+				}
+			}
+		}
 		ui.Textf(c, "%s · %s", res.Method, res.URL).FontSize(11).TextColor(t.TextMuted).SingleLine().Grow(1)
 		ui.Text(c, res.connection()).FontSize(10.5).TextColor(t.TextMuted).SingleLine().Tooltip(res.connection())
 	})
