@@ -1,4 +1,4 @@
-package main
+package mermaid
 
 import (
 	"github.com/egoist/mygo/ui"

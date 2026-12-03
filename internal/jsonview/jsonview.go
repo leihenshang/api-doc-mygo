@@ -1,0 +1,207 @@
+// Package jsonview formats JSON response bodies and builds theme-aware spans.
+package jsonview
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// Kind is the lexical class of a JSON token. Colors are resolved at draw
+// time from the theme, so the same parsed body renders in light and dark.
+type Kind uint8
+
+const (
+	Plain Kind = iota
+	Key
+	String
+	Number
+	Literal
+	Punct
+)
+
+// Token is one run of same-colored text in the formatted body.
+type Token struct {
+	Text string
+	Kind Kind
+}
+
+// Doc is a response body formatted once: the tokenizer and the light/dark
+// span lists are made when the body arrives, not on every frame.
+type Doc struct {
+	Body   string
+	Text   string // the formatted body, for search
+	Tokens []Token
+	Light  []ui.Span
+	Dark   []ui.Span
+}
+
+// Spans returns the drawable spans for the current theme.
+func (d *Doc) Spans(dark bool) []ui.Span {
+	if dark {
+		return d.Dark
+	}
+	return d.Light
+}
+
+// Parse formats a JSON object or array with two spaces and builds its spans.
+// ok is false for non-JSON bodies, which the caller draws as plain text.
+func Parse(body string) (*Doc, bool) {
+	doc := &Doc{Body: body}
+	tokens, ok := parseJSONBody(body)
+	if !ok {
+		return doc, false
+	}
+	doc.Tokens = tokens
+	doc.Text = tokensText(tokens)
+	doc.Light = spans(tokens, false)
+	doc.Dark = spans(tokens, true)
+	return doc, true
+}
+
+// parseJSONBody indents a JSON object or array with two spaces and splits it
+// into tokens. Anything else (text, XML, half-written JSON) returns false so
+// the view keeps showing the body unchanged.
+func parseJSONBody(body string) ([]Token, bool) {
+	trimmed := strings.TrimSpace(body)
+	if trimmed == "" || (trimmed[0] != '{' && trimmed[0] != '[') {
+		return nil, false
+	}
+	var out bytes.Buffer
+	if err := json.Indent(&out, []byte(trimmed), "", "  "); err != nil {
+		return nil, false
+	}
+	return tokenizeJSON(out.String()), true
+}
+
+// tokenizeJSON splits formatted JSON into keys, strings, numbers, literals
+// and punctuation. Whitespace stays in plain runs so joining every token's
+// text gives the formatted body back byte for byte.
+func tokenizeJSON(src string) []Token {
+	tokens := make([]Token, 0, 32)
+	push := func(text string, kind Kind) {
+		if text == "" {
+			return
+		}
+		if n := len(tokens); n > 0 && tokens[n-1].Kind == kind {
+			tokens[n-1].Text += text
+			return
+		}
+		tokens = append(tokens, Token{Text: text, Kind: kind})
+	}
+	for i := 0; i < len(src); {
+		switch b := src[i]; {
+		case b == '"':
+			end, kind := readJSONString(src, i)
+			push(src[i:end], kind)
+			i = end
+		case b == '-' || (b >= '0' && b <= '9'):
+			end := i + 1
+			for end < len(src) && strings.IndexByte("0123456789.eE+-", src[end]) >= 0 {
+				end++
+			}
+			push(src[i:end], Number)
+			i = end
+		case b == 't' || b == 'f' || b == 'n':
+			end := i + 1
+			for end < len(src) && src[end] >= 'a' && src[end] <= 'z' {
+				end++
+			}
+			push(src[i:end], Literal)
+			i = end
+		case strings.IndexByte("{}[],:", b) >= 0:
+			push(src[i:i+1], Punct)
+			i++
+		default:
+			end := i + 1
+			for end < len(src) && strings.IndexByte("\"{}[],:-0123456789tfn", src[end]) < 0 {
+				end++
+			}
+			push(src[i:end], Plain)
+			i = end
+		}
+	}
+	return tokens
+}
+
+// readJSONString returns the end of the string literal starting at start and
+// whether it is a key: a string followed by a colon is a key, not a value.
+func readJSONString(src string, start int) (end int, kind Kind) {
+	end = start + 1
+	for end < len(src) {
+		if src[end] == '\\' {
+			end += 2
+			continue
+		}
+		if src[end] == '"' {
+			end++
+			break
+		}
+		end++
+	}
+	next := end
+	for next < len(src) && (src[next] == ' ' || src[next] == '\t') {
+		next++
+	}
+	kind = String
+	if next < len(src) && src[next] == ':' {
+		kind = Key
+	}
+	return end, kind
+}
+
+// tokensText joins tokens back into the formatted body.
+func tokensText(tokens []Token) string {
+	var b strings.Builder
+	for _, tok := range tokens {
+		b.WriteString(tok.Text)
+	}
+	return b.String()
+}
+
+// spans turns tokens into spans; whitespace keeps the text's own color.
+func spans(tokens []Token, dark bool) []ui.Span {
+	out := make([]ui.Span, 0, len(tokens))
+	for _, tok := range tokens {
+		span := ui.Span{Text: tok.Text}
+		if tok.Kind != Plain {
+			span.Color = tint(tok.Kind, dark)
+		}
+		out = append(out, span)
+	}
+	return out
+}
+
+// tint maps a token kind to its color, paired for light and dark themes.
+func tint(kind Kind, dark bool) ui.Color {
+	if dark {
+		switch kind {
+		case Key:
+			return ui.RGB(0x36, 0xad, 0x6a)
+		case String:
+			return ui.RGB(0xf2, 0xc9, 0x7d)
+		case Number:
+			return ui.RGB(0x8e, 0xc5, 0xff)
+		case Literal:
+			return ui.RGB(0xf2, 0xc9, 0x7d)
+		case Punct:
+			return ui.RGB(0x9a, 0xa0, 0xa6)
+		}
+		return ui.Color{}
+	}
+	switch kind {
+	case Key:
+		return ui.RGB(0x18, 0xa0, 0x58)
+	case String:
+		return ui.RGB(0xd4, 0x6b, 0x08)
+	case Number:
+		return ui.RGB(0x05, 0x50, 0xae)
+	case Literal:
+		return ui.RGB(0xb2, 0x6a, 0x00)
+	case Punct:
+		return ui.RGB(0x8a, 0x91, 0x99)
+	}
+	return ui.Color{}
+}

@@ -43,8 +43,8 @@
   `mygo-native-modules` 讲 Swift、Kotlin、Rust、Zig 原生模块——**本项目目前没有 `_native.go`
   或 `swift/`、`kotlin/`、`rust/`、`zig/` 目录，暂不涉及**，但保留技能不要删。
   这两个技能是上游 mygo 随版本拷贝进来的，**不要就地改**；升 mygo 后重新拷贝。
-- **本仓库没有 `doc/` 目录**：当前事实来源是代码注释、测试和本文件。需要留设计记录时，按兄弟仓库
-  惯例新建 `doc/`（`规范/ 设计/ 踩坑/ 测试记录/`），**不要为一次性调查新建 md**。
+- **有 `doc/` 目录**：`doc/api-doc-mygo功能完善计划/` 是功能完善计划的唯一来源（总览、任务清单、
+  19 个模块明细、验收与进度记录）；需要留设计记录时按模块放到该目录，**不要为一次性调查新建 md**。
 - `../mygo/docs`、`../mygo/docs-zh` 是上游仓库内容，只读参考，不要复制进本仓库。
 - `.mygo/dev/` 是 `go tool mygo dev` 的构建产物（已 gitignore），不要提交。
 
@@ -78,7 +78,7 @@ bash scripts/build-windows.sh --arch arm64
 |---|---|
 | `main.go` | 命令行参数、窗口选项（含 `-titlebar hidden` 的顶栏融合）、菜单、启动 Mock 与托盘 |
 | `app.go` | `app` 状态；合并顶栏（品牌 / 集合 / 环境 / 搜索 / 主题 / 设置 / 更多）、底部状态栏、请求页签栏（色标/关闭/右键/拖拽）、命令面板命令表、页签与发送保存、主题、分栏；根视图 `view` |
-| `model.go` | `KV` / `Field` / `Assertion` / `Request` / `mdDoc` / `folder` / `collection` / `result` / `tab` |
+| `model.go` | `KV` / `Field`（别名自 `internal/fields`）/ `Assertion` / `Request` / `mdDoc` / `folder` / `collection` / `result` / `tab` |
 | `collection.go` | 集合 YAML 的读取与写回（**请求落盘的唯一入口**） |
 | `session.go` | 上次集合 / 活动根 / 环境 / 界面缩放的记忆（用户配置目录 `session.json`）与恢复 |
 | `client.go` | `{{var}}` 替换、真实 HTTP 发送、认证、断言求值（不碰 UI，可跑在 goroutine） |
@@ -89,18 +89,20 @@ bash scripts/build-windows.sh --arch arm64
 | `view_response.go` | 响应三段（正文/响应头/断言）、JSON 高亮展示 |
 | `dialogs.go` | 命令面板、设置、环境、历史、打开集合、另存为、新建文档、新建分组、重命名、删除确认、查找、关于、快捷键弹窗 |
 | `mdeditor.go` | 富文本 / 源码 / 预览三模式（独立实验窗口 + 文档页签内嵌）；注册 `mermaid` 代码块钩子 |
-| `mermaid.go` / `mermaid_sequence.go` | Mermaid 子集解析：flowchart/graph、sequenceDiagram |
-| `mermaid_layout.go` / `mermaid_sequence_layout.go` | 分层图布局/边路由；时序图参与者/消息/块布局 |
-| `mermaid_render.go` | `markdown.Options.Code` 钩子、失败回退、`ui.Painter` 绘制 |
+| `mermaid_options.go` | 请求文档预览复用 `internal/mermaid` 的 Markdown Options |
+| `internal/mermaid/` | Mermaid 子集解析、布局、边路由、`markdown.Options.Code` 钩子与 Painter 绘制 |
 | `urlhighlight.go` | 用 `ui/editor` 实现 `{{var}}` 行内高亮、hover 显示值与来源 |
-| `jsonview.go` | JSON 缩进 + 按主题缓存两套着色 span |
-| `fields.go` | 请求体 JSON → 字段表（`a.b`、`a[].b`） |
-| `iconbutton.go` | SVG 图标按钮（不依赖系统字体里的符号） |
+| `jsonview.go` | 响应 tab 的 JSON 缓存；格式化/着色在 `internal/jsonview` |
+| `internal/jsonview/` | JSON 缩进、tokenize、明暗主题 span |
+| `internal/fields/` | 请求体 JSON → 字段表（`a.b`、`a[].b`）；`Field` 类型来源 |
+| `icons.go` | SVG 图标兼容别名；资源在 `internal/iconbutton` |
+| `internal/iconbutton/` | 紧凑 SVG 图标按钮与图标资源（不依赖系统字体里的符号） |
 | `native_experiment.go` | SVG→PNG 栅格化、窗口/托盘图标、退出清理 |
 | `*_test.go` | 行为测试 + `ui.NewTester` 界面测试 + 磁盘 round-trip |
 
 数据流：`main` → `app`（唯一状态容器）→ 各 `view_*` 绘制；`collection.go` 只负责磁盘 ↔ 模型；
-`client.go` 只负责请求与断言。**不要新增层**，这个仓库就是单包 `main`。
+`client.go` 只负责请求与断言。UI 状态仍留在单包 `main`；**只有无 UI 状态的纯工具**才放
+`internal/`（当前为 `mermaid`、`jsonview`、`fields`、`iconbutton`），`internal/` 不能反向 import `main`。
 
 ## 硬规则（违反会 panic、丢数据或返工）
 

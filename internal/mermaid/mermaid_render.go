@@ -1,4 +1,4 @@
-package main
+package mermaid
 
 import (
 	"fmt"
@@ -8,20 +8,16 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 )
 
-// newMermaidMarkdownOptions is the single Markdown configuration used by
-// document tabs and by the request-docs preview: both render ```mermaid with
-// the same parser, cache and fallback.
-func newMermaidMarkdownOptions() *markdown.Options {
+// Options returns the single Markdown configuration used by document tabs and
+// by the request-docs preview: both render ```mermaid with the same parser,
+// cache and fallback. markdown.View only reads the options.
+func Options() *markdown.Options {
 	return &markdown.Options{
 		Code: map[string]func(*ui.Context, *markdown.CodeBlockView){
 			"mermaid": mermaidCodeBlock,
 		},
 	}
 }
-
-// appMermaidOptions is reused by views outside mdEditor, such as the request
-// docs preview. markdown.View only reads the options.
-var appMermaidOptions = newMermaidMarkdownOptions()
 
 // mermaidCodeBlock is the markdown.Options.Code hook for ```mermaid fences.
 func mermaidCodeBlock(c *ui.Context, b *markdown.CodeBlockView) {

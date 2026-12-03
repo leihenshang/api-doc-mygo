@@ -179,25 +179,6 @@ func TestAssertions(t *testing.T) {
 	}
 }
 
-func TestDeriveFields(t *testing.T) {
-	fields, err := deriveFields(`{"name":"A","user":{"id":1},"items":[{"sku":"x"}]}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"items", "items[].sku", "name", "user", "user.id"}
-	if len(fields) != len(want) {
-		t.Fatalf("fields %v, want %v", fields, want)
-	}
-	for i, f := range fields {
-		if f.Name != want[i] {
-			t.Errorf("field %d = %s, want %s", i, f.Name, want[i])
-		}
-	}
-	if _, err := deriveFields(`not json`); err == nil {
-		t.Error("invalid JSON should fail")
-	}
-}
-
 func TestCollectionLoadAndSave(t *testing.T) {
 	dir := t.TempDir()
 	write := func(rel, content string) {

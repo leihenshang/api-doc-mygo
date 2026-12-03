@@ -17,6 +17,8 @@ import (
 	"strings"
 	"unicode"
 
+	"api-doc-mygo/internal/mermaid"
+
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -101,7 +103,7 @@ func newMDEditor(src string) *mdEditor {
 	// Mermaid fences render with native mygo painting; unsupported syntax
 	// falls back to the highlighted code block with an explanation. The same
 	// options serve the request-docs preview in view_request.go.
-	e.mdOpts = *newMermaidMarkdownOptions()
+	e.mdOpts = *mermaid.Options()
 	e.reload(src)
 	return e
 }

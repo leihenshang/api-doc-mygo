@@ -9,7 +9,7 @@
 //
 // subgraph、双向箭头等不属于本次可行性验证，解析时明确报错并回退；style/classDef
 // 这类纯样式指令忽略，不影响图形结构。
-package main
+package mermaid
 
 import (
 	"fmt"

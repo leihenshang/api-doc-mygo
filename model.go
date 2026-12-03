@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"time"
 
+	"api-doc-mygo/internal/fields"
+
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,14 +17,8 @@ type KV struct {
 	Enabled     bool   `yaml:"enabled"`
 }
 
-// Field describes one JSON field in a body or response.
-type Field struct {
-	Name        string `yaml:"name"`
-	Type        string `yaml:"type"`
-	Required    bool   `yaml:"required"`
-	Example     string `yaml:"example,omitempty"`
-	Description string `yaml:"description,omitempty"`
-}
+// Field is the field-table row shared with internal/fields.
+type Field = fields.Field
 
 // Assertion is a check evaluated after a response arrives.
 type Assertion struct {

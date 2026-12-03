@@ -1,4 +1,5 @@
-package main
+// Package fields derives the request/response field table from JSON.
+package fields
 
 import (
 	"encoding/json"
@@ -6,10 +7,19 @@ import (
 	"sort"
 )
 
-// deriveFields flattens a JSON object into the field table the checklist
-// calls 「从当前响应生成」 / 「从请求体生成」. Object keys are sorted, arrays
-// take their first element, and nested paths use a.b / a[].c.
-func deriveFields(raw string) ([]Field, error) {
+// Field describes one JSON field in a body or response.
+type Field struct {
+	Name        string `yaml:"name"`
+	Type        string `yaml:"type"`
+	Required    bool   `yaml:"required"`
+	Example     string `yaml:"example,omitempty"`
+	Description string `yaml:"description,omitempty"`
+}
+
+// Derive flattens a JSON object into the field table the checklist calls
+// 「从当前响应生成」 / 「从请求体生成」. Object keys are sorted, arrays take
+// their first element, and nested paths use a.b / a[].c.
+func Derive(raw string) ([]Field, error) {
 	var v any
 	if err := json.Unmarshal([]byte(raw), &v); err != nil {
 		return nil, fmt.Errorf("不是合法 JSON：%w", err)

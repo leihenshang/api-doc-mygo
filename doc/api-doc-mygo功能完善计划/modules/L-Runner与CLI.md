@@ -2,7 +2,7 @@
 
 [← 任务清单](../01-任务清单.md) ｜ [文档首页](../README.md)
 
-> 共 10 项：已完成 0 ｜ 部分完成 0 ｜ 未开始 10
+> 共 10 项：已完成 1 ｜ 部分完成 0 ｜ 未开始 9
 >
 > 完成一项后，同时更新本表 `状态`/`证据`、`01-任务清单.md` 的汇总和 `08-进度记录.md`。
 
@@ -19,7 +19,7 @@
 | L07 | `apidocctl list` | 未开始 | `[缺]` | P2 / A04 | 新建 cmd；过滤/着色/退出码 | 输出与集合一致 | — |
 | L08 | `apidocctl run` | 未开始 | `[缺]` | P2 / L01 | env/filter/stop/retry/timeout/reporter | text/junit/json 可解析 | — |
 | L09 | CLI 退出码/`--no-color` | 未开始 | `[缺]` | P2 / L07 | 0/1/2；只在终端着色 | 三码用例 | — |
-| L10 | `makeicon` | 未开始 | `[缺]` | P2 / A09 | 多尺寸 ico/png；打包复用 | Windows/Linux 图标正确 | — |
+| L10 | 图标资源（不单独做 `makeicon`） | 已完成 | `[已有]` `resources/wails-api.svg`、`icon.png`、`icon-dev.png` | P2 / A09 | 拷贝 Wails 官方 SVG/PNG；窗口/托盘用 `appIconPNG` 运行时栅格化；打包用 `resources/icon.png` | Windows/Linux 图标正确 | `wails-api.svg` 与 Wails favicon 一致；PNG 已拷贝；`go test ./...` |
 
 ## 备注
 

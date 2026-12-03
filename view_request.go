@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"strings"
 
+	"api-doc-mygo/internal/fields"
+	"api-doc-mygo/internal/iconbutton"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
@@ -207,7 +210,7 @@ func kvEditor(c *ui.Context, key string, rows *[]KV, tab *tab, withDescription b
 				if withDescription {
 					ui.TextInput(c, &(*rows)[i].Description).Placeholder("说明").Grow(1).Label(fmt.Sprintf("%s 说明 %d", key, i+1))
 				}
-				if svgIconButton(c, iconClose, fmt.Sprintf("删除%s%d", key, i+1)).Clicked() {
+				if iconbutton.Button(c, iconClose, fmt.Sprintf("删除%s%d", key, i+1)).Clicked() {
 					*rows = append((*rows)[:i], (*rows)[i+1:]...)
 					tab.Dirty = true
 				}
@@ -255,10 +258,10 @@ func (a *app) bodyEditor(c *ui.Context, tab *tab) {
 				tab.Dirty = true
 			}
 			if ui.Button(c, "从请求体生成字段").Label("从请求体生成字段").Clicked() {
-				if fields, err := deriveFields(tab.Req.BodyRaw); err == nil {
-					tab.Req.Fields = fields
+				if derived, err := fields.Derive(tab.Req.BodyRaw); err == nil {
+					tab.Req.Fields = derived
 					tab.Dirty = true
-					a.setStatus(fmt.Sprintf("生成 %d 个字段", len(fields)), false)
+					a.setStatus(fmt.Sprintf("生成 %d 个字段", len(derived)), false)
 				} else {
 					a.setStatus(err.Error(), true)
 				}
@@ -317,7 +320,7 @@ func assertEditor(c *ui.Context, tab *tab) {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.TextInput(c, &tab.Req.Assertions[i].Name).Placeholder("名称").Grow(1).Label(fmt.Sprintf("断言名称 %d", i+1))
 				ui.TextInput(c, &tab.Req.Assertions[i].Expr).Placeholder("response.status === 200").Grow(2).Label(fmt.Sprintf("断言表达式 %d", i+1))
-				if svgIconButton(c, iconClose, fmt.Sprintf("删除断言%d", i+1)).Clicked() {
+				if iconbutton.Button(c, iconClose, fmt.Sprintf("删除断言%d", i+1)).Clicked() {
 					tab.Req.Assertions = append(tab.Req.Assertions[:i], tab.Req.Assertions[i+1:]...)
 					tab.Dirty = true
 				}

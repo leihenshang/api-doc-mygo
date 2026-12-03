@@ -258,27 +258,34 @@ mygo，否则图标、清单和版本资源会缺失。
 ```text
 main.go                 入口：参数、窗口选项、菜单、Mock 与托盘
 app.go                  应用状态、合并顶栏、底部状态栏与主视图
-model.go                请求/文档/集合/结果/页签模型
+model.go                请求/文档/集合/结果/页签模型（Field 别名自 internal/fields）
+icons.go                SVG 图标兼容别名；资源在 internal/iconbutton
+mermaid_options.go      请求文档预览复用的 Mermaid Markdown Options
+jsonview.go             响应 tab 的 JSON 缓存；解析/着色在 internal/jsonview
+
+# 数据与请求
 collection.go           集合 YAML 读取与写回
 session.go              上次集合 / 活动根 / 环境的记忆与恢复
 client.go               变量替换、HTTP 发送、认证、断言
 docs.go                 Markdown 文档（frontmatter）读写
 mock.go                 内置示例集合 + 本地 Mock
+
+# 视图与交互
 view_tree.go            集合树与菜单
 view_request.go         九分段请求编辑器；请求文档编辑/Markdown 预览
 view_response.go        响应查看
 dialogs.go              各类弹窗
-mdeditor.go             富文本 / 源码 / 预览编辑器（注册 mermaid 代码块钩子）
-mermaid.go              Mermaid 入口 + flowchart/graph 解析
-mermaid_sequence.go     sequenceDiagram 解析
-mermaid_layout.go       flowchart 分层布局与边路由
-mermaid_sequence_layout.go  sequenceDiagram 参与者/消息/块布局
-mermaid_render.go       mermaid Code hook、回退与 Painter 绘制
+mdeditor.go             富文本 / 源码 / 预览编辑器（使用 internal/mermaid）
 urlhighlight.go         地址栏 {{var}} 高亮
-jsonview.go             JSON 缩进与着色
-fields.go               请求体 JSON → 字段表
-iconbutton.go           SVG 图标按钮
 native_experiment.go    SVG→PNG 图标、托盘、窗口图标
+
+# 无 UI 状态的内部模块
+internal/mermaid/       Mermaid 解析、布局、Code hook、Painter 绘制
+internal/jsonview/      JSON 格式化、tokenize、明暗主题 span
+internal/fields/        JSON → 字段表；Field 类型
+internal/iconbutton/    紧凑 SVG 图标按钮 + 图标资源
+
+# 构建
 scripts/build-windows.sh   Linux/macOS/WSL 交叉编译 Windows 版
 scripts/build-windows.ps1  Windows 原生 PowerShell 构建
 ```

@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 
+	"api-doc-mygo/internal/iconbutton"
+
 	"github.com/egoist/mygo/ui"
 )
 
@@ -241,7 +243,7 @@ func (a *app) envDialog(c *ui.Context) {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, v.Name).Width(140).FontSize(12)
 					ui.Text(c, v.Value).Grow(1).FontSize(12).TextColor(t.TextMuted)
-					if svgIconButton(c, iconClose, "删除变量 "+v.Name).Clicked() {
+					if iconbutton.Button(c, iconClose, "删除变量 "+v.Name).Clicked() {
 						env.remove(v.Name)
 					}
 				})
