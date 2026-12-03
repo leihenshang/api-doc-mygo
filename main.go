@@ -16,6 +16,27 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// appWindowOptions keeps the title-bar experiment testable without opening a
+// real window: "hidden" turns the app toolbar into the title bar.
+func appWindowOptions(titlebar string, content mygo.Content) mygo.WindowOptions {
+	opts := mygo.WindowOptions{
+		Title:     "api-doc-mygo",
+		Width:     1120,
+		Height:    760,
+		MinWidth:  800,
+		MinHeight: 520,
+		StateKey:  "api-doc-mygo-main",
+		Content:   content,
+	}
+	if titlebar == "hidden" {
+		opts.TitleBarStyle = mygo.TitleBarHidden
+		opts.TitleBarHeight = 44
+	} else {
+		opts.TitleBarStyle = mygo.TitleBarDefault
+	}
+	return opts
+}
+
 func main() {
 	collectionsFlag := flag.String("collection", "", "集合目录，多个用逗号分隔；留空用内置示例集合")
 	envFlag := flag.String("env", "", "启动时选中的环境名")
@@ -24,6 +45,8 @@ func main() {
 	mdModeFlag := flag.String("md-mode", "rich", "实验窗口初始模式：rich / source / preview")
 	urlHighlightFlag := flag.Bool("url-highlight", true, "请求地址栏使用可编辑的 {{var}} 行内高亮实验组件")
 	themeFlag := flag.String("theme", "", "外观：dark / light / system（留空跟随系统）")
+	trayFlag := flag.Bool("tray", true, "启动时添加系统托盘图标")
+	titlebarFlag := flag.String("titlebar", "hidden", "窗口顶栏：hidden（与应用工具栏融合）/ default（系统标题栏）")
 	flag.Parse()
 
 	// MD 编辑器实验是独立窗口，不加载集合、不启动 Mock 服务。
@@ -45,12 +68,38 @@ func main() {
 		}
 		collections = append(collections, c)
 	}
+	// No explicit -collection: reopen what the previous run had. Only when
+	// nothing remembered can be loaded does the built-in demo take over.
+	savedEnvs := map[string]string{}
+	savedActive := 0
+	savedZoom := float32(0)
+	st, haveSession := loadSession()
+	if haveSession && st.Zoom > 0 {
+		savedZoom = st.Zoom
+	}
+	if len(collections) == 0 && haveSession {
+		if cols, envs, active := collectionsFromSession(st); len(cols) > 0 {
+			collections, savedEnvs, savedActive = cols, envs, active
+		}
+	}
+	hadRoots := len(collections) > 0
 	if len(collections) == 0 {
 		collections = []*collection{demoCollection()}
 	}
 
 	a := newApp(collections)
+	a.persist = true
+	if savedZoom >= 0.5 && savedZoom <= 2 {
+		a.zoom = savedZoom
+	}
 	a.urlHighlight = *urlHighlightFlag
+	a.titlebarMode = *titlebarFlag
+	for name, env := range savedEnvs {
+		a.envNames[name] = env
+	}
+	if savedActive > 0 && savedActive < len(a.collections) {
+		a.activeCol = savedActive
+	}
 	switch *themeFlag {
 	case "dark":
 		a.themeSource = mygo.ThemeDark
@@ -69,8 +118,14 @@ func main() {
 			}
 		}
 	}
-	if len(collections) > 0 && len(collections[0].Requests) > 0 {
-		a.openRequest(collections[0].Requests[0])
+	if col := a.currentCollection(); col != nil && len(col.Requests) > 0 {
+		a.openRequest(col.Requests[0])
+	}
+	// Persist the explicit -collection flags too, so the next plain launch
+	// reopens them; only disk collections are written. Never write when the
+	// app fell back to the demo because nothing could be restored.
+	if hadRoots {
+		a.remember()
 	}
 
 	mygo.App.WhenReady(func() {
@@ -83,15 +138,14 @@ func main() {
 		if !*noMockFlag {
 			a.toggleMock()
 		}
-		a.win = mygo.NewWindow(mygo.WindowOptions{
-			Title:     "api-doc-mygo",
-			Width:     1120,
-			Height:    760,
-			MinWidth:  800,
-			MinHeight: 520,
-			StateKey:  "api-doc-mygo-main",
-			Content:   ui.View(a.view),
-		})
+		a.win = mygo.NewWindow(appWindowOptions(*titlebarFlag, ui.View(a.view)))
+		installWindowIcon(a.win)
+		// GTK can drop an icon set before the first frame; set it again once
+		// the native window is ready so the taskbar gets it on every platform.
+		a.win.OnReadyToShow(func() { installWindowIcon(a.win) })
+		if *trayFlag {
+			a.toggleTray()
+		}
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

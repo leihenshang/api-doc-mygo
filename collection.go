@@ -187,11 +187,7 @@ func loadCollection(dir string) (*collection, error) {
 			if e.Name() == "environments" || strings.HasPrefix(e.Name(), ".") || e.Name() == "assets" {
 				continue
 			}
-			if e.Name() == "docs" {
-				// api-doc-go keeps documents in docs/ by default.
-				c.Docs = append(c.Docs, loadDocsIn(filepath.Join(abs, "docs"), "", abs)...)
-				continue
-			}
+			// docs/ is an ordinary folder in the tree, as in the desktop client.
 			root.Children = append(root.Children, loadFolder(abs, e.Name(), ""))
 			continue
 		}
@@ -230,8 +226,11 @@ func loadFolder(base, name, prefix string) *folder {
 	}
 	f := &folder{Name: name, Path: full, Open: true}
 	var ff folderFile
-	if readYAML(filepath.Join(path, "folder.yml"), &ff) == nil && ff.Info.Name != "" {
-		f.Name = ff.Info.Name
+	if readYAML(filepath.Join(path, "folder.yml"), &ff) == nil {
+		if ff.Info.Name != "" {
+			f.Name = ff.Info.Name
+		}
+		f.Seq = ff.Info.Seq
 	}
 	entries, err := os.ReadDir(path)
 	if err != nil {
@@ -275,6 +274,7 @@ func loadRequestFile(path, folderPath, root string) *Request {
 		ID:          relID(path, root),
 		Name:        rf.Info.Name,
 		Folder:      folderPath,
+		Seq:         rf.Info.Seq,
 		Method:      strings.ToUpper(rf.HTTP.Method),
 		URL:         rf.HTTP.URL,
 		Summary:     rf.Summary,
@@ -376,4 +376,204 @@ func fromFields(in []Field) []fieldFile {
 		out = append(out, fieldFile{Name: f.Name, Type: f.Type, Required: f.Required, Example: f.Example, Description: f.Description})
 	}
 	return out
+}
+
+// validEntryName rejects names that would escape their folder or break the
+// collection layout. It is shared by request and document renaming.
+func validEntryName(name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return fmt.Errorf("名称不能为空")
+	}
+	if name == "." || name == ".." {
+		return fmt.Errorf("名称不合法")
+	}
+	if strings.ContainsAny(name, `/\:*?"<>|`) {
+		return fmt.Errorf("名称不能包含路径分隔符或特殊字符")
+	}
+	if strings.ContainsAny(name, "\r\n\t") {
+		return fmt.Errorf("名称不能包含换行或制表符")
+	}
+	return nil
+}
+
+// findRequest resolves a request by its ID (path relative to the collection
+// root) across the tree.
+func findRequest(c *collection, id string) *Request {
+	if c == nil || id == "" {
+		return nil
+	}
+	for _, r := range c.Requests {
+		if r.ID == id {
+			return r
+		}
+	}
+	var walk func([]*folder) *Request
+	walk = func(folders []*folder) *Request {
+		for _, f := range folders {
+			for _, r := range f.Requests {
+				if r.ID == id {
+					return r
+				}
+			}
+			if got := walk(f.Children); got != nil {
+				return got
+			}
+		}
+		return nil
+	}
+	return walk(c.Folders)
+}
+
+// allRequests returns every request in a collection, root and folders alike.
+func allRequests(c *collection) []*Request {
+	if c == nil {
+		return nil
+	}
+	out := append([]*Request(nil), c.Requests...)
+	var walk func([]*folder)
+	walk = func(folders []*folder) {
+		for _, f := range folders {
+			out = append(out, f.Requests...)
+			walk(f.Children)
+		}
+	}
+	walk(c.Folders)
+	return out
+}
+
+// writeRequestName rewrites only the info.name line, keeping every other
+// field (including ones this verification app does not model) untouched.
+func writeRequestName(path, name string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	scalar, err := yaml.Marshal(name)
+	if err != nil {
+		return err
+	}
+	value := strings.TrimSpace(string(scalar))
+	lines := strings.Split(string(b), "\n")
+	inInfo := false
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if !inInfo {
+			if trimmed == "info:" {
+				inInfo = true
+			}
+			continue
+		}
+		// A line starting at column 0 ends the info block.
+		if line != "" && line[0] != ' ' && line[0] != '\t' {
+			break
+		}
+		if strings.HasPrefix(trimmed, "name:") {
+			indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+			lines[i] = indent + "name: " + value
+			return os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644)
+		}
+	}
+	return fmt.Errorf("请求文件缺少 info.name")
+}
+
+// renameRequestFile renames the request's YAML file in place and updates
+// info.name. The caller reloads the collection afterwards.
+func renameRequestFile(c *collection, r *Request, newName string) error {
+	if c == nil || c.Dir == "" || r == nil || r.ID == "" {
+		return fmt.Errorf("临时请求不能重命名，请先另存为")
+	}
+	newName = strings.TrimSpace(newName)
+	if err := validEntryName(newName); err != nil {
+		return err
+	}
+	oldPath := filepath.Join(c.Dir, filepath.FromSlash(r.ID))
+	dir := filepath.ToSlash(filepath.Dir(filepath.FromSlash(r.ID)))
+	newID := newName + ".yml"
+	if dir != "." && dir != "" {
+		newID = dir + "/" + newName + ".yml"
+	}
+	newPath := filepath.Join(c.Dir, filepath.FromSlash(newID))
+	if newPath == oldPath {
+		if err := writeRequestName(oldPath, newName); err != nil {
+			return err
+		}
+		r.Name = newName
+		return nil
+	}
+	if _, err := os.Stat(newPath); err == nil {
+		return fmt.Errorf("%q 已存在", newName)
+	}
+	if err := os.Rename(oldPath, newPath); err != nil {
+		return err
+	}
+	if err := writeRequestName(newPath, newName); err != nil {
+		_ = os.Rename(newPath, oldPath)
+		return err
+	}
+	r.Name, r.ID = newName, newID
+	return nil
+}
+
+func deleteRequestFile(c *collection, r *Request) error {
+	if c == nil || c.Dir == "" || r == nil || r.ID == "" {
+		return fmt.Errorf("临时请求没有可删除的文件")
+	}
+	return os.Remove(filepath.Join(c.Dir, filepath.FromSlash(r.ID)))
+}
+
+// nextFolderSeq returns the next info.seq among a folder's siblings.
+func nextFolderSeq(c *collection, parent string) int {
+	seq := 1
+	var siblings []*folder
+	if parent == "" {
+		siblings = c.Folders
+	} else if f := findFolder(c, parent); f != nil {
+		siblings = f.Children
+	}
+	for _, f := range siblings {
+		if f.Seq >= seq {
+			seq = f.Seq + 1
+		}
+	}
+	return seq
+}
+
+// createFolder makes a real folder with a folder.yml and returns its path
+// relative to the collection root. The caller reloads the collection.
+func createFolder(c *collection, parent, name string) (string, error) {
+	if c == nil || c.Dir == "" {
+		return "", fmt.Errorf("请先打开磁盘集合再新建分组")
+	}
+	name = strings.TrimSpace(name)
+	if err := validEntryName(name); err != nil {
+		return "", err
+	}
+	parent = strings.Trim(filepath.ToSlash(parent), "/")
+	rel := name
+	if parent != "" {
+		if findFolder(c, parent) == nil {
+			return "", fmt.Errorf("父分组 %q 不存在", parent)
+		}
+		rel = parent + "/" + name
+	}
+	dir := filepath.Join(c.Dir, filepath.FromSlash(rel))
+	if _, err := os.Stat(dir); err == nil {
+		return "", fmt.Errorf("分组 %q 已存在", name)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	ff := folderFile{}
+	ff.Info.Name = name
+	ff.Info.Type = "folder"
+	ff.Info.Seq = nextFolderSeq(c, parent)
+	b, err := yaml.Marshal(ff)
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "folder.yml"), b, 0o644); err != nil {
+		return "", err
+	}
+	return rel, nil
 }

@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -22,6 +24,7 @@ var setThemeSource = func(s mygo.ThemeSource) { mygo.Theme.SetSource(s) }
 type app struct {
 	win         *mygo.Window
 	collections []*collection
+	activeCol   int // index into collections shown by the top bar
 	tabs        []*tab
 	active      int
 	seq         int
@@ -52,12 +55,36 @@ type app struct {
 	aboutOpen     bool
 	shortcutsOpen bool
 
+	newFolderOpen   bool
+	newFolderName   string
+	newFolderParent string // "" = collection root
+
+	renameOpen bool
+	renameKind string // request / doc
+	renameID   string
+	renameName string
+
+	confirmOpen  bool
+	confirmTitle string
+	confirmText  string
+	confirmRun   func()
+
 	findOpen bool
 	findText string
+
+	settingsOpen bool
+	paletteOpen  bool
+	paletteQuery string
+	titlebarMode string    // -titlebar flag value, shown in settings
+	lastSaved    time.Time // last successful write, shown in the status bar
+	persist      bool      // remember the opened collections (real app only)
+	zoom         float32   // content zoom, applied with Context.SetZoom
 
 	urlHighlight bool             // experimental: inline {{var}} highlighting in the URL field
 	themeSource  mygo.ThemeSource // appearance override used by the toolbar toggle
 	panePercent  float32          // request pane width, draggable via the splitter
+	tray         *mygo.Tray       // native notification-area icon, toggled from the toolbar
+	treeOpen     map[string]bool  // tree branches the user collapsed (absent = open)
 }
 
 func newApp(collections []*collection) *app {
@@ -68,6 +95,8 @@ func newApp(collections []*collection) *app {
 		urlHighlight: true,
 		themeSource:  mygo.Theme.Source(),
 		panePercent:  54,
+		zoom:         1.1, // a little larger than 100% on a default 1120px window
+		treeOpen:     map[string]bool{},
 	}
 	for _, c := range collections {
 		if len(c.EnvOrder) > 0 {
@@ -81,7 +110,10 @@ func (a *app) currentCollection() *collection {
 	if len(a.collections) == 0 {
 		return nil
 	}
-	return a.collections[0]
+	if a.activeCol < 0 || a.activeCol >= len(a.collections) {
+		return a.collections[0]
+	}
+	return a.collections[a.activeCol]
 }
 
 func (a *app) currentEnv() *environment {
@@ -245,6 +277,7 @@ func (a *app) saveActive() {
 		return
 	}
 	t.Dirty = false
+	a.lastSaved = time.Now()
 	a.setStatus("已保存 "+t.Req.Name, false)
 }
 
@@ -272,6 +305,7 @@ func (a *app) saveActiveDoc() {
 		t.Md.status = "已保存"
 	}
 	t.Dirty = false
+	a.lastSaved = time.Now()
 	a.setStatus("已保存文档 "+t.Doc.Name, false)
 }
 
@@ -331,6 +365,7 @@ func (a *app) saveAs(name string) {
 		return
 	}
 	t.Dirty = false
+	a.lastSaved = time.Now()
 	a.saveAsOpen = false
 	a.setStatus("已另存为 "+r.Name, false)
 }
@@ -347,6 +382,162 @@ func nextAvailableID(dir, name, folder string) string {
 	}
 }
 
+// openRenameRequest and openRenameDoc fill the shared rename dialog. Renaming
+// edits the file on disk, so it only works for collections loaded from disk.
+func (a *app) openRenameRequest(r *Request) {
+	if r == nil {
+		return
+	}
+	a.renameKind, a.renameID, a.renameName = "request", r.ID, r.Name
+	a.renameOpen = true
+}
+
+func (a *app) openRenameDoc(d *mdDoc) {
+	if d == nil {
+		return
+	}
+	a.renameKind, a.renameID, a.renameName = "doc", d.ID, d.Name
+	a.renameOpen = true
+}
+
+// newFolderAt creates a real folder (with folder.yml) under parent, then
+// reloads the collection and expands the parent so the new node is visible.
+func (a *app) newFolderAt(parent string) {
+	name := strings.TrimSpace(a.newFolderName)
+	c := a.currentCollection()
+	if c == nil || c.Dir == "" {
+		a.setStatus("请先打开磁盘集合再新建分组", true)
+		return
+	}
+	rel, err := createFolder(c, parent, name)
+	if err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
+	a.newFolderOpen = false
+	a.newFolderName = ""
+	a.reloadCollection(c)
+	if col := a.currentCollection(); col != nil {
+		if parent != "" {
+			a.setBranchOpen(folderKey(col, &folder{Path: parent}), true)
+		}
+		a.setBranchOpen(folderKey(col, &folder{Path: rel}), true)
+	}
+	a.setStatus("已新建分组 "+rel, false)
+}
+
+func (a *app) applyRename() {
+	name := strings.TrimSpace(a.renameName)
+	if name == "" {
+		a.setStatus("名称不能为空", true)
+		return
+	}
+	c := a.currentCollection()
+	if c == nil || c.Dir == "" {
+		a.setStatus("内置示例集合不能重命名，请先打开磁盘集合", true)
+		return
+	}
+	switch a.renameKind {
+	case "request":
+		r := findRequest(c, a.renameID)
+		if r == nil {
+			a.setStatus("请求已不存在", true)
+			return
+		}
+		if err := renameRequestFile(c, r, name); err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
+		a.dropTabs(func(t *tab) bool { return t.Req == nil || t.Req.ID != a.renameID })
+	case "doc":
+		d := findDoc(c, a.renameID)
+		if d == nil {
+			a.setStatus("文档已不存在", true)
+			return
+		}
+		if err := renameDocFile(c, d, name); err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
+		a.dropTabs(func(t *tab) bool { return t.Doc == nil || t.Doc.ID != a.renameID })
+	default:
+		a.setStatus("没有可重命名的条目", true)
+		return
+	}
+	a.renameOpen = false
+	a.reloadCollection(c)
+	a.setStatus("已重命名为 "+name, false)
+}
+
+// dropTabs removes every tab keep rejects and keeps the active index valid.
+func (a *app) dropTabs(keep func(*tab) bool) {
+	out := a.tabs[:0]
+	for _, t := range a.tabs {
+		if keep(t) {
+			out = append(out, t)
+		}
+	}
+	a.tabs = out
+	if a.active >= len(a.tabs) {
+		a.active = len(a.tabs) - 1
+	}
+}
+
+func (a *app) confirmDeleteRequest(r *Request) {
+	if r == nil {
+		return
+	}
+	id := r.ID
+	a.confirmTitle = "删除请求"
+	a.confirmText = fmt.Sprintf("将从磁盘删除「%s」，无法撤销。", displayName(r))
+	a.confirmRun = func() { a.deleteRequest(id) }
+	a.confirmOpen = true
+}
+
+func (a *app) deleteRequest(id string) {
+	c := a.currentCollection()
+	r := findRequest(c, id)
+	if r == nil {
+		a.setStatus("请求已不存在", true)
+		return
+	}
+	if err := deleteRequestFile(c, r); err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
+	a.dropTabs(func(t *tab) bool { return t.Req == nil || t.Req.ID != id })
+	a.reloadCollection(c)
+	a.setStatus("已删除 "+displayName(r), false)
+}
+
+func (a *app) confirmDeleteDoc(d *mdDoc) {
+	if d == nil {
+		return
+	}
+	id := d.ID
+	a.confirmTitle = "删除文档"
+	a.confirmText = fmt.Sprintf("将从磁盘删除「%s」，无法撤销。", d.Name)
+	a.confirmRun = func() { a.deleteDoc(id) }
+	a.confirmOpen = true
+}
+
+func (a *app) deleteDoc(id string) {
+	c := a.currentCollection()
+	d := findDoc(c, id)
+	if d == nil {
+		a.setStatus("文档已不存在", true)
+		return
+	}
+	name := d.Name
+	if err := deleteDocFile(c, d); err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
+	a.dropTabs(func(t *tab) bool { return t.Doc == nil || t.Doc.ID != id })
+	a.reloadCollection(c)
+	a.setStatus("已删除文档 "+name, false)
+}
+
 func (a *app) addCollection(dir string) {
 	c, err := loadCollection(dir)
 	if err != nil {
@@ -360,10 +551,12 @@ func (a *app) addCollection(dir string) {
 		}
 	}
 	a.collections = append(a.collections, c)
+	a.activeCol = len(a.collections) - 1
 	if len(c.EnvOrder) > 0 {
 		a.envNames[c.Name] = c.EnvOrder[0]
 	}
 	a.newColOpen = false
+	a.remember()
 	a.setStatus("已打开集合 "+c.Name, false)
 }
 
@@ -388,6 +581,9 @@ func (a *app) toggleMock() {
 }
 
 func (a *app) view(c *ui.Context) {
+	// Content zoom: mygo lays the view out at 1/z the size and draws it z
+	// times larger, so text and icons stay sharp instead of being upscaled.
+	c.SetZoom(a.zoom)
 	t := c.Theme()
 	// Send is Ctrl/Cmd+Enter, as in the desktop client.
 	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyEnter) {
@@ -396,10 +592,13 @@ func (a *app) view(c *ui.Context) {
 	if c.Shortcut(ui.Cmd, ui.KeyS) {
 		a.saveActive()
 	}
+	if !a.paletteOpen && c.Shortcut(ui.Cmd, ui.KeyK) {
+		a.openPalette()
+	}
 	ui.Column(c).Fill().Children(func() {
 		a.toolbar(c)
 		ui.Row(c).Fill().MinHeight(0).Children(func() {
-			a.tree(c).Width(248).MaxWidth(248).MinWidth(0).Shrink(0).HeightPercent(100)
+			a.tree(c).Width(260).MaxWidth(260).MinWidth(0).Shrink(0).HeightPercent(100)
 			ui.Box(c).Width(1).HeightPercent(100).Background(t.Border)
 			// Fill the row's height: without this the row centers its children
 			// vertically, leaving a large blank band above the tab bar.
@@ -413,63 +612,396 @@ func (a *app) view(c *ui.Context) {
 	a.dialogs(c)
 }
 
+// Top bar: the brand block is fixed to the sidebar's width, then the
+// collection / environment / search chips the desktop client merged into its
+// title bar, and finally the appearance and window actions.
+const (
+	appBrand   = "api-doc-mygo"
+	appVersion = "v0.1.0"
+)
+
 func (a *app) toolbar(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Padding(8, 14).Gap(8).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-		ui.Text(c, "api-doc-mygo").Bold().FontSize(16)
-		ui.Text(c, "· mygo 原生 UI 验证版").FontSize(11).TextColor(t.TextMuted)
+	bar := c.TitleBar()
+	row := ui.Row(c).Height(44).
+		Padding(0, 6+bar.Right, 0, bar.Left).
+		Gap(8).AlignItems(ui.Center).
+		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).
+		Background(t.Background)
+	row.DragWindow()
+	row.Children(func() {
+		a.brandBlock(c)
+		a.collectionChip(c)
+		a.envChip(c)
+		a.searchChip(c)
 		ui.Spacer(c).Grow(1)
-		if ui.Button(c, "+ 新建请求").Label("新建请求").Clicked() {
-			a.newScratch()
+		a.themeButton(c)
+		if a.topbarIcon(c, iconGear, "设置", "设置").Clicked() {
+			a.settingsOpen = true
 		}
-		if ui.Button(c, "+ 新建文档").Label("新建文档").Clicked() {
-			a.newDocOpen = true
-			a.newDocName = ""
-			a.newDocFolder = "" // docs/ by default
-		}
-		if ui.Button(c, "打开集合").Label("打开集合").Clicked() {
-			a.newColOpen = true
-			if a.newColDir == "" {
-				a.newColDir, _ = os.Getwd()
+		more := a.topbarIcon(c, iconMore, "更多", "更多")
+		more.PopoverMenuButton(func(m *ui.Menu) { a.moreMenu(m) })
+	})
+}
+
+func (a *app) brandBlock(c *ui.Context) {
+	t := c.Theme()
+	ui.Row(c).Width(252).PaddingStart(13).Gap(7).AlignItems(ui.Center).Shrink(0).Children(func() {
+		ui.Icon(c, iconBrand).FontSize(15).TextColor(t.Accent).Shrink(0)
+		ui.Text(c, appBrand).FontSize(13.5).FontWeight(600).SingleLine()
+		ui.Text(c, appVersion).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+		ui.Spacer(c).Grow(1)
+	})
+}
+
+// chipBase is the bordered 28px control shared by the collection,
+// environment and search chips.
+func (a *app) chipBase(c *ui.Context, label string) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label(label).Height(28).Padding(0, 8).Radius(6).Gap(6).
+		Border(1, t.Border).Background(t.Surface).Shrink(1)
+	switch {
+	case b.Pressed():
+		b.Background(t.SurfacePressed)
+	case b.Hovered():
+		b.Background(t.SurfaceHover)
+	}
+	return b
+}
+
+func (a *app) collectionChip(c *ui.Context) {
+	t := c.Theme()
+	name := "打开集合"
+	if col := a.currentCollection(); col != nil {
+		name = col.Name
+	}
+	b := a.chipBase(c, "切换集合")
+	b.Children(func() {
+		ui.Icon(c, iconLayers).FontSize(13).TextColor(t.TextMuted).Shrink(0)
+		ui.Text(c, name).FontSize(12.5).SingleLine().Tooltip(name).MaxWidth(150)
+		ui.Icon(c, iconChevron).FontSize(10).TextColor(t.TextMuted).Rotate(90).Shrink(0)
+	})
+	b.PopoverMenuButton(func(m *ui.Menu) {
+		for i, col := range a.collections {
+			label := col.Name
+			if i == a.activeCol {
+				label = "● " + label
+			}
+			if m.Item(label).Chosen() {
+				a.setActiveCollection(i)
 			}
 		}
-		hlLabel := "变量高亮：关"
-		if a.urlHighlight {
-			hlLabel = "变量高亮：开"
+		m.Separator()
+		if m.Item("打开集合…").Chosen() {
+			a.chooseCollectionDir(nil)
 		}
-		if ui.Button(c, hlLabel).Label("切换变量高亮").Clicked() {
-			a.urlHighlight = !a.urlHighlight
-		}
-		themeLabel := "深色模式"
-		if a.themeSource == mygo.ThemeDark {
-			themeLabel = "浅色模式"
-		}
-		if ui.Button(c, themeLabel).Label("切换外观").Clicked() {
-			a.toggleTheme()
-		}
-		envName := "无环境"
-		if e := a.currentEnv(); e != nil {
-			envName = "环境：" + e.Name
-		}
-		if ui.Button(c, envName).Label("环境设置").Clicked() {
-			a.envOpen = true
-		}
-		mockLabel := "启动 Mock"
-		if a.mockOn {
-			mockLabel = "停止 Mock"
-		}
-		if ui.Button(c, mockLabel).Label(mockLabel).Clicked() {
-			a.toggleMock()
-		}
-		if ui.Button(c, "历史").Label("历史").Clicked() {
-			a.historyOpen = true
-		}
-		// Compact padding: the theme's button padding (Space(3.5) = 14px each
-		// side) plus a small Width squeezes a single glyph out entirely.
-		if svgIconButton(c, iconHelp, "快捷键").Clicked() {
-			a.shortcutsOpen = true
+		if m.Item("关闭当前集合").Disabled(len(a.collections) <= 1).Chosen() {
+			if col := a.currentCollection(); col != nil {
+				a.closeCollection(col)
+			}
 		}
 	})
+}
+
+func (a *app) envChip(c *ui.Context) {
+	t := c.Theme()
+	name := "无环境"
+	if e := a.currentEnv(); e != nil {
+		name = e.Name
+	}
+	b := a.chipBase(c, "环境设置")
+	b.Children(func() {
+		ui.Icon(c, iconGlobe).FontSize(13).TextColor(t.TextMuted).Shrink(0)
+		ui.Text(c, name).FontSize(12.5).SingleLine().Tooltip(name).MaxWidth(120)
+		ui.Icon(c, iconChevron).FontSize(10).TextColor(t.TextMuted).Rotate(90).Shrink(0)
+	})
+	b.PopoverMenuButton(func(m *ui.Menu) {
+		col := a.currentCollection()
+		if col == nil {
+			m.Item("没有打开的集合").Disabled(true)
+			return
+		}
+		if len(col.EnvOrder) == 0 {
+			m.Item("没有环境").Disabled(true)
+		}
+		for _, env := range col.EnvOrder {
+			label := env
+			if a.envNames[col.Name] == env {
+				label = "● " + label
+			}
+			if m.Item(label).Chosen() {
+				a.envNames[col.Name] = env
+				a.remember()
+			}
+		}
+		m.Separator()
+		if m.Item("管理环境…").Chosen() {
+			a.envOpen = true
+		}
+	})
+}
+
+func (a *app) searchChip(c *ui.Context) {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label("打开命令面板").Width(240).MinWidth(140).Height(28).
+		Padding(0, 7).Radius(6).Gap(6).
+		Border(1, t.Border).Background(t.Surface).Shrink(1)
+	switch {
+	case b.Pressed():
+		b.Background(t.SurfacePressed)
+	case b.Hovered():
+		b.Background(t.SurfaceHover)
+	}
+	b.Children(func() {
+		ui.Icon(c, iconSearch).FontSize(13).TextColor(t.TextMuted).Shrink(0)
+		ui.Text(c, "搜索请求、环境、命令").FontSize(12.5).TextColor(t.TextMuted).SingleLine().Grow(1)
+		kbdChip(c, modKey())
+		kbdChip(c, "K")
+	})
+	if b.Clicked() {
+		a.openPalette()
+	}
+}
+
+func modKey() string {
+	if runtime.GOOS == "darwin" {
+		return "Cmd"
+	}
+	return "Ctrl"
+}
+
+func kbdChip(c *ui.Context, s string) {
+	t := c.Theme()
+	ui.Text(c, s).FontSize(10).Font("monospace").TextColor(t.TextMuted).
+		Padding(0, 4).Border(1, t.Border).Radius(4).Background(t.Background).Shrink(0)
+}
+
+func (a *app) topbarIcon(c *ui.Context, icon *ui.SVG, label, tip string) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label(label).Width(30).Height(30).Padding(2).Radius(6).Shrink(0).Tooltip(tip)
+	switch {
+	case b.Pressed():
+		b.Background(t.SurfacePressed)
+	case b.Hovered():
+		b.Background(t.SurfaceHover)
+	}
+	b.Children(func() {
+		ui.Icon(c, icon).FontSize(14).TextColor(t.TextMuted)
+	})
+	return b
+}
+
+func (a *app) themeButton(c *ui.Context) {
+	label, icon := "深色模式", iconMoon
+	if a.themeSource == mygo.ThemeDark {
+		label, icon = "浅色模式", iconSun
+	}
+	if a.topbarIcon(c, icon, label, label).Clicked() {
+		a.toggleTheme()
+	}
+}
+
+func (a *app) moreMenu(m *ui.Menu) {
+	if m.Item("新建请求").Chosen() {
+		a.newScratch()
+	}
+	if m.Item("新建文档").Chosen() {
+		a.newDocOpen = true
+		a.newDocName = ""
+		a.newDocFolder = ""
+	}
+	if m.Item("新建分组").Chosen() {
+		a.newFolderOpen = true
+		a.newFolderName = ""
+		a.newFolderParent = ""
+	}
+	if m.Item("打开集合…").Chosen() {
+		a.chooseCollectionDir(nil)
+	}
+	m.Separator()
+	hl := "变量高亮：关"
+	if a.urlHighlight {
+		hl = "变量高亮：开"
+	}
+	if m.Item(hl).Chosen() {
+		a.urlHighlight = !a.urlHighlight
+	}
+	mock := "启动 Mock"
+	if a.mockOn {
+		mock = "停止 Mock"
+	}
+	if m.Item(mock).Chosen() {
+		a.toggleMock()
+	}
+	tray := "托盘：关"
+	if a.tray != nil {
+		tray = "托盘：开"
+	}
+	if m.Item(tray).Chosen() {
+		a.toggleTray()
+	}
+	m.Separator()
+	if m.Item("请求历史").Chosen() {
+		a.historyOpen = true
+	}
+	if m.Item("快捷键").Chosen() {
+		a.shortcutsOpen = true
+	}
+	if m.Item("关于").Chosen() {
+		a.aboutOpen = true
+	}
+}
+
+// Zoom options offered by the settings dialog. mygo clamps SetZoom to
+// 0.25–5, so everything here is safely inside its range.
+var zoomLabels = []string{"90%", "100%", "110%", "125%", "150%", "175%", "200%"}
+var zoomValues = []float32{0.9, 1, 1.1, 1.25, 1.5, 1.75, 2}
+
+func zoomLabel(z float32) string {
+	best, bestDiff := 0, float32(1<<30)
+	for i, v := range zoomValues {
+		d := v - z
+		if d < 0 {
+			d = -d
+		}
+		if d < bestDiff {
+			best, bestDiff = i, d
+		}
+	}
+	return zoomLabels[best]
+}
+
+func zoomValue(label string) float32 {
+	for i, l := range zoomLabels {
+		if l == label {
+			return zoomValues[i]
+		}
+	}
+	return 1
+}
+
+func themeIndex(s mygo.ThemeSource) int {
+	switch s {
+	case mygo.ThemeLight:
+		return 1
+	case mygo.ThemeDark:
+		return 2
+	}
+	return 0
+}
+
+func (a *app) applyThemeIndex(i int) {
+	switch i {
+	case 1:
+		a.themeSource = mygo.ThemeLight
+	case 2:
+		a.themeSource = mygo.ThemeDark
+	default:
+		a.themeSource = mygo.ThemeSystem
+	}
+	setThemeSource(a.themeSource)
+}
+
+// command is one row of the top bar's search palette.
+type command struct {
+	label string
+	hint  string
+	run   func()
+}
+
+func (a *app) openPalette() {
+	a.paletteOpen = true
+	a.paletteQuery = ""
+}
+
+func (a *app) runCommand(cmd command) {
+	a.paletteOpen = false
+	a.paletteQuery = ""
+	if cmd.run != nil {
+		cmd.run()
+	}
+}
+
+// paletteCommands lists requests and documents first, then the app's
+// commands, filtered by the palette's query.
+func (a *app) paletteCommands() []command {
+	q := strings.ToLower(strings.TrimSpace(a.paletteQuery))
+	var out []command
+	match := func(cmd command) bool {
+		if q == "" {
+			return true
+		}
+		return strings.Contains(strings.ToLower(cmd.label), q) ||
+			strings.Contains(strings.ToLower(cmd.hint), q)
+	}
+	for i, col := range a.collections {
+		idx := i
+		for _, r := range allRequests(col) {
+			req := r
+			cmd := command{
+				label: "打开：" + r.Name,
+				hint:  strings.ToUpper(r.Method) + " · " + col.Name,
+				run:   func() { a.setActiveCollection(idx); a.openRequest(req) },
+			}
+			if match(cmd) {
+				out = append(out, cmd)
+			}
+		}
+		for _, d := range allDocs(col) {
+			doc := d
+			cmd := command{
+				label: "打开文档：" + d.Name,
+				hint:  "MD · " + col.Name,
+				run:   func() { a.setActiveCollection(idx); a.openDoc(doc) },
+			}
+			if match(cmd) {
+				out = append(out, cmd)
+			}
+		}
+	}
+	hl := "变量高亮：关"
+	if a.urlHighlight {
+		hl = "变量高亮：开"
+	}
+	mock := "启动 Mock"
+	if a.mockOn {
+		mock = "停止 Mock"
+	}
+	tray := "托盘：关"
+	if a.tray != nil {
+		tray = "托盘：开"
+	}
+	commands := []command{
+		{"新建请求", "临时请求，保存时另存为", a.newScratch},
+		{"新建文档", "docs/ 或当前分组", func() {
+			a.newDocOpen = true
+			a.newDocName = ""
+			a.newDocFolder = ""
+		}},
+		{"新建分组", "写入 folder.yml", func() {
+			a.newFolderOpen = true
+			a.newFolderName = ""
+			a.newFolderParent = ""
+		}},
+		{"打开集合…", "选择含 opencollection.yml 的目录", func() { a.chooseCollectionDir(nil) }},
+		{hl, "地址栏 {{var}} 行内高亮", func() { a.urlHighlight = !a.urlHighlight }},
+		{mock, mockAddr, a.toggleMock},
+		{"环境设置", "环境与变量", func() { a.envOpen = true }},
+		{"请求历史", "本次会话最近 100 条", func() { a.historyOpen = true }},
+		{tray, "系统托盘图标", a.toggleTray},
+		{"快捷键", "查看快捷键", func() { a.shortcutsOpen = true }},
+		{"设置…", "外观与顶栏", func() { a.settingsOpen = true }},
+		{"关于", "版本与验证范围", func() { a.aboutOpen = true }},
+	}
+	for _, cmd := range commands {
+		if match(cmd) {
+			out = append(out, cmd)
+		}
+	}
+	if len(out) > 12 {
+		out = out[:12]
+	}
+	return out
 }
 
 func (a *app) tabBar(c *ui.Context) {
@@ -537,23 +1069,49 @@ func (a *app) statusBar(c *ui.Context) {
 	if a.statusErr {
 		col = t.Danger
 	}
-	ui.Row(c).Padding(5, 14).Gap(12).AlignItems(ui.Center).BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
+	ui.Row(c).Height(28).Padding(0, 12).Gap(8).AlignItems(ui.Center).
+		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 		status := a.status
 		if status == "" {
 			status = "就绪 · Mock 服务" + map[bool]string{true: "运行中", false: "未启动"}[a.mockOn]
 		}
-		ui.Text(c, status).FontSize(11).TextColor(col).Grow(1).SingleLine()
+		ui.Text(c, status).FontSize(11).Font("monospace").TextColor(col).Grow(1).SingleLine().Tooltip(status)
 		if a.mockErr != "" {
-			ui.Text(c, a.mockErr).FontSize(11).TextColor(t.Danger).MaxLines(1)
+			ui.Text(c, a.mockErr).FontSize(11).Font("monospace").TextColor(t.Danger).SingleLine().Tooltip(a.mockErr)
 		}
-		if e := a.currentEnv(); e != nil {
-			ui.Textf(c, "%d 个变量", len(e.Vars)).FontSize(11).TextColor(t.TextMuted)
+
+		statusAction(c, iconClock, "请求历史", false, func() { a.historyOpen = true })
+		statusAction(c, iconGlobe, "环境", false, func() { a.envOpen = true })
+		statusAction(c, iconCode, "Mock", a.mockOn, func() { a.toggleMock() })
+		statusAction(c, iconGear, "全局设置", false, func() { a.settingsOpen = true })
+
+		if col := a.currentCollection(); col != nil {
+			ui.Textf(c, "%d 个请求 · %d 个环境", len(allRequests(col)), len(col.EnvOrder)).
+				FontSize(11).Font("monospace").TextColor(t.TextMuted).Shrink(0)
+		}
+		if !a.lastSaved.IsZero() {
+			ui.Text(c, "已保存 "+a.lastSaved.Format("15:04")).
+				FontSize(11).Font("monospace").TextColor(t.TextMuted).Shrink(0)
 		}
 	})
 }
 
-func (a *app) shutdown() {
-	if a.mock != nil {
-		_ = a.mock.Close()
+// statusAction is a status-bar entry: icon + label, with an optional state
+// dot for services such as the local Mock server.
+func statusAction(c *ui.Context, icon *ui.SVG, label string, running bool, run func()) {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label(label).Height(20).Padding(0, 6).Radius(4).Gap(4).Shrink(0)
+	if b.Hovered() {
+		b.Background(t.SurfaceHover)
+	}
+	b.Children(func() {
+		ui.Icon(c, icon).FontSize(14).TextColor(t.TextMuted).Shrink(0)
+		ui.Text(c, label).FontSize(11).Font("monospace").TextColor(t.TextMuted)
+		if running {
+			ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0)
+		}
+	})
+	if b.Clicked() && run != nil {
+		run()
 	}
 }

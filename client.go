@@ -345,20 +345,3 @@ func compareNumbers(left float64, expr string) (bool, string) {
 	}
 	return false, "不支持的比较运算符"
 }
-
-// prettyJSON indents JSON for the formatted body view; non-JSON is returned
-// unchanged so text and XML responses still display.
-func prettyJSON(s string) string {
-	var v any
-	if !json.Valid([]byte(s)) {
-		return s
-	}
-	if err := json.Unmarshal([]byte(s), &v); err != nil {
-		return s
-	}
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return s
-	}
-	return string(b)
-}

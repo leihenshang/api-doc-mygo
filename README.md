@@ -9,7 +9,10 @@
 
 ## 功能
 
-- **集合树**：多根同时打开、按名称/顺序排序、过滤请求、右键与 `⋯` 菜单、刷新、在文件管理器中打开。
+- **集合树**：多根同时打开；方法与文档徽标着色、层级连接线、选中/悬停高亮；
+  按 `seq` 排序（可切 A→Z / Z→A）、过滤并保留祖先；集合/分组菜单可新建请求、文档、
+  分组与子分组，以及刷新、展开/折叠全部、在文件管理器中打开；请求/文档行级 `⋯` 菜单
+  支持打开、重命名、删除。
 - **请求编辑器**：参数、请求体、请求头、认证、响应字段、变量、脚本、断言、文档 九分段。
 - **变量**：`{{var}}` 请求级变量优先、其次环境变量；地址栏做行内高亮，hover 显示值与来源。
 - **真实发送**：`none/json/text/form` 请求体、Query 参数、Basic / Bearer / API Key（header 或 query）、
@@ -19,13 +22,25 @@
 - **响应查看**：状态/耗时/大小、JSON 缩进与主题感知着色、响应头、断言明细、原始正文切换。
 - **Markdown 文档**：集合内 `.md`（`uid/name/seq` frontmatter）新建、编辑、保存；
   富文本 / 源码 / 预览三模式共用一个源码真相源。
-- **桌面集成**：深浅色主题跟随或强制切换、系统托盘、SVG 图标栅格化为窗口/托盘图标、
-  标题栏与应用工具栏融合、可拖动分栏。
-- **开箱即用**：无参数启动会载入内置示例集合，并自动在 `127.0.0.1:2027` 起一个本地 Mock 服务。
+- **合并顶栏**：品牌区与侧栏对齐，集合 / 环境 / 搜索三个胶囊控件，右侧主题、设置与更多菜单；
+  无边框模式下顶栏即标题栏（`-titlebar hidden`），并为系统窗口按钮留出内边距。
+- **命令面板**：`Ctrl/Cmd+K` 或顶栏搜索框打开，统一搜索并打开请求、文档与常用命令。
+- **设置**：界面缩放（90%–200%，默认 110%，按新尺寸重新排版、文字保持清晰）、
+  外观（跟随系统 / 浅色 / 深色）、地址栏变量高亮、Mock 与托盘开关；
+  顶栏当前模式（融合 / 系统标题栏）在设置中说明，切换需用启动参数。缩放比例会记忆。
+- **桌面集成**：深浅色主题跟随或强制切换、系统托盘、SVG 图标栅格化为窗口/托盘图标、可拖动分栏。
+- **集合记忆**：上次打开的集合目录、活动根与选中的环境写在用户配置目录，下次启动自动恢复；
+  目录失效时跳过，全部不可用时回落到内置示例。
+- **开箱即用**：无参数启动会恢复上次集合（首次启动用内置示例），并自动在 `127.0.0.1:2027`
+  起一个本地 Mock 服务。
 
 ## 快速开始
 
 前置：Go **1.27.4**（见 `go.mod`），依赖 `github.com/egoist/mygo` **v0.11.1**，首次构建会自动下载。
+
+不带 `-collection` 启动时，会恢复上次打开的集合（含活动根、环境与界面缩放比例）；显式传
+`-collection` 则以参数为准并更新这份记忆。记忆文件在用户配置目录，例如
+`~/.config/api-doc-mygo/session.json`，只记录目录路径、环境名与缩放比例，不含请求内容。
 
 运行方式二选一：一次性运行用 `go run .`；日常开发用 MyGo 工具（热重载、打包）。
 
@@ -137,12 +152,14 @@ docs: |
 
 ## 界面速览
 
-- **顶部工具栏**：新建请求 / 新建文档 / 打开集合 / 变量高亮开关 / 主题切换 / 环境 / Mock / 历史 /
-  托盘 / 快捷键。顶栏同时是窗口拖动区。
-- **左侧集合树**：集合 → 分组 → 请求与文档；底部可切换排序。
+- **合并顶栏**：左侧品牌区（图标 / 名称 / 版本，宽度对齐侧栏），
+  中间集合切换、环境切换、搜索（`Ctrl/Cmd+K`），右侧主题、设置、更多（新建、打开集合、
+  变量高亮、Mock、历史、托盘、快捷键、关于）。顶栏同时是窗口拖动区。
+- **左侧集合树**：集合 → 分组 → 请求与文档；头部可切换排序。
 - **页签区**：请求与文档共用页签，`●` 表示未保存。
 - **请求区 / 响应区**：中间分隔条可拖动，宽度比例会保持。
-- **底部状态栏**：操作结果、错误、Mock 状态、当前环境变量数量。
+- **底部状态栏**：左侧操作结果/错误与 Mock 状态；右侧「请求历史 / 环境 / Mock（运行中带圆点）/
+  全局设置」入口，以及当前集合的「N 个请求 · M 个环境」和「已保存 HH:mm」。
 
 ### 快捷键
 
@@ -150,6 +167,7 @@ docs: |
 |---|---|
 | `Ctrl/Cmd + Shift + Enter` | 发送当前请求 |
 | `Ctrl/Cmd + S` | 保存当前请求 / 文档 |
+| `Ctrl/Cmd + K` | 打开命令面板（请求 / 文档 / 命令） |
 | `Esc` | 关闭弹窗 |
 
 > 快捷键弹窗里还列了 `Ctrl/Cmd + F` 查找响应，目前只有「查找」按钮入口，快捷键尚未绑定。
@@ -158,7 +176,7 @@ docs: |
 
 ```bash
 go build ./... && go vet ./...
-go test ./...                 # 约 40 个用例：行为 + ui.NewTester + 磁盘 round-trip
+go test ./...                 # 40+ 个用例：行为 + ui.NewTester + 磁盘 round-trip
 go test -race ./...
 gofmt -l .
 go tool mygo vet .            # 检查存进结构体的 build 值、goroutine 捕获
@@ -174,13 +192,40 @@ go tool mygo vet .            # 检查存进结构体的 build 值、goroutine �
 go tool mygo dev .
 ```
 
+## 构建 Windows 版
+
+在 Linux / macOS / WSL 交叉编译（纯 Go，无需 cgo）：
+
+```bash
+bash scripts/build-windows.sh                  # amd64 + zip
+bash scripts/build-windows.sh --arch arm64     # Windows on ARM
+bash scripts/build-windows.sh --no-installer   # 不调用 NSIS
+```
+
+产物：
+
+- `build/windows-amd64/api-doc-mygo.exe`：PE32+ GUI，图标 / 清单 / 版本资源由 mygo 写入；
+- `build/dist/api-doc-mygo-<version>-windows-amd64.zip`：exe + `resources` 里的 3 个文件；
+- 装了 NSIS（`makensis`）时额外生成 `*-setup-*.exe` 与 `install.ps1`。
+
+在 Windows 上直接构建：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
+```
+
+两个脚本都会设置 `GOWORK=off`，并使用 `go.mod` 里 pin 的 mygo 版本；没装 NSIS 时会跳过
+安装包并提示（Linux 可安装发行版的 `nsis` 包）。不要用 `GOOS=windows go build` 绕过
+mygo，否则图标、清单和版本资源会缺失。
+
 ## 项目结构
 
 ```text
 main.go                 入口：参数、窗口选项、菜单、Mock 与托盘
-app.go                  应用状态与主视图
+app.go                  应用状态、合并顶栏、底部状态栏与主视图
 model.go                请求/文档/集合/结果/页签模型
 collection.go           集合 YAML 读取与写回
+session.go              上次集合 / 活动根 / 环境的记忆与恢复
 client.go               变量替换、HTTP 发送、认证、断言
 docs.go                 Markdown 文档（frontmatter）读写
 mock.go                 内置示例集合 + 本地 Mock
@@ -194,6 +239,8 @@ jsonview.go             JSON 缩进与着色
 fields.go               请求体 JSON → 字段表
 iconbutton.go           SVG 图标按钮
 native_experiment.go    SVG→PNG 图标、托盘、窗口图标
+scripts/build-windows.sh   Linux/macOS/WSL 交叉编译 Windows 版
+scripts/build-windows.ps1  Windows 原生 PowerShell 构建
 ```
 
 ## 相关资源
@@ -208,9 +255,13 @@ native_experiment.go    SVG→PNG 图标、托盘、窗口图标
 
 ## 已知限制
 
-- 环境变量修改、集合排序、请求历史都只在内存中，刷新或重启后丢失。
+- 环境变量值的修改、集合排序、请求历史、主题与行为开关只在内存中；集合目录、活动根、环境名
+  与界面缩放比例会记忆。
+- 记忆的目录失效时会被跳过；所有目录都不可用才回落到内置示例。
+- 顶栏是融合还是系统标题栏由启动参数 `-titlebar hidden|default` 决定，运行中不能切换。
 - 只处理 `info.type` 为空的 HTTP 请求；其它类型直接跳过。
 - 断言只支持 `response.status`、`response.json.<路径>` 比较与 `body/text contains` 三类表达式。
 - 响应正文最多读取 1 MiB；超大响应会被截断。
 - 富文本 ⇄ Markdown 往返不保留代码块语言（`richtext` 组件限制）。
+- 集合树暂不支持拖拽移动、多选与行内重命名；重命名走弹窗。
 - `.secrets.yml` 只读合入，不会写回；文档图片、同步、导入导出尚未实现。

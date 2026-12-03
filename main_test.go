@@ -145,7 +145,6 @@ func TestTimeoutError(t *testing.T) {
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	defer srv.Close()
-	srv.Config.ReadTimeout = 0
 
 	r := &Request{Method: "GET", URL: srv.URL + "/slow", TimeoutSec: 1, BodyType: "none", AuthType: "none"}
 	// A server that never answers: use a client with a custom transport that
@@ -309,22 +308,52 @@ func TestViewOpensDialogsAndTabs(t *testing.T) {
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])
 	tt := ui.NewTester(a.view, 1120, 760)
-	for _, tc := range []struct{ button, text string }{
-		{"环境设置", "环境与变量"},
-		{"历史", "请求历史"},
-		{"打开集合", "打开集合目录"},
-		{"快捷键", "快捷键"},
-	} {
-		// Close any dialog left open by the previous case.
+	closeDialogs := func() {
 		a.envOpen, a.historyOpen, a.newColOpen, a.shortcutsOpen = false, false, false, false
 		tt.Frame()
-		if err := tt.Click(tc.button); err != nil {
-			t.Fatalf("click %s: %v", tc.button, err)
+	}
+	openMore := func(item string) {
+		t.Helper()
+		if err := tt.Click("更多"); err != nil {
+			t.Fatalf("open more menu: %v", err)
 		}
-		if !tt.HasText(tc.text) {
-			t.Errorf("after %s, texts %q", tc.button, tt.Texts())
+		if err := tt.ChooseMenuItem(item); err != nil {
+			t.Fatalf("choose %s: %v", item, err)
 		}
 	}
+
+	// The environment chip opens its dropdown; the dialog is one item down.
+	closeDialogs()
+	if err := tt.Click("环境设置"); err != nil {
+		t.Fatalf("click env chip: %v", err)
+	}
+	if err := tt.ChooseMenuItem("管理环境…"); err != nil {
+		t.Fatalf("choose env dialog: %v", err)
+	}
+	if !tt.HasText("环境与变量") {
+		t.Errorf("env dialog missing: %q", tt.Texts())
+	}
+
+	closeDialogs()
+	openMore("请求历史")
+	if !tt.HasText("请求历史") {
+		t.Errorf("history dialog missing: %q", tt.Texts())
+	}
+
+	closeDialogs()
+	if err := tt.Click("手动输入集合路径"); err != nil {
+		t.Fatalf("click manual path: %v", err)
+	}
+	if !tt.HasText("打开集合目录") {
+		t.Errorf("open-collection dialog missing: %q", tt.Texts())
+	}
+
+	closeDialogs()
+	openMore("快捷键")
+	if !tt.HasText("快捷键") {
+		t.Errorf("shortcuts dialog missing: %q", tt.Texts())
+	}
+
 	if len(a.tabs) != 1 {
 		t.Errorf("tabs %d", len(a.tabs))
 	}
@@ -402,6 +431,9 @@ func TestViewSectionsAndEnvEdit(t *testing.T) {
 	}
 
 	if err := tt.Click("环境设置"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("管理环境…"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("新变量名"); err != nil {

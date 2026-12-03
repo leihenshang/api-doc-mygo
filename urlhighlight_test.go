@@ -168,14 +168,20 @@ func TestURLVariableHoverUndefined(t *testing.T) {
 func TestViewToggleURLHighlight(t *testing.T) {
 	a := testApp()
 	tt := ui.NewTester(a.view, 1120, 760)
-	if err := tt.Click("变量高亮：开"); err != nil {
+	if err := tt.Click("更多"); err != nil {
+		t.Fatalf("open more menu: %v", err)
+	}
+	if err := tt.ChooseMenuItem("变量高亮：开"); err != nil {
 		t.Fatalf("toggle off: %v", err)
 	}
 	if a.urlHighlight {
 		t.Error("toggle should turn highlighting off")
 	}
 	tt.Frame()
-	if err := tt.Click("变量高亮：关"); err != nil {
+	if err := tt.Click("更多"); err != nil {
+		t.Fatalf("open more menu: %v", err)
+	}
+	if err := tt.ChooseMenuItem("变量高亮：关"); err != nil {
 		t.Fatalf("toggle on: %v", err)
 	}
 	if !a.urlHighlight {

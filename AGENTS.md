@@ -62,6 +62,10 @@ go test -race ./...             # 改动共享状态（app/tab）时
 
 # 只跑界面/文档相关用例
 go test -run 'TestView|TestDoc|TestURL|TestMD' ./...
+
+# Windows 交叉编译 + 打包（脚本内部 GOWORK=off；无 NSIS 时只出 exe/zip）
+bash scripts/build-windows.sh
+bash scripts/build-windows.sh --arch arm64
 ```
 
 父目录 `../go.work`（相对本仓库）**已包含本模块**，工作区模式下
@@ -72,16 +76,17 @@ go test -run 'TestView|TestDoc|TestURL|TestMD' ./...
 | 文件 | 职责 |
 |---|---|
 | `main.go` | 命令行参数、窗口选项（含 `-titlebar hidden` 的顶栏融合）、菜单、启动 Mock 与托盘 |
-| `app.go` | `app` 状态；打开/关闭页签、发送、保存、另存为、主题、分栏；根视图 `view` |
+| `app.go` | `app` 状态；合并顶栏（品牌 / 集合 / 环境 / 搜索 / 主题 / 设置 / 更多）、底部状态栏、命令面板命令表、页签与发送保存、主题、分栏；根视图 `view` |
 | `model.go` | `KV` / `Field` / `Assertion` / `Request` / `mdDoc` / `folder` / `collection` / `result` / `tab` |
 | `collection.go` | 集合 YAML 的读取与写回（**请求落盘的唯一入口**） |
+| `session.go` | 上次集合 / 活动根 / 环境 / 界面缩放的记忆（用户配置目录 `session.json`）与恢复 |
 | `client.go` | `{{var}}` 替换、真实 HTTP 发送、认证、断言求值（不碰 UI，可跑在 goroutine） |
 | `docs.go` | `.md` frontmatter 解析、新建、保存、挂到内存树 |
 | `mock.go` | 内置示例集合 `demoCollection()` + `127.0.0.1:2027` 的本地 Mock 服务 |
-| `view_tree.go` | 集合树（`ui.TreeBase` 自定义行）、右键/⋯ 菜单、系统目录选择 |
+| `view_tree.go` | 集合树：方法色标 / MD 徽标、连接线、选中与悬停、行级菜单、排序过滤、系统目录选择 |
 | `view_request.go` | 九分段请求编辑器、变量 chips、URL 高亮入口 |
 | `view_response.go` | 响应三段（正文/响应头/断言）、JSON 高亮展示 |
-| `dialogs.go` | 环境、历史、打开集合、另存为、新建文档、查找、关于、快捷键弹窗 |
+| `dialogs.go` | 命令面板、设置、环境、历史、打开集合、另存为、新建文档、新建分组、重命名、删除确认、查找、关于、快捷键弹窗 |
 | `mdeditor.go` | 富文本 / 源码 / 预览三模式（独立实验窗口 + 文档页签内嵌） |
 | `urlhighlight.go` | 用 `ui/editor` 实现 `{{var}}` 行内高亮、hover 显示值与来源 |
 | `jsonview.go` | JSON 缩进 + 按主题缓存两套着色 span |
@@ -102,15 +107,16 @@ go test -run 'TestView|TestDoc|TestURL|TestMD' ./...
    `c.Key(...)`（同一父级内唯一）或 `.Bind(&handle)`。
 3. **线程**：状态只在主线程改。发送在 goroutine，结果经 `a.win.Update(...)` 回到主线程；
    `a.win == nil`（`ui.Tester` 无窗口）时必须**内联执行**，否则测试观察不到结果。
-4. **树键必须唯一**：现在用 `"col:"+col.Name`、`"folder:"+f.Path`。两个根出现**同名集合**或
-   **同名相对路径**时会重键（参考 viva 版用 `dirKey(rootDir, …)` 带上根目录）。新增树节点请把
-   根目录纳入键，并保持 `a.treeOpen` 的键与行键一致。
+4. **树键必须唯一**：统一走 `collectionKey(col)` / `folderKey(col, f)`（键里已带集合根目录），
+   新增树节点不要手写 `"col:"+name` 或 `"folder:"+path`；`a.treeOpen` 的键必须与行键一致，
+   否则折叠状态会串到同名分组。
 5. **落盘格式只有一个真源**：`collection.go` 的 `requestFile`（`http` / `body.fields` / `auth` /
    `vars.pre` / `script` / `assert` / `docs` / `settings`）与 `docs.go` 的 frontmatter
    （固定 `uid` / `name` / `seq`）。**改字段必须同时改读与写**，并补 round-trip 测试。
 6. **文档保存前先同步当前模式**：`Md.currentSource()`（源码模式取 buffer、富文本脏时取
    `Markdown()`）；文件名过 `safeFileName`，并拒绝 `/ \ : * ? " < > |`。保存位置默认 `docs/`，
-   `"."` 表示集合根。
+   `"."` 表示集合根。`docs/` 在树里是**普通分组**（新建时 `docFolder="docs"`，先 `ensureFolder`
+   再 `attachDoc`），不要再把 `docs/*.md` 摊到集合根。
 7. **环境变量编辑只在内存**：`environment.set/remove` 没有写盘，「刷新集合」会重新加载并丢弃。
    不要声称它持久化，也不要在 `.secrets.yml` 上做写操作（只读合入）。
 8. **发送侧限制**：响应最多读 1 MiB；`body.type=json` 发送前必须能通过 `json.Valid`；超时默认
@@ -120,10 +126,24 @@ go test -run 'TestView|TestDoc|TestURL|TestMD' ./...
    `<!DOCTYPE>` 与编辑器属性（`t=`、`p-id=`）。
 10. **交互元素要有 `Label(...)`**：它既是无障碍名称，也是 `ui.Tester` 的查找键
     （测试里 `tt.Click("发送")` 就靠这个）。
-11. **已知不一致**：快捷键弹窗写了 `Ctrl/Cmd+F 查找响应`，但 `app.view` 只绑定了
-    `Cmd|Shift+Enter` 与 `Cmd+S`，查找只有按钮入口。要么补绑定、要么改文案，不要两边都留着。
-12. **不要新增第三方依赖**（`yaml.v3` 已在用；uid 用 FNV 自制），也不要引入对
+11. **顶栏只用主题令牌**：品牌区宽度 252 + 行 `Gap(8)` 正好对齐 260 的侧栏；集合/环境/搜索
+    胶囊、主题/设置/更多图标都用 `t.Background/Surface/Border/TextMuted/Accent`，不要写死颜色，
+    也不要忘了 `c.TitleBar()` 的 `bar.Left/Right` 内边距（否则压住原生窗口按钮）。
+12. **已知不一致**：快捷键弹窗写了 `Ctrl/Cmd+F 查找响应`，但 `app.view` 只绑定了
+    `Cmd|Shift+Enter`、`Cmd+S` 与 `Cmd+K`，查找只有按钮入口。补绑定或改文案，不要两边都留着。
+13. **不要新增第三方依赖**（`yaml.v3` 已在用；uid 用 FNV 自制），也不要引入对
     `api-doc-go-share` 的引用——那会破坏「独立可运行」这个前提。
+14. **重命名/删除只对磁盘集合**：`renameRequestFile` / `deleteRequestFile` / `renameDocFile` /
+    `deleteDocFile` 改完磁盘要 `reloadCollection`，并用 `dropTabs` 关掉对应页签，别让旧 ID 的
+    草稿继续指向已改名/已删除的文件；临时请求没有文件，只能另存为。
+15. **集合记忆只在真 app 写**：`remember()` 受 `a.persist` 控制（只有 `main` 设为 true，测试不要设）；
+    `session.json` 只存目录、环境名、活动根与缩放比例，不存请求内容；恢复时跳过加载失败的目录，
+    全失败才回落内置示例（此时 `main` 不写记忆）；用户关掉最后一个磁盘集合时 `remember()` 会写空列表。
+16. **缩放走 `Context.SetZoom`**：`a.zoom` 默认 1.1，`view()` 顶部每次 `c.SetZoom(a.zoom)`；不要靠放大
+    字体/截图替代（会糊、会错位）。设置里的比例只有 `90%–200%` 档，改完要 `remember()`。
+17. **Windows 产物走 mygo**：用 `bash scripts/build-windows.sh`（内部 `go tool mygo build
+    -platform windows/<arch>`）。手写 `GOOS=windows go build` 会丢图标、清单与版本资源；没有
+    `makensis` 时安装包会跳过，这是预期行为。
 
 ## 集合目录格式（外部契约，改动要同步文档）
 
@@ -148,6 +168,7 @@ go test -run 'TestView|TestDoc|TestURL|TestMD' ./...
 - UI 断言前先 `tt.Frame()`；`tt.Find`/`tt.Click` 用的是 `Label` 文案，改文案会连带改测试。
 - 发送测试用 `httptest` 或 `newMockServer("127.0.0.1:0")`，**不要绑固定 2027**（本机可能已被占用）。
 - 主题/颜色相关改动要同时覆盖 light 与 dark（参考 `theme_test.go`）。
+- 会话记忆相关用例用 `t.Setenv("XDG_CONFIG_HOME", t.TempDir())`，不要读写真实用户配置目录。
 - 改完跑 `gofmt -l .`、`go vet ./...`、`go test ./...`、`go tool mygo vet .`。
 - 真窗口（托盘、无边框拖动、窗口图标、GPU 观感）**只在用户明确要求时**验证，并如实说明
   验到哪一步：单测 / 无头 Tester / 真窗口，三者不要混着说。

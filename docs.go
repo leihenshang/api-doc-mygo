@@ -140,6 +140,9 @@ func createDoc(c *collection, folder, name string) (*mdDoc, error) {
 	docFolder := ""
 	switch folder {
 	case "", "docs":
+		// docs/ is an ordinary folder in the tree, so a new default document
+		// joins the docs folder instead of the collection root.
+		docFolder = "docs"
 		base = filepath.Join(base, "docs")
 	case ".":
 		// collection root
@@ -172,9 +175,49 @@ func createDoc(c *collection, folder, name string) (*mdDoc, error) {
 	if err := saveDoc(c, d); err != nil {
 		return nil, err
 	}
+	// The folder may not exist in the in-memory tree yet (a brand new docs/
+	// directory), so make sure it is there before attaching the document.
+	if docFolder != "" {
+		ensureFolder(c, docFolder)
+	}
 	// Wire it into the in-memory tree so the tree shows it immediately.
 	attachDoc(c, d)
 	return d, nil
+}
+
+// ensureFolder returns the folder at path, creating the missing nodes in the
+// in-memory tree. Nothing is written to disk: the caller already created the
+// directory.
+func ensureFolder(c *collection, path string) *folder {
+	if c == nil {
+		return nil
+	}
+	path = strings.Trim(filepath.ToSlash(path), "/")
+	if path == "" {
+		return nil
+	}
+	if f := findFolder(c, path); f != nil {
+		return f
+	}
+	parts := strings.Split(path, "/")
+	list := &c.Folders
+	var cur *folder
+	for i, name := range parts {
+		var found *folder
+		for _, f := range *list {
+			if f.Name == name {
+				found = f
+				break
+			}
+		}
+		if found == nil {
+			found = &folder{Name: name, Path: strings.Join(parts[:i+1], "/"), Open: true}
+			*list = append(*list, found)
+		}
+		cur = found
+		list = &found.Children
+	}
+	return cur
 }
 
 // safeFileName keeps a user-entered name from escaping the collection dir.
@@ -313,4 +356,58 @@ func findFolder(c *collection, path string) *folder {
 		return nil
 	}
 	return walk(c.Folders, strings.Trim(path, "/"))
+}
+
+// docRelPath returns the document's path relative to the collection root.
+func docRelPath(d *mdDoc) string {
+	if d == nil {
+		return ""
+	}
+	if d.Path != "" {
+		return d.Path
+	}
+	if strings.HasSuffix(d.ID, ".md") {
+		return d.ID
+	}
+	return ""
+}
+
+// renameDocFile renames the .md file and writes the new name back into its
+// frontmatter. The caller reloads the collection afterwards.
+func renameDocFile(c *collection, d *mdDoc, newName string) error {
+	if c == nil || c.Dir == "" || d == nil {
+		return fmt.Errorf("文档没有关联的磁盘集合")
+	}
+	newName = strings.TrimSpace(newName)
+	if err := validEntryName(newName); err != nil {
+		return err
+	}
+	rel := docRelPath(d)
+	if rel == "" {
+		return fmt.Errorf("找不到文档的磁盘路径")
+	}
+	oldPath := filepath.Join(c.Dir, filepath.FromSlash(rel))
+	newPath := filepath.Join(filepath.Dir(oldPath), newName+".md")
+	if newPath != oldPath {
+		if _, err := os.Stat(newPath); err == nil {
+			return fmt.Errorf("文档 %q 已存在", newName)
+		}
+		if err := os.Rename(oldPath, newPath); err != nil {
+			return err
+		}
+	}
+	d.Name = newName
+	d.Path = filepath.ToSlash(relID(newPath, c.Dir))
+	return saveDoc(c, d)
+}
+
+func deleteDocFile(c *collection, d *mdDoc) error {
+	if c == nil || c.Dir == "" || d == nil {
+		return fmt.Errorf("文档没有关联的磁盘集合")
+	}
+	rel := docRelPath(d)
+	if rel == "" {
+		return fmt.Errorf("找不到文档的磁盘路径")
+	}
+	return os.Remove(filepath.Join(c.Dir, filepath.FromSlash(rel)))
 }

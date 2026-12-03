@@ -42,20 +42,30 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 	ui.Scroll(c).Grow(1).Fill().Background(t.Surface).Radius(8).Padding(10).Children(func() {
 		switch tab.RespSection {
 		case 0:
-			body := res.Body
-			if !tab.Raw {
-				body = prettyJSON(body)
-			}
 			if res.Err != nil {
 				ui.Text(c, res.Err.Error()).TextColor(t.Danger).Selectable()
 				return
 			}
+			body := res.Body
 			if strings.TrimSpace(body) == "" {
 				ui.Text(c, "响应体为空").TextColor(t.TextMuted)
 				return
 			}
-			if a.findOpen && a.findText != "" && strings.Contains(body, a.findText) {
+			var doc *jsonDoc
+			var highlighted bool
+			if !tab.Raw {
+				doc, highlighted = tab.jsonTokens(body)
+			}
+			text := body
+			if highlighted {
+				text = doc.text
+			}
+			if a.findOpen && a.findText != "" && strings.Contains(text, a.findText) {
 				ui.Text(c, "命中 "+"1"+" 处").FontSize(11).TextColor(t.Warning)
+			}
+			if highlighted {
+				ui.RichText(c, doc.spans(c.Theme().Dark)...).Font("monospace").FontSize(12).Selectable()
+				return
 			}
 			ui.Text(c, body).Font("monospace").FontSize(12).Selectable()
 		case 1:

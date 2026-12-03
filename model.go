@@ -36,6 +36,7 @@ type Request struct {
 	ID          string
 	Name        string
 	Folder      string
+	Seq         int
 	Method      string
 	URL         string
 	Summary     string
@@ -76,6 +77,7 @@ type mdDoc struct {
 type folder struct {
 	Name     string
 	Path     string
+	Seq      int
 	Requests []*Request
 	Docs     []*mdDoc
 	Children []*folder
@@ -131,6 +133,7 @@ type tab struct {
 	Doc         *mdDoc
 	Md          *mdEditor
 	URLHL       *urlHighlight // experimental inline URL variable editor
+	jsonDoc     *jsonDoc      // formatted response body and its colored spans
 	Res         *result
 	Dirty       bool
 	Sending     bool

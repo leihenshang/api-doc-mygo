@@ -14,9 +14,191 @@ func (a *app) dialogs(c *ui.Context) {
 	a.openCollectionDialog(c)
 	a.saveAsDialog(c)
 	a.newDocDialog(c)
+	a.newFolderDialog(c)
+	a.renameDialog(c)
+	a.confirmDialog(c)
+	a.paletteDialog(c)
+	a.settingsDialog(c)
 	a.findDialog(c)
 	a.aboutDialog(c)
 	a.shortcutsDialog(c)
+}
+
+// newFolderDialog creates a folder (and its folder.yml) from the tree menus.
+func (a *app) newFolderDialog(c *ui.Context) {
+	ui.Modal(c, &a.newFolderOpen, func() {
+		t := c.Theme()
+		title := "新建分组"
+		if a.newFolderParent != "" {
+			title = "新建子分组：" + a.newFolderParent
+		}
+		ui.Text(c, title).Bold().FontSize(16)
+		ui.Text(c, "会创建目录并写入 folder.yml（info.name / type / seq）。").FontSize(11).TextColor(t.TextMuted)
+		in := ui.TextInput(c, &a.newFolderName).Placeholder("分组名").Width(360).AutoFocus().Label("分组名")
+		if in.Submitted() {
+			a.newFolderAt(a.newFolderParent)
+		}
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if ui.Button(c, "取消").Label("取消新建分组").Clicked() {
+				a.newFolderOpen = false
+			}
+			if ui.PrimaryButton(c, "创建").Label("确认新建分组").Clicked() {
+				a.newFolderAt(a.newFolderParent)
+			}
+		})
+	})
+}
+
+// renameDialog renames the request or document picked from a tree row menu.
+func (a *app) renameDialog(c *ui.Context) {
+	ui.Modal(c, &a.renameOpen, func() {
+		t := c.Theme()
+		title := "重命名请求"
+		if a.renameKind == "doc" {
+			title = "重命名文档"
+		}
+		ui.Text(c, title).Bold().FontSize(16)
+		ui.Text(c, "名称会同时改动文件名与内容里的 name。").FontSize(11).TextColor(t.TextMuted)
+		in := ui.TextInput(c, &a.renameName).Placeholder("新名称").Width(360).AutoFocus().Label("新名称")
+		if in.Submitted() {
+			a.applyRename()
+		}
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if ui.Button(c, "取消").Label("取消重命名").Clicked() {
+				a.renameOpen = false
+			}
+			if ui.PrimaryButton(c, "重命名").Label("确认重命名").Clicked() {
+				a.applyRename()
+			}
+		})
+	})
+}
+
+// confirmDialog is the delete confirmation shared by requests and documents.
+func (a *app) confirmDialog(c *ui.Context) {
+	ui.Modal(c, &a.confirmOpen, func() {
+		t := c.Theme()
+		ui.Text(c, a.confirmTitle).Bold().FontSize(16)
+		ui.Text(c, a.confirmText).FontSize(12).TextColor(t.TextMuted)
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if ui.Button(c, "取消").Label("取消删除").Clicked() {
+				a.confirmOpen, a.confirmRun = false, nil
+			}
+			if ui.PrimaryButton(c, "删除").Label("确认删除").Clicked() {
+				run := a.confirmRun
+				a.confirmOpen, a.confirmRun = false, nil
+				if run != nil {
+					run()
+				}
+			}
+		})
+	})
+}
+
+// paletteDialog is the top bar's search: requests, documents and commands in
+// one list. Enter runs the first match; clicking a row runs it too.
+func (a *app) paletteDialog(c *ui.Context) {
+	ui.Modal(c, &a.paletteOpen, func() {
+		t := c.Theme()
+		ui.Text(c, "命令").Bold().FontSize(16)
+		in := ui.TextInput(c, &a.paletteQuery).Placeholder("搜索请求、环境、命令").Width(420).AutoFocus().Label("命令搜索")
+		actions := a.paletteCommands()
+		ui.Scroll(c).MinHeight(120).MaxHeight(360).Children(func() {
+			if len(actions) == 0 {
+				ui.Text(c, "没有匹配项").FontSize(12).TextColor(t.TextMuted).Padding(8)
+				return
+			}
+			for i, cmd := range actions {
+				i, cmd := i, cmd
+				c.Key(fmt.Sprintf("cmd-%d", i))
+				row := ui.ButtonBase(c).Label(cmd.label).Padding(6, 8).Radius(t.Radius).FillWidth()
+				if row.Hovered() {
+					row.Background(t.SurfaceHover)
+				}
+				row.Children(func() {
+					ui.Text(c, cmd.label).FontSize(12.5).Grow(1).SingleLine()
+					if cmd.hint != "" {
+						ui.Text(c, cmd.hint).FontSize(11).TextColor(t.TextMuted).Shrink(0).SingleLine()
+					}
+				})
+				if row.Clicked() {
+					a.runCommand(cmd)
+				}
+			}
+		})
+		if in.Submitted() && len(actions) > 0 {
+			a.runCommand(actions[0])
+		}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "Enter 执行第一项 · Esc 关闭").FontSize(11).TextColor(t.TextMuted).Grow(1)
+			if ui.Button(c, "关闭").Label("关闭命令面板").Clicked() {
+				a.paletteOpen = false
+			}
+		})
+	})
+}
+
+// settingsDialog holds the appearance choice and the runtime behaviours. The
+// title bar style itself is a launch flag: mygo fixes it when the window is
+// created, so the dialog reports it instead of pretending to switch it.
+func (a *app) settingsDialog(c *ui.Context) {
+	ui.Modal(c, &a.settingsOpen, func() {
+		t := c.Theme()
+		ui.Text(c, "设置").Bold().FontSize(16)
+
+		ui.Text(c, "外观").Bold().FontSize(12)
+		mode := themeIndex(a.themeSource)
+		if ui.Segmented(c, &mode, "跟随系统", "浅色", "深色").Label("外观").Changed() {
+			a.applyThemeIndex(mode)
+		}
+
+		ui.Text(c, "界面缩放").Bold().FontSize(12)
+		zoom := zoomLabel(a.zoom)
+		ui.Select(c, &zoom, zoomLabels).Width(140).Label("界面缩放")
+		if zoom != zoomLabel(a.zoom) {
+			a.zoom = zoomValue(zoom)
+			a.remember()
+			c.SetZoom(a.zoom)
+		}
+		ui.Text(c, "缩放后按新尺寸重新排版，文字与图标保持清晰；比例会记住。").FontSize(11).TextColor(t.TextMuted)
+
+		ui.Text(c, "顶栏").Bold().FontSize(12)
+		current := "融合（-titlebar hidden）"
+		if a.titlebarMode == "default" {
+			current = "系统标题栏（-titlebar default）"
+		}
+		ui.Text(c, "当前："+current).FontSize(12)
+		ui.Text(c, "运行中不能切换；用 -titlebar 参数启动另一种模式。").FontSize(11).TextColor(t.TextMuted)
+
+		ui.Text(c, "行为").Bold().FontSize(12)
+		ui.Checkbox(c, &a.urlHighlight, "地址栏变量高亮").Label("地址栏变量高亮")
+		ui.Row(c).Gap(8).Children(func() {
+			mock := "启动 Mock"
+			if a.mockOn {
+				mock = "停止 Mock"
+			}
+			if ui.Button(c, mock).Label(mock).Clicked() {
+				a.toggleMock()
+			}
+			tray := "托盘：关"
+			if a.tray != nil {
+				tray = "托盘：开"
+			}
+			if ui.Button(c, tray).Label("切换托盘").Clicked() {
+				a.toggleTray()
+			}
+			if ui.Button(c, "快捷键").Label("快捷键").Clicked() {
+				a.settingsOpen = false
+				a.shortcutsOpen = true
+			}
+		})
+
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if ui.PrimaryButton(c, "完成").Label("关闭设置").Clicked() {
+				a.settingsOpen = false
+			}
+		})
+	})
 }
 
 func (a *app) envDialog(c *ui.Context) {
@@ -35,6 +217,7 @@ func (a *app) envDialog(c *ui.Context) {
 			ui.Select(c, &name, col.EnvOrder).Width(180).Label("选择环境")
 			if name != a.envNames[col.Name] {
 				a.envNames[col.Name] = name
+				a.remember()
 			}
 		})
 		env := col.Envs[a.envNames[col.Name]]
@@ -103,11 +286,40 @@ func (a *app) openCollectionDialog(c *ui.Context) {
 		ui.Text(c, "打开集合目录").Bold().FontSize(16)
 		ui.Text(c, "目录里必须有 opencollection.yml；支持多根同时打开。").FontSize(11).TextColor(c.Theme().TextMuted)
 		ui.TextInput(c, &a.newColDir).Placeholder("/path/to/collection").Width(420).Label("集合目录")
-		if ui.Button(c, "选择当前目录").Label("选择当前目录").Clicked() {
-			if wd, err := os.Getwd(); err == nil {
-				a.newColDir = wd
+		ui.Row(c).Gap(8).Children(func() {
+			if ui.Button(c, "选择当前目录").Label("选择当前目录").Clicked() {
+				if wd, err := os.Getwd(); err == nil {
+					a.newColDir = wd
+				}
 			}
-		}
+			if ui.Button(c, "浏览…").Label("浏览集合目录").Clicked() {
+				// Fill the field from the system picker, so the user can still
+				// review the path before opening it. Dialogs block, so it runs
+				// off the UI goroutine; the result comes back via Update.
+				win := a.win
+				go func() {
+					paths, err := pickDirectory(win, "选择集合目录")
+					if err != nil {
+						fail := func() { a.setStatus("选择目录失败："+err.Error(), true) }
+						if win != nil {
+							win.Update(fail)
+						} else {
+							fail()
+						}
+						return
+					}
+					if len(paths) == 0 {
+						return
+					}
+					apply := func() { a.newColDir = paths[0] }
+					if win != nil {
+						win.Update(apply)
+					} else {
+						apply()
+					}
+				}()
+			}
+		})
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if ui.Button(c, "取消").Label("取消打开集合").Clicked() {
 				a.newColOpen = false
@@ -202,7 +414,9 @@ func (a *app) shortcutsDialog(c *ui.Context) {
 		ui.Text(c, "快捷键").Bold().FontSize(16)
 		for _, line := range []string{
 			"Ctrl/Cmd+Shift+Enter — 发送请求",
-			"Ctrl/Cmd+F — 查找响应正文",
+			"Ctrl/Cmd+S — 保存当前请求或文档",
+			"Ctrl/Cmd+K — 打开命令面板",
+			"Ctrl/Cmd+F — 查找响应正文（按钮入口）",
 			"Esc — 关闭弹窗",
 		} {
 			ui.Text(c, line).FontSize(12)
@@ -226,8 +440,11 @@ func docLocations(c *collection) ([]string, []string) {
 	if c != nil {
 		var walk func(*folder)
 		walk = func(f *folder) {
-			labels = append(labels, f.Name+"/")
-			folders = append(folders, f.Path)
+			// "" already means docs/, so do not list the docs folder twice.
+			if f.Path != "docs" {
+				labels = append(labels, f.Name+"/")
+				folders = append(folders, f.Path)
+			}
 			for _, child := range f.Children {
 				walk(child)
 			}

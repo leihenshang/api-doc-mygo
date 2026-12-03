@@ -19,7 +19,7 @@ func TestToggleThemeState(t *testing.T) {
 	a := testApp()
 	a.themeSource = mygo.ThemeLight
 	tt := ui.NewTester(a.view, 1120, 760)
-	if !tt.HasText("深色模式") {
+	if _, ok := tt.Find("深色模式"); !ok {
 		t.Fatalf("light state should offer dark mode: %q", tt.Texts())
 	}
 
@@ -30,7 +30,7 @@ func TestToggleThemeState(t *testing.T) {
 		t.Errorf("app theme = %q, want dark", a.themeSource)
 	}
 	tt.Frame()
-	if !tt.HasText("浅色模式") {
+	if _, ok := tt.Find("浅色模式"); !ok {
 		t.Errorf("dark state should offer light mode: %q", tt.Texts())
 	}
 

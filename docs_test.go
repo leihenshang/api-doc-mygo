@@ -46,8 +46,8 @@ func TestCreateDocRoundTrip(t *testing.T) {
 			t.Errorf("body missing in %q", s)
 		}
 	}
-	if len(c.Docs) != 1 || c.Docs[0].ID != d.ID {
-		t.Fatalf("doc not attached to in-memory tree: %+v", c.Docs)
+	if got := allDocs(c); len(got) != 1 || got[0].ID != d.ID {
+		t.Fatalf("doc not attached to in-memory tree: %+v", got)
 	}
 
 	// Reload from disk and verify frontmatter/body round-trip.
@@ -55,8 +55,8 @@ func TestCreateDocRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c2.Docs) != 1 || c2.Docs[0].Name != "快速开始" || c2.Docs[0].Content != d.Content {
-		t.Errorf("reload = %+v, want %+v", c2.Docs, d)
+	if got := allDocs(c2); len(got) != 1 || got[0].Name != "快速开始" || got[0].Content != d.Content {
+		t.Errorf("reload = %+v, want %+v", got, d)
 	}
 }
 
@@ -100,8 +100,8 @@ func TestDocNewEditSaveFlow(t *testing.T) {
 	// Attach the app to this on-disk collection and open a document from a tree node.
 	a := newApp([]*collection{c})
 	a.newDocAt("", "接口约定")
-	if len(a.collections[0].Docs) != 1 {
-		t.Fatalf("docs = %+v", a.collections[0].Docs)
+	if got := allDocs(a.collections[0]); len(got) != 1 {
+		t.Fatalf("docs = %+v", got)
 	}
 	if len(a.tabs) != 1 || !a.activeTab().isDoc() {
 		t.Fatalf("expected an open document tab, got %+v", a.tabs)
@@ -121,17 +121,18 @@ func TestDocNewEditSaveFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c2.Docs) != 1 {
-		t.Fatalf("docs after reload = %+v", c2.Docs)
+	docs := allDocs(c2)
+	if len(docs) != 1 {
+		t.Fatalf("docs after reload = %+v", docs)
 	}
-	got := c2.Docs[0].Content
+	got := docs[0].Content
 	if !strings.Contains(got, "## 鉴权") || !strings.Contains(got, "Bearer Token") {
 		t.Errorf("saved content = %q", got)
 	}
 
 	// The saved document is shown again when opened from the tree.
 	a2 := newApp([]*collection{c2})
-	a2.openDoc(c2.Docs[0])
+	a2.openDoc(docs[0])
 	if !a2.activeTab().isDoc() || !strings.Contains(a2.activeTab().Md.source, "Bearer Token") {
 		t.Errorf("reopened doc = %+v", a2.activeTab().Md)
 	}
@@ -185,8 +186,8 @@ func TestDocSaveFromSourceMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(c2.Docs[0].Content, "```go") || !strings.Contains(c2.Docs[0].Content, "源码写的") {
-		t.Errorf("source edits lost on save: %q", c2.Docs[0].Content)
+	if docs := allDocs(c2); len(docs) != 1 || !strings.Contains(docs[0].Content, "```go") || !strings.Contains(docs[0].Content, "源码写的") {
+		t.Errorf("source edits lost on save: %+v", docs)
 	}
 }
 
@@ -224,7 +225,7 @@ func TestOpenRequestWithDocTabPresent(t *testing.T) {
 	}
 
 	// Opening the same request again reuses the request tab, not the doc tab.
-	a.openDoc(c.Docs[0])
+	a.openDoc(allDocs(c)[0])
 	a.openRequest(r)
 	if a.active != 1 || len(a.tabs) != 2 {
 		t.Errorf("reopen: active=%d tabs=%d, want 1/2", a.active, len(a.tabs))
