@@ -308,46 +308,133 @@ func (a *app) envDialog(c *ui.Context) {
 	appModal(c, &a.envOpen, func() {
 		t := c.Theme()
 		col := a.currentCollection()
-		if col == nil || len(col.EnvOrder) == 0 {
-			ui.Text(c, "这个集合没有环境。磁盘集合可放 environments/dev.yml。").TextColor(t.TextMuted)
+		if col == nil {
+			ui.Text(c, "请先打开集合。").TextColor(t.TextMuted)
 			return
 		}
 		ui.Text(c, "环境与变量").Bold().FontSize(16)
-		ui.Text(c, "发送前按顺序替换 {{变量}}：请求级变量优先，其次环境变量。").FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, "发送前按顺序替换 {{变量}}：请求级变量优先，其次环境变量；敏感值写入 .secrets.yml。").FontSize(11).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "当前环境").FontSize(12)
 			name := a.envNames[col.Name]
-			ui.Select(c, &name, col.EnvOrder).Width(180).Label("选择环境")
-			if name != a.envNames[col.Name] {
+			if name == "" && len(col.EnvOrder) > 0 {
+				name = col.EnvOrder[0]
 				a.envNames[col.Name] = name
-				a.remember()
+			}
+			if len(col.EnvOrder) > 0 {
+				ui.Select(c, &name, col.EnvOrder).Width(180).Label("选择环境")
+				if name != a.envNames[col.Name] {
+					a.envNames[col.Name] = name
+					a.remember()
+				}
+			} else {
+				ui.Text(c, "（无环境）").FontSize(12).TextColor(t.TextMuted)
+			}
+		})
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.TextInput(c, &a.envNewName).Placeholder("新环境名").Width(160).Label("新环境名")
+			if ui.Button(c, "新建环境").Label("新建环境").Clicked() {
+				env, err := createEnvironment(col, a.envNewName)
+				if err != nil {
+					a.setStatus(err.Error(), true)
+				} else {
+					a.envNames[col.Name] = env.Name
+					a.envNewName = ""
+					a.remember()
+					a.setStatus("已新建环境 "+env.Name, false)
+				}
 			}
 		})
 		env := col.Envs[a.envNames[col.Name]]
+		if env == nil {
+			ui.Text(c, "这个集合还没有环境；可在上方新建，或放 environments/dev.yml。").TextColor(t.TextMuted)
+			return
+		}
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.TextInput(c, &a.envRenameName).Placeholder(env.Name).Width(160).Label("环境新名称")
+			if ui.Button(c, "重命名环境").Label("重命名当前环境").Clicked() {
+				old := env.Name
+				if err := renameEnvironment(col, old, a.envRenameName); err != nil {
+					a.setStatus(err.Error(), true)
+				} else {
+					a.envNames[col.Name] = a.envRenameName
+					if a.envNames[col.Name] == "" {
+						a.envNames[col.Name] = old
+					}
+					a.envRenameName = ""
+					a.remember()
+					a.setStatus("已重命名环境", false)
+				}
+			}
+			if ui.Button(c, "删除环境").Label("删除当前环境").Clicked() {
+				if err := deleteEnvironment(col, env.Name); err != nil {
+					a.setStatus(err.Error(), true)
+				} else {
+					delete(a.envNames, col.Name)
+					if len(col.EnvOrder) > 0 {
+						a.envNames[col.Name] = col.EnvOrder[0]
+					}
+					a.remember()
+					a.setStatus("已删除环境", false)
+				}
+			}
+		})
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.TextInput(c, &a.envDraftName).Placeholder("变量名").Width(150).Label("新变量名")
 			ui.TextInput(c, &a.envDraftVal).Placeholder("值").Width(220).Label("新变量值")
-			if ui.PrimaryButton(c, "添加 / 更新").Label("添加环境变量").Clicked() {
+			if ui.PrimaryButton(c, "添加环境变量").Label("添加环境变量").Clicked() {
 				name := strings.TrimSpace(a.envDraftName)
 				if name == "" {
 					a.setStatus("变量名不能为空", true)
-					return
+				} else {
+					env.set(name, a.envDraftVal)
+					a.envDraftName, a.envDraftVal = "", ""
+					a.setStatus("已更新 "+name, false)
 				}
-				env.set(name, a.envDraftVal)
-				a.envDraftName, a.envDraftVal = "", ""
-				a.setStatus("已更新 "+name, false)
 			}
 		})
-		ui.Column(c).Gap(2).Children(func() {
-			for _, v := range env.Vars {
-				v := v
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, v.Name).Width(140).FontSize(12)
-					ui.Text(c, v.Value).Grow(1).FontSize(12).TextColor(t.TextMuted)
-					if iconbutton.Button(c, iconClose, "删除变量 "+v.Name).Clicked() {
-						env.remove(v.Name)
+		ui.Checkbox(c, &a.envShowSecret, "显示敏感值").Label("显示敏感值")
+		ui.Row(c).Gap(6).PaddingX(4).Children(func() {
+			for _, h := range []string{"启用", "名称", "值", "敏感", ""} {
+				ui.Text(c, h).Grow(1).FontSize(11).TextColor(t.TextMuted)
+			}
+		})
+		for i := range env.Vars {
+			i := i
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Checkbox(c, &env.Vars[i].Enabled, "").Label(fmt.Sprintf("环境变量启用 %d", i+1)).Width(42)
+				ui.TextInput(c, &env.Vars[i].Name).Grow(1).Label(fmt.Sprintf("环境变量名 %d", i+1))
+				if env.Vars[i].Secret && !a.envShowSecret {
+					ui.Text(c, "••••••").Grow(2).FontSize(12).TextColor(t.TextMuted).Label(fmt.Sprintf("环境变量值 %d（已隐藏）", i+1))
+				} else {
+					ui.TextInput(c, &env.Vars[i].Value).Grow(2).Label(fmt.Sprintf("环境变量值 %d", i+1))
+				}
+				ui.Checkbox(c, &env.Vars[i].Secret, "敏感").Label(fmt.Sprintf("环境变量敏感 %d", i+1))
+				if i > 0 {
+					if ui.Button(c, "↑").Label(fmt.Sprintf("上移环境变量 %d", i+1)).Width(20).Clicked() {
+						env.Vars[i-1], env.Vars[i] = env.Vars[i], env.Vars[i-1]
 					}
-				})
+				}
+				if i < len(env.Vars)-1 {
+					if ui.Button(c, "↓").Label(fmt.Sprintf("下移环境变量 %d", i+1)).Width(20).Clicked() {
+						env.Vars[i], env.Vars[i+1] = env.Vars[i+1], env.Vars[i]
+					}
+				}
+				if iconbutton.Button(c, iconClose, fmt.Sprintf("删除环境变量 %d", i+1)).Clicked() {
+					env.remove(env.Vars[i].Name)
+				}
+			})
+		}
+		ui.Row(c).Gap(8).Children(func() {
+			if ui.Button(c, "+ 添加变量").Label("添加空环境变量").Clicked() {
+				env.Vars = append(env.Vars, KV{Enabled: true})
+			}
+			if ui.PrimaryButton(c, "保存环境").Label("保存环境变量").Clicked() {
+				if err := saveEnvironment(col, env); err != nil {
+					a.setStatus(err.Error(), true)
+				} else {
+					a.setStatus("已保存环境 "+env.Name, false)
+				}
 			}
 		})
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {

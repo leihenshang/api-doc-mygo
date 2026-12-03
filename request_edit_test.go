@@ -163,3 +163,19 @@ func TestFindMatches(t *testing.T) {
 		t.Fatalf("invalid regex matches = %d", len(got))
 	}
 }
+
+func TestNestedVariablesAndCycle(t *testing.T) {
+	env := &environment{Name: "dev", Vars: []KV{
+		{Name: "host", Value: "https://{{domain}}", Enabled: true},
+		{Name: "domain", Value: "example.test", Enabled: true},
+		{Name: "a", Value: "{{b}}", Enabled: true},
+		{Name: "b", Value: "{{a}}", Enabled: true},
+	}}
+	got, missing := resolve("{{host}}/{{a}}/{{nope}}", env, nil)
+	if !strings.Contains(got, "https://example.test") {
+		t.Errorf("nested resolve = %q", got)
+	}
+	if len(missing) == 0 {
+		t.Error("cycle/missing variable not reported")
+	}
+}

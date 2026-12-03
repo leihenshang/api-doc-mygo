@@ -51,6 +51,9 @@ type app struct {
 	envKey        string // collection name of the env being edited
 	envDraftName  string
 	envDraftVal   string
+	envNewName    string
+	envRenameName string
+	envShowSecret bool
 	historyOpen   bool
 	newColOpen    bool
 	newColName    string

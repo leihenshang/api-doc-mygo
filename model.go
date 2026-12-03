@@ -11,11 +11,13 @@ import (
 
 // KV is one enabled row of a query-string, header or variable table.
 type KV struct {
+	UID         string `yaml:"uid,omitempty"`
 	Name        string `yaml:"name"`
 	Value       string `yaml:"value"`
 	Description string `yaml:"description,omitempty"`
 	Enabled     bool   `yaml:"enabled"`
 	Type        string `yaml:"type,omitempty"`
+	Secret      bool   `yaml:"secret,omitempty"`
 }
 
 // Field is the field-table row shared with internal/fields.
@@ -108,8 +110,11 @@ func (d *mdDoc) displayName() string {
 
 // environment is one named set of {{variables}}.
 type environment struct {
-	Name string
-	Vars []KV
+	Name    string
+	UID     string
+	Vars    []KV
+	Secrets map[string]string
+	Extra   map[string]any
 }
 
 // collection is one root opened in the tree.
@@ -221,6 +226,11 @@ func cloneKVs(in []KV) []KV {
 func (c *environment) value(name string) (string, bool) {
 	for _, v := range c.Vars {
 		if v.Enabled && v.Name == name {
+			if v.Secret {
+				if secret, ok := c.Secrets[name]; ok {
+					return secret, true
+				}
+			}
 			return v.Value, true
 		}
 	}
@@ -230,7 +240,14 @@ func (c *environment) value(name string) (string, bool) {
 func (c *environment) set(name, value string) {
 	for i := range c.Vars {
 		if c.Vars[i].Name == name {
-			c.Vars[i].Value = value
+			if c.Vars[i].Secret {
+				if c.Secrets == nil {
+					c.Secrets = map[string]string{}
+				}
+				c.Secrets[name] = value
+			} else {
+				c.Vars[i].Value = value
+			}
 			c.Vars[i].Enabled = true
 			return
 		}
@@ -241,6 +258,7 @@ func (c *environment) set(name, value string) {
 func (c *environment) remove(name string) {
 	for i, v := range c.Vars {
 		if v.Name == name {
+			delete(c.Secrets, name)
 			c.Vars = append(c.Vars[:i], c.Vars[i+1:]...)
 			return
 		}

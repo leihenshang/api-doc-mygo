@@ -156,3 +156,28 @@ func addEnabledDefaults(n *yaml.Node) {
 		addEnabledDefaults(child)
 	}
 }
+
+// WriteEnv encodes an environment's main file, preserving unknown top-level
+// fields. Secret values live in the companion .secrets.yml.
+func WriteEnv(path string, f *EnvFile) error {
+	if f == nil {
+		return fmt.Errorf("environment is nil")
+	}
+	b, err := f.Encode()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o644)
+}
+
+// WriteSecrets encodes an environment's secret file.
+func WriteSecrets(path string, f *SecretsFile) error {
+	if f == nil {
+		return fmt.Errorf("secrets are nil")
+	}
+	b, err := f.Encode()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o600)
+}

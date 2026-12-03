@@ -29,29 +29,60 @@ var varPattern = regexp.MustCompile(`\{\{\s*([^{}]+?)\s*\}\}`)
 // Missing names are returned so the UI can point at exactly what is absent.
 func resolve(s string, env *environment, reqVars []KV) (string, []string) {
 	var missing []string
-	out := varPattern.ReplaceAllStringFunc(s, func(match string) string {
+	out := resolveValue(s, env, reqVars, map[string]bool{}, &missing)
+	seen := map[string]bool{}
+	uniq := missing[:0]
+	for _, name := range missing {
+		if !seen[name] {
+			seen[name] = true
+			uniq = append(uniq, name)
+		}
+	}
+	return out, uniq
+}
+
+// resolveValue resolves variables recursively so an environment value may
+// reference another one. seen breaks cycles; a cyclic reference is reported as
+// missing instead of recursing forever.
+func resolveValue(s string, env *environment, reqVars []KV, seen map[string]bool, missing *[]string) string {
+	return varPattern.ReplaceAllStringFunc(s, func(match string) string {
 		name, fallback, hasFallback := parseVarExpression(match[2 : len(match)-2])
 		if name == "" {
 			return match
 		}
-		if v, ok := requestVar(reqVars, name); ok {
-			return v
+		if seen[name] {
+			*missing = append(*missing, name+"（循环）")
+			return match
 		}
-		if env != nil {
-			if v, ok := env.value(name); ok {
-				return v
+		raw, ok := "", false
+		if v, found := requestVar(reqVars, name); found {
+			raw, ok = v, true
+		} else if env != nil {
+			if v, found := env.value(name); found {
+				raw, ok = v, true
 			}
 		}
-		if v, ok := builtinVar(name); ok {
-			return v
+		if !ok {
+			if v, found := builtinVar(name); found {
+				raw, ok = v, true
+			}
 		}
-		if hasFallback {
-			return fallback
+		if !ok {
+			if hasFallback {
+				raw, ok = fallback, true
+			}
 		}
-		missing = append(missing, name)
-		return match
+		if !ok {
+			*missing = append(*missing, name)
+			return match
+		}
+		next := make(map[string]bool, len(seen)+1)
+		for k := range seen {
+			next[k] = true
+		}
+		next[name] = true
+		return resolveValue(raw, env, reqVars, next, missing)
 	})
-	return out, missing
 }
 
 // parseVarExpression parses the inside of {{name}} or {{name:default}}.

@@ -71,7 +71,15 @@ func toKVs(in []kvFile) []KV {
 func toEnvKVs(in []explorer.EnvVar) []KV {
 	out := make([]KV, 0, len(in))
 	for _, k := range in {
-		out = append(out, KV{Name: k.Name, Value: k.Value, Enabled: k.Enabled})
+		out = append(out, KV{UID: k.UID, Name: k.Name, Value: k.Value, Enabled: k.Enabled, Secret: k.Secret})
+	}
+	return out
+}
+
+func fromEnvKVs(in []KV) []explorer.EnvVar {
+	out := make([]explorer.EnvVar, 0, len(in))
+	for _, k := range in {
+		out = append(out, explorer.EnvVar{UID: k.UID, Name: k.Name, Value: k.Value, Enabled: k.Enabled, Secret: k.Secret})
 	}
 	return out
 }
@@ -124,10 +132,20 @@ func loadCollection(dir string) (*collection, error) {
 			if err != nil {
 				continue
 			}
-			env := &environment{Name: envName, Vars: toEnvKVs(ef.Vars)}
+			env := &environment{Name: envName, UID: ef.UID, Vars: toEnvKVs(ef.Vars), Secrets: map[string]string{}, Extra: ef.Extra}
 			if sf, err := explorer.ReadSecrets(filepath.Join(envDir, envName+".secrets.yml")); err == nil {
 				for k, v := range sf.Secrets {
-					env.set(k, v)
+					env.Secrets[k] = v
+					found := false
+					for _, existing := range env.Vars {
+						if existing.Name == k {
+							found = true
+							break
+						}
+					}
+					if !found {
+						env.Vars = append(env.Vars, KV{Name: k, Enabled: true, Secret: true})
+					}
 				}
 			}
 			c.Envs[envName] = env
