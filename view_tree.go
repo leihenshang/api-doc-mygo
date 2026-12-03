@@ -655,11 +655,24 @@ func (a *app) reloadCollection(col *collection) {
 	a.setStatus("已刷新集合 "+nc.Name, false)
 }
 
+func (a *app) askCloseCollection(col *collection) {
+	if len(a.collections) <= 1 {
+		a.setStatus("至少保留一个集合", true)
+		return
+	}
+	a.confirmTitle = "关闭集合"
+	a.confirmText = "关闭「" + col.Name + "」只会从工作区移除，不会删除磁盘文件。"
+	a.confirmOK = "关闭集合"
+	a.confirmRun = func() { a.closeCollection(col) }
+	a.confirmOpen = true
+}
+
 func (a *app) closeCollection(col *collection) {
 	if len(a.collections) <= 1 {
 		a.setStatus("至少保留一个集合", true)
 		return
 	}
+	a.saveRootUI()
 	for i, existing := range a.collections {
 		if existing == col {
 			a.collections = append(a.collections[:i], a.collections[i+1:]...)
@@ -673,6 +686,7 @@ func (a *app) closeCollection(col *collection) {
 			if a.activeCol < 0 {
 				a.activeCol = 0
 			}
+			a.restoreRootUI()
 			a.remember()
 			a.setStatus("已关闭集合 "+col.Name, false)
 			return

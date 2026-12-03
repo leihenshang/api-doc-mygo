@@ -46,7 +46,7 @@ func TestRememberWritesSettings(t *testing.T) {
 	a.persist = true
 	a.zoom = 1.25
 	a.envNames[c.Name] = "dev"
-	a.setActiveCollection(0)
+	a.remember()
 
 	prefs, ok := loadAppSettings()
 	if !ok {

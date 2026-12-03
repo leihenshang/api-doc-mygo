@@ -15,7 +15,7 @@ func (a *app) mcpPanel(c *ui.Context) {
 	if !a.panelOpen || a.panel != "mcp" {
 		return
 	}
-	ui.Modal(c, &a.panelOpen, func() {
+	appModal(c, &a.panelOpen, func() {
 		t := c.Theme()
 		ui.Text(c, "MCP 服务").Bold().FontSize(16)
 		ui.Text(c, "MCP 工具服务将在 O 系列接入；当前面板用于启动参数与设置读写验证。").FontSize(11).TextColor(t.TextMuted)

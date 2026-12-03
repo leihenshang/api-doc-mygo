@@ -96,10 +96,12 @@ func (a *app) remember() {
 
 // setActiveCollection switches the root shown by the top bar and remembers it.
 func (a *app) setActiveCollection(i int) {
-	if i < 0 || i >= len(a.collections) {
+	if i < 0 || i >= len(a.collections) || i == a.activeCol {
 		return
 	}
+	a.saveRootUI()
 	a.activeCol = i
+	a.restoreRootUI()
 	a.remember()
 }
 

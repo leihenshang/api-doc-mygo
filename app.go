@@ -38,6 +38,7 @@ type app struct {
 	selected     string            // ID of the request selected in the tree
 	envNames     map[string]string // collection name -> selected env
 	filter       string
+	rootUI       map[string]rootUIState // per-root filter/selected snapshot
 	status       string
 	statusErr    bool
 	mock         *mockServer
@@ -75,6 +76,7 @@ type app struct {
 	confirmTitle string
 	confirmText  string
 	confirmRun   func()
+	confirmOK    string
 
 	findOpen bool
 	findText string
@@ -114,6 +116,7 @@ func newApp(collections []*collection) *app {
 		paneVertical: 50,
 		zoom:         1.1, // a little larger than 100% on a default 1120px window
 		treeOpen:     map[string]bool{},
+		rootUI:       map[string]rootUIState{},
 		prefs:        settings.Default(),
 		jobs:         jobs.New(2),
 	}
@@ -664,8 +667,10 @@ func (a *app) addCollection(dir string) {
 			return
 		}
 	}
+	a.saveRootUI()
 	a.collections = append(a.collections, c)
 	a.activeCol = len(a.collections) - 1
+	a.restoreRootUI()
 	if len(c.EnvOrder) > 0 {
 		a.envNames[c.Name] = c.EnvOrder[0]
 	}
@@ -809,12 +814,36 @@ func (a *app) collectionChip(c *ui.Context) {
 			}
 		}
 		m.Separator()
+		for _, dir := range a.prefs.RecentCollections {
+			if len(a.collections) >= 8 {
+				break
+			}
+			seen := false
+			for _, col := range a.collections {
+				if col.Dir == dir {
+					seen = true
+					break
+				}
+			}
+			if seen {
+				continue
+			}
+			if m.Item("最近：" + filepath.Base(dir)).Chosen() {
+				a.addCollection(dir)
+			}
+		}
+		if m.Item("新建集合…").Chosen() {
+			a.newColOpen = true
+			if a.newColDir == "" {
+				a.newColDir, _ = os.Getwd()
+			}
+		}
 		if m.Item("打开集合…").Chosen() {
 			a.chooseCollectionDir(nil)
 		}
 		if m.Item("关闭当前集合").Disabled(len(a.collections) <= 1).Chosen() {
 			if col := a.currentCollection(); col != nil {
-				a.closeCollection(col)
+				a.askCloseCollection(col)
 			}
 		}
 	})

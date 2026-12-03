@@ -10,6 +10,14 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// appModal is the one shell every dialog uses. It bounds height so a footer
+// stays reachable in an 800x520 window; ui.Modal keeps Escape and focus trap.
+func appModal(c *ui.Context, open *bool, body func()) {
+	ui.Modal(c, open, func() {
+		ui.Column(c).Gap(10).MaxHeightPercent(88).Children(body)
+	}).Width(720)
+}
+
 func (a *app) dialogs(c *ui.Context) {
 	a.envDialog(c)
 	a.historyDialog(c)
@@ -29,7 +37,7 @@ func (a *app) dialogs(c *ui.Context) {
 
 // newFolderDialog creates a folder (and its folder.yml) from the tree menus.
 func (a *app) newFolderDialog(c *ui.Context) {
-	ui.Modal(c, &a.newFolderOpen, func() {
+	appModal(c, &a.newFolderOpen, func() {
 		t := c.Theme()
 		title := "新建分组"
 		if a.newFolderParent != "" {
@@ -54,7 +62,7 @@ func (a *app) newFolderDialog(c *ui.Context) {
 
 // renameDialog renames the request or document picked from a tree row menu.
 func (a *app) renameDialog(c *ui.Context) {
-	ui.Modal(c, &a.renameOpen, func() {
+	appModal(c, &a.renameOpen, func() {
 		t := c.Theme()
 		title := "重命名请求"
 		if a.renameKind == "doc" {
@@ -79,17 +87,21 @@ func (a *app) renameDialog(c *ui.Context) {
 
 // confirmDialog is the delete confirmation shared by requests and documents.
 func (a *app) confirmDialog(c *ui.Context) {
-	ui.Modal(c, &a.confirmOpen, func() {
+	appModal(c, &a.confirmOpen, func() {
 		t := c.Theme()
 		ui.Text(c, a.confirmTitle).Bold().FontSize(16)
 		ui.Text(c, a.confirmText).FontSize(12).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "取消").Label("取消删除").Clicked() {
-				a.confirmOpen, a.confirmRun = false, nil
+			action := a.confirmOK
+			if action == "" {
+				action = "删除"
 			}
-			if ui.PrimaryButton(c, "删除").Label("确认删除").Clicked() {
+			if ui.Button(c, "取消").Label("取消" + action).Clicked() {
+				a.confirmOpen, a.confirmRun, a.confirmOK = false, nil, ""
+			}
+			if ui.PrimaryButton(c, action).Label("确认" + action).Clicked() {
 				run := a.confirmRun
-				a.confirmOpen, a.confirmRun = false, nil
+				a.confirmOpen, a.confirmRun, a.confirmOK = false, nil, ""
 				if run != nil {
 					run()
 				}
@@ -101,7 +113,7 @@ func (a *app) confirmDialog(c *ui.Context) {
 // paletteDialog is the top bar's search: requests, documents and commands in
 // one list. Enter runs the first match; clicking a row runs it too.
 func (a *app) paletteDialog(c *ui.Context) {
-	ui.Modal(c, &a.paletteOpen, func() {
+	appModal(c, &a.paletteOpen, func() {
 		t := c.Theme()
 		ui.Text(c, "命令").Bold().FontSize(16)
 		in := ui.TextInput(c, &a.paletteQuery).Placeholder("搜索请求、环境、命令").Width(420).AutoFocus().Label("命令搜索")
@@ -144,7 +156,7 @@ func (a *app) paletteDialog(c *ui.Context) {
 // settingsDialog is the shell for the six settings areas. Fields that are not
 // wired yet stay visible as read-only/phase labels instead of disappearing.
 func (a *app) settingsDialog(c *ui.Context) {
-	ui.Modal(c, &a.settingsOpen, func() {
+	appModal(c, &a.settingsOpen, func() {
 		t := c.Theme()
 		ui.Text(c, "设置").Bold().FontSize(16)
 		ui.Row(c).Grow(1).Gap(12).Children(func() {
@@ -276,7 +288,7 @@ func (a *app) settingsAbout(c *ui.Context) {
 }
 
 func (a *app) envDialog(c *ui.Context) {
-	ui.Modal(c, &a.envOpen, func() {
+	appModal(c, &a.envOpen, func() {
 		t := c.Theme()
 		col := a.currentCollection()
 		if col == nil || len(col.EnvOrder) == 0 {
@@ -330,7 +342,7 @@ func (a *app) envDialog(c *ui.Context) {
 }
 
 func (a *app) historyDialog(c *ui.Context) {
-	ui.Modal(c, &a.historyOpen, func() {
+	appModal(c, &a.historyOpen, func() {
 		ui.Text(c, "请求历史").Bold().FontSize(16)
 		ui.Text(c, fmt.Sprintf("本次会话共 %d 条，最多保留 100 条。", len(a.history))).FontSize(11).TextColor(c.Theme().TextMuted)
 		ui.Scroll(c).MinHeight(160).MaxHeight(340).Children(func() {
@@ -356,7 +368,7 @@ func (a *app) historyDialog(c *ui.Context) {
 }
 
 func (a *app) openCollectionDialog(c *ui.Context) {
-	ui.Modal(c, &a.newColOpen, func() {
+	appModal(c, &a.newColOpen, func() {
 		ui.Text(c, "打开集合目录").Bold().FontSize(16)
 		ui.Text(c, "目录里必须有 opencollection.yml；支持多根同时打开。").FontSize(11).TextColor(c.Theme().TextMuted)
 		ui.TextInput(c, &a.newColDir).Placeholder("/path/to/collection").Width(420).Label("集合目录")
@@ -406,7 +418,7 @@ func (a *app) openCollectionDialog(c *ui.Context) {
 }
 
 func (a *app) saveAsDialog(c *ui.Context) {
-	ui.Modal(c, &a.saveAsOpen, func() {
+	appModal(c, &a.saveAsOpen, func() {
 		ui.Text(c, "另存为请求").Bold().FontSize(16)
 		ui.TextInput(c, &a.saveAsName).Placeholder("请求名").Width(320).AutoFocus().Label("另存为名称")
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
@@ -424,7 +436,7 @@ func (a *app) saveAsDialog(c *ui.Context) {
 // reached both from the toolbar and from the "+" on a tree node; the folder
 // is pre-filled from the node that was clicked.
 func (a *app) newDocDialog(c *ui.Context) {
-	ui.Modal(c, &a.newDocOpen, func() {
+	appModal(c, &a.newDocOpen, func() {
 		t := c.Theme()
 		ui.Text(c, "新建 MD 文档").Bold().FontSize(16)
 		ui.Text(c, "文档保存为集合内的 .md 文件，含 uid/name/seq frontmatter。").FontSize(11).TextColor(t.TextMuted)
@@ -455,7 +467,7 @@ func (a *app) newDocDialog(c *ui.Context) {
 }
 
 func (a *app) findDialog(c *ui.Context) {
-	ui.Modal(c, &a.findOpen, func() {
+	appModal(c, &a.findOpen, func() {
 		ui.Text(c, "查找响应正文").Bold().FontSize(16)
 		in := ui.TextInput(c, &a.findText).Placeholder("文本").Width(320).AutoFocus().Label("查找内容")
 		ui.Text(c, "命中数在「正文」页显示。").FontSize(11).TextColor(c.Theme().TextMuted)
@@ -469,7 +481,7 @@ func (a *app) findDialog(c *ui.Context) {
 }
 
 func (a *app) aboutDialog(c *ui.Context) {
-	ui.Modal(c, &a.aboutOpen, func() {
+	appModal(c, &a.aboutOpen, func() {
 		ui.Column(c).Gap(6).Children(func() {
 			ui.Text(c, "api-doc-mygo").Bold().FontSize(18)
 			ui.Text(c, "基于 mygo 原生 UI（github.com/egoist/mygo）的 api-doc-go client 验证版。").FontSize(12)
@@ -484,7 +496,7 @@ func (a *app) aboutDialog(c *ui.Context) {
 }
 
 func (a *app) shortcutsDialog(c *ui.Context) {
-	ui.Modal(c, &a.shortcutsOpen, func() {
+	appModal(c, &a.shortcutsOpen, func() {
 		ui.Text(c, "快捷键").Bold().FontSize(16)
 		for _, line := range []string{
 			"Ctrl/Cmd+Shift+Enter — 发送请求",
