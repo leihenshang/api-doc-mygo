@@ -223,15 +223,16 @@ ui.Row(c).Height(34).Gap(2).Padding(0, 12).Children(func() {
 
 | 标签 | 字段 | 控件 |
 |---|---|---|
-| 超时 | `TimeoutSec int` | `ui.NumberInput(0..300)` + 后缀「秒（0 = 跟随全局）」 |
+| 超时 | `TimeoutSec int` | `a.numberStepper(...)`（`ui_stepper.go`）+ 后缀「秒（0 = 跟随全局）」；**不要用 `ui.NumberInput`** |
 | 跟随重定向 | `FollowRedirects *bool` | 三态下拉：跟随全局/跟随/不跟随 → `nil/true/false`（复用 `selectString`） |
-| 最大重定向次数 | `MaxRedirects int` | `ui.NumberInput(0..50)` |
+| 最大重定向次数 | `MaxRedirects int` | `a.numberStepper(...)`（同上） |
 | URL 编码 | `EncodeURL *bool` | 三态下拉：跟随全局/编码/不编码（复用 `selectString`） |
 | 证书校验 | `InsecureSSL bool` | `ui.Checkbox` + 文案「忽略校验（仅调试自签证书时使用）」 |
 
 - [ ] 底部两行只读信息：`生命周期` → `lifecycleLine(r)`；`响应文档` → `respDocSummary(r.RespDoc)`
 - [ ] 顶部说明：`未显式设置时跟随全局设置；保存后写入请求文件`
-- [ ] 每个控件 `Changed()` 后 `tab.Dirty = true`
+- [ ] 每个控件变更后 `tab.Dirty = true`（步进器在 `numberStepper` 的 `onChange` 里置脏）
+- [ ] 下拉走 `selectString`（已内含 `.Height(appControlHeight)`），与步进器同高
 
 ---
 
@@ -359,11 +360,14 @@ bash doc/mygo版本ui优化/modules/04-请求详情/verify-request.sh   # 一键
 - 表头到首行间距从 25.9 → 31.4，跨过 28 门槛 ✓
 - URL 行顺序未改 → 该项仍红 ✓（确认不是假绿）
 
-**两条框架限制（不要为它们调断言）**：
+**框架限制与已废弃结论**：
 
-1. MyGo 的 `ButtonBase` / `TextInput` 内在最小高约 **37.4 DIP**，`.Height(34)` 压不住——
-   与 `NumberInput` 同一类限制。所以分段高度容差给到 5，别写死 34。
+1. `ButtonBase` 有约 **37.4 DIP** 的内在最小高，`.Height(34)` 压不住，所以分段高度容差给到 5、
+   别写死 34。（`TextInput` 不同：它的高度由 padding + 行高决定，`.Height()` 根本不参与——
+   要统一高度请用 `singleLineInput`，见 README §4.1。）
 2. 表格行高同理，故用「表头到首行间距 ≥28」代替绝对行高（区分度足够：现状 25.9）。
+3. 分支说明：早期「让复合控件独占一行避开参照物」的结论已废弃，`NumberInput` 一律换成
+   `numberStepper` 自拼，高度与文字居中都能测。
 
 ---
 

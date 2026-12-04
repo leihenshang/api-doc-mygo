@@ -139,7 +139,7 @@ bash verify-settings.sh
 
 - **怎么做**：[UI设计到项目落地流程.md](UI设计到项目落地流程.md) — 7 阶段（盘点→评审→原型→交付→门禁→实现→归档）的目标/产出/质量门、环境约束、反模式清单、复用 checklist。
 - **能否自动化沉淀**：[流程Skill化分析.md](流程Skill化分析.md) — 分析结论与拆分方案。
-- **已落地的 skill**（项目级，仅本项目可用，路径 `api-doc-go/.workbuddy/skills/`）：
+- **已落地的 skill**（项目级，仅本项目可用，路径 `api-doc-mygo/.workbuddy/skills/`，随仓库提交）：
 
   | Skill | 用途 | 对应阶段 |
   |---|---|---|
@@ -181,8 +181,23 @@ appControlPadY    = (appControlFrame - appTextLineHeight - 2) / 2  // 4.5
 4. **例外（刻意的小尺寸，不要统一）**：请求表格内的单元格输入框 `Height(26).Padding(2,8).FontSize(11.5)`、
    请求概要行 `softField`、多行 `ui.TextArea`。
 
-门禁：`CTRLUI_GEOM_ENFORCE=1 go test . -run '^TestControlHeights$'`（默认 skip）。
-它检查设置页 / 请求 URL 行 / 请求认证三个场景里控件的高度、同行基线、以及**文字墨迹是否居中**。
+**门禁**：`CTRLUI_GEOM_ENFORCE=1 go test . -run '^TestControlHeights$'`（默认 skip）。
+检查设置页 / 请求 URL 行 / 请求认证三个场景里控件的高度、同行基线、以及**文字墨迹是否居中**。
+已接入全部 5 个模块的 `verify-*.sh` 第 6 步，跑模块脚本即会带上。
+
+**为什么单独测「居中」**：`ui.TextInput(...).Height(appControlHeight)` 的外框**凑巧也是 30.8**，
+与正确写法高度完全一样，只有墨迹位置不同（+4.2 vs +0.2）。只测高度抓不到这种回退。
+
+**约定下沉位置**（改口径要同步改这几处，否则会重新出现不一致）：
+
+| 位置 | 内容 |
+|---|---|
+| `ui_metrics.go` | `appControlFrame/appTextLineHeight/appControlPadY` 常量与推导 |
+| `ui_controls.go` / `ui_stepper.go` | `singleLineInput` / `numberStepper` 实现 |
+| `api-doc-mygo/AGENTS.md` 硬规则 21 | 给 AI 的项目级约束 |
+| `.workbuddy/skills/ui-to-native-delivery`（本仓库内） | 规格模板 P0-0「控件高度口径」+ 规则 10/11 |
+| `.workbuddy/skills/native-ui-contract-test`（本仓库内） | 规则 14/15/16 + `assertion-patterns.md` §3c |
+| `.workbuddy/skills/html-visual-mock`（本仓库内） | 原型侧规则 6/7/8（轮廓、等高、分段溢出复验） |
 
 ---
 

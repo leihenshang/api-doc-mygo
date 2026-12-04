@@ -54,6 +54,13 @@
   `mygo-native-modules` 讲 Swift、Kotlin、Rust、Zig 原生模块——**本项目目前没有 `_native.go`
   或 `swift/`、`kotlin/`、`rust/`、`zig/` 目录，暂不涉及**，但保留技能不要删。
   这两个技能是上游 mygo 随版本拷贝进来的，**不要就地改**；升 mygo 后重新拷贝。
+- **有项目级 UI 流程 skill**：本仓库 `.workbuddy/skills/` 下三个，是**本仓库自己的、可改**：
+  `ui-to-native-delivery`（UI 改动的 7 阶段交付流程，含给实现 AI 的规格模板）、
+  `native-ui-contract-test`（语义/几何/视觉三层契约测试的写法与坑）、
+  `html-visual-mock`（单文件 HTML 原型 + 浏览器验证）。
+  **UI 相关的约定就落在这三个 skill 里**（控件高度口径、输入框轮廓、断言模式等），
+  改约定必须同步它们，否则下次生成规格/测试会照旧结论走。
+  ⚠️ 与上面 `.agents/skills/`（上游拷贝、只读）不是一回事，别混。
 - **有 `doc/` 目录**：`doc/api-doc-mygo功能完善计划/` 是功能完善计划的唯一来源（总览、任务清单、
   19 个模块明细、验收与进度记录）；需要留设计记录时按模块放到该目录，**不要为一次性调查新建 md**。
 - `../mygo/docs`、`../mygo/docs-zh` 是上游仓库内容，只读参考，不要复制进本仓库。
@@ -103,7 +110,7 @@ bash scripts/build-windows.sh --arch arm64
 | MCP | `mcp_server.go`、`mcp_tools.go`、`mcp_tools_args.go`、`view_mcp.go` | 服务开关与鉴权、工具注册、参数解析、MCP 设置页 |
 | 视图 | `view_tree*.go`、`view_request*.go`、`view_response.go`、`view_overview.go`、`view_mock.go`、`view_runner.go`、`view_transfer.go`、`view_trash.go`、`view_welcome.go`、`view_codegen.go`、`view_cookies.go`、`view_fieldmap.go`、`view_grpc.go`、`view_stream.go`、`view_share.go` | 每个文件只画一块；容器在 `view_x.go`，子块在 `view_x_子域.go` |
 | 弹窗 | `dialogs.go`、`dialogs_settings.go`、`dialogs_settings_panes.go`、`dialogs_env.go`、`dialogs_history.go`、`dialogs_palette.go`、`dialogs_collection.go` | 一个弹窗族一个文件；`dialogs.go` 只留通用外壳与分发 |
-| 平台与外观 | `icons.go`、`native_experiment.go`、`i18n.go`、`locale_en.go`、`ui_metrics.go`、`ui_states.go` | 图标、托盘与窗口图标、中英文案、控件高度/圆角与共享 UI 状态 |
+| 平台与外观 | `icons.go`、`native_experiment.go`、`i18n.go`、`locale_en.go`、`ui_metrics.go`、`ui_controls.go`、`ui_stepper.go`、`ui_states.go` | 图标、托盘与窗口图标、中英文案、控件高度/圆角常量、单行输入框 helper（`singleLineInput`）、数字步进器（`numberStepper`）、共享 UI 状态 |
 | 设置与记忆 | `settings.go`、`session.go`、`root_state.go` | 设置读写、上次集合/根/环境/缩放、根状态 |
 | 示例与工具 | `mock.go`、`examples.go`、`codegen.go`、`update.go` | 内置示例集合与本地 Mock、示例数据、代码生成、更新检查 |
 
@@ -171,6 +178,20 @@ bash scripts/build-windows.sh --arch arm64
     需要换行时自己量：`c.MeasureText` 算宽 → 按可用宽分行 → 每行一个固定高度的 `Row`，
     并给容器 `Shrink(0)`，让下方可滚动区先让出空间。测量值比实际绘制窄约 6%，留 10% 余量。
 
+21. **单行录入控件必须统一高度，且不能靠 `Height()` 压**：MyGo 三类控件默认高各不相同
+    （`TextInput` 34.1 / `Select` 39.6 / `NumberInput` 的子按钮 30.8），同排必然参差。
+    - 单行输入框用 `singleLineInput(c, &v)`（`ui_controls.go`），**禁止写 `.Height()`**：
+      Height 是内容高语义，文字从 padding-top 起排，剩余空间全落到下方（实测墨迹偏 +4.2 DIP，
+      对称 padding 只偏 +0.2）。高度由 `appControlPadY`（`ui_metrics.go`）推导，改
+      `appControlHeight` 一处即全应用联动。
+    - 下拉与按钮用 `.Height(appControlHeight)`。
+    - 数字步进用 `a.numberStepper(...)`（`ui_stepper.go`），**不要用 `ui.NumberInput`**：后者内部是
+      `Row(AlignItems:Center)` 包三个子件，外部 `Height()` 压不到子控件。
+    - **例外（刻意的小尺寸，勿批处理统一）**：请求表格单元格（`Height(26)` + `FontSize(11.5)`）、
+      请求概要行 `softField`、多行 `ui.TextArea`、URL 高亮编辑器（其 a11y bounds 是内部文本区）。
+    - 门禁：`CTRLUI_GEOM_ENFORCE=1 go test . -run '^TestControlHeights$'` —— 查高度、同行基线、
+      **文字墨迹是否居中**（只测高度抓不到"高度对但文字贴顶"的写法）。
+
 ## 集合目录格式（外部契约，改动要同步文档）
 
 ```text
@@ -217,6 +238,7 @@ bash scripts/build-windows.sh --arch arm64
 3. `go tool mygo vet .` 无告警；
 4. 新增交互有 `Label` 与至少一条测试；
 5. 没有提交 `.mygo/`、`build/`、`api-doc-mygo` 二进制、临时集合或截图；
-6. 只改了 README/AGENTS 之外的代码时，确认没有顺手改 `.agents/skills`（上游只读拷贝）；
+6. 两处 skills 别混：`.agents/skills/` 是上游 mygo 拷来的，**只读、不要改**；
+   `.workbuddy/skills/` 是本仓库自己的 UI 流程 skill，**改了 UI 约定必须同步更新它**；
 7. 新增/拆分文件符合 [`doc/代码结构规范.md`](doc/代码结构规范.md)：有域前缀、单文件 ≤ 900 行、
    `internal/` 不反向 import 根包（`go test -run 'TestSourceFileSize|TestInternalDoesNotImportRoot'`）。

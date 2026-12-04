@@ -47,4 +47,7 @@ echo "      如需刷新，先人工核对新图再执行 UPDATE_GOLDEN=1 GOWORK
 echo "== [汇总] 一键验收 =="
 GOWORK=off SETTINGS_ACCEPT=1 go test . -run 'TestSettingsAcceptance$' -count=1 -v
 
+echo "== [6/6] 控件高度一致性（输入框/下拉/按钮同高 + 文字居中） =="
+GOWORK=off CTRLUI_GEOM_ENFORCE=1 go test . -run '^TestControlHeights$' -count=1
+
 echo "== 全部通过 =="
