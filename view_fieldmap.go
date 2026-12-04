@@ -53,11 +53,11 @@ func (a *app) fieldMapDialog(c *ui.Context) {
 				i := i
 				row := &a.fieldMapDraft[i]
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.TextInput(c, &row.Field).Placeholder("data.list[].id").Width(240).
+					singleLineInput(c, &row.Field).Placeholder("data.list[].id").Width(240).
 						Label(fmt.Sprintf(T("字段路径 %d"), i+1))
-					ui.TextInput(c, &row.Type).Placeholder("string").Width(100).
+					singleLineInput(c, &row.Type).Placeholder("string").Width(100).
 						Label(fmt.Sprintf(T("字段类型 %d"), i+1))
-					ui.TextInput(c, &row.Description).Placeholder(T("说明")).Grow(1).
+					singleLineInput(c, &row.Description).Placeholder(T("说明")).Grow(1).
 						Label(fmt.Sprintf(T("字段说明 %d"), i+1))
 					if iconbutton.Button(c, iconClose, fmt.Sprintf(T("删除字段映射 %d"), i+1)).Clicked() {
 						a.fieldMapDraft = deleteFieldMapping(a.fieldMapDraft, row.UID)

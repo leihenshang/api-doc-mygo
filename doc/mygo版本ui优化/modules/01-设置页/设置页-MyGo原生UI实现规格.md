@@ -241,8 +241,8 @@ ui.Column(c).Gap(4).Children(func() {
 |---|---|---|
 | 分段控件 `.seg` | `ui.Segmented(c, &idx, labels...).Height(appControlHeight).FontSize(12)` | **不加 Background**：保留灰轨道 + 白选中块，否则选中态消失（见上 1） |
 | 下拉 `.sel` | `ui.Select(c, &val, options).Width(w).Background(t.Background)` | 界面缩放/Markdown 模式，加后白底 |
-| 数字步进 `.step` | `ui.NumberInput(c, &v, lo, hi, step).Height(appControlHeight).FontSize(12).Label(...)` | 内置 −/+ 与边界；**不写 FontSize 会被默认 14 DIP 撑高**；白底/等高均为框架限制（见上 2/3 与 §3.6） |
-| 文本输入 `.inp` | `ui.TextInput(c, &s).Placeholder(...).FontSize(12).FillWidth().Background(t.Background)` | 设计稿 12px/30px；加后白底 |
+| 数字步进 `.step` | `a.numberStepper(c, key, &v, lo, hi, step, onChange)`（`ui_stepper.go`） | 自拼「输入框 + −/+」三者等高。**不要用 `ui.NumberInput`**：它把三个子件各自排版，外部 `.Height()` 压不到内部按钮，实测输入框 34.1 / 按钮 30.8 |
+| 文本输入 `.inp` | `singleLineInput(c, &s).Placeholder(...).FillWidth().Background(t.Background)` | 统一高度靠对称 padding，**不要写 `Height()`**——Height 会让文字贴顶（见 README §4.1「跨模块约定：单行控件高度」） |
 | 复选框 `.check` | `ui.Checkbox(c, &b, label)` | 网络 4 项、MCP 2 项 |
 | 开关 `.sw` | `ui.Switch(c, &on)` | 自动保存/Mock/启用 MCP |
 | 状态条 `.status` | `ui.Row(c).Gap(8).Children(func(){ ui.Text(...).TextColor(t.Success) ... })` | 绿点用 `t.Success` 小方块 |

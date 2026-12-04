@@ -17,6 +17,26 @@ const (
 	appCardRadius    float32 = 10
 	appControlRadius float32 = 6
 
+	// One row of controls must sit on one line, but MyGo has no "control height"
+	// token: TextInput, Select and Button each derive their height differently.
+	//
+	//	TextInput  Padding(space 1.5) → 6 + 6 top/bottom, no Height
+	//	Select     styled as a Button (padding 1.5) + chevron
+	//	Button     Height() is treated as CONTENT height, frame grows around it
+	//
+	// So Button and Select take Height(appControlHeight) and land on
+	// appControlFrame, while TextInput has to be padded symmetrically to reach
+	// the same frame. Setting Height() on a TextInput does not centre the glyph:
+	// text starts at padding-top, so the leftover space all falls below it.
+	//
+	// These three constants derive that padding, so tuning appControlHeight moves
+	// every single-line field with it instead of each call site re-guessing.
+	appControlFrame   float32 = 30.8 // measured frame of Height(appControlHeight)
+	appTextLineHeight float32 = 19.8 // measured line box of FontSize(12)
+	appControlBorder  float32 = 1    // one side
+	appControlPadX    float32 = 8
+	appControlPadY    float32 = (appControlFrame - appTextLineHeight - 2*appControlBorder) / 2 // 4.5
+
 	// Settings dialog chrome. The title is 25% smaller than the original 18, and
 	// the two bands have been raised 15% twice (46 → 52.9 → 60.8, 54 → 62.1 →
 	// 71.4) so they read as bands rather than as a title with hairlines. bodyH

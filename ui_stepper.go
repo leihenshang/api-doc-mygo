@@ -1,0 +1,112 @@
+package main
+
+import (
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// numDecimals 返回 step 需要的小数位数：step=1 → 0，step=0.5 → 1。
+func numDecimals(step float64) int {
+	if s := strconv.FormatFloat(step, 'f', -1, 64); strings.Contains(s, ".") {
+		return len(s) - strings.IndexByte(s, '.') - 1
+	}
+	return 0
+}
+
+func formatNum(v, step float64) string {
+	return strconv.FormatFloat(v, 'f', numDecimals(step), 64)
+}
+
+// clampNum 先按 step 的小数位数取整，再夹到 [lo, hi]。
+func clampNum(v, lo, hi, step float64) float64 {
+	p := math.Pow(10, float64(numDecimals(step)))
+	v = math.Round(v*p) / p
+	if v < lo {
+		v = lo
+	}
+	if v > hi {
+		v = hi
+	}
+	return v
+}
+
+// numberStepper 是 ui.NumberInput 的替身：把输入框与 −/+ 按钮拉到同一条高度线上。
+//
+// 为什么不用框架的 NumberInput：它内部是 Row(AlignItems:Center) 包着
+// TextInput（上下 padding Space(1.5)）和两个 Button（上下 padding 只有 Space(1)），
+// 三者各自高度、垂直居中；外部 .Height() 只能作用在那个 Row 上，压不到按钮，
+// 于是输入框 34 DIP、按钮 30 DIP——看着就像没对齐。
+//
+// key 用于跨帧保存"正在输入"的文本：TextInput 需要一个稳定的 *string，
+// 否则每帧重新赋值会把光标和未提交的输入冲掉。
+func (a *app) numberStepper(c *ui.Context, key string, value *float64, lo, hi, step float64, onChange func()) ui.Element {
+	t := c.Theme()
+	if a.numTexts == nil {
+		a.numTexts = map[string]*string{}
+	}
+	text := a.numTexts[key]
+	if text == nil {
+		s := formatNum(*value, step)
+		text = &s
+		a.numTexts[key] = text
+	}
+	// Sync the buffer to the model only when the MODEL moved (switching request,
+	// resetting defaults). Comparing against *value every frame instead would
+	// wipe half-typed input: the caller re-reads the field each frame, so *value
+	// is still the committed number while the user is mid-edit.
+	if a.numLast == nil {
+		a.numLast = map[string]float64{}
+	}
+	if last, seen := a.numLast[key]; !seen || last != *value {
+		*text = formatNum(*value, step)
+		a.numLast[key] = *value
+	}
+	commit := func(v float64) {
+		v = clampNum(v, lo, hi, step)
+		if v != *value {
+			*value = v
+			if onChange != nil {
+				onChange()
+			}
+		}
+		*text = formatNum(*value, step)
+		a.numLast[key] = *value
+	}
+	return ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+		// Height comes from appControlPadY (see singleLineInput); the field keeps
+		// the same frame as the two step buttons beside it.
+		in := singleLineInput(c, text).Width(72).Label(key)
+		if in.Changed() {
+			if v, err := strconv.ParseFloat(strings.TrimSpace(*text), 64); err == nil {
+				commit(v)
+			}
+		}
+		if in.Shortcut(0, ui.KeyUp) {
+			commit(*value + step)
+		}
+		if in.Shortcut(0, ui.KeyDown) {
+			commit(*value - step)
+		}
+		// 用矢量图标而不是 "−" / "+" 字符：字体里 U+2212 比 "+" 细且短，
+		// 两个按钮明明同宽（33 DIP），看起来却一大一小。同一个 stroke-width 的
+		// 图标才有相同的视觉重量。
+		stepBtn := func(icon *ui.SVG, label string, delta float64) {
+			// ButtonBase 是裸容器：不自己补背景/边框/圆角，画出来就是几个浮在
+			// 背景上的图标（ui.Button 之所以有框，是 styleButton 帮你套的）。
+			b := ui.ButtonBase(c).Label(label).Height(appControlHeight).Width(30).Padding(0).
+				Background(t.Surface).Border(1, t.Border).Radius(appControlRadius)
+			b.Disabled(delta < 0 && *value <= lo || delta > 0 && *value >= hi)
+			b.Children(func() {
+				ui.Icon(c, icon).FontSize(11)
+			})
+			if b.Clicked() {
+				commit(*value + delta)
+			}
+		}
+		stepBtn(iconMinus, T("减少"), -step)
+		stepBtn(iconPlus, T("增加"), step)
+	})
+}

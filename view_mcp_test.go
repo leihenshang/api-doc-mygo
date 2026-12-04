@@ -29,10 +29,12 @@ func TestMCPPanelRendersAndCloses(t *testing.T) {
 	a.panelOpen = true
 	a.prefs.MCPAddr = "127.0.0.1:3010"
 	tt := ui.NewTester(a.view, 1120, 760)
-	if !tt.HasText("MCP 服务") || !tt.HasText("MCP 分区：审计") || !tt.HasText("启动 MCP 服务") {
+	if !tt.HasText("MCP 服务") || !tt.HasText("调用审计") || !tt.HasText("启用内嵌 MCP 服务") {
 		t.Fatalf("MCP panel not rendered: %q", tt.Texts())
 	}
-	if err := tt.Click("关闭 MCP 面板"); err != nil {
+	// No footer any more: the header's cross is the way out, and the edits are
+	// already on disk by the time it is pressed.
+	if err := tt.Click("关闭 MCP 设置"); err != nil {
 		t.Fatal(err)
 	}
 	if a.panelOpen {
@@ -56,7 +58,9 @@ func TestMCPServerStartsWith39Tools(t *testing.T) {
 	}
 }
 
-func TestMCPPanelFiveSectionsAndAudit(t *testing.T) {
+// The panel is one page of group cards now, not five sub-tabs: every group's
+// controls are there at once, and the audit still lists what the server ran.
+func TestMCPPanelGroupsAndAudit(t *testing.T) {
 	a := testApp()
 	a.prefs.MCPAddr = "127.0.0.1:0"
 	a.prefs.MCPConsentDisabled = true
@@ -67,21 +71,14 @@ func TestMCPPanelFiveSectionsAndAudit(t *testing.T) {
 	a.mcpSrv.Audit.Record(mcp.AuditEntry{Tool: "list_requests", OK: true})
 	a.panel, a.panelOpen = "mcp", true
 	tt := ui.NewTester(a.view, 1120, 760)
-	for _, section := range []struct {
-		label string
-		want  string
-	}{
-		{"MCP 分区：权限", "只读模式"},
-		{"MCP 分区：集合", "MCP 集合白名单"},
-		{"MCP 分区：客户端", "MCP Token"},
-		{"MCP 分区：审计", "list_requests"},
+	for _, want := range []string{
+		"只读模式",          // 服务
+		"允许写集合",         // 可访问的集合
+		"访问令牌",          // 鉴权
+		"list_requests", // 调用审计
 	} {
-		if err := tt.Click(section.label); err != nil {
-			t.Fatalf("click %s: %v", section.label, err)
-		}
-		tt.Frame()
-		if !tt.HasText(section.want) {
-			t.Errorf("%s missing %q", section.label, section.want)
+		if !tt.HasText(want) {
+			t.Errorf("panel missing %q", want)
 		}
 	}
 }

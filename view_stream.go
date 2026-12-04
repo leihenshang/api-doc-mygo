@@ -21,7 +21,7 @@ func (a *app) streamRequestPane(c *ui.Context, tab *tab) {
 			method = "GET"
 			tab.Req.Method = method
 		}
-		ui.Select(c, &method, methods).Width(100).Label(T("流请求方法"))
+		ui.Select(c, &method, methods).Height(appControlHeight).Width(100).Label(T("流请求方法"))
 		if method != tab.Req.Method {
 			tab.Req.Method = method
 			tab.Dirty = true

@@ -60,11 +60,12 @@ button{cursor:pointer}
   color:var(--ink-3);display:grid;place-items:center;font-size:15px;margin-left:4px}
 .tab-add:hover{background:rgba(0,0,0,.05);color:var(--ink)}
 
-/* ---- 概要行 ---- */
-.summary{height:26px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;
-  font-size:11px;color:var(--ink-3);border-bottom:1px solid var(--line)}
-.summary .ph{color:var(--ink-3)}
-.summary .edit{margin-left:auto;color:var(--ink-3)}
+/* ---- 标题区：请求名称一行 + 概要一行 ---- */
+.reqhead{flex:none;display:flex;flex-direction:column;padding:4px 12px 5px;
+  border-bottom:1px solid var(--line)}
+.reqhead .rname{font-size:13px;font-weight:650;color:var(--ink);line-height:17px}
+.reqhead .rsum{font-size:11px;color:var(--ink-3);line-height:15px}
+.reqhead .rsum.filled{color:var(--ink-2)}
 
 /* ---- URL 行 ---- */
 .urlbar{flex:none;display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
@@ -206,16 +207,16 @@ kbd{font-family:var(--sans);font-size:10px;padding:1px 6px;border:1px solid var(
 .keys .kk i{font-style:normal;color:var(--ink-3);font-size:10px}
 
 /* Markdown 文档预览 */
-.doc h1{font-size:17px;margin:0 0 8px}
-.doc h2{font-size:14px;margin:12px 0 6px}
+.doc h1{font-size:16px;margin:0 0 6px}
+.doc h2{font-size:13.5px;margin:9px 0 5px}
 .doc h3{font-size:13px;margin:14px 0 6px}
 .doc p{margin:0 0 8px;line-height:1.7;color:var(--ink-2)}
-.doc table{border-collapse:collapse;width:100%;font-size:11.5px;margin:5px 0 9px}
+.doc table{border-collapse:collapse;width:100%;font-size:11.5px;margin:4px 0 7px}
 .doc th,.doc td{border:1px solid var(--line-2);padding:5px 9px;text-align:left}
 .doc th{background:var(--soft);font-weight:600;color:var(--ink-2)}
 .doc code{font-family:var(--mono);font-size:10.5px;background:var(--soft-2);padding:1px 5px;border-radius:4px}
-.doc pre{background:var(--soft-2);border:1px solid var(--line);border-radius:var(--r-sm);padding:8px 10px;
-  font-family:var(--mono);font-size:11px;overflow-x:auto;margin:5px 0 9px}
+.doc pre{background:var(--soft-2);border:1px solid var(--line);border-radius:var(--r-sm);padding:7px 9px;
+  font-family:var(--mono);font-size:11px;overflow-x:auto;margin:4px 0 7px}
 
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(12px);
   background:#1f2329;color:#fff;font-size:12px;padding:8px 14px;border-radius:8px;opacity:0;
@@ -236,9 +237,10 @@ kbd{font-family:var(--sans);font-size:10px;padding:1px 6px;border:1px solid var(
     <button class="tab-add" id="tabAdd" title="新建请求">+</button>
   </div>
 
-  <div class="summary">
-    <span class="ph">添加概要…</span>
-    <span class="edit">编辑</span>
+  <!-- 标题区：名称独占一行，概要另起一行（原来两者与 .yml 路径挤在同一行） -->
+  <div class="reqhead">
+    <div class="rname" id="reqName">上级分配 · 列表查询</div>
+    <div class="rsum" id="reqSummary">分页查询上级分配的 IP 地址段，支持按区域与状态过滤</div>
   </div>
 
   <!-- URL 行 -->

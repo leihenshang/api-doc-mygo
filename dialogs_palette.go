@@ -23,7 +23,7 @@ func (a *app) paletteDialog(c *ui.Context) {
 		t := c.Theme()
 		ui.Text(c, T("命令")).Bold().FontSize(16)
 		before := a.paletteQuery
-		in := ui.TextInput(c, &a.paletteQuery).Placeholder(T("搜索请求、环境、命令")).Width(420).AutoFocus().Label(T("命令搜索"))
+		in := singleLineInput(c, &a.paletteQuery).Placeholder(T("搜索请求、环境、命令")).Width(420).AutoFocus().Label(T("命令搜索"))
 		if a.paletteQuery != before {
 			a.paletteSelected = 0
 		}

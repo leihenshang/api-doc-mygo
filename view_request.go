@@ -48,22 +48,30 @@ func softField(c *ui.Context, value *string, label, placeholder string, size, gr
 	return in
 }
 
+// requestTitle draws the request header as two lines: the name on its own, then
+// the summary underneath. They used to share one row with the request's file
+// path, which made the summary a cramped second column and put a
+// "folder/name.yml" label in the header where nobody needs it — the tree already
+// shows where the request lives, so the path is kept as the name's tooltip only.
 func (a *app) requestTitle(c *ui.Context, tab *tab) {
 	if tab.Req == nil {
 		return
 	}
-	t := c.Theme()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(0, 2).Children(func() {
-		name := softField(c, &tab.Req.Name, T("请求名称"), T("请求名称"), 13, 1)
-		if name.Changed() {
-			tab.Dirty = true
-		}
-		summary := softField(c, &tab.Req.Summary, T("请求概述"), T("添加概要…"), 11, 2)
+	ui.Column(c).Gap(1).Padding(0, 2).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			// Bold: the name is the page's title; at 13 regular next to an 11
+			// summary the two read as sibling fields rather than title/subtitle.
+			name := softField(c, &tab.Req.Name, T("请求名称"), T("请求名称"), 13, 1).Bold()
+			if tab.Req.ID != "" {
+				name.Tooltip(tab.Req.ID)
+			}
+			if name.Changed() {
+				tab.Dirty = true
+			}
+		})
+		summary := softField(c, &tab.Req.Summary, T("请求概述"), T("添加概要…"), 11, 1)
 		if summary.Changed() {
 			tab.Dirty = true
-		}
-		if tab.Req.ID != "" {
-			ui.Text(c, tab.Req.ID).FontSize(10.5).TextColor(t.TextMuted).SingleLine().Tooltip(tab.Req.ID)
 		}
 	})
 }
@@ -238,7 +246,7 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 	// wrapping row would let flexbox squeeze the URL down to its first token.
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(0, 2).Children(func() {
 		method := tab.Req.Method
-		ui.Select(c, &method, methods).Width(88).Label(T("请求方法"))
+		ui.Select(c, &method, methods).Height(appControlHeight).Width(88).Label(T("请求方法"))
 		if method != tab.Req.Method {
 			tab.Req.Method = method
 			tab.Dirty = true
@@ -246,7 +254,7 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 		a.urlInput(c, tab)
 		// 保存 → ⋯ → 发送, as the design orders them: the disk is an icon so
 		// the row keeps its width for the URL.
-		if iconbutton.Button(c, iconSaveDisk, T("保存")).Width(30).Height(30).Clicked() {
+		if iconbutton.Button(c, iconSaveDisk, T("保存")).Width(appControlHeight).Height(appControlHeight).Clicked() {
 			a.saveActive()
 		}
 		more := ui.ButtonBase(c).Label(T("请求更多")).Width(30).Height(30).Radius(appControlRadius).
@@ -278,7 +286,7 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 			sendLabel = T("发送中…")
 			ui.Spinner(c).Width(16)
 		}
-		if ui.PrimaryButton(c, sendLabel).Label(T("发送")).Disabled(tab.Sending).Clicked() {
+		if ui.PrimaryButton(c, sendLabel).Height(appControlHeight).Label(T("发送")).Disabled(tab.Sending).Clicked() {
 			a.send()
 		}
 	})
@@ -316,7 +324,7 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 // editable; the toggle falls back to the original plain text input.
 func (a *app) urlInput(c *ui.Context, tab *tab) {
 	if !a.urlHighlight {
-		in := ui.TextInput(c, &tab.Req.URL).Placeholder("http://127.0.0.1:2027/echo").Grow(1).Shrink(0).MinWidth(200).
+		in := singleLineInput(c, &tab.Req.URL).Placeholder("http://127.0.0.1:2027/echo").Grow(1).Shrink(0).MinWidth(200).
 			Font("monospace").FontSize(12).Label(T("请求地址"))
 		if in.Changed() || in.Submitted() {
 			tab.Dirty = true
@@ -348,7 +356,9 @@ func (a *app) urlInput(c *ui.Context, tab *tab) {
 	h.state.OnCompletion = func(r editor.CompletionRequest) { h.showCompletions(a, tab, r) }
 	h.applyTheme(c, a, tab)
 	t := c.Theme()
-	ui.Box(c).Grow(1).MinWidth(0).Padding(4, 8).Background(t.Surface).Radius(6).Label(T("请求地址行")).Children(func() {
+	// 高度靠对称 padding 撑出（与 singleLineInput 同法）：给 Box 写死 Height 会让
+	// 内嵌 editor 的文字贴顶，墨迹实测偏 -5.6 DIP。
+	ui.Box(c).Grow(1).MinWidth(0).Padding(appControlPadY, appControlPadX).Background(t.Surface).Radius(appControlRadius).Label(T("请求地址行")).Children(func() {
 		editor.View(c, h.state).Grow(1).FillWidth()
 	})
 }

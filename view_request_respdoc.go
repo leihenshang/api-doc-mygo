@@ -32,7 +32,7 @@ func (a *app) responseFieldsPane(c *ui.Context, tab *tab) {
 				current = respTypeName(doc.ContentType)
 			}
 			sel := current
-			ui.Select(c, &sel, append([]string{T("未设置")}, respTypeLabels()...)).Width(104).Label(T("响应类型"))
+			ui.Select(c, &sel, append([]string{T("未设置")}, respTypeLabels()...)).Height(appControlHeight).Width(104).Label(T("响应类型"))
 			if sel != current {
 				if sel == T("未设置") {
 					doc.ContentType = ""

@@ -75,7 +75,7 @@ func (a *app) newFolderDialog(c *ui.Context) {
 		}
 		ui.Text(c, title).Bold().FontSize(16)
 		ui.Text(c, T("会创建目录并写入 folder.yml（info.name / type / seq）。")).FontSize(11).TextColor(t.TextMuted)
-		in := ui.TextInput(c, &a.newFolderName).Placeholder(T("分组名")).Width(360).AutoFocus().Label(T("分组名"))
+		in := singleLineInput(c, &a.newFolderName).Placeholder(T("分组名")).Width(360).AutoFocus().Label(T("分组名"))
 		if in.Submitted() {
 			a.newFolderAt(a.newFolderParent)
 		}
@@ -100,7 +100,7 @@ func (a *app) renameDialog(c *ui.Context) {
 		}
 		ui.Text(c, title).Bold().FontSize(16)
 		ui.Text(c, T("名称会同时改动文件名与内容里的 name。")).FontSize(11).TextColor(t.TextMuted)
-		in := ui.TextInput(c, &a.renameName).Placeholder(T("新名称")).Width(360).AutoFocus().Label(T("新名称"))
+		in := singleLineInput(c, &a.renameName).Placeholder(T("新名称")).Width(360).AutoFocus().Label(T("新名称"))
 		if in.Submitted() {
 			a.applyRename()
 		}

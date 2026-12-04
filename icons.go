@@ -10,6 +10,7 @@ import (
 // with the button component in internal/iconbutton.
 var (
 	iconPlus    = iconbutton.Plus
+	iconMinus   = iconbutton.Minus
 	iconClose   = iconbutton.Close
 	iconHelp    = iconbutton.Help
 	iconMore    = iconbutton.More

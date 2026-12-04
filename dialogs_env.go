@@ -160,7 +160,7 @@ func (a *app) envList(c *ui.Context, col *collection) {
 			}
 			ui.Spacer(c).Height(6)
 			if a.envNewOpen {
-				in := ui.TextInput(c, &a.envNewName).Height(appControlHeight).FontSize(12).
+				in := singleLineInput(c, &a.envNewName).
 					Placeholder(T("环境名，回车创建")).Label(T("新建环境"))
 				in.Grow(1)
 				if in.Submitted() {
@@ -200,7 +200,7 @@ func (a *app) envPane(c *ui.Context, col *collection) {
 			}
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, T("环境名")).FontSize(11).TextColor(t.TextMuted).Shrink(0)
-				ui.TextInput(c, &env.Name).Width(280).Height(appControlHeight).FontSize(12).
+				singleLineInput(c, &env.Name).Width(280).
 					Label(T("环境名"))
 				ui.Spacer(c).Grow(1)
 				ui.Checkbox(c, &a.envShowSecret, T("显示敏感值")).Label(T("显示敏感值"))
@@ -328,7 +328,7 @@ func (a *app) envVarRow(c *ui.Context, env *environment, i int) {
 // rest, not only while the row is hovered: a table of borderless inputs reads
 // as plain text, and nothing then says the values can be edited.
 func envCellField(c *ui.Context, value *string, label string, w float32, t *ui.Theme) {
-	in := ui.TextInput(c, value).Height(appControlHeight).FontSize(12).
+	in := singleLineInput(c, value).
 		Background(t.Background).Border(1.5, t.Border).Label(label)
 	if w > 0 {
 		in.Width(w)

@@ -28,25 +28,25 @@ func (a *app) grpcRequestPane(c *ui.Context, tab *tab) {
 		ui.Column(c).Gap(8).Children(func() {
 			ui.Text(c, T("连接")).Bold().FontSize(12)
 			ui.Row(c).Gap(8).Children(func() {
-				ui.TextInput(c, &g.Target).Placeholder("127.0.0.1:50051").Grow(1).Label(T("gRPC 地址"))
+				singleLineInput(c, &g.Target).Placeholder("127.0.0.1:50051").Grow(1).Label(T("gRPC 地址"))
 				stream := g.Stream
 				if stream == "" {
 					stream = "unary"
 				}
-				ui.Select(c, &stream, grpcStreams).Width(120).Label(T("gRPC 流类型"))
+				ui.Select(c, &stream, grpcStreams).Height(appControlHeight).Width(120).Label(T("gRPC 流类型"))
 				if stream != g.Stream {
 					g.Stream = stream
 					tab.Dirty = true
 				}
 			})
 			ui.Row(c).Gap(8).Children(func() {
-				ui.TextInput(c, &g.Service).Placeholder("demo.Greeter").Grow(1).Label(T("gRPC 服务"))
-				ui.TextInput(c, &g.Method).Placeholder("SayHello").Width(220).Label(T("gRPC 方法"))
+				singleLineInput(c, &g.Service).Placeholder("demo.Greeter").Grow(1).Label(T("gRPC 服务"))
+				singleLineInput(c, &g.Method).Placeholder("SayHello").Width(220).Label(T("gRPC 方法"))
 			})
 			ui.Row(c).Gap(8).Children(func() {
-				ui.TextInput(c, &g.Proto).Placeholder("protos/greeter.proto").Grow(1).Label(T("proto 路径"))
+				singleLineInput(c, &g.Proto).Placeholder("protos/greeter.proto").Grow(1).Label(T("proto 路径"))
 				imports := strings.Join(g.Imports, ", ")
-				if ui.TextInput(c, &imports).Placeholder(T("额外 import 目录，逗号分隔")).Grow(1).Label(T("proto import 目录")).Changed() {
+				if singleLineInput(c, &imports).Placeholder(T("额外 import 目录，逗号分隔")).Grow(1).Label(T("proto import 目录")).Changed() {
 					g.Imports = splitList(imports)
 					tab.Dirty = true
 				}
@@ -84,7 +84,7 @@ func (a *app) grpcRequestPane(c *ui.Context, tab *tab) {
 				if compress == "" {
 					compress = "identity"
 				}
-				ui.Select(c, &compress, []string{"identity", "gzip"}).Width(120).Label(T("gRPC 压缩"))
+				ui.Select(c, &compress, []string{"identity", "gzip"}).Height(appControlHeight).Width(120).Label(T("gRPC 压缩"))
 				if compress != g.Compress {
 					if compress == "identity" {
 						compress = ""
@@ -96,7 +96,7 @@ func (a *app) grpcRequestPane(c *ui.Context, tab *tab) {
 				if g.TLS != nil && g.TLS.Mode != "" {
 					tlsMode = g.TLS.Mode
 				}
-				ui.Select(c, &tlsMode, []string{"none", "tls"}).Width(100).Label("gRPC TLS")
+				ui.Select(c, &tlsMode, []string{"none", "tls"}).Height(appControlHeight).Width(100).Label("gRPC TLS")
 				if tlsMode != "none" && tlsMode != "tls" {
 					tlsMode = "none"
 				}
@@ -110,9 +110,9 @@ func (a *app) grpcRequestPane(c *ui.Context, tab *tab) {
 				}
 			})
 			if g.TLS != nil && g.TLS.Mode != "none" {
-				ui.TextInput(c, &g.TLS.CA).Placeholder(T("CA 证书路径（可选）")).Width(420).Label("gRPC CA")
-				ui.TextInput(c, &g.TLS.Cert).Placeholder(T("客户端证书路径（mTLS）")).Width(420).Label(T("gRPC 客户端证书"))
-				ui.TextInput(c, &g.TLS.Key).Placeholder(T("客户端私钥路径（mTLS）")).Width(420).Label(T("gRPC 客户端私钥"))
+				singleLineInput(c, &g.TLS.CA).Placeholder(T("CA 证书路径（可选）")).Width(420).Label("gRPC CA")
+				singleLineInput(c, &g.TLS.Cert).Placeholder(T("客户端证书路径（mTLS）")).Width(420).Label(T("gRPC 客户端证书"))
+				singleLineInput(c, &g.TLS.Key).Placeholder(T("客户端私钥路径（mTLS）")).Width(420).Label(T("gRPC 客户端私钥"))
 				ui.Checkbox(c, &g.TLS.InsecureSkipVerify, T("跳过证书校验")).Label(T("gRPC 跳过证书校验"))
 			}
 			ui.Text(c, T("说明：proto 相对集合根目录；服务端流只支持 unary/server。")).FontSize(11).TextColor(t.TextMuted)

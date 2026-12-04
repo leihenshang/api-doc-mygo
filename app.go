@@ -37,6 +37,8 @@ type app struct {
 	selectedIDs   map[string]bool    // multi-select keys: req|id / doc|path
 	envNames      map[string]string  // collection name -> selected env
 	docModes      map[string]int     // document ID -> editor mode
+	numTexts      map[string]*string // 步进器输入框的跨帧文本（key -> 正在输入的字符串）
+	numLast       map[string]float64 // 步进器上次提交的值（只在外部改值时重置文本，不打断输入）
 	docSplits     map[string]float32 // document ID -> split position
 	filter        string
 	rootUI        map[string]rootUIState // per-root filter/selected snapshot
@@ -112,7 +114,7 @@ type app struct {
 
 	settingsOpen       bool
 	lineNumbers        bool
-	settingsSection    int // left nav: 0 appearance, 1 network, 2 local, 3 sync, 4 MCP, 5 about
+	settingsSection    int // left nav: 0 appearance, 1 network, 2 local, 3 sync, 4 about
 	panelOpen          bool
 	panel              string // startup panel: "" or "mcp"
 	mcpSrv             *mcp.Server
@@ -122,7 +124,6 @@ type app struct {
 	mcpErr             string
 	mcpRoots           []string
 	mcpWritable        bool
-	mcpSection         int
 	mcpConfirmOpen     bool
 	mcpConfirmTool     string
 	mcpConfirmArgs     string
@@ -493,7 +494,9 @@ func (a *app) statusBar(c *ui.Context) {
 			statusAction(c, iconGlobe, T("全局变量"), false, func() { a.envOpen = true })
 		}
 		statusAction(c, iconCode, "Mock", a.mockOn, func() { a.toggleMock() })
-		statusAction(c, iconLayers, "MCP", false, func() {
+		// The dot follows the listener, the same way Mock's follows its server,
+		// so the bar answers "is it up?" without opening the panel.
+		statusAction(c, iconLayers, "MCP", a.mcpOn, func() {
 			a.panel, a.panelOpen = "mcp", true
 		})
 		statusAction(c, iconSearch, "Cookie", false, func() { a.cookieOpen = true })

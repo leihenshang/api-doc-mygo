@@ -13,7 +13,7 @@ func (a *app) mockPanel(c *ui.Context) {
 		ui.Text(c, T("按根启用；只有启用的集合会生成路由。规则：请求 YAML 的 mock.status/delayMs/body，其次响应示例，最后字段表。")).FontSize(11).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, T("监听地址")).FontSize(12)
-			ui.TextInput(c, &a.mockAddr).Width(220).Label(T("Mock 监听地址"))
+			singleLineInput(c, &a.mockAddr).Width(220).Label(T("Mock 监听地址"))
 			state := T("启动")
 			if a.mockOn {
 				state = T("停止")

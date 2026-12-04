@@ -468,7 +468,7 @@ func (e *mdEditor) toolbar(c *ui.Context) {
 		if f.ParagraphsMixed {
 			style = ""
 		}
-		if ui.Select(c, &style, []string{T("标题 1"), T("标题 2"), T("标题 3"), T("标题 4"), T("正文")}).KeepFocus().Width(110).Label(T("段落样式")).Changed() {
+		if ui.Select(c, &style, []string{T("标题 1"), T("标题 2"), T("标题 3"), T("标题 4"), T("正文")}).Height(appControlHeight).KeepFocus().Width(110).Label(T("段落样式")).Changed() {
 			doc.SetHeading(map[string]int{T("标题 1"): 1, T("标题 2"): 2, T("标题 3"): 3, T("标题 4"): 4, T("正文"): 0}[style])
 			e.richDirty = true
 		}
@@ -481,7 +481,7 @@ func (e *mdEditor) toolbar(c *ui.Context) {
 		link := button(T("链接"), T("链接"), T("插入链接 (Ctrl/Cmd+K)"), f.Link != "", func() { e.openLink() })
 		ui.Popover(c, link, &e.linkOpen, func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				input := ui.TextInput(c, &e.linkURL).Placeholder("https://").Width(260).AutoFocus().Label(T("链接地址"))
+				input := singleLineInput(c, &e.linkURL).Placeholder("https://").Width(260).AutoFocus().Label(T("链接地址"))
 				if input.Submitted() || ui.Button(c, T("插入链接")).Clicked() {
 					doc.SetLink(strings.TrimSpace(e.linkURL))
 					e.linkOpen = false

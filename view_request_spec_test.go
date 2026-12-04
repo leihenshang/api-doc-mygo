@@ -161,6 +161,43 @@ func collectReqSpecDiffs(t *testing.T, tt *ui.Tester) []string {
 		add("[分段] 分段数 %d，应为 %d（缺少「设置」——原弹窗已改为内联分段）；实际=%v", len(tabs), len(reqWantTabs), tabs)
 	}
 
+	// ①b 标题区：名称一行、概要另起一行；路径（.yml）不再展示
+	var nameBox, sumBox ui.Rect
+	var nameOk, sumOk bool
+	for _, ai := range tt.AccessAll() {
+		if ai.Offscreen || ai.Bounds.H <= 0 || ai.Role != ui.RoleTextField {
+			continue
+		}
+		switch ai.Name {
+		case "请求名称":
+			nameBox, nameOk = ai.Bounds, true
+		case "请求概述":
+			sumBox, sumOk = ai.Bounds, true
+		}
+	}
+	switch {
+	case !nameOk:
+		add("[标题区] 找不到「请求名称」输入框")
+	case !sumOk:
+		add("[标题区] 找不到「请求概述」输入框")
+	default:
+		if d := sumBox.Y - nameBox.Y; d < 12 {
+			add("[标题区] 名称与概要在同一行（Y 差 %.1f）—— 概要应另起一行放在名称下方", d)
+		}
+		if d := nameBox.X - sumBox.X; d > 2 || d < -2 {
+			add("[标题区] 名称与概要左缘不齐（X %.1f vs %.1f）", nameBox.X, sumBox.X)
+		}
+	}
+	for _, ai := range tt.AccessAll() {
+		if ai.Offscreen || ai.Role != ui.RoleText {
+			continue
+		}
+		if strings.HasSuffix(strings.TrimSpace(ai.Name), ".yml") {
+			add("[标题区] 仍在展示文件路径 %q —— 已改为挂到名称的 Tooltip", ai.Name)
+			break
+		}
+	}
+
 	// ② URL 行：保存为图标按钮、另存为挪走、⋯ 菜单只留 4 项
 	if !reqHasButton(tt, "保存") {
 		add("[URL 行] 缺少「保存」入口")
