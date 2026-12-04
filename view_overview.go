@@ -26,12 +26,31 @@ func (a *app) overviewPane(c *ui.Context) {
 			ui.Textf(c, T("%d 个请求 · %d 个文档"), len(allRequests(col)), len(allDocs(col))).FontSize(11).TextColor(t.TextMuted)
 		})
 		ui.Spacer(c).Height(14)
-		ui.Row(c).Gap(10).Children(func() {
-			overviewCard(c, T("集合"), len(a.collections), T("已打开的根"))
-			overviewCard(c, T("请求"), len(allRequests(col)), T("当前根"))
-			overviewCard(c, T("文档"), len(allDocs(col)), "Markdown")
-			overviewCard(c, T("环境"), len(col.EnvOrder), T("变量集"))
-		})
+		// Two per row when narrow: four cards need about 4*(120+20) DIPs, and in
+		// an 800-wide window the last one was drawn past the right edge.
+		winW, _ := c.Size()
+		narrow := winW > 0 && winW < appNarrowWidth
+		cards := []func(){
+			func() { overviewCard(c, T("集合"), len(a.collections), T("已打开的根")) },
+			func() { overviewCard(c, T("请求"), len(allRequests(col)), T("当前根")) },
+			func() { overviewCard(c, T("文档"), len(allDocs(col)), "Markdown") },
+			func() { overviewCard(c, T("环境"), len(col.EnvOrder), T("变量集")) },
+		}
+		step := len(cards)
+		if narrow {
+			step = 2
+		}
+		for i := 0; i < len(cards); i += step {
+			from, to := i, i+step
+			if to > len(cards) {
+				to = len(cards)
+			}
+			ui.Row(c).Gap(10).Children(func() {
+				for _, draw := range cards[from:to] {
+					draw()
+				}
+			})
+		}
 		ui.Spacer(c).Height(18)
 		ui.Text(c, T("快捷动作")).FontSize(13).Bold()
 		ui.Spacer(c).Height(8)

@@ -16,11 +16,20 @@ func respSectionLabels() []string { return []string{T("正文"), T("响应头"),
 
 func (a *app) responsePane(c *ui.Context, tab *tab) {
 	t := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(8).PaddingY(2).Children(func() {
-		ui.Text(c, T("响应")).Bold()
+	// Wrap, not a plain row: at the minimum window width the title, the type
+	// picker and three buttons do not fit on one line, and a row without wrap
+	// draws them past the window edge instead of moving them down.
+	//
+	// The status and buttons live in their own row that grows to the end. A
+	// spacer here instead would absorb the leftover width, so the wrapping row
+	// would always think everything fits and squeeze the buttons to "…".
+	ui.Row(c).Wrap().AlignItems(ui.Center).Gap(8).PaddingY(2).Children(func() {
+		ui.Text(c, T("响应")).Bold().Shrink(0)
 		a.responseTypeBar(c, tab)
-		ui.Spacer(c).Grow(1)
-		if tab.Res != nil {
+		ui.Row(c).Grow(1).Justify(ui.End).AlignItems(ui.Center).Gap(8).Children(func() {
+			if tab.Res == nil {
+				return
+			}
 			color := statusColor(tab.Res.Status, tab.Res.Err != nil, t.Danger, t.Success, t.Text)
 			if tab.Res.Code != "" {
 				ui.Badge(c, "gRPC "+tab.Res.Code).TextColor(color)
@@ -31,7 +40,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			} else {
 				ui.Text(c, tab.Res.summary()).FontSize(12).TextColor(color)
 			}
-			if ui.Button(c, T("复制")).Width(52).Label(T("复制响应正文")).Clicked() {
+			if ui.Button(c, T("复制")).MinWidth(64).Shrink(0).Label(T("复制响应正文")).Clicked() {
 				if tab.Res.Binary {
 					mygo.Clipboard.WriteText(tab.Res.Body)
 					a.setStatus(T("已复制二进制正文（base64）"), false)
@@ -44,7 +53,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 					}
 				}
 			}
-			if ui.Button(c, T("查找")).Width(52).Label(T("查找响应")).Clicked() {
+			if ui.Button(c, T("查找")).MinWidth(64).Shrink(0).Label(T("查找响应")).Clicked() {
 				a.findOpen = true
 			}
 			if !tab.Res.Binary && strings.TrimSpace(tab.Res.Body) != "" {
@@ -52,11 +61,11 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 				if tab.formattedBody != "" && tab.formattedSrc == tab.Res.Body {
 					label = T("还原")
 				}
-				if ui.Button(c, label).Width(52).Label(T("格式化响应正文")).Clicked() {
+				if ui.Button(c, label).MinWidth(64).Shrink(0).Label(T("格式化响应正文")).Clicked() {
 					a.toggleResponseFormat(tab)
 				}
 			}
-		}
+		})
 	})
 	if tab.Sending {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -84,7 +93,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 	}
 	res := tab.Res
 	ui.Tabs(c, &tab.RespSection, respSectionLabels()...).Label(T("响应分段"))
-	ui.Row(c).Gap(10).AlignItems(ui.Center).PaddingY(4).Children(func() {
+	ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).PaddingY(4).Children(func() {
 		ui.Checkbox(c, &tab.Raw, T("原始正文")).Label(T("原始正文"))
 		if !tab.Raw {
 			fold := []string{T("全部展开"), T("折叠 1 层"), T("折叠 2 层"), T("折叠 3 层")}[tab.jsonDepth]

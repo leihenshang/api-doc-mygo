@@ -1051,6 +1051,12 @@ func (a *app) view(c *ui.Context) {
 const (
 	appBrand   = "api-doc-mygo"
 	appVersion = "v0.1.0"
+
+	// appNarrowWidth is where the layout stops trying to fit side by side.
+	// Below it the request row (method, URL, four buttons) cannot share a line
+	// with the response pane, so the panes stack and the request actions move
+	// to their own row. 860 leaves the 252-wide tree plus two usable panes.
+	appNarrowWidth = 860
 )
 
 func (a *app) toolbar(c *ui.Context) {
@@ -1962,7 +1968,9 @@ func (a *app) workspace(c *ui.Context) {
 			a.responsePane(c, tb)
 		})
 	}
-	if tb.splitVertical {
+	width, _ := c.Size()
+	narrow := width > 0 && width < appNarrowWidth
+	if tb.splitVertical || narrow {
 		tb.paneVertical = verticalPct
 		ui.SplitVerticalPercent(c, &tb.paneVertical, request, response).
 			Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 120, SecondMin: 120})

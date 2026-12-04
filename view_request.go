@@ -52,14 +52,22 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 		a.streamRequestPane(c, tab)
 		return
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	// At the minimum window width the method, URL and four buttons do not fit
+	// on one line. Splitting on the window width is deliberate: a wrapping row
+	// let flexbox squeeze the URL field down to its first token, which is worse
+	// than two honest rows.
+	width, _ := c.Size()
+	narrow := width > 0 && width < appNarrowWidth
+
+	methodPicker := func() {
 		method := tab.Req.Method
 		ui.Select(c, &method, methods).Width(100).Label(T("请求方法"))
 		if method != tab.Req.Method {
 			tab.Req.Method = method
 			tab.Dirty = true
 		}
-		a.urlInput(c, tab)
+	}
+	sendButton := func() {
 		sendLabel := T("发送")
 		if tab.Sending {
 			sendLabel = T("发送中…")
@@ -68,6 +76,8 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 		if ui.PrimaryButton(c, sendLabel).Label(T("发送")).Disabled(tab.Sending).Clicked() {
 			a.send()
 		}
+	}
+	actions := func() {
 		if ui.Button(c, T("保存")).Label(T("保存")).Clicked() {
 			a.saveActive()
 		}
@@ -101,7 +111,18 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 				a.redoActive()
 			}
 		})
+	}
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		methodPicker()
+		a.urlInput(c, tab)
+		sendButton()
+		if !narrow {
+			actions()
+		}
 	})
+	if narrow {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(actions)
+	}
 	// Variable chips: highlight {{var}} and show its resolved value.
 	a.varChips(c, tab)
 	ui.Tabs(c, &tab.Section, requestSectionLabels()...).Label(T("请求分段")).Wrap()
@@ -170,7 +191,7 @@ func requestDocs(c *ui.Context, tab *tab) {
 // editable; the toggle falls back to the original plain text input.
 func (a *app) urlInput(c *ui.Context, tab *tab) {
 	if !a.urlHighlight {
-		in := ui.TextInput(c, &tab.Req.URL).Placeholder("http://127.0.0.1:2027/echo").Grow(1).Label(T("请求地址"))
+		in := ui.TextInput(c, &tab.Req.URL).Placeholder("http://127.0.0.1:2027/echo").Grow(1).Shrink(0).MinWidth(200).Label(T("请求地址"))
 		if in.Changed() || in.Submitted() {
 			tab.Dirty = true
 			if in.Submitted() {

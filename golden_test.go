@@ -8,28 +8,107 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
 
-// Screenshot baselines for the two first screens. They catch layout drift the
-// text-based tester cannot see (spacing, clipping, theme colors), and are
-// regenerated with UPDATE_GOLDEN=1 go test -run TestGoldenScreens.
+// Screenshot baselines catch layout drift the text-based tester cannot see:
+// spacing, clipping, a panel that lost its border, text that overflows at a
+// small window. Each case is drawn at two window sizes and both themes, so a
+// layout that only works when there is room is caught.
+//
+// Regenerate with UPDATE_GOLDEN=1 go test -run TestGoldenScreens, then look at
+// the PNGs before committing them: a baseline that "passes" because it captured
+// a broken layout is worse than no baseline.
 //
 // Comparison allows a small share of differing pixels: font hinting differs
 // between machines, but a moved panel or a lost border changes thousands.
 const goldenTolerance = 0.02 // 2% of pixels may differ
 
+// goldenCase is one screen. setup runs after the app is built and before the
+// first frame, so the case only has to say what a user would have done.
+type goldenCase struct {
+	name  string
+	setup func(a *app)
+}
+
+// goldenSizes are the two windows every screen is checked in: the smallest
+// supported window and a roomy desktop one. A layout that only fits the large
+// one is a bug the baselines are meant to expose.
+var goldenSizes = []struct {
+	name string
+	w, h int
+}{
+	{name: "compact", w: 800, h: 520},
+	{name: "wide", w: 1440, h: 900},
+}
+
+func goldenCases() []goldenCase {
+	return []goldenCase{
+		// No root open: the welcome screen, which has its own layout.
+		{name: "welcome", setup: func(a *app) {
+			a.collections = nil
+			a.active = -1
+			a.overview = false
+		}},
+		// A root open on the overview cards.
+		{name: "overview", setup: func(a *app) {}},
+		// The request editor with the parameters table filled in.
+		{name: "request", setup: func(a *app) {
+			a.openRequest(a.collections[0].Folders[0].Requests[0])
+		}},
+		// The same request after a send: response body, headers and assertions.
+		{name: "response", setup: func(a *app) {
+			r := a.collections[0].Folders[0].Requests[1] // 创建用户, POST + 断言
+			a.openRequest(r)
+			if tb := a.activeTab(); tb != nil {
+				tb.Res = goldenResult()
+			}
+		}},
+		// Settings: the tallest dialog, most likely to overflow a short window.
+		{name: "settings", setup: func(a *app) { a.settingsOpen = true }},
+		// Sync panel in its unbound state (the form).
+		{name: "sync", setup: func(a *app) { a.syncOpen = true }},
+		// History with a few rows so the table has real content.
+		{name: "history", setup: func(a *app) {
+			a.history = []*result{goldenResult(), goldenResult(), goldenResult()}
+			a.historyOpen = true
+		}},
+		// The MCP panel, which lists tools and the audit log.
+		{name: "mcp", setup: func(a *app) {
+			a.panelOpen = true
+			a.panel = "mcp"
+		}},
+	}
+}
+
+// goldenResult is a plausible response: JSON body, a couple of headers and a
+// passing assertion, so the response pane draws every part it can.
+func goldenResult() *result {
+	return &result{
+		Status:      200,
+		StatusText:  "OK",
+		Duration:    128 * time.Millisecond,
+		Size:        148,
+		Body:        "{\n  \"code\": 0,\n  \"msg\": \"ok\",\n  \"data\": {\n    \"id\": 7,\n    \"name\": \"小明\"\n  }\n}",
+		ContentType: "application/json; charset=utf-8",
+		Proto:       "HTTP/1.1",
+		Host:        "127.0.0.1:2027",
+		URL:         "{{host}}/api/users",
+		Method:      "POST",
+		At:          time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC),
+		Headers: []KV{
+			{Name: "Content-Type", Value: "application/json; charset=utf-8", Enabled: true},
+			{Name: "X-Trace", Value: "golden-1", Enabled: true},
+		},
+		Passed: 2,
+	}
+}
+
 func TestGoldenScreens(t *testing.T) {
 	if testing.Short() {
 		t.Skip("screenshot baseline skipped in -short")
-	}
-	cases := []struct {
-		name string
-		dark bool
-	}{
-		{name: "startup-light"},
-		{name: "startup-dark", dark: true},
 	}
 	update := os.Getenv("UPDATE_GOLDEN") != ""
 	dir := filepath.Join("testdata", "golden")
@@ -38,31 +117,45 @@ func TestGoldenScreens(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, tc := range cases {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			a := testApp()
-			tt := ui.NewTesterWith(a.view, 1120, 760, ui.TesterOptions{Dark: tc.dark})
-			img := tt.Image()
-			if img == nil {
-				t.Fatal("no frame drawn")
-			}
-			path := filepath.Join(dir, tc.name+".png")
-			if update {
-				if err := writePNG(path, img); err != nil {
-					t.Fatal(err)
+	for _, gc := range goldenCases() {
+		for _, size := range goldenSizes {
+			for _, dark := range []bool{false, true} {
+				gc, size, dark := gc, size, dark
+				theme := "light"
+				if dark {
+					theme = "dark"
 				}
-				t.Logf("updated %s", path)
-				return
+				name := fmt.Sprintf("%s-%s-%s", gc.name, size.name, theme)
+				t.Run(name, func(t *testing.T) {
+					a := testApp()
+					if gc.setup != nil {
+						gc.setup(a)
+					}
+					tt := ui.NewTesterWith(a.view, size.w, size.h, ui.TesterOptions{Dark: dark})
+					img := tt.Image()
+					if img == nil {
+						t.Fatal("no frame drawn")
+					}
+					if b := img.Bounds(); b.Dx() != size.w || b.Dy() != size.h {
+						t.Fatalf("drew %dx%d, want %dx%d", b.Dx(), b.Dy(), size.w, size.h)
+					}
+					path := filepath.Join(dir, name+".png")
+					if update {
+						if err := writePNG(path, img); err != nil {
+							t.Fatal(err)
+						}
+						return
+					}
+					want, err := readPNG(path)
+					if err != nil {
+						t.Fatalf("baseline missing (%v); run UPDATE_GOLDEN=1 go test -run TestGoldenScreens", err)
+					}
+					if err := comparePNG(want, img, goldenTolerance); err != nil {
+						t.Errorf("%s: %v", name, err)
+					}
+				})
 			}
-			want, err := readPNG(path)
-			if err != nil {
-				t.Fatalf("baseline missing (%v); run UPDATE_GOLDEN=1 go test -run TestGoldenScreens", err)
-			}
-			if err := comparePNG(want, img, goldenTolerance); err != nil {
-				t.Errorf("%s: %v", tc.name, err)
-			}
-		})
+		}
 	}
 }
 
