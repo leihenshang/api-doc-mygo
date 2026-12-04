@@ -164,26 +164,21 @@ func TestURLVariableHoverUndefined(t *testing.T) {
 	}
 }
 
-// The toolbar toggle keeps the plain input available for comparison.
+// The command palette toggle keeps the plain input available for comparison.
 func TestViewToggleURLHighlight(t *testing.T) {
 	a := testApp()
 	tt := ui.NewTester(a.view, 1120, 760)
-	if err := tt.Click("更多"); err != nil {
-		t.Fatalf("open more menu: %v", err)
-	}
-	if err := tt.ChooseMenuItem("变量高亮：开"); err != nil {
-		t.Fatalf("toggle off: %v", err)
-	}
+	a.paletteOpen, a.paletteQuery = true, "变量高亮"
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
 	if a.urlHighlight {
 		t.Error("toggle should turn highlighting off")
 	}
+	a.paletteOpen, a.paletteQuery = true, "变量高亮"
 	tt.Frame()
-	if err := tt.Click("更多"); err != nil {
-		t.Fatalf("open more menu: %v", err)
-	}
-	if err := tt.ChooseMenuItem("变量高亮：关"); err != nil {
-		t.Fatalf("toggle on: %v", err)
-	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
 	if !a.urlHighlight {
 		t.Error("toggle should turn highlighting back on")
 	}

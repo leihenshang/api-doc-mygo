@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The bottom bar shows the collection's size, the last save time, and the
-// global entries the reference puts there.
+// The bottom bar shows the status line, the last save time, and the panels
+// that have no other entry. The collection's size lives on the overview page.
 func TestStatusBarCountsActionsAndSavedTime(t *testing.T) {
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])
@@ -16,10 +16,6 @@ func TestStatusBarCountsActionsAndSavedTime(t *testing.T) {
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 
-	// demo: 1 root request + 3 in 用户中心 + 3 in 工具 = 7, one environment.
-	if !tt.HasText("7 个请求 · 1 个环境") {
-		t.Errorf("counts missing: %q", tt.Texts())
-	}
 	if !tt.HasText("已保存 09:05") {
 		t.Errorf("saved time missing: %q", tt.Texts())
 	}
@@ -33,19 +29,10 @@ func TestStatusBarCountsActionsAndSavedTime(t *testing.T) {
 	a.historyOpen = false
 	tt.Frame()
 
-	if err := tt.Click("环境变量"); err != nil {
-		t.Fatalf("env action: %v", err)
+	if err := tt.Click("回收站"); err != nil {
+		t.Fatalf("trash action: %v", err)
 	}
-	if !a.envOpen {
-		t.Error("env dialog not opened")
-	}
-	a.envOpen = false
-	tt.Frame()
-
-	if err := tt.Click("全局设置"); err != nil {
-		t.Fatalf("settings action: %v", err)
-	}
-	if !a.settingsOpen {
-		t.Error("settings dialog not opened")
+	if !a.trashOpen {
+		t.Error("trash dialog not opened")
 	}
 }

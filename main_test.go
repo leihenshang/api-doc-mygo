@@ -293,14 +293,15 @@ func TestViewOpensDialogsAndTabs(t *testing.T) {
 		a.envOpen, a.historyOpen, a.newColOpen, a.shortcutsOpen = false, false, false, false
 		tt.Frame()
 	}
+	// The three-dot menu is gone; the command palette is the one list of
+	// commands now, so the same dialogs open through it: type the command's
+	// name and press Enter, as a user does.
 	openMore := func(item string) {
 		t.Helper()
-		if err := tt.Click("更多"); err != nil {
-			t.Fatalf("open more menu: %v", err)
-		}
-		if err := tt.ChooseMenuItem(item); err != nil {
-			t.Fatalf("choose %s: %v", item, err)
-		}
+		a.paletteOpen, a.paletteQuery = true, item
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
 	}
 
 	// The environment chip opens its dropdown; the dialog is one item down.

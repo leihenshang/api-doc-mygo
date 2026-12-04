@@ -68,12 +68,9 @@ func TestE2EOpenSendEditSave(t *testing.T) {
 	// Retype the URL in the request field, the way a user edits it: turn the
 	// experimental highlighting off so the field is a plain text input, then
 	// replace its content.
-	if err := tt.Click("更多"); err != nil {
-		t.Fatalf("open more menu: %v", err)
-	}
-	if err := tt.ChooseMenuItem("变量高亮：开"); err != nil {
-		t.Fatalf("toggle highlight: %v", err)
-	}
+	a.paletteOpen, a.paletteQuery = true, "变量高亮"
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 	newURL := srv.URL + "/after?page=2"
 	if err := tt.Click("请求地址"); err != nil {

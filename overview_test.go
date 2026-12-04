@@ -12,8 +12,8 @@ func TestOverviewIsFixedTabAndActionsWork(t *testing.T) {
 		t.Fatal("new app should start on overview")
 	}
 	tt := ui.NewTester(a.view, 1120, 760)
-	if !tt.HasText("概览") || !tt.HasText("7 个请求") {
-		t.Fatalf("overview missing counts: %q", tt.Texts())
+	if !tt.HasText("概览") || !tt.HasText("当前集合") {
+		t.Fatalf("overview missing its cards: %q", tt.Texts())
 	}
 	if err := tt.Click("概览新建请求"); err != nil {
 		t.Fatal(err)
@@ -29,7 +29,12 @@ func TestOverviewIsFixedTabAndActionsWork(t *testing.T) {
 	if !a.overview {
 		t.Fatal("overview tab did not activate overview")
 	}
-	if !tt.HasText("快捷动作") {
+	// The section was renamed by the overview redesign (spec §0 #5): 快捷动作
+	// is now 常用操作, and the old title must not come back.
+	if !tt.HasText("常用操作") {
 		t.Errorf("overview actions missing: %q", tt.Texts())
+	}
+	if tt.HasText("快捷动作") {
+		t.Errorf("old section title still drawn: %q", tt.Texts())
 	}
 }

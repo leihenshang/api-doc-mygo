@@ -4,7 +4,11 @@ package main
 // but the shared chrome must use these constants so a layout change is made
 // once.
 const (
-	appToolbarHeight float32 = 44
+	// The toolbar was 44 and read as a strip; 25% more gives the brand block and
+	// the search field room to breathe. main.go hands this height to the
+	// frameless title bar too, so the window buttons grow with the row and stay
+	// aligned with the icons in it.
+	appToolbarHeight float32 = 55
 	appSidebarWidth  float32 = 260
 	appSidebarMin    float32 = 240
 	appTabBarHeight  float32 = 38
