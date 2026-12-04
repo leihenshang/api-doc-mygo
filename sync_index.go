@@ -8,7 +8,7 @@ import (
 
 // errNoIndexRoot is returned for the built-in demo collection, which has no
 // directory to index.
-var errNoIndexRoot = errors.New(T("集合没有目录，无法建立索引"))
+func errNoIndexRoot() error { return errors.New(T("集合没有目录，无法建立索引")) }
 
 // syncIndexEntry is the index row type, aliased so the call sites stay short.
 type syncIndexEntry = syncindex.Entry
@@ -17,7 +17,7 @@ type syncIndexEntry = syncindex.Entry
 // per root keeps rebuilds cheap; shutdown closes them.
 func (a *app) indexFor(col *collection) (*syncindex.Index, error) {
 	if col == nil || col.Dir == "" {
-		return nil, errNoIndexRoot
+		return nil, errNoIndexRoot()
 	}
 	if a.syncIndexes == nil {
 		a.syncIndexes = map[string]*syncindex.Index{}

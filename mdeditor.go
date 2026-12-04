@@ -35,7 +35,9 @@ const (
 	modeSplit          // 左源码右预览
 )
 
-var modeNames = []string{T("富文本"), T("源码"), T("预览"), T("分屏")}
+// modeLabels is a function, not a package-level slice: T reads the current
+// language, and a slice built at init would freeze the startup language.
+func modeLabels() []string { return []string{T("富文本"), T("源码"), T("预览"), T("分屏")} }
 
 // mdDemoSource 是一份覆盖常见语法的示例文档，用于直观看到三种模式的效果。
 // 用双引号拼接以便直接写出反引号。
@@ -245,7 +247,7 @@ func (e *mdEditor) body(c *ui.Context, standalone bool) {
 func (e *mdEditor) modeSelector(c *ui.Context) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, T("视图")).FontSize(12).TextColor(c.Theme().TextMuted)
-		ui.Segmented(c, &e.mode, modeNames...).Label(T("编辑模式"))
+		ui.Segmented(c, &e.mode, modeLabels()...).Label(T("编辑模式"))
 		ui.Spacer(c).Grow(1)
 	})
 }
@@ -268,7 +270,7 @@ func (e *mdEditor) switchMode(from, to int) {
 	case modeSource:
 		e.code.Buffer.Reset(e.source)
 	}
-	e.status = T("已切换到「") + modeNames[to] + T("」并同步")
+	e.status = T("已切换到「") + modeLabels()[to] + T("」并同步")
 }
 
 // richView 是所见即所得编辑区。用户的编辑实时回写 source，保证另两种模式立即跟上。
@@ -504,7 +506,7 @@ func (e *mdEditor) statusBar(c *ui.Context) {
 	chars := len([]rune(plain))
 
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Textf(c, T("%s · %d 字 · %d 字符 · Markdown %d 字符 · %s"), modeNames[e.mode], words, chars, len([]rune(e.source)), e.status).FontSize(12).TextColor(t.TextMuted).Grow(1)
+		ui.Textf(c, T("%s · %d 字 · %d 字符 · Markdown %d 字符 · %s"), modeLabels()[e.mode], words, chars, len([]rune(e.source)), e.status).FontSize(12).TextColor(t.TextMuted).Grow(1)
 		ui.Checkbox(c, &e.showHints, T("显示提示")).Label(T("显示提示"))
 		if ui.Button(c, T("载入示例")).Clicked() {
 			e.reset()
@@ -529,7 +531,7 @@ func (e *mdEditor) docStatusBar(c *ui.Context) {
 			mark = T(" · 未保存")
 		}
 		lines := len(strings.Split(e.currentSource(), "\n"))
-		ui.Textf(c, T("%d 行 · %d 字%s · %s"), lines, words, mark, modeNames[e.mode]).FontSize(11).TextColor(t.TextMuted).Grow(1)
+		ui.Textf(c, T("%d 行 · %d 字%s · %s"), lines, words, mark, modeLabels()[e.mode]).FontSize(11).TextColor(t.TextMuted).Grow(1)
 		if ui.Button(c, T("复制预览")).Label(T("复制预览文本")).Clicked() {
 			c.Services().WriteClipboard(richtext.ParseMarkdown(e.currentSource()).PlainText())
 			e.status = T("已复制预览文本")

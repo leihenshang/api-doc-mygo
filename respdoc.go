@@ -45,7 +45,7 @@ const (
 	respTypeBinary = "binary"
 )
 
-var respTypeNames = []string{"JSON", "XML", "HTML", T("文本"), T("二进制")}
+func respTypeLabels() []string { return []string{"JSON", "XML", "HTML", T("文本"), T("二进制")} }
 
 func respTypeFromName(name string) string {
 	switch name {

@@ -133,7 +133,7 @@ func (a *app) syncBindForm(c *ui.Context, col *collection) {
 	ui.TextInput(c, &a.syncServerDraft).Placeholder("https://api-doc.example.com").Width(420).Label(T("同步服务器"))
 	ui.TextInput(c, &a.syncTokenDraft).Password().Placeholder(T("PAT 或个人访问令牌")).Width(420).Label(T("同步令牌"))
 	ui.TextInput(c, &a.syncProjectDraft).Placeholder(T("项目 ID")).Width(200).Label(T("同步项目"))
-	ui.Select(c, &a.syncModeDraft, syncModeNames).Width(240).Label(T("同步模式"))
+	ui.Select(c, &a.syncModeDraft, syncModeLabels()).Width(240).Label(T("同步模式"))
 	ui.Text(c, T("mirror 只拉不推；auto 双向；manual 自动推、手动拉。")).FontSize(10.5).TextColor(t.TextMuted)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if ui.PrimaryButton(c, T("绑定")).Label(T("绑定同步")).Clicked() {

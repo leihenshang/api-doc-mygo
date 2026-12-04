@@ -26,7 +26,7 @@ func (a *app) responseTypeBar(c *ui.Context, tab *tab) {
 	if doc != nil && doc.ContentType != "" {
 		current = respTypeName(doc.ContentType)
 	}
-	options := append([]string{T("未设置")}, respTypeNames...)
+	options := append([]string{T("未设置")}, respTypeLabels()...)
 	selected := current
 	ui.Select(c, &selected, options).Width(96).Label(T("响应类型"))
 	if selected != current && tab.Req.Kind != "grpc" {

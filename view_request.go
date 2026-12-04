@@ -13,7 +13,10 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 )
 
-var requestSections = []string{T("参数"), T("请求体"), T("请求头部"), T("认证"), T("响应字段"), T("变量"), T("脚本"), T("断言"), T("文档")}
+func requestSectionLabels() []string {
+	return []string{T("参数"), T("请求体"), T("请求头部"), T("认证"), T("响应字段"), T("变量"), T("脚本"), T("断言"), T("文档")}
+}
+
 var methods = []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 var bodyTypes = []string{"none", "json", "text", "raw", "form", "multipart"}
 var authTypes = []string{"none", "inherit", "basic", "bearer", "apikey"}
@@ -101,7 +104,7 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 	})
 	// Variable chips: highlight {{var}} and show its resolved value.
 	a.varChips(c, tab)
-	ui.Tabs(c, &tab.Section, requestSections...).Label(T("请求分段")).Wrap()
+	ui.Tabs(c, &tab.Section, requestSectionLabels()...).Label(T("请求分段")).Wrap()
 	ui.Scroll(c).Grow(1).Padding(6, 2).Children(func() {
 		switch tab.Section {
 		case 0:

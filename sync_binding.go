@@ -27,7 +27,9 @@ const (
 	syncModeMirror = "mirror" // pull only
 )
 
-var syncModeNames = []string{T("auto（双向）"), T("manual（自动推、手动拉）"), T("mirror（只拉）")}
+func syncModeLabels() []string {
+	return []string{T("auto（双向）"), T("manual（自动推、手动拉）"), T("mirror（只拉）")}
+}
 
 func syncModeFromName(name string) string {
 	switch {

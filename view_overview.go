@@ -48,7 +48,7 @@ func (a *app) overviewPane(c *ui.Context) {
 				}
 			})
 			ui.Column(c).Grow(1).Gap(4).Children(func() {
-				infoBox(c, "同步", a.overviewSyncLine(col))
+				infoBox(c, T("同步"), a.overviewSyncLine(col))
 				ui.Text(c, lifecycleSummary(col)).FontSize(10.5).TextColor(t.TextMuted)
 			})
 		})

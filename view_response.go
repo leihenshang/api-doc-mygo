@@ -12,7 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-var respSections = []string{T("正文"), T("响应头"), T("断言")}
+func respSectionLabels() []string { return []string{T("正文"), T("响应头"), T("断言")} }
 
 func (a *app) responsePane(c *ui.Context, tab *tab) {
 	t := c.Theme()
@@ -83,7 +83,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 		return
 	}
 	res := tab.Res
-	ui.Tabs(c, &tab.RespSection, respSections...).Label(T("响应分段"))
+	ui.Tabs(c, &tab.RespSection, respSectionLabels()...).Label(T("响应分段"))
 	ui.Row(c).Gap(10).AlignItems(ui.Center).PaddingY(4).Children(func() {
 		ui.Checkbox(c, &tab.Raw, T("原始正文")).Label(T("原始正文"))
 		if !tab.Raw {

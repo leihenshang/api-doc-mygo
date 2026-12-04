@@ -12,7 +12,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-var shareSections = []string{T("概览"), T("参数"), T("请求头部"), T("请求体"), T("响应"), T("文档")}
+func shareSectionLabels() []string {
+	return []string{T("概览"), T("参数"), T("请求头部"), T("请求体"), T("响应"), T("文档")}
+}
 
 // shareDialog asks for the link. The input keeps what was typed so a failed
 // fetch can be corrected instead of retyped.
@@ -218,7 +220,7 @@ func (a *app) shareHeader(c *ui.Context, r *Request) {
 
 func (a *app) shareSectionsBar(c *ui.Context, r *Request) {
 	ui.Row(c).Gap(4).Children(func() {
-		for i, label := range shareSections {
+		for i, label := range shareSectionLabels() {
 			i, label := i, label
 			b := ui.ButtonBase(c).Label(T("分享分段：")+label).Height(appControlHeight).Padding(0, 10).Radius(appControlRadius)
 			if a.shareSection == i {
