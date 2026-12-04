@@ -18,10 +18,10 @@ func (a *app) requestSettingsPane(c *ui.Context, tab *tab) {
 		ui.Column(c).Gap(11).Children(func() {
 			formRow(c, T("超时"), func() {
 				timeout := float64(r.TimeoutSec)
-				if ui.NumberInput(c, &timeout, 0, 300, 1).Width(100).FontSize(12).Changed() {
+				a.numberStepper(c, "req-settings-timeout", &timeout, 0, 300, 1, func() {
 					r.TimeoutSec = int(timeout)
 					tab.Dirty = true
-				}
+				})
 				ui.Text(c, T("秒（0 = 跟随全局）")).FontSize(11).TextColor(t.TextMuted).Shrink(0)
 			})
 			formRow(c, T("跟随重定向"), func() {
@@ -50,10 +50,10 @@ func (a *app) requestSettingsPane(c *ui.Context, tab *tab) {
 			})
 			formRow(c, T("最大重定向次数"), func() {
 				maxR := float64(r.MaxRedirects)
-				if ui.NumberInput(c, &maxR, 0, 50, 1).Width(100).FontSize(12).Changed() {
+				a.numberStepper(c, "req-settings-maxredirect", &maxR, 0, 50, 1, func() {
 					r.MaxRedirects = int(maxR)
 					tab.Dirty = true
-				}
+				})
 			})
 			formRow(c, T("URL 编码"), func() {
 				enc := T("跟随全局")
@@ -110,6 +110,8 @@ func readOnlyLine(c *ui.Context, label, value string) {
 // selectString renders a label + select and returns the selected value. The
 // caller applies the returned value, so this stays a pure widget helper.
 func selectString(c *ui.Context, value string, options []string, label string) (string, bool) {
-	sel := ui.Select(c, &value, options).Width(160).Label(label)
+	// 与步进器 / 输入框同高：MyGo 的 Select 走 Button 样式（上下 padding Space(1.5)
+	// 加下拉箭头），默认比单行 TextInput 高约 6 DIP，不显式设高就会高低不齐。
+	sel := ui.Select(c, &value, options).Width(160).Height(appControlHeight).Label(label)
 	return value, sel.Changed()
 }

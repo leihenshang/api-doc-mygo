@@ -33,7 +33,7 @@ func (a *app) historyDialog(c *ui.Context) {
 		winW, winH := c.Size()
 		narrow := winW > 0 && winW < appNarrowWidth
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c, &a.historyFilter).Placeholder(T("过滤 URL / 方法 / 状态码")).
+			singleLineInput(c, &a.historyFilter).Placeholder(T("过滤 URL / 方法 / 状态码")).
 				Width(300).Label(T("历史过滤"))
 			ui.Checkbox(c, &a.historyAllRoots, T("显示全部根")).Label(T("显示全部根"))
 			if !narrow {

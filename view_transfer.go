@@ -78,14 +78,14 @@ func (a *app) transferDialog(c *ui.Context) {
 				a.transferMode = transferImport
 			}
 			ui.Text(c, T("支持 Postman v2 JSON、OpenAPI 3 JSON/YAML；脚本与断言不导入，会在结果里提示。")).FontSize(11).TextColor(t.TextMuted)
-			ui.TextInput(c, &a.transferPath).Placeholder(T("Postman/Insomnia/OpenAPI/Bruno 文件或集合目录")).Width(480).Label(T("导入文件路径"))
-			ui.TextInput(c, &a.transferFolder).Placeholder(T("目标分组（留空为集合根）")).Width(280).Label(T("导入目标分组"))
+			singleLineInput(c, &a.transferPath).Placeholder(T("Postman/Insomnia/OpenAPI/Bruno 文件或集合目录")).Width(480).Label(T("导入文件路径"))
+			singleLineInput(c, &a.transferFolder).Placeholder(T("目标分组（留空为集合根）")).Width(280).Label(T("导入目标分组"))
 			opts := make([]string, len(importFormatOptions))
 			for i, o := range importFormatOptions {
 				opts[i] = T(o.label)
 			}
 			shown := importFormatLabel(a.importFormat)
-			if ui.Select(c, &shown, opts).Width(140).Label(T("导入格式")).Changed() {
+			if ui.Select(c, &shown, opts).Height(appControlHeight).Width(140).Label(T("导入格式")).Changed() {
 				a.importFormat = importFormatFromLabel(shown)
 			}
 			if ui.PrimaryButton(c, T("开始导入")).Label(T("开始导入文件")).Clicked() {
@@ -99,7 +99,7 @@ func (a *app) transferDialog(c *ui.Context) {
 			if format == "" {
 				format = "Markdown"
 			}
-			ui.Select(c, &format, []string{"Markdown", "HTML", "OpenAPI", "PDF"}).Width(150).Label(T("导出格式"))
+			ui.Select(c, &format, []string{"Markdown", "HTML", "OpenAPI", "PDF"}).Height(appControlHeight).Width(150).Label(T("导出格式"))
 			a.transferFormat = format
 			if format == "PDF" {
 				if font, ferr := findPDFFont(a.prefs.PDFFont); ferr == nil {

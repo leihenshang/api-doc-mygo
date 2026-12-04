@@ -70,7 +70,7 @@ func (a *app) bodyEditor(c *ui.Context, tab *tab) {
 	ui.Column(c).Fill().Gap(8).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			bt := tab.Req.BodyType
-			ui.Select(c, &bt, bodyTypes).Width(150).Label(T("请求体类型"))
+			ui.Select(c, &bt, bodyTypes).Height(appControlHeight).Width(150).Label(T("请求体类型"))
 			if bt != tab.Req.BodyType {
 				tab.Req.BodyType = bt
 				tab.Dirty = true
@@ -215,7 +215,7 @@ func (a *app) authEditor(c *ui.Context, tab *tab) {
 	ui.Column(c).Gap(10).Children(func() {
 		formRow(c, T("认证方式"), func() {
 			at := tab.Req.AuthType
-			ui.Select(c, &at, authTypes).Width(200).Label(T("认证方式"))
+			ui.Select(c, &at, authTypes).Height(appControlHeight).Width(200).Label(T("认证方式"))
 			if at != tab.Req.AuthType {
 				tab.Req.AuthType = at
 				tab.Dirty = true
@@ -230,28 +230,28 @@ func (a *app) authEditor(c *ui.Context, tab *tab) {
 			}
 		case "basic":
 			formRow(c, T("用户名"), func() {
-				ui.TextInput(c, &tab.Req.AuthUser).Label(T("用户名")).Placeholder(T("用户名")).Grow(1).MinWidth(120)
+				singleLineInput(c, &tab.Req.AuthUser).Label(T("用户名")).Placeholder(T("用户名")).Grow(1).MinWidth(120)
 			})
 			formRow(c, T("密码"), func() {
-				ui.TextInput(c, &tab.Req.AuthPass).Label(T("密码")).Placeholder(T("密码")).Grow(1).MinWidth(120)
+				singleLineInput(c, &tab.Req.AuthPass).Label(T("密码")).Placeholder(T("密码")).Grow(1).MinWidth(120)
 			})
 		case "bearer":
 			formRow(c, T("Token"), func() {
-				ui.TextInput(c, &tab.Req.AuthToken).Label(T("令牌")).Placeholder(T("Bearer token，可用 {{token}}")).Grow(1).MinWidth(120)
+				singleLineInput(c, &tab.Req.AuthToken).Label(T("令牌")).Placeholder(T("Bearer token，可用 {{token}}")).Grow(1).MinWidth(120)
 			})
 		case "apikey":
 			formRow(c, T("键名"), func() {
-				ui.TextInput(c, &tab.Req.AuthKey).Label(T("键名")).Placeholder("X-API-Key").Width(200)
+				singleLineInput(c, &tab.Req.AuthKey).Label(T("键名")).Placeholder("X-API-Key").Width(200)
 			})
 			formRow(c, T("键值"), func() {
-				ui.TextInput(c, &tab.Req.AuthValue).Label(T("键值")).Placeholder("{{apikey}}").Grow(1).MinWidth(120)
+				singleLineInput(c, &tab.Req.AuthValue).Label(T("键值")).Placeholder("{{apikey}}").Grow(1).MinWidth(120)
 			})
 			formRow(c, T("位置"), func() {
 				loc := tab.Req.AuthIn
 				if loc == "" {
 					loc = "header"
 				}
-				ui.Select(c, &loc, []string{"header", "query"}).Width(120).Label(T("位置"))
+				ui.Select(c, &loc, []string{"header", "query"}).Height(appControlHeight).Width(120).Label(T("位置"))
 				tab.Req.AuthIn = loc
 			})
 		default:

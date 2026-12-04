@@ -27,7 +27,7 @@ func (a *app) shareDialog(c *ui.Context) {
 		ui.Text(c, T("打开只读分享")).Bold().FontSize(16)
 		ui.Text(c, T("粘贴服务端生成的分享链接（/api/share/<token> 或 /#/share/<token>）。分享内容只在内存里浏览：不落盘、不入同步、发送不写历史。")).
 			FontSize(11).TextColor(t.TextMuted)
-		in := ui.TextInput(c, &a.shareInput).Placeholder("https://api.example.com/#/share/…").Width(520).AutoFocus().Label(T("分享链接"))
+		in := singleLineInput(c, &a.shareInput).Placeholder("https://api.example.com/#/share/…").Width(520).AutoFocus().Label(T("分享链接"))
 		if in.Submitted() {
 			a.openShare()
 		}

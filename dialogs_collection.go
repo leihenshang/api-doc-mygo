@@ -22,7 +22,7 @@ func (a *app) openCollectionDialog(c *ui.Context) {
 	appModal(c, &a.newColOpen, func() {
 		ui.Text(c, T("打开集合目录")).Bold().FontSize(16)
 		ui.Text(c, T("目录里必须有 opencollection.yml；支持多根同时打开。")).FontSize(11).TextColor(c.Theme().TextMuted)
-		ui.TextInput(c, &a.newColDir).Placeholder("/path/to/collection").Width(420).Label(T("集合目录"))
+		singleLineInput(c, &a.newColDir).Placeholder("/path/to/collection").Width(420).Label(T("集合目录"))
 		ui.Row(c).Gap(8).Children(func() {
 			if ui.Button(c, T("选择当前目录")).Label(T("选择当前目录")).Clicked() {
 				if wd, err := os.Getwd(); err == nil {
@@ -71,7 +71,7 @@ func (a *app) openCollectionDialog(c *ui.Context) {
 func (a *app) saveAsDialog(c *ui.Context) {
 	appModal(c, &a.saveAsOpen, func() {
 		ui.Text(c, T("另存为请求")).Bold().FontSize(16)
-		ui.TextInput(c, &a.saveAsName).Placeholder(T("请求名")).Width(320).AutoFocus().Label(T("另存为名称"))
+		singleLineInput(c, &a.saveAsName).Placeholder(T("请求名")).Width(320).AutoFocus().Label(T("另存为名称"))
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if ui.Button(c, T("取消")).Label(T("取消另存为")).Clicked() {
 				a.saveAsOpen = false
@@ -97,10 +97,10 @@ func (a *app) newDocDialog(c *ui.Context) {
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, T("位置")).FontSize(12)
-			ui.Select(c, &a.newDocLoc, locs).Width(240).Label(T("文档位置"))
+			ui.Select(c, &a.newDocLoc, locs).Height(appControlHeight).Width(240).Label(T("文档位置"))
 		})
 
-		in := ui.TextInput(c, &a.newDocName).Placeholder(T("文档名")).Width(320).AutoFocus().Label(T("文档名称"))
+		in := singleLineInput(c, &a.newDocName).Placeholder(T("文档名")).Width(320).AutoFocus().Label(T("文档名称"))
 		if in.Submitted() || ui.PrimaryButton(c, T("创建并打开")).Label(T("确认新建文档")).Clicked() {
 			idx := indexOf(locs, a.newDocLoc)
 			folder := ""
@@ -120,7 +120,7 @@ func (a *app) newDocDialog(c *ui.Context) {
 func (a *app) findDialog(c *ui.Context) {
 	appModal(c, &a.findOpen, func() {
 		ui.Text(c, T("查找响应正文")).Bold().FontSize(16)
-		in := ui.TextInput(c, &a.findText).Placeholder(T("文本")).Width(320).AutoFocus().Label(T("查找内容"))
+		in := singleLineInput(c, &a.findText).Placeholder(T("文本")).Width(320).AutoFocus().Label(T("查找内容"))
 		ui.Checkbox(c, &a.findCase, T("区分大小写")).Label(T("查找区分大小写"))
 		ui.Checkbox(c, &a.findRegex, T("正则")).Label(T("查找使用正则"))
 		text := a.responseSearchText()

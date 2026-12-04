@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MCP 服务设置 · MyGo 风格原型</title>
+<style>
+:root{
+  /* MyGo 设计 token（与 settings-page / environment-manager / request-detail 同一套） */
+  --brand:#2563eb; --brand-hover:#1d4ed8; --brand-soft:#eff6ff; --brand-line:#bfdbfe;
+  --ink:#1f2329; --ink-2:#4b5563; --ink-3:#8a9099;
+  --line:#e6e8eb; --line-2:#d8dbe0;
+  --bg:#eceef2; --panel:#ffffff; --soft:#f7f8fa; --soft-2:#f2f4f7;
+  --danger:#d92d20; --ok:#0f9d6e; --warn:#b45309; --warn-soft:#fffbeb;
+  --r:10px; --r-sm:7px;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:var(--sans);font-size:12.5px;color:var(--ink);
+  display:flex;justify-content:center;padding:18px;-webkit-font-smoothing:antialiased}
+button,input{font-family:inherit;font-size:inherit;color:inherit}
+button{cursor:pointer}
+
+.win{width:900px;height:800px;background:var(--panel);border:1px solid var(--line-2);
+  border-radius:12px;box-shadow:0 12px 32px rgba(20,24,32,.14);display:flex;flex-direction:column;overflow:hidden}
+
+/* 标题栏 */
+.hdr{height:50px;flex:none;display:flex;align-items:center;gap:10px;padding:0 18px;border-bottom:1px solid var(--line)}
+.hdr h1{margin:0;font-size:14.5px;font-weight:600}
+.hdr .x{margin-left:auto;width:26px;height:26px;border:0;background:transparent;border-radius:6px;
+  color:var(--ink-3);display:grid;place-items:center;font-size:14px}
+.hdr .x:hover{background:var(--soft);color:var(--ink)}
+
+/* 状态徽标 */
+.badge{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:10px;
+  font-size:10.5px;font-weight:600}
+.badge.on{background:rgba(15,157,110,.1);border:1px solid rgba(15,157,110,.3);color:var(--ok)}
+.badge.off{background:var(--soft-2);border:1px solid var(--line-2);color:var(--ink-3)}
+.badge .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+
+/* 内容区 */
+.bodyd{flex:1;min-height:0;overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:10px}
+
+/* 分组卡片 */
+.grp{border:1px solid var(--line-2);border-radius:var(--r);background:var(--panel);padding:10px 12px}
+.grp > .gt{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.grp > .gt h2{margin:0;font-size:12.5px;font-weight:600}
+.grp > .gt .r{margin-left:auto;display:flex;align-items:center;gap:6px}
+.grp.disabled{opacity:.55}
+
+/* 行 */
+.row{display:flex;align-items:center;gap:10px;margin-bottom:7px}
+.row:last-child{margin-bottom:0}
+.row > label.lbl{width:96px;flex:none;font-size:11.5px;color:var(--ink-3)}
+.row .sp{flex:1}
+
+/* 控件 */
+.inp{height:30px;border:1px solid var(--line-2);border-radius:var(--r-sm);padding:0 9px;background:var(--panel);outline:0;font-size:12px}
+.inp:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.inp:disabled{background:var(--soft-2);color:var(--ink-3)}
+.inp.mono{font-family:var(--mono);font-size:11.5px}
+.btn{height:28px;padding:0 11px;border:1px solid var(--line-2);background:var(--panel);color:var(--ink-2);
+  border-radius:var(--r-sm);font-size:11.5px;display:inline-flex;align-items:center;gap:5px}
+.btn:hover{background:var(--soft)}
+.btn:disabled{color:#c3c7cd;cursor:not-allowed;background:var(--panel)}
+.btn.danger{color:var(--danger);border-color:rgba(217,45,32,.35)}
+.btn.danger:hover{background:rgba(217,45,32,.06)}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+.btn.pri:hover{background:var(--brand-hover)}
+
+/* 勾选框 */
+.ck{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--ink-2);cursor:pointer;user-select:none}
+.ck input{display:none}
+.ck .box{width:15px;height:15px;border:1px solid var(--line-2);border-radius:4px;background:var(--panel);
+  display:grid;place-items:center;flex:none}
+.ck input:checked + .box{background:var(--brand);border-color:var(--brand);color:#fff}
+.ck .box svg{width:9px;height:9px;display:none}
+.ck input:checked + .box svg{display:block}
+.ck input:disabled + .box{background:var(--soft-2);border-color:var(--line)}
+.ck input:disabled ~ span:last-child{color:var(--ink-3)}
+
+/* 提示文字 */
+.hint{margin:2px 0 0;font-size:11px;color:var(--ink-3);line-height:1.55}
+.hint.warn{color:var(--warn);background:var(--warn-soft);border:1px solid rgba(180,83,9,.2);
+  border-radius:var(--r-sm);padding:7px 9px;margin-top:6px}
+code{font-family:var(--mono);font-size:10.5px;background:var(--soft-2);padding:1px 5px;border-radius:4px}
+
+/* 授权/工作区列表 */
+.list{display:flex;flex-direction:column;gap:0;border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden}
+.li{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--line);background:var(--panel)}
+.li:last-child{border-bottom:0}
+.li:hover{background:var(--soft)}
+.li .nm{font-size:12px;color:var(--ink)}
+.li .mu{font-size:11px;color:var(--ink-3)}
+.empty{padding:10px;font-size:11px;color:var(--ink-3);background:var(--soft);border:1px dashed var(--line-2);border-radius:var(--r-sm)}
+
+/* 配置示例 */
+pre.ex{margin:8px 0 0;padding:10px 12px;background:var(--soft-2);border:1px solid var(--line);
+  border-radius:var(--r-sm);font-family:var(--mono);font-size:11px;line-height:1.6;overflow-x:auto;color:var(--ink-2)}
+
+/* 审计表 */
+.tbl{border:1px solid var(--line-2);border-radius:var(--r);overflow:hidden}
+.tbl .th,.tbl .tr{display:flex;align-items:center;gap:8px;padding:0 10px}
+.tbl .th{height:30px;background:var(--soft);border-bottom:1px solid var(--line);font-size:11px;color:var(--ink-3)}
+.tbl .tr{height:32px;border-bottom:1px solid var(--line);font-size:11.5px}
+.tbl .tr:last-child{border-bottom:0}
+.tbl .tr:hover{background:var(--soft)}
+.c-t{width:96px;flex:none;color:var(--ink-3);font-family:var(--mono);font-size:11px}
+.c-tool{width:150px;flex:none;font-family:var(--mono);font-size:11px}
+.c-risk{width:52px;flex:none}
+.c-res{flex:1;min-width:0}
+.c-dur{width:52px;flex:none;text-align:right;color:var(--ink-3);font-family:var(--mono);font-size:11px}
+.pill{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:9px;font-size:10px}
+.pill.ro{background:var(--soft-2);color:var(--ink-3);border:1px solid var(--line-2)}
+.pill.wr{background:rgba(180,83,9,.1);color:var(--warn);border:1px solid rgba(180,83,9,.25)}
+.pill.ok{background:rgba(15,157,110,.1);color:var(--ok);border:1px solid rgba(15,157,110,.25)}
+.pill.deny{background:rgba(217,45,32,.08);color:var(--danger);border:1px solid rgba(217,45,32,.25)}
+.pill.biz{background:rgba(180,83,9,.1);color:var(--warn);border:1px solid rgba(180,83,9,.25)}
+
+/* 过滤器 */
+.filters{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.sel{height:26px;border:1px solid var(--line-2);border-radius:5px;padding:0 22px 0 8px;background:var(--panel);
+  font-size:11.5px;appearance:none;outline:0;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 24 24' fill='none' stroke='%238a9099' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 6px center}
+.sel:focus{border-color:var(--brand)}
+
+/* 底栏 */
+.foot{flex:none;height:52px;display:flex;align-items:center;gap:10px;padding:0 18px;
+  border-top:1px solid var(--line);background:var(--panel)}
+.foot .dirty{font-size:11px;color:var(--warn)}
+.foot .sp{flex:1}
+
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(12px);
+  background:#1f2329;color:#fff;font-size:12px;padding:8px 14px;border-radius:8px;opacity:0;
+  pointer-events:none;transition:.18s;z-index:9}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<div class="win">
+  <header class="hdr">
+    <h1>MCP 服务</h1>
+    <span class="badge on" id="runBadge"><span class="dot"></span>运行中</span>
+    <button class="x" id="closeBtn" aria-label="关闭">✕</button>
+  </header>
+
+  <div class="bodyd" id="body">
+
+    <!-- 1. 服务开关 -->
+    <section class="grp">
+      <div class="gt"><h2>服务</h2><div class="r"><span class="mu" id="runLine">运行中：http://127.0.0.1:7331（可见 3 个项目）</span></div></div>
+      <div class="row">
+        <label class="ck"><input type="checkbox" id="enabled" checked><span class="box"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1.5 5.2 4 7.6 8.5 2.6"/></svg></span><span>启用内嵌 MCP 服务</span></label>
+        <span class="sp"></span>
+        <label class="ck"><input type="checkbox" id="readOnly"><span class="box"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1.5 5.2 4 7.6 8.5 2.6"/></svg></span><span>只读模式</span></label>
+      </div>
+      <div class="row" style="margin-top:9px">
+        <label class="lbl">MCP 地址</label>
+        <input class="inp mono" style="flex:1" value="127.0.0.1:3010" placeholder="127.0.0.1:3010" aria-label="MCP 地址">
+      </div>
+      <p class="hint">只读模式下所有工作区都不可写，下方各工作区的「可写」开关会一并失效。</p>
+    </section>
+
+    <!-- 2. 工具组 -->
+    <section class="grp">
+      <div class="gt">
+        <h2>启用的工具组</h2>
+        <div class="r"><span class="mu">至少保留一个</span></div>
+      </div>
+      <div class="row" style="flex-wrap:wrap;gap:14px 18px">
+        <label class="ck"><input type="checkbox" class="grp-ck" data-g="read" checked><span class="box"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1.5 5.2 4 7.6 8.5 2.6"/></svg></span><span>读取（集合 / 请求 / 文档）</span></label>
+        <label class="ck"><input type="checkbox" class="grp-ck" data-g="write" checked><span class="box"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1.5 5.2 4 7.6 8.5 2.6"/></svg></span><span>写入（创建 / 修改 / 删除）</span></label>
+        <label class="ck"><input type="checkbox" class="grp-ck" data-g="send" checked><span class="box"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1.5 5.2 4 7.6 8.5 2.6"/></svg></span><span>发送请求</span></label>
+        <label class="ck"><input type="checkbox" class="grp-ck" data-g="docs" checked><span class="box"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1.5 5.2 4 7.6 8.5 2.6"/></svg></span><span>文档</span></label>
+      </div>
+      <p class="hint">不用的组不注册，可缩小 AI 的工具列表；至少保留一个。</p>
+    </section>
+
+    <!-- 4. 交互授权 -->
+    <section class="grp">
+      <div class="gt"><h2>风险操作前要求确认</h2></div>
+      <div class="row">
+        <label class="ck"><input type="checkbox" id="iauth" checked><span class="box"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1.5 5.2 4 7.6 8.5 2.6"/></svg></span><span>外部 AI 调用发送请求或写操作前弹窗确认</span></label>
+      </div>
+      <p class="hint warn">关闭后退回纯静态白名单（等同旧行为），请谨慎。</p>
+    </section>
+
+    <!-- 5. 始终允许的授权 -->
+    <section class="grp" id="grantsGrp">
+      <div class="gt">
+        <h2>永久信任的工具组</h2>
+        <div class="r"><button class="btn danger" id="clearGrants">清空全部</button></div>
+      </div>
+      <div class="list" id="grantList"></div>
+      <p class="hint">这些组的风险操作不再弹窗确认；其余组每次调用都会询问。</p>
+    </section>
+
+    <!-- 6. 可访问的工作区 -->
+    <section class="grp">
+      <div class="gt">
+        <h2>可访问的集合</h2>
+        <div class="r">
+          <span class="mu" id="allowCount">已授权 2 个</span>
+          <label class="ck"><input type="checkbox" id="writable"><span class="box"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1.5 5.2 4 7.6 8.5 2.6"/></svg></span><span>允许写集合</span></label>
+        </div>
+      </div>
+      <div class="list" id="allowList"></div>
+      <p class="hint">这里只显示工作区名称：真实路径请看集合概览，或在工作区上右键「打开当前目录」。</p>
+    </section>
+
+    <!-- 6. 鉴权 -->
+    <section class="grp">
+      <div class="gt"><h2>鉴权</h2></div>
+      <div class="row">
+        <label class="lbl">访问令牌</label>
+        <input class="inp mono" style="flex:1" id="token" value="mcp_7f3a9c2e5b8d41f6a0c3e7d2b9f5a1c4" readonly aria-label="访问令牌">
+        <button class="btn" id="regen">重新生成</button>
+      </div>
+      <div class="row" style="margin-top:9px">
+        <label class="lbl">浏览器来源</label>
+        <input class="inp mono" style="flex:1" placeholder="http://localhost:5173（留空 = 拒绝一切浏览器来源）" aria-label="浏览器来源">
+      </div>
+      <p class="hint">令牌用于外部 AI 工具鉴权；浏览器来源仅当通过浏览器调用时才需要填写，留空表示拒绝一切浏览器来源。</p>
+    </section>
+
+    <!-- 9. 配置示例 -->
+    <section class="grp">
+      <div class="gt">
+        <h2>MCP 配置示例</h2>
+        <div class="r"><button class="btn" id="copyEx">一键复制示例</button></div>
+      </div>
+      <pre class="ex">{
+  "mcpServers": {
+    "api-doc-mygo": {
+      "url": "http://127.0.0.1:7331/mcp",
+      "headers": { "Authorization": "Bearer mcp_7f3a9c2e5b8d41f6a0c3e7d2b9f5a1c4" }
+    }
+  }
+}</pre>
+    </section>
+
+    <!-- 10. 调用审计 -->
+    <section class="grp">
+      <div class="gt">
+        <h2>调用审计</h2>
+        <div class="r">
+          <button class="btn">导出</button>
+          <button class="btn danger">清空</button>
+        </div>
+      </div>
+      <div class="filters">
+        <select class="sel"><option>全部工具</option><option>list_requests</option><option>send_request</option></select>
+        <select class="sel"><option>全部风险</option><option>只读</option><option>写操作</option></select>
+        <select class="sel"><option>全部结果</option><option>成功</option><option>业务错误</option><option>已拒绝</option></select>
+      </div>
+      <div class="tbl">
+        <div class="th"><span class="c-t">时间</span><span class="c-tool">工具</span><span class="c-risk">风险</span><span class="c-res">结果</span><span class="c-dur">耗时</span></div>
+        <div id="auditRows"></div>
+      </div>
+    </section>
+
+  </div>
+
+  <footer class="foot">
+    <span class="dirty" id="dirty" style="display:none">配置已修改，点击「保存」生效。</span>
+    <span class="sp"></span>
+    <button class="btn" id="cancel">取消</button>
+    <button class="btn pri" id="save">保存</button>
+  </footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+var $ = function(s){ return document.querySelector(s); };
+function toast(m){ var t=$("#toast"); t.textContent=m; t.classList.add("show");
+  clearTimeout(t._h); t._h=setTimeout(function(){t.classList.remove("show")},1500); }
+
+var CHECK = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1.5 5.2 4 7.6 8.5 2.6"/></svg>';
+
+// 授权清单（对应 MCPGrant: tool + project）
+// 永久信任的工具组（native: MCPAlwaysGroups []string，组级而非 tool 级）
+var grants = ["send", "write"]; // 值为上面的组名
+// 工作区（对应 allow: path + writable；界面只显示名称）
+var workspaces = [
+  {name:"api-doc-mygo", allow:true, writable:true},
+  {name:"clxone-ipam", allow:true, writable:false},
+  {name:"demo-collection", allow:false, writable:false}
+];
+// 审计记录
+var audit = [
+  {t:"19:02:11", tool:"list_requests", risk:"ro", res:"ok", dur:"3ms"},
+  {t:"19:01:47", tool:"get_request",   risk:"ro", res:"ok", dur:"5ms"},
+  {t:"18:58:03", tool:"send_request",  risk:"wr", res:"ok", dur:"128ms"},
+  {t:"18:57:22", tool:"update_request",risk:"wr", res:"deny", dur:"—"},
+  {t:"18:55:10", tool:"list_collections", risk:"ro", res:"ok", dur:"2ms"},
+];
+
+function renderGrants(){
+  var box = $("#grantList"), grp = $("#grantsGrp");
+  if(!$("#iauth").checked){ grp.style.display = "none"; return; }
+  grp.style.display = "";
+  if(!grants.length){
+    box.outerHTML = '<div class="empty" id="grantList">暂无永久信任的工具组；风险调用时可在弹窗里选择「总是允许」。</div>';
+    return;
+  }
+  box.className = "list";
+  box.innerHTML = grants.map(function(g,i){
+    return '<div class="li">'+
+      '<code>'+g+'</code><span class="mu">风险操作不再确认</span><span class="sp"></span>'+
+      '<button class="btn danger" data-rm="'+i+'">移除</button>'+
+    '</div>';
+  }).join("");
+}
+
+function renderAllow(){
+  $("#allowList").innerHTML = workspaces.map(function(w,i){
+    var dis = !$("#enabled").checked;
+    return '<div class="li">'+
+      '<label class="ck"><input type="checkbox" data-allow="'+i+'" '+(w.allow?'checked':'')+' '+(dis?'disabled':'')+'>'+
+        '<span class="box">'+CHECK+'</span><span class="nm">'+(i+1)+'. '+w.name+'</span></label>'+
+    '</div>';
+  }).join("");
+  var n = workspaces.filter(function(w){return w.allow}).length;
+  $("#allowCount").textContent = "已授权 " + n + " 个";
+}
+
+function renderAudit(){
+  var riskTxt = {ro:["只读","ro"], wr:["写操作","wr"]};
+  var resTxt = {ok:["成功","ok"], deny:["已拒绝","deny"], biz:["业务错误","biz"]};
+  $("#auditRows").innerHTML = audit.map(function(a){
+    return '<div class="tr">'+
+      '<span class="c-t">'+a.t+'</span>'+
+      '<span class="c-tool">'+a.tool+'</span>'+
+      '<span class="c-risk"><span class="pill '+riskTxt[a.risk][1]+'">'+riskTxt[a.risk][0]+'</span></span>'+
+      '<span class="c-res"><span class="pill '+resTxt[a.res][1]+'">'+resTxt[a.res][0]+'</span></span>'+
+      '<span class="c-dur">'+a.dur+'</span>'+
+    '</div>';
+  }).join("");
+}
+
+function renderAll(){ renderGrants(); renderAllow(); renderAudit(); }
+
+// ---------- 交互 ----------
+document.addEventListener("click", function(e){
+  var rm = e.target.closest("[data-rm]");
+  if(rm){ grants.splice(+rm.dataset.rm,1); renderGrants(); toast("已移除授权"); return; }
+});
+
+document.addEventListener("change", function(e){
+  var t = e.target;
+  if(t.id === "enabled"){
+    var on = t.checked;
+    $("#runBadge").className = "badge " + (on ? "on" : "off");
+    $("#runBadge").innerHTML = '<span class="dot"></span>' + (on ? "运行中" : "已停止");
+    $("#runLine").textContent = on ? "运行中：http://127.0.0.1:7331（可见 3 个项目）" : "服务未启动";
+    renderAllow(); showDirty(); return;
+  }
+  if(t.id === "readOnly"){ $("#writable").disabled = t.checked; if(t.checked){ $("#writable").checked = false; } showDirty(); return; }
+  if(t.id === "iauth"){ renderGrants(); showDirty(); return; }
+  if(t.dataset.allow !== undefined){
+    workspaces[+t.dataset.allow].allow = t.checked;
+    if(!t.checked) workspaces[+t.dataset.allow].writable = false;
+    renderAllow(); showDirty(); return;
+  }
+  if(t.classList.contains("grp-ck")){
+    var on2 = [].filter.call(document.querySelectorAll(".grp-ck"), function(x){return x.checked}).length;
+    if(on2 === 0){ t.checked = true; toast("至少保留一个工具组"); return; }
+    showDirty(); return;
+  }
+});
+
+function showDirty(){ $("#dirty").style.display = ""; }
+
+$("#regen").addEventListener("click", function(){
+  var s = "mcp_"; var hex = "0123456789abcdef";
+  for(var i=0;i<32;i++) s += hex[Math.floor(Math.random()*16)];
+  $("#token").value = s;
+  toast("已生成新的访问令牌，请同步更新 AI 工具里的配置");
+  showDirty();
+});
+$("#copyEx").addEventListener("click", function(){ toast("已复制到剪贴板（原型）"); });
+$("#clearGrants").addEventListener("click", function(){
+  if(!grants.length){ toast("没有可清空的授权"); return; }
+  grants = []; renderGrants(); toast("已清空全部授权"); showDirty();
+});
+$("#save").addEventListener("click", function(){ $("#dirty").style.display = "none"; toast("已保存并应用"); });
+$("#cancel").addEventListener("click", function(){ toast("已取消（原型不关闭）"); });
+$("#closeBtn").addEventListener("click", function(){ toast("已关闭（原型）"); });
+
+renderAll();
+</script>
+</body>
+</html>

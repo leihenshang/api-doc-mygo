@@ -99,7 +99,7 @@ func (a *app) treeToolbar(c *ui.Context) {
 
 func (a *app) treeSearch(c *ui.Context) {
 	ui.Row(c).PaddingX(10).PaddingBottom(6).Gap(4).AlignItems(ui.Center).Children(func() {
-		ui.TextInput(c, &a.filter).Placeholder(T("搜索请求…")).Label(T("过滤请求")).Grow(1).Height(appControlHeight).FontSize(12.5)
+		singleLineInput(c, &a.filter).Placeholder(T("搜索请求…")).Label(T("过滤请求")).Grow(1).FontSize(12.5)
 		if a.filter != "" {
 			if treeIconButton(c, iconClose, "清空过滤").Clicked() {
 				a.filter = ""

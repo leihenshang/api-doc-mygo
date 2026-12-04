@@ -103,7 +103,7 @@ func (a *app) syncSourcePicker(c *ui.Context, col *collection, b syncBinding) {
 	}
 	shown := syncSourceLabel(b)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Select(c, &shown, labels).Width(420).Label(T("同步源")).Changed() {
+		if ui.Select(c, &shown, labels).Height(appControlHeight).Width(420).Label(T("同步源")).Changed() {
 			for _, s := range sources {
 				if syncSourceLabel(s) == shown {
 					if err := a.switchSyncSource(col, s.ID); err != nil {
@@ -198,10 +198,10 @@ func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
 func (a *app) syncBindForm(c *ui.Context, col *collection) {
 	t := c.Theme()
 	ui.Text(c, T("绑定项目")).Bold().FontSize(12)
-	ui.TextInput(c, &a.syncServerDraft).Placeholder("https://api-doc.example.com").Width(420).Label(T("同步服务器"))
-	ui.TextInput(c, &a.syncTokenDraft).Password().Placeholder(T("PAT 或个人访问令牌")).Width(420).Label(T("同步令牌"))
-	ui.TextInput(c, &a.syncProjectDraft).Placeholder(T("项目 ID")).Width(200).Label(T("同步项目"))
-	ui.Select(c, &a.syncModeDraft, syncModeLabels()).Width(240).Label(T("同步模式"))
+	singleLineInput(c, &a.syncServerDraft).Placeholder("https://api-doc.example.com").Width(420).Label(T("同步服务器"))
+	singleLineInput(c, &a.syncTokenDraft).Password().Placeholder(T("PAT 或个人访问令牌")).Width(420).Label(T("同步令牌"))
+	singleLineInput(c, &a.syncProjectDraft).Placeholder(T("项目 ID")).Width(200).Label(T("同步项目"))
+	ui.Select(c, &a.syncModeDraft, syncModeLabels()).Height(appControlHeight).Width(240).Label(T("同步模式"))
 	ui.Text(c, T("mirror 只拉不推；auto 双向；manual 自动推、手动拉。")).FontSize(10.5).TextColor(t.TextMuted)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if ui.PrimaryButton(c, T("绑定")).Label(T("绑定同步")).Clicked() {
@@ -225,7 +225,7 @@ func (a *app) syncPassphraseForm(c *ui.Context) {
 		status = T("已设置（") + path + "，0600）"
 	}
 	ui.Text(c, status).FontSize(10.5).TextColor(t.TextMuted).SingleLine().Tooltip(path)
-	ui.TextInput(c, &a.syncPassphrase).Password().Placeholder(T("同步口令（至少 8 位）")).Width(300).Label(T("同步口令"))
+	singleLineInput(c, &a.syncPassphrase).Password().Placeholder(T("同步口令（至少 8 位）")).Width(300).Label(T("同步口令"))
 	ui.Row(c).Gap(8).Children(func() {
 		if ui.Button(c, T("保存口令")).Label(T("保存同步口令")).Clicked() {
 			if len(strings.TrimSpace(a.syncPassphrase)) < 8 {

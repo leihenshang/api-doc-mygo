@@ -19,7 +19,6 @@ func TestSettingsSectionsSwitch(t *testing.T) {
 	}{
 		{"设置分区：网络", "代理"},
 		{"设置分区：本地", "关闭自动保存"},
-		{"设置分区：MCP", "MCP 地址"},
 		{"设置分区：关于", "api-doc-mygo"},
 	} {
 		if err := tt.Click(section.label); err != nil {
@@ -32,13 +31,13 @@ func TestSettingsSectionsSwitch(t *testing.T) {
 	}
 }
 
-func TestSettingsSixSectionsAndSyncFields(t *testing.T) {
+func TestSettingsFiveSectionsAndSyncFields(t *testing.T) {
 	a := testApp()
 	tt := ui.NewTester(a.view, 1120, 760)
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
 	}
-	for _, label := range []string{"外观", "网络", "本地", "同步", "MCP", "关于"} {
+	for _, label := range []string{"外观", "网络", "本地", "同步", "关于"} {
 		if _, ok := tt.Find("设置分区：" + label); !ok {
 			t.Errorf("settings section %s missing", label)
 		}

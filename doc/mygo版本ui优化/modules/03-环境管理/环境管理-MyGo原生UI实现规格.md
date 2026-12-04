@@ -26,6 +26,14 @@
 
 ---
 
+> ### 布局（先读这条）：**照设计稿，不自行增减列**
+>
+> 本页设计为两栏：左环境列表（196 固定）+ 右编辑区（自适应），这是 `environment-manager.html` 的结构。
+> 右栏内部**单列纵向**：环境名 → 说明 → 变量表格 → 添加变量 → 全局变量。
+> 不要在两栏之外再切分栏，也不要因为"宽窗有空地"就把右栏再拆成两列。
+>
+> 判据：右栏内两个区块标题的左边缘 X 必须相同。
+
 ## 1. 容器与尺寸（P0，最先做）
 
 | 项 | 值 | 说明 |
@@ -177,7 +185,7 @@ ui.Row(c).Height(52).Padding(0, 18).AlignItems(ui.Center).Justify(ui.End).Gap(8)
 | `.env .del` | `iconbutton.Button(c, iconTrash, ...)` |
 | `.env-new`（虚线） | `ui.ButtonBase(...).BorderWidth(1).BorderColor(t.Border)` |
 | `.pane` | `ui.Column(c).Grow(1).Padding(14,18).Gap(10)` |
-| `.inp` | `ui.TextInput(...).Height(30)`；表格内 `.Height(26)` + `Border(1, t.Border)`（默认可见） |
+| `.inp` | `singleLineInput(c, &s)`（表格内同款，只是再加 `Border(1, t.Border)` 画轮廓）；**不要写 `Height()`**（原因见 README §4.1） |
 | `.vars` | `ui.Column(...).Border(1, t.Border).Radius(10)` |
 | `.vars .hd` | `ui.Row(c).Height(30).Background(t.Surface)` |
 | `.vars .tr` | `ui.Row(c).Height(34)` + 行下边框 |

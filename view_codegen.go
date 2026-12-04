@@ -23,7 +23,7 @@ func (a *app) codeDialog(c *ui.Context) {
 			ui.Text(c, T("语言")).FontSize(12)
 			langs := []string{"curl", "fetch", "axios", "go", "python"}
 			lang := a.codeLang
-			ui.Select(c, &lang, langs).Width(130).Label(T("代码语言"))
+			ui.Select(c, &lang, langs).Height(appControlHeight).Width(130).Label(T("代码语言"))
 			if lang != a.codeLang {
 				a.codeLang = lang
 				if tb := a.activeTab(); tb != nil && tb.Req != nil {

@@ -1,6 +1,6 @@
 package main
 
-// 设置弹窗的六个分区：外观、网络、本地、同步、MCP、关于。
+// 设置弹窗的五个分区：外观、网络、本地、同步、关于。MCP 有自己的面板（状态栏 MCP 入口）。
 
 import (
 	"strings"
@@ -73,7 +73,7 @@ func (a *app) settingsAppearance(c *ui.Context) {
 			settingsField(c, T("文档分屏比例"), func() {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					docSplit := float64(a.prefs.DocSplit)
-					if ui.NumberInput(c, &docSplit, 10, 90, 1).Height(appControlHeight).FontSize(12).Label(T("文档分屏比例")).Changed() {
+					a.numberStepper(c, "settings-docsplit", &docSplit, 10, 90, 1, func() {
 						a.prefs.DocSplit = float32(docSplit)
 						if tb := a.activeTab(); tb != nil && tb.isDoc() {
 							a.docSplits[tb.Doc.ID] = float32(docSplit)
@@ -81,7 +81,7 @@ func (a *app) settingsAppearance(c *ui.Context) {
 								tb.Md.splitPercent = float32(docSplit)
 							}
 						}
-					}
+					})
 					settingsUnits(c, "%")
 				})
 			})
@@ -114,16 +114,16 @@ func (a *app) settingsAppearance(c *ui.Context) {
 				settingsField(c, T("响应读取上限"), func() {
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 						capMiB := float64(a.prefs.MaxResponseMB())
-						if ui.NumberInput(c, &capMiB, 1, 200, 1).Height(appControlHeight).FontSize(12).Label(T("响应读取上限")).Changed() {
+						a.numberStepper(c, "settings-maxresponse", &capMiB, 1, 200, 1, func() {
 							a.prefs.MaxResponseMiB = int(capMiB)
 							setMaxResponseMiB(a.prefs.MaxResponseMiB)
-						}
+						})
 						settingsUnits(c, "MB")
 					})
 				})
 			}, func() {
 				settingsField(c, T("PDF 导出字体（.ttf）"), func() {
-					ui.TextInput(c, &a.prefs.PDFFont).Placeholder(T("留空自动查找系统中文字体")).Height(appControlHeight).FontSize(12).Background(t.Background).FillWidth().Label(T("PDF 导出字体（.ttf）"))
+					singleLineInput(c, &a.prefs.PDFFont).Placeholder(T("留空自动查找系统中文字体")).Background(t.Background).FillWidth().Label(T("PDF 导出字体（.ttf）"))
 				})
 				if font, ferr := findPDFFont(a.prefs.PDFFont); ferr == nil {
 					ui.Text(c, Tf("当前字体：%s", font)).FontSize(11).TextColor(t.TextMuted).Selectable()
@@ -145,15 +145,15 @@ func (a *app) settingsNetwork(c *ui.Context) {
 				settingsField(c, T("默认超时"), func() {
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 						timeout := float64(a.prefs.TimeoutSec)
-						if ui.NumberInput(c, &timeout, 0, 300, 1).Height(appControlHeight).FontSize(12).Label(T("默认超时")).Changed() {
+						a.numberStepper(c, "settings-timeout", &timeout, 0, 300, 1, func() {
 							a.prefs.TimeoutSec = int(timeout)
-						}
+						})
 						settingsUnits(c, T("秒"))
 					})
 				})
 			}, func() {
 				settingsField(c, T("代理"), func() {
-					ui.TextInput(c, &a.prefs.Proxy).Placeholder("http://127.0.0.1:7890").Height(appControlHeight).FontSize(12).Background(t.Background).FillWidth().Label(T("代理"))
+					singleLineInput(c, &a.prefs.Proxy).Placeholder("http://127.0.0.1:7890").Background(t.Background).FillWidth().Label(T("代理"))
 				})
 			})
 		})
@@ -161,11 +161,11 @@ func (a *app) settingsNetwork(c *ui.Context) {
 		settingsGroup(c, T("mTLS 与请求行为"), func() {
 			settingsGrid(c, func() {
 				settingsField(c, T("mTLS 证书"), func() {
-					ui.TextInput(c, &a.prefs.ClientCert).Placeholder(T("客户端证书路径")).Height(appControlHeight).FontSize(12).Background(t.Background).FillWidth().Label(T("mTLS 证书"))
+					singleLineInput(c, &a.prefs.ClientCert).Placeholder(T("客户端证书路径")).Background(t.Background).FillWidth().Label(T("mTLS 证书"))
 				})
 			}, func() {
 				settingsField(c, T("mTLS 私钥"), func() {
-					ui.TextInput(c, &a.prefs.ClientKey).Placeholder(T("客户端私钥路径")).Height(appControlHeight).FontSize(12).Background(t.Background).FillWidth().Label(T("mTLS 私钥"))
+					singleLineInput(c, &a.prefs.ClientKey).Placeholder(T("客户端私钥路径")).Background(t.Background).FillWidth().Label(T("mTLS 私钥"))
 				})
 			})
 			settingsGrid(c, func() {
@@ -198,23 +198,23 @@ func (a *app) settingsLocal(c *ui.Context) {
 					})
 				})
 				settingsField(c, T("默认集合根"), func() {
-					ui.TextInput(c, &a.prefs.CollectionRoot).Placeholder(T("新建集合默认根目录")).Height(appControlHeight).FontSize(12).Background(t.Background).FillWidth().Label(T("默认集合根"))
+					singleLineInput(c, &a.prefs.CollectionRoot).Placeholder(T("新建集合默认根目录")).Background(t.Background).FillWidth().Label(T("默认集合根"))
 				})
 			}, func() {
 				settingsField(c, T("自动保存间隔"), func() {
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 						autoSave := float64(a.prefs.AutoSaveSec)
-						if ui.NumberInput(c, &autoSave, 1, 600, 1).Height(appControlHeight).FontSize(12).Label(T("自动保存间隔")).Changed() {
+						a.numberStepper(c, "settings-autosave", &autoSave, 1, 600, 1, func() {
 							a.prefs.AutoSaveSec = int(autoSave)
-						}
+						})
 						settingsUnits(c, T("秒"))
 					})
 				})
 				settingsField(c, T("集合排序模式"), func() {
 					sortMode := float64(a.prefs.SortMode)
-					if ui.NumberInput(c, &sortMode, 0, 5, 1).Height(appControlHeight).FontSize(12).Label(T("集合排序模式")).Changed() {
+					a.numberStepper(c, "settings-sortmode", &sortMode, 0, 5, 1, func() {
 						a.prefs.SortMode = int(sortMode)
-					}
+					})
 				})
 			})
 		})
@@ -229,7 +229,7 @@ func (a *app) settingsLocal(c *ui.Context) {
 				})
 			}, func() {
 				settingsField(c, T("Mock 地址"), func() {
-					ui.TextInput(c, &a.prefs.MockAddr).Placeholder("127.0.0.1:2027").Height(appControlHeight).FontSize(12).Background(t.Background).FillWidth().Label(T("Mock 地址"))
+					singleLineInput(c, &a.prefs.MockAddr).Placeholder("127.0.0.1:2027").Background(t.Background).FillWidth().Label(T("Mock 地址"))
 				})
 			})
 			ui.Row(c).Gap(8).Children(func() {
@@ -266,23 +266,23 @@ func (a *app) settingsSync(c *ui.Context) {
 		settingsGroup(c, T("仓库与集合"), func() {
 			// Paths get the whole width: half of it only shows a prefix of them.
 			settingsField(c, T("更新/同步仓库"), func() {
-				ui.TextInput(c, &a.prefs.UpdateRepo).Placeholder("https://github.com/owner/repo").Height(appControlHeight).FontSize(12).Background(t.Background).FillWidth().Label(T("更新/同步仓库"))
+				singleLineInput(c, &a.prefs.UpdateRepo).Placeholder("https://github.com/owner/repo").Background(t.Background).FillWidth().Label(T("更新/同步仓库"))
 			})
 			settingsGrid(c, func() {
 				settingsField(c, T("上次集合"), func() {
-					ui.TextInput(c, &a.prefs.LastCollection).Placeholder(T("上次打开的集合")).Height(appControlHeight).FontSize(12).Background(t.Background).FillWidth().Label(T("上次集合"))
+					singleLineInput(c, &a.prefs.LastCollection).Placeholder(T("上次打开的集合")).Background(t.Background).FillWidth().Label(T("上次集合"))
 				})
 			}, func() {
 				settingsField(c, T("活动集合序号"), func() {
 					active := float64(a.prefs.ActiveCollection)
-					if ui.NumberInput(c, &active, 0, 20, 1).Height(appControlHeight).FontSize(12).Label(T("活动集合序号")).Changed() {
+					a.numberStepper(c, "settings-activecol", &active, 0, 20, 1, func() {
 						a.prefs.ActiveCollection = int(active)
-					}
+					})
 				})
 			})
 			settingsField(c, T("最近集合"), func() {
 				recent := strings.Join(a.prefs.RecentCollections, "; ")
-				if ui.TextInput(c, &recent).Placeholder(T("集合路径，分号分隔")).Height(appControlHeight).FontSize(12).Background(t.Background).FillWidth().Label(T("最近集合")).Changed() {
+				if singleLineInput(c, &recent).Placeholder(T("集合路径，分号分隔")).Background(t.Background).FillWidth().Label(T("最近集合")).Changed() {
 					a.prefs.RecentCollections = splitList(recent)
 				}
 			})
@@ -309,61 +309,6 @@ func (a *app) settingsSync(c *ui.Context) {
 			}
 			settingsNote(c, T("同步面板也在状态栏「同步状态」；绑定信息写在各集合目录的 .sync.json。"))
 		})
-	})
-}
-
-func (a *app) settingsMCP(c *ui.Context) {
-	t := c.Theme()
-	settingsStack(c, func() {
-		settingsPage(c, "MCP", T("服务开关、访问控制与工具过滤"))
-
-		settingsGroup(c, T("服务"), func() {
-			settingsGrid(c, func() {
-				settingsField(c, T("启用 MCP"), func() {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Switch(c, &a.prefs.MCPEnabled).Label(T("启用 MCP"))
-						ui.Text(c, T("启用本地工具服务")).FontSize(11).TextColor(t.TextMuted)
-					})
-				})
-			}, func() {
-				settingsField(c, T("MCP 地址"), func() {
-					ui.TextInput(c, &a.prefs.MCPAddr).Placeholder("127.0.0.1:3010").Height(appControlHeight).FontSize(12).Background(t.Background).FillWidth().Label(T("MCP 地址"))
-				})
-			})
-			settingsGrid(c, func() {
-				ui.Checkbox(c, &a.prefs.MCPReadOnly, T("只读模式"))
-			}, func() {
-				ui.Checkbox(c, &a.prefs.MCPConsentDisabled, T("关闭授权确认"))
-			})
-		})
-
-		settingsGroup(c, T("令牌与访问"), func() {
-			settingsGrid(c, func() {
-				settingsField(c, T("MCP 令牌"), func() {
-					ui.TextInput(c, &a.prefs.MCPToken).Placeholder(T("访问令牌")).Height(appControlHeight).FontSize(12).Background(t.Background).FillWidth().Label(T("MCP 令牌"))
-				})
-				settingsField(c, T("MCP 分组"), func() {
-					groups := strings.Join(a.prefs.MCPGroups, ", ")
-					if ui.TextInput(c, &groups).Placeholder(T("工具分组，逗号分隔")).Height(appControlHeight).FontSize(12).Background(t.Background).FillWidth().Label(T("MCP 分组")).Changed() {
-						a.prefs.MCPGroups = splitList(groups)
-					}
-				})
-			}, func() {
-				settingsField(c, T("MCP 允许来源"), func() {
-					origins := strings.Join(a.prefs.MCPAllowOrigins, ", ")
-					if ui.TextInput(c, &origins).Placeholder(T("允许来源，逗号分隔")).Height(appControlHeight).FontSize(12).Background(t.Background).FillWidth().Label(T("MCP 允许来源")).Changed() {
-						a.prefs.MCPAllowOrigins = splitList(origins)
-					}
-				})
-				settingsField(c, T("MCP 允许工具"), func() {
-					allow := strings.Join(a.prefs.MCPAllow, ", ")
-					if ui.TextInput(c, &allow).Placeholder(T("允许工具，逗号分隔")).Height(appControlHeight).FontSize(12).Background(t.Background).FillWidth().Label(T("MCP 允许工具")).Changed() {
-						a.prefs.MCPAllow = splitList(allow)
-					}
-				})
-			})
-		})
-		settingsNote(c, T("工具服务本体在 O 系列接入；这里先保存设置。"))
 	})
 }
 

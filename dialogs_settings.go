@@ -24,11 +24,13 @@ import (
 // parent and a tall dialog simply grows past the window, drawing its footer
 // over the status bar. A concrete max height also makes the body's scroll area
 // shrinkable, which is what keeps the buttons on screen.
-// settingsSectionLabels are the six areas, in the order a.settingsSection
-// indexes them.
-var settingsSectionLabels = []string{"外观", "网络", "本地", "同步", "MCP", "关于"}
+// settingsSectionLabels are the five areas, in the order a.settingsSection
+// indexes them. MCP is not one: it has its own panel, opened from the status
+// bar, because everything in it takes effect on the spot rather than on this
+// dialog's 保存.
+var settingsSectionLabels = []string{"外观", "网络", "本地", "同步", "关于"}
 
-// settingsNavIcons are the marks of the six navigation items, in the same order
+// settingsNavIcons are the marks of the five navigation items, in the same order
 // as settingsSectionLabels: the shapes the design draws, stroked in currentColor
 // so they take the item's text color (accent text on the chosen chip).
 var settingsNavIcons = []*ui.SVG{
@@ -36,12 +38,12 @@ var settingsNavIcons = []*ui.SVG{
 	ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>`)),
 	ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></svg>`)),
 	ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>`)),
-	ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h6M7 14h4"/></svg>`)),
 	ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>`)),
 }
 
-// settingsDialog is the six-area shell: appearance, network, local, sync,
-// MCP and about. Every preference the desktop client stores is reachable here.
+// settingsDialog is the five-area shell: appearance, network, local, sync and
+// about. MCP lives in its own panel — its changes apply on the spot, so it has
+// no place in a dialog with a 保存 button.
 //
 // It is its own window, not appModal's: the design draws the settings dialog as
 // a 960x760 landscape window with a 46 DIP title band, a 148 DIP navigation, a
@@ -124,8 +126,6 @@ func (a *app) settingsDialog(c *ui.Context) {
 					a.settingsLocal(c)
 				case 3:
 					a.settingsSync(c)
-				case 4:
-					a.settingsMCP(c)
 				default:
 					a.settingsAbout(c)
 				}

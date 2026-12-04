@@ -97,7 +97,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 		ui.Checkbox(c, &tab.Raw, T("原始正文")).Label(T("原始正文"))
 		if !tab.Raw {
 			fold := []string{T("全部展开"), T("折叠 1 层"), T("折叠 2 层"), T("折叠 3 层")}[tab.jsonDepth]
-			ui.Select(c, &fold, []string{T("全部展开"), T("折叠 1 层"), T("折叠 2 层"), T("折叠 3 层")}).Width(110).Label(T("内容折叠"))
+			ui.Select(c, &fold, []string{T("全部展开"), T("折叠 1 层"), T("折叠 2 层"), T("折叠 3 层")}).Height(appControlHeight).Width(110).Label(T("内容折叠"))
 			for i, label := range []string{T("全部展开"), T("折叠 1 层"), T("折叠 2 层"), T("折叠 3 层")} {
 				if fold == label && tab.jsonDepth != i {
 					tab.jsonDepth = i
@@ -388,7 +388,7 @@ func (a *app) responseExamplesTools(c *ui.Context, tab *tab) {
 			if selected == "" {
 				selected = names[0]
 			}
-			ui.Select(c, &selected, names).Width(180).Label(T("响应示例"))
+			ui.Select(c, &selected, names).Height(appControlHeight).Width(180).Label(T("响应示例"))
 			if selected != tab.exampleName {
 				for _, ex := range examples {
 					if ex.Name == selected {
