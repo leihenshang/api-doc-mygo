@@ -163,7 +163,7 @@ version: 0.1.0
 三个 skill 已按上述方案创建，采用**项目级**而非用户级（用户要求「放项目中，不放系统目录」）：
 
 ```
-api-doc-go/.workbuddy/skills/
+api-doc-mygo/.workbuddy/skills/   ← 2026-12-04 已从仓库根移入本仓库（可随 git 提交）
 ├── ui-to-native-delivery/          # 主 skill（7 阶段编排）
 │   ├── SKILL.md
 │   └── references/  (4 个：phase0 / phase1 / phase3 / phase6)

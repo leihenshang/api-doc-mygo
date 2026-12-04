@@ -113,26 +113,79 @@ if pad := label.X - content.X; pad < 16 || pad > 24 {
   从未测红过的测试等于没有测试
 - 容器断言与相对断言放在同一个 `collectDiffs()`，一键验收才能一并汇总
 
-## 3c. 控件内在高度与高缩放小屏（第三层）
+## 3c. 单行控件高度与文字居中（第三层）
 
-复合控件的子控件最小高不受父级 Height 约束。MyGo 的 `NumberInput` 由 TextInput + 两个 Button 组成，
-默认 14 DIP 字号把 ± 撑到约 34 DIP，`.Height(28)` 无效；同排 Select 只有 30.8 DIP。
-用「同排控件等高」抓，用 `.FontSize(12)` 修（继承到子节点）：
+MyGo 三类录入控件的默认高**各不相同**，同排放一起必然参差：
+
+| 控件 | 默认高来源 | 默认高 |
+|---|---|---|
+| `TextInput` | `Padding(Space(1.5), Space(2.5))`，无 MinHeight | 34.1 |
+| `Select` | Button 样式 + chevron | 39.6 |
+| `NumberInput` 的 −/+ | `Padding(Space(1), Space(2))` | 30.8 |
+
+`NumberInput` 内部是 `Row(AlignItems:Center)` 包着三个子件，**外部 `.Height()` 只作用在那个 Row，
+压不到子控件** —— 这就是"调了 Height 仍不齐"的原因。
+
+**不要靠"让它独占一行、避开参照物"绕过**（旧结论，已废弃）。正确解有两条：
+
+1. **自拼复合控件**：`numberStepper` = 自己的 `Row` + 独立 `TextInput` + 两个 `Button`，
+   每个子件单独设高（要补回范围钳制、步进、小数格式化、上下键，别丢行为）
+2. **抽常量由公式推导**，不要逐个试魔数：
 
 ```go
-// 步进输入框没有 accessible name，用 RoleTextField + Value 定位。
-var numberBox ui.Rect
-for _, ai := range tt.AccessAll() {
-    if ai.Role == ui.RoleTextField && ai.Value == "50" && !ai.Offscreen && ai.Bounds.H > 0 {
-        numberBox = ai.Bounds
-        break
+appControlFrame    = 30.8  // Button/Select 设 Height(appControlHeight) 后的实测外框
+appTextLineHeight  = 19.8  // FontSize(12) 实测行高
+appControlBorder   = 1
+appControlPadY     = (appControlFrame - appTextLineHeight - 2*appControlBorder) / 2  // 4.5
+```
+
+`TextInput` **用对称 padding 撑高，不要用 Height**：Height 是内容高语义，文字从 padding-top 起排，
+剩余空间全落到下方。实测 `Height(28)` 墨迹偏 **+4.2 DIP**，对称 padding 只偏 **+0.2**。
+`Select` / `Button` 则相反，只认 `Height(appControlHeight)`。
+
+### 断言必须分两层：高度 + 墨迹居中
+
+**只测高度会漏**：`ui.TextInput(...).Height(appControlHeight)` 的外框**凑巧也是 30.8**，
+与正确写法高度完全一样，肉眼只能看出文字偏。所以两条都要写：
+
+```go
+// ① 高度落在统一口径附近
+for _, c := range rowCtrls { // 本行所有 TextField / PopUpButton（成对场景再加 Button）
+    if d := c.h - appControlFrame; d > 2.5 || d < -2.5 {
+        add("[控件] %q 高 %.1f，应约 %.1f —— 没走统一 helper / 写了 Height 字面量", c.name, c.h, appControlFrame)
     }
 }
-sel, ok := accessRect(tt, ui.RolePopUpButton, "界面缩放")
-if ok && absF(numberBox.H-sel.H) > 4 {
-    diffs = append(diffs, fmt.Sprintf("数字框高 %.1f≠下拉框 %.1f——需 .FontSize(12)", numberBox.H, sel.H))
+
+// ② 文字真的居中：扫描框内深色墨迹的上下沿，中心与外框中心比较
+func ctrlInkOffset(img *image.RGBA, r ui.Rect) (float32, bool) {
+    top, bot := -1, -1
+    for y := int(r.Y) + 3; y < int(r.Y+r.H)-2; y++ {
+        dark := 0
+        for x := int(r.X) + 4; x < int(r.X+r.W)-4; x++ { // 避开边框像素
+            cr, cg, cb := visColorAt(img, float32(x), float32(y))
+            if int(cr)+int(cg)+int(cb) < 480 { dark++ }  // 深色文字；边框 #d9d9de 不会被算进来
+        }
+        if dark >= 2 { if top < 0 { top = y }; bot = y }
+    }
+    if top < 0 { return 0, false } // 空输入框没有墨迹，跳过而不是报错
+    return float32(top+bot)/2 - (r.Y + r.H/2), true
+}
+if off, ok := ctrlInkOffset(img, field.Bounds); ok && (off > 2.5 || off < -2.5) {
+    add("[控件] %q 文字没垂直居中（偏移 %+.1f）—— 多是 Height() 硬压、没配对称 padding", name, off)
 }
 ```
+
+**扫描带别写死绝对 Y**。标题区从一行改两行、内容整体下移 28 DIP，写死的 `Y=150..215`
+就把控件排除在外，产生假红（本项目实测栽过）。用**锚点控件**定位：
+
+```go
+type scene struct{ anchor string; above, below float32 }
+// 运行时先找锚点的 Y，再解算 [y-above, y+below]
+```
+
+**例外要显式豁免**：表格内紧凑单元格（`Height(26)` + `FontSize(11.5)`）、轻量文本行、
+多行 `TextArea`、代码高亮编辑器（其 a11y bounds 是**内部文本区**，不是外框，不能拿统一高度要求它）。
+豁免写在场景定义的 `skip` 列表里，别用"高度小于某值就跳过"这种隐式规则。
 
 高缩放小屏场景（窗口高不足，容器被框架压缩）单独一个测试，不要求一屏可见，只要求不越界 + 可滚动到达：
 
@@ -206,9 +259,11 @@ if ok {
 **两个必记的坑**：
 
 1. **定位本体**：`tt.Access(name)` 命中 RoleText 标签导致白底假阴性；用 `(role, name)`。
-2. **别测框架改不动的属性**：实测 NumberInput 内部 `coreTextInput` 强画 `t.Surface`，
-   外层 `.Background()` 无效——把它纳入白底门禁会"改对了仍红"。这类在文档标注框架限制、
-   要求人工自查，不写断言。同理"宽度≥N"依赖外层 Grow，换行只需判垂直不重叠。
+2. **先问"是框架改不动，还是我们没绕开"**：实测 `NumberInput` 内部 `coreTextInput` 强画
+   `t.Surface`，外层 `.Background()` 无效——但**换掉这个复合控件、自己拼 Row 就绕开了**，
+   不必写进"框架限制免测清单"。真正该免测的是框架内部不可替换的东西（如依赖外层 Grow 的宽度）。
+   判定顺序：① 能否换成自拼 → ② 不能才标框架限制 + 人工自查。
+   本项目已按此把 `NumberInput` 全部换成 `numberStepper`，白底与高度都能测了。
 
 ## 4. 像素基线（P1，最后做）
 

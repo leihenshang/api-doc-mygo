@@ -79,10 +79,11 @@
 8. **小窗钳制是预期行为**：window DIP 高度不足 760 时（1080P@150% ≈1280×720、1366×768 笔电），面板高被 MyGo 压到 640–728，
    宽仍为 960，宽高比会升到 1.33–1.50。"一屏可见"只在 ≥1120×760 的窗口保证；小窗必须**可滚动到达**，不能越界、不能丢按钮。
    几何测试用 `TestSettingsGeometrySmallScreen`（1280×720，zoom 1.1/1.25）锁定这一档。
-9. **输入框文字 12 DIP，且 `NumberInput` 必须显式写 `.FontSize(12)`**：MyGo 的 `NumberInput` 是 `TextInput + 两个 Button`，
-   内部控件的默认 14 DIP 字号把 ± 按钮撑到约 34 DIP 最小高，`.Height(28)` 压不住；实测同排下拉框 30.8 DIP，
-   数字框 37.4 DIP（截图里"50"/"10"两个框明显高一截）。`.FontSize(12)` 会继承到内部输入框与按钮，
-   实测降到与下拉框同级（差 ≤4 DIP）。6 处 `ui.NumberInput(...)` 全部要加；建议 TextInput/Select/Segmented 也统一 `.FontSize(12)`，与设计稿 `.inp/.sel/.step input{font-size:12px}` 一致。
+9. **输入框统一 12 DIP 字号；数字框已弃用 `NumberInput`**（本条为历史记录，结论已被取代）：
+   当时靠 `NumberInput` + `.FontSize(12)` 把数字框勉强压到与下拉同级（差 ≤4 DIP）。
+   **现在 6 处数字框全部改成 `a.numberStepper(...)`（`ui_stepper.go`）自拼，实测三者全 30.8、文字居中**；
+   单行输入框统一走 `singleLineInput(c, &v)`。**不要再照本条写法加 `.FontSize(12)` 去压 `NumberInput`**——
+   正确口径见 README §4.1。
 
 **对应测试**：`dialogs_settings_geometry_test.go` 的 ⓪ 容器断言块，当前实测 9 项红（desktop 4 / wide 5）：
 弹窗宽 792（期望 960±34）、内容左/上 padding 0（期望 20/16）、内容距弹窗左缘 212（期望 168±10）、
@@ -209,7 +210,10 @@ ui.Row(c).Gap(18).Children(func() {
 ```go
 ui.Column(c).Gap(4).Children(func() {
     ui.Text(c, T("默认超时")).FontSize(11).TextColor(t.TextMuted)
-    ui.NumberInput(c, &timeout, 0, 300, 1)  // 单位"秒"用同行 Text 补充
+    timeout := float64(a.prefs.TimeoutSec)
+    a.numberStepper(c, "settings-timeout", &timeout, 0, 300, 1, func() {
+        a.prefs.TimeoutSec = int(timeout)
+    }) // 单位"秒"用同行 Text 补充
 })
 ```
 
@@ -227,14 +231,14 @@ ui.Column(c).Gap(4).Children(func() {
    一旦给容器加 `.Background(t.Background)`，轨道与选中块都变 `#ffffff`，**选中态对比度归零**。
    实测原生横向分布：选中块 `x=4..49 #ffffff`、未选轨道 `x=52..397 #f4f4f5`；加白底后整条 `#ffffff`。
    → **Segmented 保留框架原生灰轨道，不加任何 Background**（已实施：`dialogs.go` 两处 `ui.Segmented` 删掉 `.Background(t.Background)`）。HTML 基准 `.seg` 已同步订正为灰轨道 + 白选中块 + 蓝字。
-2. **NumberInput 白底是框架限制**：内部 `coreTextInput` 强画 `t.Surface`（`ui/number.go:coreNumberInput`），
-   外层 `.Background()` 改不动内部 TextField（实测加后仍 `#f4f4f5`）。不要反复尝试，保留框架灰底；
-   视觉契约测试**不检查数字框白底**（避免"改对了仍红"）。
-3. **NumberInput 高度不齐是结构差异，不是字号问题**：设计稿 `.step` 是**一整条 30px 单边框容器**，
-   而 MyGo `NumberInput` 是 Row 里 **3 个独立控件**（TextField + 两个 Button），各带自己的边框/内边距。
-   实测当前设置页：`Select=30.8`、内 TextField=`34.1`（高 3.3）、`±按钮=30.8/29.7`，且三者基线不齐。
-   `.Height(28)` 只压外层 Row，压不住子控件；`FontSize(10)` 能让 TextField=28，但 ± 按钮仍矮 3~4 DIP。
-   → **靠调参数无法让三者与下拉框同时等高**，需换布局策略（见 §3.6）。
+2. **`NumberInput` 白底原本改不动，现已绕开**（历史记录）：框架内部 `coreTextInput` 强画 `t.Surface`，
+   外层 `.Background()` 无效。**换成 `numberStepper` 自拼后就是我们自己的 TextInput，白底可以正常设**，
+   所以"数字框不检查白底"这条豁免已经取消。
+3. **`NumberInput` 高度不齐的根因与解法**（历史记录 + 现结论）：设计稿 `.step` 是一整条单边框容器，
+   而 `NumberInput` 是 Row 里 3 个独立控件，`.Height()` 只压外层 Row。当时实测
+   `Select=30.8 / 内 TextField=34.1 / ±按钮=30.8、29.7`，调参调不齐，只能换布局（§3.6 方案 A）。
+   → **现已按 §3.6 方案 B 自拼解决**：`numberStepper` 里三者各自设高，实测全部 30.8、基线一致。
+   新页面直接用 B，不必再为"消除参照物"拆行。
    不要为白底硬编码 `#fff` 色值——那会破坏深色主题切换。
 
 | mock 元素 | MyGo API | 备注 |
@@ -271,7 +275,7 @@ ui.Column(c).Gap(4).Children(func() {
 |---|---|---|---|
 | **A（已落地）** | **保持两列网格不增高**，把「响应读取上限」数字框换到第二行左列（同行右侧是灰色「当前字体」说明文字），第一行左/右改为「Markdown 下拉」+「PDF 字体输入框」两个等高白底控件 | 数字框不再与白底录入框同水平带，高度差失去参照物；总高度不变，首页仍一屏可见 | 只交换字段位置，零回归风险 |
 | **A′（试过，已否决）** | 把「文档与响应」整组改成单列、每个控件独占一行 | 同样消除参照物 | ❌ 实测 1120×760 下把「PDF 导出字体」挤到窗口底部、标签裁切、输入框看不见——**几何门禁只查首末字段没抓到，靠截图才发现** |
-| **B（治本，改动大）** | 弃用 `ui.NumberInput`，用 `ui.TextInput` + 两个 `ui.Button` 在**一个带边框的 Row** 里手搓一个 30px 步进器 | 完全对齐设计稿 `.step` 单边框容器，白底、等高、基线齐 | 需自己处理数值解析/边界/± 逻辑，6 处都要改，且要补单测 |
+| **B（治本，已落地）** | 弃用 `ui.NumberInput`，用 `ui.TextInput` + 两个 `ui.Button` 在 **Row** 里自拼步进器（`ui_stepper.go` 的 `numberStepper`） | 完全对齐设计稿：白底、等高、基线齐（实测三者全 30.8、文字墨迹居中） | 需自己处理数值解析/边界/± 逻辑，6 处都已改，行为已补回 |
 | **C（不推荐）** | 继续调 `.FontSize()` / `.Height()` 想压齐 | ❌ 实测无效：FontSize(10) 下 TextField=28 但 ± 按钮=25/24，仍差 3~4 DIP，且数字字比下拉框小 | 白费功夫，还可能引入"数字变小"的新不协调 |
 
 **定稿决策**：采用 **A**（已实施于 `dialogs.go` 的 `settingsAppearance`，HTML 基准 `settings-page.html` 同步为相同四格布局）。
@@ -279,7 +283,9 @@ ui.Column(c).Gap(4).Children(func() {
 `[等高布局]` 断言（数字框不得与 Markdown 下拉同一水平带）防止回退。
 落地后实测：`Markdown` Y=563.6 / `PDF 字体` Y=563.6（同行等高）、`响应读取上限` Y=628.5（下一行），
 1120×760 与 1440×900 下底部状态行与保存/完成按钮均完整可见。
-若将来确实追求像素级等高，再单独排期做 B（届时须同时补语义/几何/视觉三层断言）。
+**后续已实施 B**：`numberStepper` 自拼后 6 处数字框全部换成它，等高与文字居中都已达标，
+`ui_controls_test.go` 的 `TestControlHeights` 覆盖这三项。A 的布局（独占一行）保留现状但不再是必需——
+新页面直接用 B，不必为"消除参照物"再拆行。
 
 > **教训**：改布局不能只信断言——几何门禁只校验首末字段在窗口内，中间字段被挤出视口时不会报红。
 > 任何改变纵向排布的改动，都必须导出 native 渲染截图人工确认一屏可见。
@@ -313,12 +319,12 @@ ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 | 显示 | 语言 | Segmented 中文/English | `uiLang` |
 | 显示 | 外观 | Segmented 跟随系统/浅色/深色 | `a.themeSource` |
 | 显示 | 界面缩放 | Select | `a.zoom`，100/125/150/200% |
-| 分栏与窗口 | 文档分屏比例 | NumberInput 10–90 | `a.prefs.DocSplit`，单位 % |
+| 分栏与窗口 | 文档分屏比例 | `numberStepper` 10–90 | `a.prefs.DocSplit`，单位 % |
 | 分栏与窗口 | 启动时窗口化 | Checkbox | `a.prefs.StartWindowed` |
 | 分栏与窗口 | 关闭到托盘 | Checkbox | `a.prefs.CloseToTray` |
 | 分栏与窗口 | 编辑器行号 | Checkbox | `a.lineNumbers` |
 | 文档与响应 | Markdown 默认模式 | Select | `a.prefs.MdEditorMode`，rich/source/preview/split |
-| 文档与响应 | 响应读取上限 | NumberInput 1–200 | `a.prefs.MaxResponseMiB`，单位 MB |
+| 文档与响应 | 响应读取上限 | `numberStepper` 1–200 | `a.prefs.MaxResponseMiB`，单位 MB |
 | 文档与响应 | PDF 导出字体(.ttf) | TextInput | `a.prefs.PDFFont`，状态行显示 `findPDFFont` 结果 |
 | ~~顶栏~~ | ~~融合/系统标题栏~~ | — | **整段删除** |
 | ~~分栏与窗口~~ | ~~左右分栏 / 地址栏变量高亮~~ | — | **两项删除** |
@@ -326,7 +332,7 @@ ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 ### 网络（副标题：代理、超时与客户端证书）
 | 分组 | 字段 | 控件 | 绑定/范围 |
 |---|---|---|---|
-| 连接 | 默认超时 | NumberInput 0–300 秒 | `a.prefs.TimeoutSec` |
+| 连接 | 默认超时 | `numberStepper` 0–300 秒 | `a.prefs.TimeoutSec` |
 | 连接 | 代理 | TextInput | `a.prefs.Proxy` |
 | mTLS 与请求行为 | mTLS 证书 | TextInput | `a.prefs.ClientCert` |
 | mTLS 与请求行为 | mTLS 私钥 | TextInput | `a.prefs.ClientKey` |
@@ -339,9 +345,9 @@ ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 | 分组 | 字段 | 控件 | 绑定/范围 |
 |---|---|---|---|
 | 保存与集合 | 自动保存开关 | Switch | 对应 prefs |
-| 保存与集合 | 自动保存间隔 | NumberInput 1–600 秒 | `a.prefs.AutoSaveSec` |
+| 保存与集合 | 自动保存间隔 | `numberStepper` 1–600 秒 | `a.prefs.AutoSaveSec` |
 | 保存与集合 | 默认集合根 | TextInput | `a.prefs.CollectionRoot` |
-| 保存与集合 | 集合排序模式 | NumberInput 0–5 | `a.prefs.SortMode` |
+| 保存与集合 | 集合排序模式 | `numberStepper` 0–5 | `a.prefs.SortMode` |
 | Mock 服务（状态：运行中） | Mock 开关 | Switch | `a.prefs.MockEnabled` |
 | Mock 服务 | Mock 地址 | TextInput | `a.prefs.MockAddr` 默认 `127.0.0.1:2027` |
 | Mock 服务 | 操作 | 按钮：停止 Mock / 托盘：开 / 快捷键 | 现有 data-act |
@@ -352,7 +358,7 @@ ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 |---|---|---|---|
 | 仓库与集合 | 更新/同步仓库 | TextInput | `a.prefs.UpdateRepo` |
 | 仓库与集合 | 上次集合 | TextInput | `a.prefs.LastCollection` |
-| 仓库与集合 | 活动集合序号 | NumberInput 0–20 | `a.prefs.ActiveCollection` |
+| 仓库与集合 | 活动集合序号 | `numberStepper` 0–20 | `a.prefs.ActiveCollection` |
 | 仓库与集合 | 最近集合 | TextInput（分号分隔） | `a.prefs.RecentCollections` |
 | 绑定状态 | 状态条 | 当前根未绑定同步项目 | 只读，红/灰点 |
 | 绑定状态 | 操作 | 按钮：打开同步面板 / 重建索引 | 现有 data-act |
@@ -456,7 +462,7 @@ func (a *app) settingsAppearance(c *ui.Context) {
     ui.Spacer(c)
     settingsGroup(c, "分栏与窗口", func() {
         // 文档分屏比例独占一整行（FillWidth，不要让输入框只占左半列）
-        settingsField(c, T("文档分屏比例"), func() { /* NumberInput 白底 */ })
+        settingsField(c, T("文档分屏比例"), func() { /* 自拼步进器，白底/等高都可控 */ })
         // 三个勾选另起一行、两列排布；勾选区本身无底色/无边框
         settingsCheckRow(c,
             func() { ui.Checkbox(c, &a.prefs.StartWindowed, T("启动时窗口化")) },
@@ -483,7 +489,8 @@ func (a *app) settingsAppearance(c *ui.Context) {
 - [ ] **【P0-0】弹窗 960×760 横宽**（不是 720 竖长条）；顶栏 60.8 / 导航 148 / 底栏 71.4 DIP；内容区 `Padding(16,20)` 且无固定 Height
 - [ ] **【P0-0】`SETTINGS_GEOMETRY_REPORT=1` 报告中 9 项 `[容器]` 差距全部归零**
 - [ ] **【P0-0】缩放补偿只包容器尺寸（frame），字号/控件高不包**；1280×720 下按钮导航不越界、末尾字段可滚动到
-- [ ] **【P0-0】6 个 `NumberInput` 均带 `.FontSize(12)`**，几何报告中"数字输入框高…同排下拉框…"归零
+- [x] **【P0-0】6 个数字框改为 `a.numberStepper(...)` 自拼**，与下拉同高（30.8）且文字居中；
+      `CTRLUI_GEOM_ENFORCE=1 go test . -run '^TestControlHeights$'` 归零
 - [ ] 六个分区可切换；左导航选中态为蓝底白字，导航与内容间有竖线，导航无灰底色块
 - [ ] 顶栏只有 `设置`（13.5 DIP），无横线、无 ×；底栏只有「保存」「完成」，无横线、无状态文字
 - [ ] 每分区顶部有标题 + 副标题；内部分组标题为「浅灰蓝底条 + 蓝竖条 + 14 DIP 加粗字」（底色 `#eef2f8` / 深色 `#242b3a`），无分隔线
@@ -547,7 +554,7 @@ func (a *app) settingsAppearance(c *ui.Context) {
     换行用"输入框与勾选垂直带不重叠"。反向验证：当前实现报 14 项、模拟改后全绿。
     **教训：①颜色断言要采样真控件节点**——每个控件有两个可访问节点（RoleText 标签 H≈18.7 与控件本体
     H≈30.8），按名字 `Access()` 会命中标签导致假阳性，必须用 `(role, name)` 定位本体；
-    **②不要为框架改不动的属性写死断言**——实测 `NumberInput` 内部强画 `t.Surface`，外层 `.Background()`
+    **②先判"是框架改不动还是没绕开"**（`NumberInput` 已换自拼，可绕开）——实测其内部强画 `t.Surface`，外层 `.Background()`
     无效，把它纳入白底门禁会造成"改对了仍红"，故只测可改的 Select；
     **③断言要落在语义本质**（换行=垂直不重叠），不锁"输入框宽≥200"这类依赖外层 Grow 的实现细节。
 13. 3 处视觉差异实施后，第五轮真机截图又暴露 2 个新问题：
@@ -562,8 +569,10 @@ func (a *app) settingsAppearance(c *ui.Context) {
       基线也不齐）。结构性根因：设计稿 `.step` 是单边框 30px 容器，MyGo `NumberInput` 是
       Row 里 3 个独立带边框子控件，`.Height()` 只压外层。实测 `FontSize(10/11/12/13)` 均无法让
       三者同时等高。**换行解决不了高度问题**（换行只改位置，不改控件内部结构）。
-      定稿采用 §3.6 方案 A：数字框独占一行、不与其它录入控件并排，消除"矮一截的参照物"。
-      若日后追求像素级等高，走方案 B（手搓单边框步进器），须同时补三层断言。
+      当时定稿采用 §3.6 方案 A：数字框独占一行、不与其它录入控件并排，消除"矮一截的参照物"。
+      **后续已改用方案 B 并落地**：`ui_stepper.go` 的 `numberStepper` 用 Row + 独立输入框 + 两个按钮
+      自拼，三者实测全 30.8、中心线完全一致（输入框高度靠 `appControlPadY` 对称 padding，
+      见 README §4.1）。**方案 A 只是绕开问题、会让页面变高，新页面不要再照它做。**
 14. 第七轮设计方要求：**顶栏「设置」标题缩小 25%（18 → 13.5 DIP）、上下栏各增高 15%（46 → 52.9、54 → 62.1 DIP）**。
    目的是让标题退为"标签"、两条栏读起来更像独立的栏而非贴着内容。三个值已抽到 `ui_metrics.go`
    的 `appSettingsTitleSize / appSettingsTitleBar / appSettingsFooter`，`bodyH` 公式改为引用常量，
