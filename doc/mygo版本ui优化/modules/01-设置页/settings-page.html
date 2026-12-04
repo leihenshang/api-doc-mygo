@@ -20,8 +20,8 @@
   body{margin:0;background:var(--bg);font-family:var(--sans);font-size:12.5px;color:var(--ink);line-height:1.45;-webkit-font-smoothing:antialiased;display:flex;align-items:center;justify-content:center;padding:16px}
 
   .win{width:960px;max-width:100%;height:min(760px,calc(100vh - 32px));background:var(--panel);border-radius:12px;box-shadow:0 18px 50px rgba(20,28,45,.18),0 2px 8px rgba(20,28,45,.08);display:flex;flex-direction:column;overflow:hidden}
-  .titlebar{height:46px;flex:0 0 46px;display:flex;align-items:center;gap:9px;padding:0 14px}
-  .titlebar .t{font-size:18px;font-weight:600;color:var(--ink)}
+  .titlebar{height:60.8px;flex:0 0 60.8px;display:flex;align-items:center;gap:9px;padding:0 14px}
+  .titlebar .t{font-size:13.5px;font-weight:600;color:var(--ink)}
 
   .body{flex:1;display:flex;min-height:0}
   .nav{width:148px;flex:0 0 148px;border-right:1px solid var(--line);padding:12px 8px}
@@ -39,26 +39,31 @@
   .page-head h2{margin:0;font-size:16px;font-weight:650;letter-spacing:-.01em}
   .page-head p{margin:2px 0 0;font-size:11.5px;color:var(--ink-3)}
 
-  /* 分组：无底色，标题放大 + 蓝竖条，靠字号与留白建立层级 */
-  .group{border:0;border-radius:0;margin-bottom:14px;padding-bottom:0;background:transparent}
+  /* 分组：标题条浅灰蓝底 + 蓝竖条，靠底色与字号共同建立层级。
+     注意：底色是必备层级信号，不能只留竖条（native 实现曾丢失底色导致层级变弱）。 */
+  .group{border:0;border-radius:0;margin-bottom:10px;padding-bottom:0;background:transparent}
   .group:last-child{margin-bottom:0}
-  .group>h3{margin:0 0 12px;padding:2px 0;background:transparent;border-radius:0;font-size:14px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:8px;letter-spacing:.01em}
-  .group>h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--brand)}
+  .group>h3{margin:0 0 10px;padding:5px 10px;background:#eef2f8;border-radius:var(--r-sm);font-size:14px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:8px;letter-spacing:.01em}
+  .group>h3::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--brand);flex:0 0 3px}
   .group>h3 small{margin-left:auto;font-weight:400;color:var(--ink-3);font-size:10.5px}
-  .gbody{padding:0 10px 2px}
+  .gbody{padding:0 2px 2px}
 
   /* 两列紧凑字段网格 */
   .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px}
   .field{min-width:0}
   .field.span2{grid-column:1 / -1}
-  .field>label{display:block;font-size:11px;color:var(--ink-3);margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .field>label{display:block;font-size:11px;color:var(--ink-3);margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ctl{display:flex;align-items:center;gap:6px;min-width:0}
   .hint{font-size:10.5px;color:var(--ink-3);margin-top:4px;line-height:1.5}
 
-  .seg{display:inline-flex;background:var(--soft-2);border:1px solid var(--line);padding:2px;border-radius:8px;gap:2px;max-width:100%;overflow:auto}
+  /* 分段控件是「选择器」不是录入框，白底只适用于 .sel/.inp/.step。
+     MyGo Segmented 的选中态 = 灰轨道(#f4f4f5) + 白选中块 + 阴影；把轨道也改白会让选中/未选中
+     都变纯白、对比度归零（实测：轨道与选中块都 #ffffff）。因此这里必须保留灰轨道。
+     选中块用白底 + 蓝字 + 细阴影，与 MyGo 原生一致；绝不可给 .seg 容器加白底。 */
+  .seg{display:inline-flex;background:var(--soft-2);border:1px solid var(--line-2);padding:2px;border-radius:8px;gap:2px;max-width:100%;overflow:auto}
   .seg button{border:0;background:transparent;color:var(--ink-2);font-size:12px;padding:5px 11px;border-radius:6px;cursor:pointer;font-family:inherit;white-space:nowrap}
-  .seg button:hover{color:var(--ink)}
-  .seg button.active{background:#fff;color:var(--brand);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+  .seg button:hover{color:var(--ink);background:var(--soft)}
+  .seg button.active{background:#fff;color:var(--brand);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 
   select.sel{appearance:none;width:100%;background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a9099' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center;border:1px solid var(--line-2);border-radius:var(--r-sm);padding:6px 26px 6px 9px;font-size:12px;color:var(--ink);font-family:inherit;cursor:pointer;height:30px}
   select.sel:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
@@ -68,14 +73,15 @@
   .inp.mono{font-family:var(--mono);font-size:11.5px}
 
   .step{display:inline-flex;height:30px;border:1px solid var(--line-2);border-radius:var(--r-sm);overflow:hidden;background:#fff}
-  .step button{width:26px;border:0;background:var(--soft);color:var(--ink-2);font-size:14px;cursor:pointer;font-family:inherit}
-  .step button:hover{background:#e8ebf0;color:var(--brand)}
+  .step button{width:26px;border:0;background:#fff;color:var(--ink-2);font-size:14px;cursor:pointer;font-family:inherit}
+  .step button:hover{background:var(--brand-soft);color:var(--brand)}
   .step button:disabled{color:#c8ccd2;cursor:not-allowed;background:#fff}
-  .step input{width:52px;border:0;text-align:center;font-size:12px;color:var(--ink);font-family:inherit;-moz-appearance:textfield}
+  .step input{width:52px;border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);text-align:center;font-size:12px;color:var(--ink);font-family:inherit;-moz-appearance:textfield;background:#fff}
   .step input::-webkit-inner-spin-button,.step input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
   .unit{font-size:11px;color:var(--ink-3)}
 
-  .checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 18px}
+  /* 勾选区另起一行即可：只留行间距，绝不加底色块（底色只属于分组标题） */
+  .checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 18px;margin-top:10px}
   .check{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;min-width:0}
   .box{width:15px;height:15px;flex:0 0 15px;border:1px solid var(--line-2);border-radius:4px;background:#fff;display:grid;place-items:center;transition:.12s}
   .box svg{width:10px;height:10px;stroke:#fff;stroke-width:2.4;fill:none;opacity:0}
@@ -103,7 +109,7 @@
   .btn.pri{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
   .btn.pri:hover{background:var(--brand-hover)}
 
-  .foot{height:54px;flex:0 0 54px;display:flex;align-items:center;padding:0 18px;gap:10px}
+  .foot{height:71.4px;flex:0 0 71.4px;display:flex;align-items:center;padding:0 18px;gap:10px}
   .foot .right{margin-left:auto;display:flex;gap:8px}
   .foot .btn{height:32px;padding:0 18px;font-size:12px}
 
@@ -169,9 +175,9 @@
           <h3>分栏与窗口</h3>
           <div class="gbody">
             <div class="grid">
-              <div class="field"><label>文档分屏比例</label><div class="ctl"><div class="step"><button class="mi">−</button><input type="number" min="10" max="90" step="1" value="50"><button class="pl">+</button></div><span class="unit">%</span></div></div>
+              <div class="field span2"><label>文档分屏比例</label><div class="ctl"><div class="step"><button class="mi">−</button><input type="number" min="10" max="90" step="1" value="50"><button class="pl">+</button></div><span class="unit">%</span></div></div>
             </div>
-            <div class="checks" style="margin-top:10px">
+            <div class="checks">
               <div class="check" data-check><span class="box"><svg viewBox="0 0 16 16"><path d="M3 8l3.5 3.5L13 5"/></svg></span><span class="lb">启动时窗口化</span></div>
               <div class="check" data-check><span class="box"><svg viewBox="0 0 16 16"><path d="M3 8l3.5 3.5L13 5"/></svg></span><span class="lb">关闭到托盘</span></div>
               <div class="check" data-check><span class="box"><svg viewBox="0 0 16 16"><path d="M3 8l3.5 3.5L13 5"/></svg></span><span class="lb">编辑器行号</span></div>
@@ -182,10 +188,15 @@
         <div class="group">
           <h3>文档与响应</h3>
           <div class="gbody">
+            <!-- 等高布局：第一行两个白底录入框（下拉 + 文本框）并排；
+                 第二行数字步进独占左列、右侧只放灰色说明文字。
+                 native 的 NumberInput 是 3 个独立带边框子控件、比下拉高约 3 DIP，
+                 与下拉并排会读出"矮一截"，故须分行（规格 §3.6 方案 A）。 -->
             <div class="grid">
               <div class="field"><label>Markdown 默认模式</label><div class="ctl"><select class="sel"><option value="rich" selected>rich</option><option value="source">source</option><option value="preview">preview</option><option value="split">split</option></select></div></div>
+              <div class="field"><label>PDF 导出字体（.ttf）</label><div class="ctl"><input class="inp mono" placeholder="留空自动查找系统中文字体"></div></div>
               <div class="field"><label>响应读取上限</label><div class="ctl"><div class="step"><button class="mi">−</button><input type="number" min="1" max="200" step="1" value="10"><button class="pl">+</button></div><span class="unit">MB</span></div></div>
-              <div class="field span2"><label>PDF 导出字体（.ttf）</label><div class="ctl"><input class="inp mono" placeholder="留空自动查找系统中文字体"></div><div class="hint">两项立即生效；默认模式只影响新打开的文档。</div></div>
+              <div class="field"><label>&nbsp;</label><div class="hint">两项立即生效；默认模式只影响新打开的文档。</div></div>
             </div>
             <div class="status"><span class="d"></span><span>当前字体</span><code>/usr/share/fonts/fonts-gb/GB_ST_GB18030.ttf</code></div>
           </div>
@@ -209,7 +220,7 @@
               <div class="field"><label>mTLS 证书</label><div class="ctl"><input class="inp mono" placeholder="客户端证书路径"></div></div>
               <div class="field"><label>mTLS 私钥</label><div class="ctl"><input class="inp mono" placeholder="客户端私钥路径"></div></div>
             </div>
-            <div class="checks" style="margin-top:10px">
+            <div class="checks">
               <div class="check" data-check><span class="box"><svg viewBox="0 0 16 16"><path d="M3 8l3.5 3.5L13 5"/></svg></span><span class="lb">不跟随重定向</span></div>
               <div class="check" data-check><span class="box"><svg viewBox="0 0 16 16"><path d="M3 8l3.5 3.5L13 5"/></svg></span><span class="lb">忽略证书校验</span></div>
               <div class="check" data-check><span class="box"><svg viewBox="0 0 16 16"><path d="M3 8l3.5 3.5L13 5"/></svg></span><span class="lb">不持久化 Cookie</span></div>
@@ -279,7 +290,7 @@
               <div class="field"><label>启用 MCP</label><div class="ctl"><button class="sw" data-sw aria-label="启用 MCP"></button><span style="font-size:11px;color:var(--ink-3)">启用本地工具服务</span></div></div>
               <div class="field"><label>MCP 地址</label><div class="ctl"><input class="inp mono" placeholder="127.0.0.1:3010"></div></div>
             </div>
-            <div class="checks" style="margin-top:10px">
+            <div class="checks">
               <div class="check" data-check><span class="box"><svg viewBox="0 0 16 16"><path d="M3 8l3.5 3.5L13 5"/></svg></span><span class="lb">只读模式</span></div>
               <div class="check" data-check><span class="box"><svg viewBox="0 0 16 16"><path d="M3 8l3.5 3.5L13 5"/></svg></span><span class="lb">关闭授权确认</span></div>
             </div>

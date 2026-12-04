@@ -82,9 +82,10 @@ func TestSettingsZoomOption(t *testing.T) {
 	}
 }
 
-// Settings exposes the appearance switch and reports the launch-time title
-// bar mode instead of pretending it can change it at runtime.
-func TestSettingsThemeAndTitlebarMode(t *testing.T) {
+// Settings exposes the appearance switch and applies the theme in place.
+// The launch-time title bar mode is no longer reported there: the signed-off
+// design dropped that section, so the dialog claims nothing about the title bar.
+func TestSettingsThemeSwitch(t *testing.T) {
 	old := setThemeSource
 	var calls []mygo.ThemeSource
 	setThemeSource = func(s mygo.ThemeSource) { calls = append(calls, s) }
@@ -92,17 +93,13 @@ func TestSettingsThemeAndTitlebarMode(t *testing.T) {
 
 	a := testApp()
 	a.themeSource = mygo.ThemeLight
-	a.titlebarMode = "hidden"
 	tt := ui.NewTester(a.view, 1120, 760)
 
 	if err := tt.Click("设置"); err != nil {
 		t.Fatalf("open settings: %v", err)
 	}
-	if !tt.HasText("设置") || !tt.HasText("顶栏") {
+	if !tt.HasText("设置") || !tt.HasText("跟随系统") {
 		t.Errorf("settings dialog texts = %q", tt.Texts())
-	}
-	if !tt.HasText("融合（-titlebar hidden）") {
-		t.Errorf("title bar mode not reported: %q", tt.Texts())
 	}
 	if err := tt.Click("深色"); err != nil {
 		t.Fatalf("choose dark appearance: %v", err)

@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>集合概览页 · 修正原型 v1</title>
+<style>
+/* ============ 设计 token（供 MyGo native 映射参考，勿直接移植 CSS） ============ */
+:root{
+  --bg:#ffffff; --surface:#f7f8fa; --surface-2:#fbfcfd; --hover:#f2f4f7;
+  --border:#e6e8eb; --border-strong:#d8dbe0;
+  --ink:#1f2329; --ink-2:#4b5563; --ink-3:#8a9099;
+  --accent:#2563eb; --accent-soft:#eaf1ff; --accent-text:#ffffff;
+  --success:#0f9d6e; --warn:#b45309; --warn-soft:#fff7e6;
+  --radius:6px; --radius-card:8px;
+  --fs-title:19px; --fs-h2:13px; --fs-body:12px; --fs-meta:11px; --fs-tiny:10.5px;
+  --sidebar-w:230px; --topbar-h:46px; --tabbar-h:36px; --statusbar-h:28px;
+}
+html[data-theme="dark"]{
+  --bg:#171a1f; --surface:#20242a; --surface-2:#1c2025; --hover:#2a2f36;
+  --border:#343940; --border-strong:#454b54;
+  --ink:#e8eaed; --ink-2:#b8bec7; --ink-3:#8a9099;
+  --accent:#4d84ff; --accent-soft:#1c2c4a; --accent-text:#ffffff;
+  --success:#3fbf8f; --warn:#e0a35a; --warn-soft:#3a2c1a;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background:#e9ebef;color:var(--ink);font-size:var(--fs-body);
+  display:flex;align-items:center;justify-content:center;min-height:100vh;padding:18px;
+}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+svg{display:block;flex:none}
+.window{
+  width:1270px;height:690px;background:var(--bg);border:1px solid var(--border-strong);
+  border-radius:10px;box-shadow:0 18px 48px rgba(20,28,45,.18);
+  display:flex;flex-direction:column;overflow:hidden;position:relative;
+}
+
+/* ---------- 顶栏 ---------- */
+.topbar{height:var(--topbar-h);flex:none;display:flex;align-items:center;gap:10px;
+  padding:0 12px;border-bottom:1px solid var(--border);background:var(--bg)}
+.app-name{display:flex;align-items:center;gap:8px;font-weight:650;font-size:13px;white-space:nowrap}
+.app-name svg{color:var(--accent)}
+.ver{font-size:var(--fs-tiny);color:var(--ink-3);font-weight:400}
+.chip{height:28px;display:flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--border);
+  border-radius:var(--radius);background:var(--surface);font-size:var(--fs-body);white-space:nowrap}
+.chip:hover{background:var(--hover)}
+.chip svg{color:var(--ink-3)}
+.cmd{height:28px;flex:1;max-width:430px;min-width:160px;display:flex;align-items:center;gap:8px;
+  padding:0 8px;border:1px solid var(--border);border-radius:var(--radius);color:var(--ink-3);
+  background:var(--surface-2);cursor:text}
+.cmd:hover{border-color:var(--border-strong)}
+.cmd .kbd{margin-left:auto;display:flex;gap:3px}
+kbd{font-family:inherit;font-size:10px;padding:1px 5px;border:1px solid var(--border-strong);
+  border-radius:4px;background:var(--bg);color:var(--ink-3)}
+.top-actions{margin-left:auto;display:flex;align-items:center;gap:2px}
+.iconbtn{width:28px;height:28px;border-radius:var(--radius);display:grid;place-items:center;color:var(--ink-2)}
+.iconbtn:hover{background:var(--hover);color:var(--ink)}
+.iconbtn.on{color:var(--accent);background:var(--accent-soft)}
+.win-ctl{display:flex;gap:2px;margin-left:6px;padding-left:8px;border-left:1px solid var(--border)}
+.win-ctl .iconbtn{width:26px}
+
+/* ---------- 标签栏 ---------- */
+.tabbar{height:var(--tabbar-h);flex:none;display:flex;align-items:stretch;
+  border-bottom:1px solid var(--border);background:var(--bg)}
+.tabs{display:flex;align-items:stretch;min-width:0;flex:1;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{display:flex;align-items:center;gap:7px;padding:0 12px;font-size:var(--fs-body);
+  color:var(--ink-2);border-right:1px solid var(--border);white-space:nowrap;position:relative}
+.tab:hover{background:var(--hover)}
+.tab.active{color:var(--accent);font-weight:600;background:var(--bg)}
+.tab.active::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--accent)}
+.tab .x{width:16px;height:16px;display:grid;place-items:center;border-radius:4px;color:var(--ink-3)}
+.tab .x:hover{background:var(--hover);color:var(--ink)}
+.tab-hint{display:flex;align-items:center;padding:0 12px;font-size:var(--fs-meta);color:var(--ink-3);flex:1}
+.tab-add{width:34px;flex:none;display:grid;place-items:center;border-left:1px solid var(--border);color:var(--ink-2)}
+.tab-add:hover{background:var(--hover)}
+
+/* ---------- 主体 ---------- */
+.body{flex:1;display:flex;min-height:0}
+.sidebar{width:var(--sidebar-w);flex:none;border-right:1px solid var(--border);
+  background:var(--surface-2);display:flex;flex-direction:column;min-height:0}
+.side-tools{height:38px;flex:none;display:flex;align-items:center;gap:2px;padding:0 8px}
+.side-tools .spacer{flex:1}
+.filter{margin:0 8px 8px;height:28px;display:flex;align-items:center;gap:6px;padding:0 8px;
+  border:1px solid var(--border-strong);border-radius:var(--radius);background:var(--bg)}
+.filter input{border:0;outline:0;background:transparent;width:100%;font-size:var(--fs-body)}
+.filter input::placeholder{color:var(--ink-3)}
+.filter .clear{display:none;color:var(--ink-3)}
+.tree{flex:1;overflow-y:auto;padding:2px 0}
+.tree-row{height:30px;display:flex;align-items:center;gap:6px;padding:0 10px;font-size:var(--fs-body);
+  color:var(--ink);cursor:pointer;white-space:nowrap}
+.tree-row:hover{background:var(--hover)}
+.tree-row.selected{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.tree-row .twisty{width:14px;color:var(--ink-3);transition:transform .15s}
+.tree-row.open .twisty{transform:rotate(90deg)}
+.tree-row .more{margin-left:auto;color:var(--ink-3);opacity:0}
+.tree-row:hover .more{opacity:1}
+.tree-row.child{padding-left:34px;color:var(--ink-2);font-weight:400}
+.tree-row.child.selected{color:var(--accent);font-weight:600}
+.tree-row.child .dot{width:4px;height:4px;border-radius:50%;background:var(--ink-3);margin-right:2px}
+.tree-row .badge{margin-left:auto;font-size:10px;color:var(--ink-3)}
+.tree-empty{padding:12px 16px;font-size:var(--fs-meta);color:var(--ink-3)}
+.side-foot{flex:none;border-top:1px solid var(--border);padding:7px 10px;font-size:var(--fs-tiny);color:var(--ink-3)}
+
+.content{flex:1;min-width:0;overflow-y:auto;background:var(--bg)}
+.page{padding:14px 20px 10px;max-width:1080px}
+.breadcrumb{font-size:var(--fs-meta);color:var(--ink-3);display:flex;align-items:center;gap:6px}
+.breadcrumb .sep{color:var(--border-strong)}
+.page-head{display:flex;align-items:flex-start;gap:12px;margin-top:8px}
+.page-head h1{font-size:var(--fs-title);font-weight:700;letter-spacing:.2px}
+.pathline{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:var(--fs-meta);color:var(--ink-3)}
+.pathline .copy{color:var(--ink-3);width:18px;height:18px;display:grid;place-items:center;border-radius:4px}
+.pathline .copy:hover{background:var(--hover);color:var(--ink)}
+.head-right{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:var(--fs-meta);color:var(--ink-3)}
+.head-right button{display:flex;align-items:center;gap:5px;padding:5px 8px;border:1px solid var(--border);
+  border-radius:var(--radius);color:var(--ink-2);font-size:var(--fs-meta)}
+.head-right button:hover{background:var(--hover)}
+
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:13px}
+.stat{background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--radius-card);
+  padding:10px 12px;min-height:76px}
+.stat .k{font-size:var(--fs-meta);color:var(--ink-3)}
+.stat .v{font-size:24px;font-weight:700;margin-top:2px;line-height:1.1}
+.stat .hint{font-size:var(--fs-tiny);color:var(--ink-3);margin-top:3px}
+
+.sec{margin-top:14px}
+.sec h2{font-size:var(--fs-h2);font-weight:700;margin-bottom:7px;display:flex;align-items:center;gap:7px}
+.sec h2::before{content:"";width:3px;height:13px;border-radius:2px;background:var(--accent)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{height:30px;padding:0 12px;border:1px solid var(--border-strong);border-radius:var(--radius);
+  background:var(--bg);font-size:var(--fs-body);display:inline-flex;align-items:center;gap:6px}
+.btn:hover{background:var(--hover)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text);font-weight:600}
+.btn.primary:hover{filter:brightness(.95)}
+.btn.link{border:0;color:var(--ink-3);font-size:var(--fs-meta);padding:0 4px}
+.btn.link:hover{color:var(--accent);text-decoration:underline}
+
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:2px}
+.card{background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--radius-card);
+  padding:10px 12px;min-height:88px;display:flex;flex-direction:column}
+.card h3{font-size:var(--fs-body);font-weight:700;margin-bottom:5px}
+.card p{font-size:var(--fs-meta);color:var(--ink-2);line-height:1.55}
+.card .foot{margin-top:auto;padding-top:9px;display:flex;align-items:center;gap:8px}
+.card .small{font-size:var(--fs-tiny);color:var(--ink-3)}
+.tag{display:inline-flex;align-items:center;padding:2px 7px;border-radius:10px;font-size:10px;
+  background:var(--surface);border:1px solid var(--border);color:var(--ink-3)}
+.tag.ok{background:rgba(15,157,110,.1);border-color:rgba(15,157,110,.3);color:var(--success)}
+
+.recent{margin-top:14px}
+.recent-list{border:1px solid var(--border-strong);border-radius:var(--radius-card);overflow:hidden;
+  background:var(--surface-2)}
+.recent-row{display:flex;align-items:center;gap:10px;padding:6px 12px;font-size:var(--fs-body);
+  border-bottom:1px solid var(--border);cursor:pointer}
+.recent-row:last-child{border-bottom:0}
+.recent-row:hover{background:var(--hover)}
+.recent-row .kind{width:22px;height:22px;border-radius:5px;display:grid;place-items:center;
+  background:var(--accent-soft);color:var(--accent);font-size:10px;font-weight:700;flex:none}
+.recent-row .kind.doc{background:rgba(15,157,110,.12);color:var(--success)}
+.recent-row .name{font-weight:550}
+.recent-row .url{color:var(--ink-3);font-size:var(--fs-meta)}
+.recent-row .when{margin-left:auto;color:var(--ink-3);font-size:var(--fs-meta)}
+
+/* ---------- 请求详情占位页 ---------- */
+.detail{padding:18px 22px}
+.detail .back{font-size:var(--fs-meta);color:var(--accent);margin-bottom:10px}
+.detail h1{font-size:17px;margin-bottom:6px}
+.detail .meta{font-size:var(--fs-meta);color:var(--ink-3);margin-bottom:16px}
+.detail-panel{border:1px solid var(--border-strong);border-radius:var(--radius-card);background:var(--surface-2);
+  padding:16px;font-size:var(--fs-body);line-height:1.8;color:var(--ink-2)}
+.detail-panel code{background:var(--hover);padding:1px 5px;border-radius:4px;font-size:var(--fs-meta)}
+
+/* ---------- 状态栏 ---------- */
+.statusbar{height:var(--statusbar-h);flex:none;border-top:1px solid var(--border);
+  display:flex;align-items:center;gap:14px;padding:0 12px;font-size:var(--fs-tiny);color:var(--ink-3);background:var(--bg)}
+.statusbar .msg{display:flex;align-items:center;gap:6px}
+.statusbar .dot{width:6px;height:6px;border-radius:50%;background:var(--success)}
+.statusbar .right{margin-left:auto;display:flex;align-items:center;gap:4px}
+.statusbar .sitem{display:flex;align-items:center;gap:5px;padding:3px 6px;border-radius:4px;color:var(--ink-3)}
+.statusbar .sitem:hover{background:var(--hover);color:var(--ink)}
+.statusbar .sitem.on{color:var(--accent)}
+.statusbar .sitem svg{color:inherit}
+
+/* ---------- 浮层 ---------- */
+.menu{position:absolute;z-index:30;min-width:190px;padding:5px;background:var(--bg);
+  border:1px solid var(--border-strong);border-radius:var(--radius-card);
+  box-shadow:0 10px 30px rgba(20,28,45,.18);display:none}
+.menu.show{display:block}
+.menu .mi{display:flex;align-items:center;gap:9px;width:100%;padding:7px 9px;border-radius:5px;
+  font-size:var(--fs-body);text-align:left}
+.menu .mi:hover{background:var(--hover)}
+.menu .mi.active{color:var(--accent);font-weight:600}
+.menu .mi .check{margin-left:auto;color:var(--accent)}
+.menu .div{height:1px;background:var(--border);margin:4px 2px}
+.mask{position:absolute;inset:0;background:rgba(15,20,30,.28);z-index:40;display:none}
+.mask.show{display:block}
+.modal{position:absolute;z-index:50;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:520px;max-height:80%;overflow:auto;background:var(--bg);border:1px solid var(--border-strong);
+  border-radius:10px;box-shadow:0 20px 60px rgba(20,28,45,.3);display:none}
+.modal.show{display:block}
+.modal .mh{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px}
+.modal .mh h3{font-size:14px}
+.modal .mh .x{margin-left:auto;width:24px;height:24px;display:grid;place-items:center;border-radius:5px;color:var(--ink-3)}
+.modal .mh .x:hover{background:var(--hover)}
+.modal .mb{padding:16px 18px;font-size:var(--fs-body);line-height:1.7;color:var(--ink-2)}
+.modal .mf{padding:12px 18px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px}
+.toast{position:absolute;left:18px;bottom:38px;z-index:60;background:#252b33;color:#fff;
+  padding:9px 14px;border-radius:var(--radius);font-size:var(--fs-body);box-shadow:0 8px 24px rgba(0,0,0,.2);
+  opacity:0;transform:translateY(6px);transition:.2s;pointer-events:none}
+.toast.show{opacity:1;transform:translateY(0)}
+
+/* ---------- 修正对照抽屉 ---------- */
+.review-btn{position:fixed;right:22px;bottom:22px;z-index:70;height:36px;padding:0 14px;border-radius:18px;
+  background:#1f2329;color:#fff;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.22);display:flex;align-items:center;gap:7px}
+.review-btn:hover{background:#2f3540}
+.drawer{position:fixed;right:0;top:0;bottom:0;width:560px;max-width:92vw;z-index:80;background:var(--bg);
+  border-left:1px solid var(--border-strong);box-shadow:-16px 0 48px rgba(20,28,45,.22);
+  transform:translateX(102%);transition:transform .25s;display:flex;flex-direction:column}
+.drawer.show{transform:translateX(0)}
+.drawer .dh{padding:16px 18px;border-bottom:1px solid var(--border)}
+.drawer .dh h2{font-size:15px}
+.drawer .dh p{font-size:var(--fs-meta);color:var(--ink-3);margin-top:4px;line-height:1.5}
+.drawer .dh .x{position:absolute;right:16px;top:14px;width:26px;height:26px;display:grid;place-items:center;border-radius:5px;color:var(--ink-3)}
+.drawer .filters{display:flex;gap:6px;padding:10px 18px;border-bottom:1px solid var(--border)}
+.fbtn{padding:4px 10px;border:1px solid var(--border);border-radius:14px;font-size:var(--fs-meta);color:var(--ink-2)}
+.fbtn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.drawer .list{overflow-y:auto;padding:8px 18px 24px;flex:1}
+.ri{padding:10px 0;border-bottom:1px solid var(--border)}
+.ri:last-child{border-bottom:0}
+.ri .r1{display:flex;align-items:center;gap:8px}
+.ri .id{font-size:10px;font-weight:700;color:#fff;background:var(--ink-3);border-radius:4px;padding:2px 5px}
+.ri .id.p0{background:#dc2626}.ri .id.p1{background:#ea580c}.ri .id.p2{background:#2563eb}.ri .id.p3{background:#6b7280}
+.ri .id.new{background:#7c3aed}
+.ri .st{font-size:10px;padding:2px 7px;border-radius:9px;border:1px solid var(--border);color:var(--ink-3)}
+.ri .st.done{color:var(--success);border-color:rgba(15,157,110,.35);background:rgba(15,157,110,.08)}
+.ri .st.part{color:var(--warn);border-color:rgba(180,83,9,.3);background:var(--warn-soft)}
+.ri .st.open{color:#dc2626;border-color:rgba(220,38,38,.3);background:rgba(220,38,38,.07)}
+.ri .title{font-weight:600;font-size:var(--fs-body);margin-top:5px}
+.ri .where{font-size:var(--fs-meta);color:var(--ink-3);margin-top:3px}
+.ri .desc{font-size:var(--fs-meta);color:var(--ink-2);line-height:1.6;margin-top:5px}
+.ri .suggest{font-size:var(--fs-meta);color:var(--ink-2);background:var(--surface);border-left:3px solid var(--accent);
+  padding:6px 9px;margin-top:6px;border-radius:0 4px 4px 0;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="window" id="win">
+  <!-- ===== 顶栏 ===== -->
+  <header class="topbar">
+    <div class="app-name" title="">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6 3 12l5 6M16 6l5 6-5 6"/></svg>
+      api-doc-mygo <span class="ver">v0.1.0</span>
+    </div>
+    <button class="chip" id="colChip" title="切换集合（与左侧集合树区分：顶栏=切换工作区，左侧=浏览集合内容）">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg>
+      <span id="colName">apidocgo1</span>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <button class="chip" id="envChip" title="环境设置">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>
+      <span id="envName">dev</span>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <button class="cmd" id="cmdBtn" title="全局搜索：请求、环境、命令">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      搜索请求、环境、命令
+      <span class="kbd"><kbd>Ctrl</kbd><kbd>K</kbd></span>
+    </button>
+    <div class="top-actions">
+      <button class="iconbtn" id="syncBtn" title="同步状态">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.7 5.6L4 16M4 20v-4h4"/></svg>
+      </button>
+      <button class="iconbtn" id="themeBtn" title="切换明暗主题">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+      </button>
+      <button class="iconbtn" id="settingsBtn" title="全局设置">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1-2.8 2.8-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21h-4v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1L4.2 17l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3v-4h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8L4.2 7 7 4.2l.1.1a1.6 1.6 0 0 0 1.8.3 1.6 1.6 0 0 0 1-1.5V3h4v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1L19.8 7l-.1.1a1.6 1.6 0 0 0-.3 1.8 1.6 1.6 0 0 0 1.5 1H21v4h-.2a1.6 1.6 0 0 0-1.4 1Z"/></svg>
+      </button>
+      <button class="iconbtn" id="moreBtn" title="更多">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+      </button>
+      <div class="win-ctl">
+        <button class="iconbtn" title="最小化"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1"/></svg></button>
+        <button class="iconbtn" title="最大化"><svg width="12" height="12" viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" fill="none" stroke="currentColor"/></svg></button>
+        <button class="iconbtn" title="关闭"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7m0-7-7 7" stroke="currentColor"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===== 标签栏 ===== -->
+  <div class="tabbar">
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-tab="overview" id="tab-overview">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 13h6V4H4v9Zm0 7h6v-5H4v5Zm10 0h6v-9h-6v9Zm0-16v5h6V4h-6Z"/></svg>
+        概览
+      </button>
+    </div>
+    <div class="tab-hint" id="tabHint">从左侧树打开请求 / 文档，或点右侧 + 新建</div>
+    <button class="tab-add" id="tabAdd" title="新建请求">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </div>
+
+  <!-- ===== 主体 ===== -->
+  <div class="body">
+    <!-- 左侧集合树 -->
+    <aside class="sidebar">
+      <div class="side-tools">
+        <button class="iconbtn" title="新建请求" id="sideNew"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button class="iconbtn" title="打开集合目录"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg></button>
+        <div class="spacer"></div>
+        <button class="iconbtn" title="排序方式"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h10M4 12h7M4 17h4M17 5v14m0 0-3-3m3 3 3-3"/></svg></button>
+      </div>
+      <div class="filter">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <input id="treeFilter" placeholder="搜索集合树…" title="仅过滤左侧集合树，不搜索请求内容">
+        <button class="clear" id="filterClear" title="清空过滤">✕</button>
+      </div>
+      <div class="tree" id="tree">
+        <div class="tree-row selected open" id="treeRoot" data-name="apidocgo1">
+          <svg class="twisty" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h6l2 2h8v10H4V7Z"/></svg>
+          apidocgo1
+          <svg class="more" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
+        </div>
+        <div id="treeChildren">
+          <div class="tree-row child" data-name="获取用户列表" data-type="req" data-method="GET" data-url="/api/users"><span class="dot"></span>获取用户列表</div>
+          <div class="tree-row child" data-name="创建订单" data-type="req" data-method="POST" data-url="/api/orders"><span class="dot"></span>创建订单</div>
+          <div class="tree-row child" data-name="查询天气" data-type="req" data-method="GET" data-url="/api/weather"><span class="dot"></span>查询天气</div>
+          <div class="tree-row child" data-name="接口约定" data-type="doc"><span class="dot"></span>接口约定.md</div>
+          <div class="tree-row child" data-name="鉴权说明" data-type="doc"><span class="dot"></span>鉴权说明.md</div>
+          <div class="tree-row child" data-name="字段字典" data-type="doc"><span class="dot"></span>字段字典.md</div>
+          <div class="tree-row child" data-name="更新日志" data-type="doc"><span class="dot"></span>更新日志.md</div>
+        </div>
+        <div class="tree-empty" id="treeEmpty" style="display:none">没有匹配的节点</div>
+      </div>
+      <div class="side-foot">集合树 · 3 请求 / 4 文档</div>
+    </aside>
+
+    <!-- 内容区 -->
+    <main class="content" id="content">
+      <!-- 概览页 -->
+      <section class="page" id="page-overview">
+        <div class="breadcrumb"><span>工作区</span><span class="sep">/</span><span id="crumbCol">apidocgo1</span></div>
+        <div class="page-head">
+          <div>
+            <h1 id="pageTitle">apidocgo1</h1>
+            <div class="pathline">
+              <span id="pathShort" title="/home/zq-deepin/my-project/apidocgo1">~/my-project/apidocgo1</span>
+              <button class="copy" id="copyPath" title="复制完整路径"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>
+              <span class="tag">集合概览</span>
+            </div>
+          </div>
+          <div class="head-right"><button id="refreshHead"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12a8 8 0 0 1 14-5M20 4v4h-4M20 12a8 8 0 0 1-14 5M4 20v-4h4"/></svg> 刚刚刷新</button></div>
+        </div>
+
+        <div class="stats">
+          <div class="stat" title="当前工作区打开的根集合数"><div class="k">集合</div><div class="v">1</div><div class="hint">已打开的根</div></div>
+          <div class="stat" title="当前集合内的请求数"><div class="k">请求</div><div class="v">3</div><div class="hint">当前集合</div></div>
+          <div class="stat" title="当前集合内的 Markdown 文档数"><div class="k">文档</div><div class="v">4</div><div class="hint">Markdown</div></div>
+          <div class="stat" title="当前集合的环境变量集数"><div class="k">环境</div><div class="v">1</div><div class="hint">变量集</div></div>
+        </div>
+
+        <div class="sec">
+          <h2>快捷动作</h2>
+          <div class="actions">
+            <button class="btn primary" id="newReq"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>新建请求</button>
+            <button class="btn" id="newDoc">新建文档</button>
+            <button class="btn" id="refreshList">刷新</button>
+            <button class="btn link" id="openOther">打开其他集合 →</button>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="cards">
+            <div class="card">
+              <h3>字段映射</h3>
+              <p>字段字典共 0 条。在 <code>field_mappings.yml</code> 中添加后，会随集合同步。<button class="btn link" id="fmtHelp">查看文件格式</button></p>
+              <div class="foot"><button class="btn" id="openFieldMap">打开字段映射</button></div>
+            </div>
+            <div class="card">
+              <h3>同步</h3>
+              <p id="syncDesc">未绑定同步项目。绑定后，这里显示最近同步时间与状态。</p>
+              <div class="foot"><button class="btn" id="bindSync">绑定同步</button><span class="tag" id="lifeTag">无生命周期标记</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sec recent">
+          <h2>最近使用</h2>
+          <div class="recent-list">
+            <div class="recent-row" data-name="获取用户列表" data-type="req" data-method="GET" data-url="/api/users"><span class="kind">GET</span><span class="name">获取用户列表</span><span class="url">/api/users</span><span class="when">2 分钟前</span></div>
+            <div class="recent-row" data-name="创建订单" data-type="req" data-method="POST" data-url="/api/orders"><span class="kind">POST</span><span class="name">创建订单</span><span class="url">/api/orders</span><span class="when">昨天</span></div>
+            <div class="recent-row" data-name="接口约定" data-type="doc"><span class="kind doc">MD</span><span class="name">接口约定.md</span><span class="url">docs/</span><span class="when">3 天前</span></div>
+            <div class="recent-row" data-name="鉴权说明" data-type="doc"><span class="kind doc">MD</span><span class="name">鉴权说明.md</span><span class="url">docs/</span><span class="when">5 天前</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 请求/文档详情占位页 -->
+      <section class="detail page" id="page-detail" style="display:none">
+        <button class="back" id="backOverview">← 返回概览</button>
+        <h1 id="detailName">获取用户列表</h1>
+        <div class="meta" id="detailMeta">GET · /api/users</div>
+        <div class="detail-panel">
+          <p>这是交互原型中的占位内容，用于演示「集合树 / 最近使用 → 打开标签 → 返回概览」的主流程。</p>
+          <p style="margin-top:10px">真实实现请沿用现有请求 / 文档编辑页，本原型不替代其内容。</p>
+          <p style="margin-top:10px">地址栏变量高亮可用 <code>{{var}}</code> 表示；环境变量在当前 <code id="detailEnv">dev</code> 中解析。</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===== 状态栏 ===== -->
+  <footer class="statusbar">
+    <div class="msg"><span class="dot"></span><span id="statusMsg">就绪</span></div>
+    <div class="right">
+      <button class="sitem" data-s="请求历史"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>请求历史</button>
+      <button class="sitem" data-s="环境变量"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 8h14M5 16h14M9 5v14M15 5v14"/></svg>环境变量</button>
+      <button class="sitem on" data-s="Mock"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m8 7-5 5 5 5m8-10 5 5-5 5"/></svg>Mock</button>
+      <button class="sitem" data-s="MCP"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 3v6m0 6v6M3 12h6m6 0h6"/></svg>MCP</button>
+      <button class="sitem" data-s="Cookie"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1"/><circle cx="15" cy="14" r="1"/></svg>Cookie</button>
+      <button class="sitem" id="statusMore" data-s="更多工具">更多 ▾</button>
+    </div>
+  </footer>
+
+  <!-- ===== 浮层 ===== -->
+  <div class="menu" id="colMenu"></div>
+  <div class="menu" id="envMenu"></div>
+  <div class="menu" id="moreMenu"></div>
+  <div class="menu" id="statusMenu"></div>
+  <div class="mask" id="mask"></div>
+  <div class="modal" id="modal">
+    <div class="mh"><h3 id="modalTitle">提示</h3><button class="x" id="modalX">✕</button></div>
+    <div class="mb" id="modalBody"></div>
+    <div class="mf" id="modalFoot"></div>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<button class="review-btn" id="reviewBtn">
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l2 2 4-5"/><rect x="3" y="4" width="18" height="16" rx="2"/></svg>
+  修正对照 · 16 项
+</button>
+<aside class="drawer" id="drawer">
+  <div class="dh">
+    <h2>问题清单逐项核对</h2>
+    <p>状态定义：<b>已修正</b>=原型已落地；<b>部分修正</b>=原型演示了效果，native 仍需按建议改代码；<b>新发现</b>=核对源码时发现的新问题。</p>
+    <button class="x" id="drawerX">✕</button>
+  </div>
+  <div class="filters" id="drawerFilters">
+    <button class="fbtn on" data-f="all">全部</button>
+    <button class="fbtn" data-f="done">已修正</button>
+    <button class="fbtn" data-f="part">部分修正</button>
+    <button class="fbtn" data-f="new">新发现</button>
+  </div>
+  <div class="list" id="reviewList"></div>
+</aside>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(s){return document.querySelector(s)};
+  var $$ = function(s){return Array.prototype.slice.call(document.querySelectorAll(s))};
+  var win = $("#win"), toastEl = $("#toast");
+  var toastTimer;
+  function toast(msg){
+    toastEl.textContent = msg; toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){toastEl.classList.remove("show")}, 2200);
+  }
+
+  /* ---------- 修正对照数据 ---------- */
+  var reviews = [
+    {id:"P0-1", p:"p0", st:"done", title:"顶部提示条与当前状态矛盾", where:"标签栏右侧提示", desc:"原型改为「从左侧树打开请求/文档，或点右侧 + 新建」，与「已打开集合」不冲突；打开标签后自动隐藏。", suggest:"native：app.go 提示改为引导语，并在 len(a.tabs)>0 时隐藏（当前逻辑只在 tabs 为空时显示，文案误导）。"},
+    {id:"P0-2", p:"p0", st:"done", title:"两个搜索框范围重叠", where:"顶栏全局搜索 / 左侧过滤框", desc:"左侧占位改为「搜索集合树…」并加 title 说明只过滤树；顶栏保留「搜索请求、环境、命令」。", suggest:"native：view_tree.go 的 Placeholder 改为 T(\"搜索集合树…\")；两个入口职责写进 tooltip。"},
+    {id:"P0-3", p:"p0", st:"done", title:"统计卡片口径含糊 / 计数重复", where:"概览页右上计数 + 四张卡片", desc:"原型移除右上「3 个请求 · 4 个文档」，改为「刚刚刷新」；卡片 hint 明确为「当前集合」并加 tooltip。", suggest:"native：view_overview.go:26 删除右上角 Textf；只保留卡片一处计数。"},
+    {id:"P1-4", p:"p1", st:"done", title:"「概览」出现两次", where:"标签栏 + 内容区 H1", desc:"标签栏保留「概览」作为导航；内容区 H1 改为集合名 apidocgo1，并加「集合概览」tag。", suggest:"native：view_overview.go:23 的 H1 从 T(\"概览\") 改为 col.Name。"},
+    {id:"P1-5", p:"p1", st:"done", title:"标题与路径顺序颠倒", where:"内容区头部", desc:"面包屑「工作区 / apidocgo1」在最上，H1 居中，路径作为副标题在 H1 下。", suggest:"native：overviewPane 先画面包屑 Row，再画标题 Row。"},
+    {id:"P1-6", p:"p1", st:"part", title:"暴露本机绝对路径", where:"副标题路径", desc:"原型显示 ~/my-project/apidocgo1，完整路径放入 tooltip，并提供复制按钮。", suggest:"native：view_overview.go:24 用缩写 helper（UserHomeDir + ~）显示；完整路径保留 Tooltip。"},
+    {id:"P1-7", p:"p1", st:"done", title:"主内容区约 2/3 空白", where:"概览页下半部", desc:"新增「最近使用」列表（4 条），既填充空白也提供快捷入口；卡片间距收紧。", suggest:"native：在 overviewPane 末尾增加「最近使用」区块，数据取 a.recentRequests（若无则显示空态引导）。"},
+    {id:"P1-8", p:"p1", st:"done", title:"两张卡片结构不一致", where:"字段映射 / 同步卡片", desc:"两卡统一为「标题 + 说明 + 底部操作行」结构，等高对齐，按钮位置一致。", suggest:"native：抽 overviewInfoCard(title, desc, action) helper，替换 view_overview.go:60-73 两段重复布局。"},
+    {id:"P1-9", p:"p1", st:"done", title:"「打开集合」按钮冗余", where:"快捷动作", desc:"移除该按钮，改为弱化的文字链「打开其他集合 →」；主入口仍是顶栏集合 chip。", suggest:"native：view_overview.go:124 的 Button 改为 link 样式，或删除（顶栏集合 chip 已覆盖）。"},
+    {id:"P2-10", p:"p2", st:"done", title:"同步卡片文案难懂", where:"同步卡片说明", desc:"改为「未绑定同步项目。绑定后，这里显示最近同步时间与状态。」，生命周期标记降为 tag。", suggest:"native：overviewSyncLine() 文案对齐；lifecycleSummary 移出同步卡片（见新发现 N4）。"},
+    {id:"P2-11", p:"p2", st:"done", title:"字段映射暴露实现细节", where:"字段映射卡片说明", desc:"改为「字段字典共 0 条。在 field_mappings.yml 中添加后，会随集合同步。」并加「查看文件格式」链接。", suggest:"native：view_overview.go:63 文案替换；链接指向现有字段映射说明。"},
+    {id:"P2-12", p:"p2", st:"done", title:"计数出现三次", where:"右上角 / 卡片 / 状态栏", desc:"右上角与状态栏计数均移除，只保留统计卡片一处。", suggest:"native：app.go 状态栏 Textf(\"%d 个请求 · %d 个环境\") 删除。"},
+    {id:"P2-13", p:"p2", st:"part", title:"状态栏过载", where:"底部状态栏", desc:"原型只保留 6 项，其余收进「更多 ▾」；「托盘图标已添加」不再常驻，改为 toast。", suggest:"native：app.go statusBar 分组，低频项移入 moreMenu；一次性通知走 setStatus + toast。"},
+    {id:"P3-14", p:"p3", st:"part", title:"左侧图标语义不明", where:"左侧工具栏三个图标", desc:"原型给 + / 文件夹 / 排序加 title 与 hover 态。", suggest:"native：treeIconButton 已有 Tooltip 参数，为三个按钮补齐 T(\"新建请求\") / T(\"打开集合\") / T(\"排序方式\")。"},
+    {id:"P3-15", p:"p3", st:"part", title:"集合入口重复", where:"顶栏集合 chip + 左侧树根", desc:"顶栏 chip 加 title 明确「切换工作区」，左侧树根为「浏览内容」，职责区分但入口仍保留。", suggest:"native：顶栏 chip 的 Tooltip 改为 T(\"切换集合\")；左侧树根保持导航语义。"},
+    {id:"P3-16", p:"p3", st:"part", title:"层级区分过弱", where:"统计卡片 / 两个信息卡", desc:"卡片加深边框（--border-strong）、加大数字、加圆角与分区标题竖条。", suggest:"native：view_overview.go 卡片 Border 用 t.Border 加深色阶（可用 t.Border.Alpha 或新 token）。"},
+    {id:"N1", p:"new", st:"new", title:"计数在 3 处重复计算", where:"view_overview.go:26,35 / app.go statusBar", desc:"同一集合的 allRequests/allDocs 被多次遍历计算，口径易漂移。", suggest:"在 overviewPane 开头计算一次 stats struct，卡片、面包屑、状态栏共用同一份数据。"},
+    {id:"N2", p:"new", st:"new", title:"路径截断无缩写", where:"view_overview.go:24", desc:"col.Dir 直接 SingleLine，窄窗口会从中间截断，用户看不到集合名。", suggest:"抽 pathShort(dir) helper：优先 ~ 缩写 + 显示 basename，完整路径放 Tooltip。"},
+    {id:"N3", p:"new", st:"new", title:"「写入」措辞误导", where:"view_overview.go:63", desc:"文案说「写入 field_mappings.yml」但实际由用户编辑文件，读起来像应用自动写入。", suggest:"改为「保存在 field_mappings.yml 中」或「在 … 中维护」。"},
+    {id:"N4", p:"new", st:"new", title:"生命周期标记放在同步卡片下", where:"view_overview.go:71", desc:"lifecycleSummary 与同步无关，混在同步卡片下会让用户以为同步失败。", suggest:"移到文档卡片或独立 tag 区；仅在有标记时显示。"},
+    {id:"N5", p:"new", st:"new", title:"空集合状态缺少引导", where:"view_overview.go:16-19", desc:"无集合时只显示标题与快捷按钮，未说明需要含 opencollection.yml 的目录（欢迎页有此提示）。", suggest:"复用 view_welcome.go 的引导文案，避免两个空态信息不一致。"}
+  ];
+  function renderReviews(filter){
+    var box = $("#reviewList"); box.innerHTML = "";
+    reviews.forEach(function(r){
+      if(filter !== "all" && r.st !== filter) return;
+      var d = document.createElement("div"); d.className = "ri";
+      var stText = r.st === "done" ? "已修正" : r.st === "part" ? "部分修正" : "新发现";
+      var stCls = r.st === "done" ? "done" : r.st === "part" ? "part" : "open";
+      d.innerHTML = '<div class="r1"><span class="id '+r.p+'">'+r.id+'</span><span class="st '+stCls+'">'+stText+'</span></div>'+
+        '<div class="title">'+r.title+'</div><div class="where">位置：'+r.where+'</div>'+
+        '<div class="desc">'+r.desc+'</div><div class="suggest">修改建议：'+r.suggest+'</div>';
+      box.appendChild(d);
+    });
+  }
+  renderReviews("all");
+  $("#reviewBtn").addEventListener("click", function(){ $("#drawer").classList.add("show") });
+  $("#drawerX").addEventListener("click", function(){ $("#drawer").classList.remove("show") });
+  $("#drawerFilters").addEventListener("click", function(e){
+    var b = e.target.closest(".fbtn"); if(!b) return;
+    $$(".fbtn").forEach(function(x){x.classList.remove("on")}); b.classList.add("on");
+    renderReviews(b.dataset.f);
+  });
+
+  /* ---------- 浮层管理 ---------- */
+  function closeMenus(){ $$(".menu").forEach(function(m){m.classList.remove("show")}) }
+  function openMenu(el, anchor){
+    closeMenus();
+    var r = anchor.getBoundingClientRect(), w = win.getBoundingClientRect();
+    el.style.left = (r.left - w.left) + "px";
+    el.style.top = (r.bottom - w.top + 4) + "px";
+    el.classList.add("show");
+  }
+  function menuHTML(items){
+    return items.map(function(i){
+      if(i.div) return '<div class="div"></div>';
+      return '<button class="mi '+(i.active?"active":"")+'" data-mi="'+i.key+'">'+
+        (i.icon||"")+'<span>'+i.label+'</span>'+(i.active?'<span class="check">✓</span>':'')+'</button>';
+    }).join("");
+  }
+  win.addEventListener("click", function(e){ if(!e.target.closest(".menu") && !e.target.closest(".chip") && !e.target.closest("#moreBtn") && !e.target.closest("#statusMore")) closeMenus() });
+
+  var colMenu = $("#colMenu"), envMenu = $("#envMenu"), moreMenu = $("#moreMenu"), statusMenu = $("#statusMenu");
+  function fillColMenu(){
+    colMenu.innerHTML = menuHTML([
+      {key:"apidocgo1",label:"apidocgo1",active:$("#colName").textContent==="apidocgo1"},
+      {key:"demo",label:"demo-collection",active:$("#colName").textContent==="demo"},
+      {div:true},
+      {key:"open",label:"打开其他集合目录…"}
+    ]);
+  }
+  function fillEnvMenu(){
+    envMenu.innerHTML = menuHTML(["dev","prod","test"].map(function(v){return {key:v,label:v,active:$("#envName").textContent===v}}));
+  }
+  moreMenu.innerHTML = menuHTML([
+    {key:"history",label:"请求历史"},{key:"shortcuts",label:"快捷键"},{div:true},
+    {key:"about",label:"关于"}
+  ]);
+  statusMenu.innerHTML = menuHTML([
+    {key:"sync",label:"同步状态"},{key:"line",label:"行号"},{key:"tray",label:"系统托盘"},{div:true},{key:"settings",label:"全局设置"}
+  ]);
+  $("#colChip").addEventListener("click", function(e){e.stopPropagation();fillColMenu();openMenu(colMenu,this)});
+  $("#envChip").addEventListener("click", function(e){e.stopPropagation();fillEnvMenu();openMenu(envMenu,this)});
+  $("#moreBtn").addEventListener("click", function(e){e.stopPropagation();openMenu(moreMenu,this)});
+  $("#statusMore").addEventListener("click", function(e){e.stopPropagation();openMenu(statusMenu,this)});
+  colMenu.addEventListener("click", function(e){
+    var b=e.target.closest("[data-mi]"); if(!b)return; var k=b.dataset.mi;
+    if(k==="open"){toast("已触发：打开集合目录（原型不弹系统对话框）")}
+    else{$("#colName").textContent=k;$("#crumbCol").textContent=k;$("#pageTitle").textContent=k;toast("已切换到 "+k)}
+    closeMenus();
+  });
+  envMenu.addEventListener("click", function(e){
+    var b=e.target.closest("[data-mi]"); if(!b)return;
+    $("#envName").textContent=b.dataset.mi;$("#detailEnv").textContent=b.dataset.mi;
+    toast("环境已切换为 "+b.dataset.mi);closeMenus();
+  });
+  moreMenu.addEventListener("click", function(e){var b=e.target.closest("[data-mi]");if(b){toast("更多 → "+b.textContent.trim());closeMenus()}});
+  statusMenu.addEventListener("click", function(e){var b=e.target.closest("[data-mi]");if(b){toast("工具 → "+b.textContent.trim());closeMenus()}});
+
+  /* ---------- 模态框 ---------- */
+  var mask=$("#mask"), modal=$("#modal");
+  function showModal(title, body, actions){
+    $("#modalTitle").textContent=title; $("#modalBody").innerHTML=body;
+    var f=$("#modalFoot"); f.innerHTML="";
+    (actions||[{label:"知道了",primary:true}]).forEach(function(a){
+      var b=document.createElement("button"); b.className="btn"+(a.primary?" primary":"");
+      b.textContent=a.label; b.addEventListener("click",function(){ if(a.fn)a.fn(); closeModal() }); f.appendChild(b);
+    });
+    mask.classList.add("show"); modal.classList.add("show");
+  }
+  function closeModal(){mask.classList.remove("show");modal.classList.remove("show")}
+  mask.addEventListener("click",closeModal); $("#modalX").addEventListener("click",closeModal);
+  $("#cmdBtn").addEventListener("click",function(){
+    showModal("全局搜索（原型）","<p>此处演示顶栏命令面板：可搜索请求、环境、命令。</p><p style='margin-top:8px;color:var(--ink-3)'>左侧过滤框只负责集合树，两者职责已在 tooltip 中区分。</p>");
+  });
+  $("#fmtHelp").addEventListener("click",function(e){e.stopPropagation();showModal("字段映射文件格式",
+    "<p>字段字典保存在 <code>field_mappings.yml</code>，每条包含：</p><p style='margin-top:8px'><code>path</code> 字段路径 · <code>type</code> 类型 · <code>description</code> 说明</p><p style='margin-top:8px;color:var(--ink-3)'>完整格式见项目文档；本原型仅展示文案改动。</p>")});
+  $("#openFieldMap").addEventListener("click",function(){showModal("字段映射","<p>当前集合有 0 条字段映射。</p><p style='margin-top:8px;color:var(--ink-3)'>真实实现沿用现有字段映射弹窗；此处用于演示卡片操作行的一致性。</p>")});
+  $("#bindSync").addEventListener("click",function(){
+    showModal("绑定同步","<p>输入项目 ID 后即可绑定，绑定状态会显示在「同步」卡片。</p>",[
+      {label:"取消"},{label:"确认绑定",primary:true,fn:function(){
+        $("#syncDesc").textContent="已绑定项目 128 · 手动同步；最近同步 2 分钟前";
+        $("#bindSync").textContent="立即同步"; $("#lifeTag").classList.add("ok");
+        toast("同步已绑定（原型状态）");
+      }}
+    ]);
+  });
+  $("#syncBtn").addEventListener("click",function(){
+    toast($("#syncDesc").textContent.indexOf("未绑定")===0?"未绑定同步项目":"已绑定项目 128 · 最近同步 2 分钟前");
+  });
+  $("#themeBtn").addEventListener("click",function(){
+    var d=document.documentElement.getAttribute("data-theme")==="dark";
+    document.documentElement.setAttribute("data-theme",d?"light":"dark");
+    toast(d?"已切换到浅色主题":"已切换到深色主题");
+  });
+  $("#settingsBtn").addEventListener("click",function(){toast("全局设置（沿用已完成的设置页设计）")});
+  $("#copyPath").addEventListener("click",function(){toast("已复制完整路径：/home/zq-deepin/my-project/apidocgo1")});
+  $("#openOther").addEventListener("click",function(){fillColMenu();openMenu(colMenu,$("#colChip"))});
+  [$("#newReq"),$("#sideNew"),$("#tabAdd")].forEach(function(b){b.addEventListener("click",function(){openTab({name:"临时请求",type:"req",method:"GET",url:""})})});
+  $("#newDoc").addEventListener("click",function(){openTab({name:"新建文档",type:"doc"})});
+  [$("#refreshHead"),$("#refreshList")].forEach(function(b){b.addEventListener("click",function(){toast("集合已刷新（原型）")})});
+  $$(".sitem").forEach(function(b){b.addEventListener("click",function(){toast("状态栏 → "+b.dataset.s)})});
+
+  /* ---------- 树过滤 / 展开 ---------- */
+  var filter=$("#treeFilter"), clear=$("#filterClear");
+  filter.addEventListener("input",function(){
+    var q=filter.value.trim().toLowerCase(); clear.style.display=q?"grid":"none";
+    var any=false;
+    $$("#treeChildren .tree-row").forEach(function(r){
+      var hit=!q||r.dataset.name.toLowerCase().indexOf(q)>=0;
+      r.style.display=hit?"":"none"; if(hit)any=true;
+    });
+    $("#treeEmpty").style.display=(q&&!any)?"block":"none";
+  });
+  clear.addEventListener("click",function(){filter.value="";filter.dispatchEvent(new Event("input"));filter.focus()});
+  $("#treeRoot").addEventListener("click",function(e){
+    if(e.target.closest(".more")){toast("集合操作菜单（原型）");return}
+    this.classList.toggle("open");
+    $("#treeChildren").style.display=this.classList.contains("open")?"":"none";
+  });
+
+  /* ---------- 标签与主流程 ---------- */
+  var tabsEl=$("#tabs"), tabHint=$("#tabHint"), tabSeq=0;
+  function showOverview(){
+    $$(".tab").forEach(function(t){t.classList.toggle("active",t.dataset.tab==="overview")});
+    $("#page-overview").style.display=""; $("#page-detail").style.display="none";
+    tabHint.style.display=$$(".tab").length>1?"none":"";
+  }
+  function openTab(item){
+    tabSeq++; var key="t"+tabSeq;
+    var btn=document.createElement("button"); btn.className="tab active"; btn.dataset.tab=key;
+    btn.innerHTML='<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l4 4v14H6V3Z"/><path d="M14 3v5h5"/></svg><span>'+item.name+'</span><span class="x" title="关闭">✕</span>';
+    btn.addEventListener("click",function(e){
+      if(e.target.closest(".x")){e.stopPropagation();btn.remove();showOverview();return}
+      $$(".tab").forEach(function(t){t.classList.toggle("active",t===btn)});
+      $("#page-overview").style.display="none"; $("#page-detail").style.display="";
+      $("#detailName").textContent=item.name;
+      $("#detailMeta").textContent=item.type==="req"?(item.method+" · "+(item.url||"(未保存)")):"Markdown 文档";
+    });
+    tabsEl.appendChild(btn); btn.click();
+    tabHint.style.display = "none";
+    $("#treeChildren").querySelectorAll(".tree-row").forEach(function(r){r.classList.toggle("selected",r.dataset.name===item.name)});
+  }
+  $$("[data-type]").forEach(function(r){r.addEventListener("click",function(){openTab(r.dataset)})});
+  $("#backOverview").addEventListener("click",showOverview);
+  $("#tab-overview").addEventListener("click",showOverview);
+  document.addEventListener("keydown",function(e){
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#cmdBtn").click()}
+    if(e.key==="Escape"){closeMenus();closeModal();$("#drawer").classList.remove("show")}
+  });
+  showOverview();
+})();
+</script>
+</body>
+</html>

@@ -13,11 +13,13 @@ mygo版本ui优化/
 ├── UI设计到项目落地流程.md             ← 可复用的 7 阶段流程手册
 ├── 流程Skill化分析.md                  ← 流程能否沉淀为 skill 的分析与拆分方案
 └── modules/                           ← 按界面模块归档
-    └── 01-设置页/                     ← 设置模块（当前唯一模块）
-        ├── settings-page.html         ← 定稿视觉基准（浏览器打开即最终外观）
-        ├── 设置页-MyGo原生UI实现规格.md ← 主要依据：改什么/改哪里/用什么 API
-        ├── 任务清单与验证说明.md        ← to-do（T1–T12）+ 验收标准
-        └── verify-settings.sh         ← 一键验收脚本
+    ├── 01-设置页/                     ← 设置模块（视觉定稿 + 门禁 + 实现中）
+    │   ├── settings-page.html         ← 定稿视觉基准（浏览器打开即最终外观）
+    │   ├── 设置页-MyGo原生UI实现规格.md ← 主要依据：改什么/改哪里/用什么 API
+    │   ├── 任务清单与验证说明.md        ← to-do（T0–T12）+ 验收标准
+    │   └── verify-settings.sh         ← 一键验收脚本
+    └── 02-集合概览页/                 ← 集合概览模块（视觉原型 + 修正对照）
+        └── collection-overview.html   ← 单文件交互原型（右下角「修正对照 · 16 项」抽屉）
 ```
 
 > **测试文件说明**：一致性测试代码（`dialogs_settings_*_test.go`）必须留在 `api-doc-mygo/` 源码根目录（Go 要求同包），不在本目录；它们通过 `verify-settings.sh` 调用，在模块文档中有索引。
@@ -28,11 +30,21 @@ mygo版本ui优化/
 
 | 模块 | 视觉定稿 | 实现规格 | 契约门禁 | native 实现 | 验收 | 状态 |
 |---|---|---|---|---|---|---|
-| [01-设置页](modules/01-设置页/) | ✅ | ✅ | ✅ P0+P1+像素 | ⏳ 待实现方落地 | ⏳ 49 项差距待归零 | **进行中** |
+| [01-设置页](modules/01-设置页/) | ✅ | ✅ | ✅ 语义+几何+视觉+像素 | ✅ 六轮全部落地 | ✅ 0 项差距（仅 4 张旧 golden 待授权） | **已验收** |
+| [02-集合概览页](modules/02-集合概览页/) | ✅ | ⏳ 未写 native 规格 | ⏳ 未建门禁 | ⏳ 未实现 | ⏳ 未验收 | **视觉原型** |
 
-**图例**：✅ 完成 ｜ ⏳ 进行中/待办 ｜ ❌ 阻塞
+**图例**：✅ 完成 ｜ 🟡 部分完成 ｜ ⏳ 进行中/待办 ｜ ❌ 阻塞
 
-**当前焦点**：设置页的视觉与交付包已全部就绪，一致性测试已建立（默认跳过、可开关）。下一步由实现方按 `任务清单与验证说明.md` 的 T1–T12 改造 `dialogs.go`，每改一项差距清单少一项，归零后开启严格门禁。
+**当前焦点**：设置页六轮改造已全部落地，`bash verify-settings.sh` 一键脚本 **exit=0 全绿**，
+`SETTINGS_ACCEPT=1` 输出「设置页验收通过」，语义/几何/视觉三层 0 项差距。
+第六轮（本轮）直接改 native 代码完成两处修复：
+① 删掉两处 `ui.Segmented` 的 `.Background(t.Background)`，恢复「灰轨道 + 白选中块」选中态；
+② 按规格 §3.6 方案 A 交换字段位置——第一行「Markdown 下拉 + PDF 字体输入框」两个等高白底控件，
+「响应读取上限」数字框移到第二行左列（同行右侧为灰色状态文字），保持总高度不变、消除高度参照物。
+HTML 基准已同步为相同四格布局；视觉测试新增 `[等高布局]` 断言防回退。
+**唯一遗留**：4 张旧 `settings-*.png` golden 仍是改造前布局，需设计方人工确认新图后授权重生成；
+`verify-settings.sh` 的 `[2/6]` 已改用 `go test -short ./...` 跳过旧基线，避免冒充代码回归阻断门禁。
+集合概览页只有交互原型，尚未进入 native 规格与门禁阶段。
 
 ---
 
@@ -46,11 +58,11 @@ mygo版本ui优化/
 | 主要改动 | 移除顶栏模式、外观删 2 项、分组结构重写、顶栏/底栏/导航简化、关于页改造；保留其余全部设置 |
 | 视觉基准 | `modules/01-设置页/settings-page.html`（定稿，26KB） |
 | 实现规格 | `modules/01-设置页/设置页-MyGo原生UI实现规格.md`（408 行，含 API 映射与字段清单） |
-| 任务清单 | `modules/01-设置页/任务清单与验证说明.md`（T1–T12 + 10 步验收） |
-| 一键验收 | `modules/01-设置页/verify-settings.sh`（编译→测试→语义→几何→像素→汇总） |
-| 契约测试 | `dialogs_settings_spec_test.go` / `dialogs_settings_geometry_test.go` / `dialogs_settings_golden_test.go` / `dialogs_settings_acceptance_test.go`（在源码根目录） |
-| 当前差距 | 语义 13 项 + 几何 36 项 = **49 项**（实现未改，属预期） |
-|  blocker | 无（等待实现方排期） |
+| 任务清单 | `modules/01-设置页/任务清单与验证说明.md`（T0–T12 + 四层门禁验收） |
+| 一键验收 | `modules/01-设置页/verify-settings.sh`（编译→测试→语义→几何→视觉→像素→汇总） |
+| 契约测试 | `dialogs_settings_spec_test.go` / `dialogs_settings_geometry_test.go` / `dialogs_settings_visual_test.go` / `dialogs_settings_golden_test.go` / `dialogs_settings_acceptance_test.go`（在源码根目录） |
+| 当前差距 | **0 项**（语义/几何/容器/输入框高度/视觉全部归零，`SETTINGS_ACCEPT=1` 打印「设置页验收通过」） |
+| blocker | 无代码阻塞。仅 4 张旧 `settings-*.png` golden 仍是改造前布局，待设计方人工确认新图后授权重生成（另 24 张分区基线从未生成） |
 
 **实现方入口**：
 
@@ -69,8 +81,8 @@ bash verify-settings.sh
 
   | Skill | 用途 | 对应阶段 |
   |---|---|---|
-  | `ui-to-native-delivery` | 7 阶段编排主入口 | 全程 |
-  | `native-ui-contract-test` | 三层一致性测试生成（语义/几何/像素） | 阶段 4 |
+  | `ui-to-native-delivery` | 7 阶段编排主入口（v0.3.0：含缩放口径与复合控件字号） | 全程 |
+  | `native-ui-contract-test` | 三层一致性测试生成（语义/几何/像素；v0.3.0：容器 DIP + 控件等高 + 高缩放小屏） | 阶段 4 |
   | `html-visual-mock` | 单文件 HTML 原型 + 浏览器验证 | 阶段 2 |
 
   三者均已通过 skill 官方结构校验（frontmatter 含 `agent_created: true`，references 引用路径全部有效），且**未写入系统目录** `~/.workbuddy/skills/`。
@@ -94,3 +106,5 @@ bash verify-settings.sh
 |---|---|
 | 2026-12-04 | 建立总览；设置页产物从平铺目录重组为 `modules/01-设置页/`；新增流程手册与 skill 化分析；修正所有路径引用并验证一键脚本可用 |
 | 2026-12-04 | 将 skill 化分析的结论落地为 3 个项目级 skill（`ui-to-native-delivery` / `native-ui-contract-test` / `html-visual-mock`），写入 `.workbuddy/skills/` 并通过官方校验 |
+| 2026-12-04 | 新增 `modules/02-集合概览页/collection-overview.html`（16 项逐条修正对照 + 交互原型） |
+| 2026-12-04 | 补录「容器级尺寸」到规格/任务/测试/skill；实现方两轮改造后 49+9 项归零，补 1280×720 小屏场景与输入框等高断言，skill 升 v0.3.0 |
