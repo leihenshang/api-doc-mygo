@@ -416,8 +416,15 @@ func (a *app) workspace(c *ui.Context) {
 	if verticalPct <= 0 {
 		verticalPct = a.paneVertical
 	}
+	// A narrow window stacks the panes, so the request pane is about half the
+	// height and has to give up 24 DIP of padding and gaps: the segment row
+	// takes two lines there, and a short pane would otherwise clip its second.
+	pad, gap := float32(12), float32(10)
+	if width, _ := c.Size(); width > 0 && width < appNarrowWidth {
+		pad, gap = 8, 6
+	}
 	request := func() {
-		ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Padding(12, 14).Gap(10).Children(func() {
+		ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Padding(pad, 14).Gap(gap).Children(func() {
 			a.requestPane(c, tb)
 		})
 	}
