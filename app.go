@@ -19,7 +19,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
 )
 
 const mockAddr = "127.0.0.1:2027"
@@ -1062,7 +1061,16 @@ const (
 func (a *app) toolbar(c *ui.Context) {
 	t := c.Theme()
 	bar := c.TitleBar()
-	row := ui.Row(c).Height(appToolbarHeight).
+	// The desktop's window buttons take bar.Height of the view's own units, so
+	// the row takes the same: a row of appToolbarHeight DIPs centers its
+	// content a couple of DIP below theirs, which reads as the buttons sitting
+	// high. Without a title bar (the default window style) nothing is reserved
+	// and the row keeps its own height.
+	barH := appToolbarHeight
+	if bar.Height > 0 {
+		barH = bar.Height
+	}
+	row := ui.Row(c).Height(barH).
 		Padding(0, 6+bar.Right, 0, bar.Left).
 		Gap(8).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).
@@ -1081,17 +1089,24 @@ func (a *app) toolbar(c *ui.Context) {
 		if a.topbarIcon(c, iconGear, T("设置"), T("设置")).Clicked() {
 			a.settingsOpen = true
 		}
-		more := a.topbarIcon(c, iconMore, T("更多"), T("更多"))
-		more.PopoverMenuButton(func(m *ui.Menu) { a.moreMenu(m) })
 	})
 }
 
+// brandBlock is the window's own name: the mark the task bar shows, the name
+// half again as large as the rest of the bar, and the version in a chip so it
+// reads as a stamp rather than as part of the title.
 func (a *app) brandBlock(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Width(252).PaddingStart(13).Gap(7).AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Icon(c, iconBrand).FontSize(15).TextColor(t.Accent).Shrink(0)
-		ui.Text(c, appBrand).FontSize(13.5).FontWeight(600).SingleLine()
-		ui.Text(c, appVersion).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+	ui.Row(c).Width(252).PaddingStart(13).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+		if appIcon != nil {
+			ui.Image(c, appIcon).Size(20, 20).Shrink(0)
+		} else {
+			ui.Icon(c, iconBrand).FontSize(15).TextColor(t.Accent).Shrink(0)
+		}
+		ui.Text(c, appBrand).FontSize(20).FontWeight(600).SingleLine()
+		ui.Row(c).Padding(1, 5).Radius(4).Background(t.Surface).Shrink(0).Children(func() {
+			ui.Text(c, appVersion).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+		})
 		ui.Spacer(c).Grow(1)
 	})
 }
@@ -1209,7 +1224,7 @@ func (a *app) envChip(c *ui.Context) {
 
 func (a *app) searchChip(c *ui.Context) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(T("打开命令面板")).Width(240).MinWidth(140).Height(appControlHeight).
+	b := ui.ButtonBase(c).Label(T("打开命令面板")).Width(480).MinWidth(160).Height(appControlHeight).
 		Padding(0, 7).Radius(6).Gap(6).
 		Border(1, t.Border).Background(t.Surface).Shrink(1)
 	switch {
@@ -1264,73 +1279,6 @@ func (a *app) themeButton(c *ui.Context) {
 	}
 	if a.topbarIcon(c, icon, label, label).Clicked() {
 		a.toggleTheme()
-	}
-}
-
-func (a *app) moreMenu(m *ui.Menu) {
-	if m.Item(T("新建请求")).Chosen() {
-		a.newScratch()
-	}
-	if m.Item(T("新建文档")).Chosen() {
-		a.newDocOpen = true
-		a.newDocName = ""
-		a.newDocFolder = ""
-	}
-	if m.Item(T("新建分组")).Chosen() {
-		a.newFolderOpen = true
-		a.newFolderName = ""
-		a.newFolderParent = ""
-	}
-	if m.Item(T("打开集合…")).Chosen() {
-		a.chooseCollectionDir(nil)
-	}
-	if m.Item(T("导入 / 导出…")).Chosen() {
-		a.transferOpen = true
-		a.transferMode = "import"
-		a.transferMsg = ""
-	}
-	if m.Item(T("打开分享链接…")).Chosen() {
-		a.shareOpen = true
-		a.shareErr = ""
-	}
-	if m.Item("Runner…").Chosen() {
-		a.runnerOpen = true
-		a.initRunnerSelection()
-	}
-	m.Separator()
-	hl := T("变量高亮：关")
-	if a.urlHighlight {
-		hl = T("变量高亮：开")
-	}
-	if m.Item(hl).Chosen() {
-		a.urlHighlight = !a.urlHighlight
-	}
-	mock := T("启动 Mock")
-	if a.mockOn {
-		mock = T("停止 Mock")
-	}
-	if m.Item(mock).Chosen() {
-		a.toggleMock()
-	}
-	if m.Item(T("Mock 面板…")).Chosen() {
-		a.mockPanelOpen = true
-	}
-	tray := T("托盘：关")
-	if a.tray != nil {
-		tray = T("托盘：开")
-	}
-	if m.Item(tray).Chosen() {
-		a.toggleTray()
-	}
-	m.Separator()
-	if m.Item(T("请求历史")).Chosen() {
-		a.historyOpen = true
-	}
-	if m.Item(T("快捷键")).Chosen() {
-		a.shortcutsOpen = true
-	}
-	if m.Item(T("关于")).Chosen() {
-		a.aboutOpen = true
 	}
 }
 
@@ -1981,22 +1929,6 @@ func (a *app) workspace(c *ui.Context) {
 		Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 260, SecondMin: 240})
 }
 
-// toggleLineNumbers is the status-bar entry for editor gutters. It is a view
-// preference, not collection data, so it stays in the running app.
-func (a *app) toggleLineNumbers() {
-	a.lineNumbers = !a.lineNumbers
-	for _, tb := range a.tabs {
-		if tb != nil && tb.URLHL != nil {
-			if a.lineNumbers {
-				tb.URLHL.state.LineNumbers = editor.LineNumbersOn
-			} else {
-				tb.URLHL.state.LineNumbers = editor.LineNumbersOff
-			}
-		}
-	}
-	a.setStatus(T("编辑器行号：")+map[bool]string{true: T("开"), false: T("关")}[a.lineNumbers], false)
-}
-
 // applySplitSettings applies the persisted left/right preference to the
 // global default and every open request tab.
 func (a *app) applySplitSettings() {
@@ -2040,7 +1972,6 @@ func (a *app) statusBar(c *ui.Context) {
 		}
 
 		statusAction(c, iconClock, T("请求历史"), false, func() { a.historyOpen = true })
-		statusAction(c, iconGlobe, T("环境变量"), false, func() { a.envOpen = true })
 		if col := a.currentCollection(); col != nil && len(col.Globals) > 0 {
 			statusAction(c, iconGlobe, T("全局变量"), false, func() { a.envOpen = true })
 		}
@@ -2050,15 +1981,7 @@ func (a *app) statusBar(c *ui.Context) {
 		})
 		statusAction(c, iconSearch, "Cookie", false, func() { a.cookieOpen = true })
 		statusAction(c, iconClose, T("回收站"), false, func() { a.trashOpen = true })
-		statusAction(c, iconSort, T("同步状态"), false, func() { a.syncOpen = true })
-		running := a.lineNumbers
-		statusAction(c, iconCode, T("行号"), running, func() { a.toggleLineNumbers() })
-		statusAction(c, iconGear, T("全局设置"), false, func() { a.settingsOpen = true })
 
-		if col := a.currentCollection(); col != nil {
-			ui.Textf(c, T("%d 个请求 · %d 个环境"), len(allRequests(col)), len(col.EnvOrder)).
-				FontSize(11).Font("monospace").TextColor(t.TextMuted).Shrink(0)
-		}
 		if !a.lastSaved.IsZero() {
 			ui.Text(c, T("已保存 ")+a.lastSaved.Format("15:04")).
 				FontSize(11).Font("monospace").TextColor(t.TextMuted).Shrink(0)

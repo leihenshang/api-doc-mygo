@@ -455,7 +455,7 @@ func TestSyncPanelUI(t *testing.T) {
 	c := syncTestCollection(t)
 	a := newApp([]*collection{c})
 	tt := ui.NewTester(a.view, 1120, 760)
-	if err := tt.Click("同步状态"); err != nil {
+	if err := tt.Click("绑定同步"); err != nil {
 		t.Fatalf("open sync panel: %v", err)
 	}
 	for _, want := range []string{"同步服务器", "同步令牌", "同步项目", "同步模式", "绑定同步", "保存同步口令"} {

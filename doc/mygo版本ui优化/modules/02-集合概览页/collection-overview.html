@@ -41,7 +41,8 @@ svg{display:block;flex:none}
 /* ---------- 顶栏 ---------- */
 .topbar{height:var(--topbar-h);flex:none;display:flex;align-items:center;gap:10px;
   padding:0 12px;border-bottom:1px solid var(--border);background:var(--bg)}
-.app-name{display:flex;align-items:center;gap:8px;font-weight:650;font-size:13px;white-space:nowrap}
+.app-name{display:flex;align-items:center;gap:8px;font-weight:650;font-size:13px;white-space:nowrap;
+  width:calc(var(--sidebar-w) - 22px);flex:none}
 .app-name svg{color:var(--accent)}
 .ver{font-size:var(--fs-tiny);color:var(--ink-3);font-weight:400}
 .chip{height:28px;display:flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--border);
@@ -96,6 +97,7 @@ kbd{font-family:inherit;font-size:10px;padding:1px 5px;border:1px solid var(--bo
 .tree-row.selected{background:var(--accent-soft);color:var(--accent);font-weight:600}
 .tree-row .twisty{width:14px;color:var(--ink-3);transition:transform .15s}
 .tree-row.open .twisty{transform:rotate(90deg)}
+.tree-row .cloud{color:var(--accent);flex:none}
 .tree-row .more{margin-left:auto;color:var(--ink-3);opacity:0}
 .tree-row:hover .more{opacity:1}
 .tree-row.child{padding-left:34px;color:var(--ink-2);font-weight:400}
@@ -277,9 +279,6 @@ kbd{font-family:inherit;font-size:10px;padding:1px 5px;border:1px solid var(--bo
       <button class="iconbtn" id="settingsBtn" title="全局设置">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1-2.8 2.8-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21h-4v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1L4.2 17l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3v-4h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8L4.2 7 7 4.2l.1.1a1.6 1.6 0 0 0 1.8.3 1.6 1.6 0 0 0 1-1.5V3h4v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1L19.8 7l-.1.1a1.6 1.6 0 0 0-.3 1.8 1.6 1.6 0 0 0 1.5 1H21v4h-.2a1.6 1.6 0 0 0-1.4 1Z"/></svg>
       </button>
-      <button class="iconbtn" id="moreBtn" title="更多">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
-      </button>
       <div class="win-ctl">
         <button class="iconbtn" title="最小化"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1"/></svg></button>
         <button class="iconbtn" title="最大化"><svg width="12" height="12" viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" fill="none" stroke="currentColor"/></svg></button>
@@ -320,8 +319,11 @@ kbd{font-family:inherit;font-size:10px;padding:1px 5px;border:1px solid var(--bo
       <div class="tree" id="tree">
         <div class="tree-row selected open" id="treeRoot" data-name="apidocgo1">
           <svg class="twisty" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h6l2 2h8v10H4V7Z"/></svg>
           apidocgo1
+          <svg class="cloud" id="colCloud" width="13" height="13" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="1.8" role="img" aria-label="已开启同步">
+            <title>已开启同步</title>
+            <path d="M7 18a4 4 0 0 1 .5-7.97A5.5 5.5 0 0 1 18 11.5a3.5 3.5 0 0 1-.5 6.5H7Z"/></svg>
           <svg class="more" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
         </div>
         <div id="treeChildren">
@@ -363,12 +365,13 @@ kbd{font-family:inherit;font-size:10px;padding:1px 5px;border:1px solid var(--bo
         </div>
 
         <div class="sec">
-          <h2>快捷动作</h2>
+          <h2>常用操作</h2>
           <div class="actions">
             <button class="btn primary" id="newReq"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>新建请求</button>
             <button class="btn" id="newDoc">新建文档</button>
             <button class="btn" id="refreshList">刷新</button>
-            <button class="btn link" id="openOther">打开其他集合 →</button>
+            <button class="btn" id="mockSettings"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m8 7-5 5 5 5m8-10 5 5-5 5"/></svg>Mock 设置</button>
+            <button class="btn" id="syncSettings">同步设置</button>
           </div>
         </div>
 
@@ -381,8 +384,8 @@ kbd{font-family:inherit;font-size:10px;padding:1px 5px;border:1px solid var(--bo
             </div>
             <div class="card">
               <h3>同步</h3>
-              <p id="syncDesc">未绑定同步项目。绑定后，这里显示最近同步时间与状态。</p>
-              <div class="foot"><button class="btn" id="bindSync">绑定同步</button><span class="tag" id="lifeTag">无生命周期标记</span></div>
+              <p id="syncDesc">已绑定项目 128 · 手动同步；最近同步 2 分钟前。集合树上的云朵表示该集合已开启同步。</p>
+              <div class="foot"><button class="btn" id="bindSync">立即同步</button><span class="tag ok" id="lifeTag">同步正常</span></div>
             </div>
           </div>
         </div>
@@ -428,7 +431,6 @@ kbd{font-family:inherit;font-size:10px;padding:1px 5px;border:1px solid var(--bo
   <!-- ===== 浮层 ===== -->
   <div class="menu" id="colMenu"></div>
   <div class="menu" id="envMenu"></div>
-  <div class="menu" id="moreMenu"></div>
   <div class="menu" id="statusMenu"></div>
   <div class="mask" id="mask"></div>
   <div class="modal" id="modal">
@@ -441,7 +443,7 @@ kbd{font-family:inherit;font-size:10px;padding:1px 5px;border:1px solid var(--bo
 
 <button class="review-btn" id="reviewBtn">
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l2 2 4-5"/><rect x="3" y="4" width="18" height="16" rx="2"/></svg>
-  修正对照 · 16 项
+  修正对照 · 22 项
 </button>
 <aside class="drawer" id="drawer">
   <div class="dh">
@@ -481,7 +483,7 @@ kbd{font-family:inherit;font-size:10px;padding:1px 5px;border:1px solid var(--bo
     {id:"P1-6", p:"p1", st:"part", title:"暴露本机绝对路径", where:"副标题路径", desc:"原型显示 ~/my-project/apidocgo1，完整路径放入 tooltip，并提供复制按钮。", suggest:"native：view_overview.go:24 用缩写 helper（UserHomeDir + ~）显示；完整路径保留 Tooltip。"},
     {id:"P1-7", p:"p1", st:"done", title:"主内容区约 2/3 空白", where:"概览页下半部", desc:"新增「最近使用」列表（4 条），既填充空白也提供快捷入口；卡片间距收紧。", suggest:"native：在 overviewPane 末尾增加「最近使用」区块，数据取 a.recentRequests（若无则显示空态引导）。"},
     {id:"P1-8", p:"p1", st:"done", title:"两张卡片结构不一致", where:"字段映射 / 同步卡片", desc:"两卡统一为「标题 + 说明 + 底部操作行」结构，等高对齐，按钮位置一致。", suggest:"native：抽 overviewInfoCard(title, desc, action) helper，替换 view_overview.go:60-73 两段重复布局。"},
-    {id:"P1-9", p:"p1", st:"done", title:"「打开集合」按钮冗余", where:"快捷动作", desc:"移除该按钮，改为弱化的文字链「打开其他集合 →」；主入口仍是顶栏集合 chip。", suggest:"native：view_overview.go:124 的 Button 改为 link 样式，或删除（顶栏集合 chip 已覆盖）。"},
+    {id:"P1-9", p:"p1", st:"done", title:"「打开集合」按钮冗余", where:"常用操作", desc:"彻底移除该按钮（原为弱化文字链「打开其他集合 →」）；切换集合的主入口保留在顶栏集合 chip 的下拉菜单。", suggest:"native：view_overview.go 删除「打开集合」按钮；顶栏 collectionChip 下拉已含「打开其他集合目录…」。"},
     {id:"P2-10", p:"p2", st:"done", title:"同步卡片文案难懂", where:"同步卡片说明", desc:"改为「未绑定同步项目。绑定后，这里显示最近同步时间与状态。」，生命周期标记降为 tag。", suggest:"native：overviewSyncLine() 文案对齐；lifecycleSummary 移出同步卡片（见新发现 N4）。"},
     {id:"P2-11", p:"p2", st:"done", title:"字段映射暴露实现细节", where:"字段映射卡片说明", desc:"改为「字段字典共 0 条。在 field_mappings.yml 中添加后，会随集合同步。」并加「查看文件格式」链接。", suggest:"native：view_overview.go:63 文案替换；链接指向现有字段映射说明。"},
     {id:"P2-12", p:"p2", st:"done", title:"计数出现三次", where:"右上角 / 卡片 / 状态栏", desc:"右上角与状态栏计数均移除，只保留统计卡片一处。", suggest:"native：app.go 状态栏 Textf(\"%d 个请求 · %d 个环境\") 删除。"},
@@ -493,7 +495,13 @@ kbd{font-family:inherit;font-size:10px;padding:1px 5px;border:1px solid var(--bo
     {id:"N2", p:"new", st:"new", title:"路径截断无缩写", where:"view_overview.go:24", desc:"col.Dir 直接 SingleLine，窄窗口会从中间截断，用户看不到集合名。", suggest:"抽 pathShort(dir) helper：优先 ~ 缩写 + 显示 basename，完整路径放 Tooltip。"},
     {id:"N3", p:"new", st:"new", title:"「写入」措辞误导", where:"view_overview.go:63", desc:"文案说「写入 field_mappings.yml」但实际由用户编辑文件，读起来像应用自动写入。", suggest:"改为「保存在 field_mappings.yml 中」或「在 … 中维护」。"},
     {id:"N4", p:"new", st:"new", title:"生命周期标记放在同步卡片下", where:"view_overview.go:71", desc:"lifecycleSummary 与同步无关，混在同步卡片下会让用户以为同步失败。", suggest:"移到文档卡片或独立 tag 区；仅在有标记时显示。"},
-    {id:"N5", p:"new", st:"new", title:"空集合状态缺少引导", where:"view_overview.go:16-19", desc:"无集合时只显示标题与快捷按钮，未说明需要含 opencollection.yml 的目录（欢迎页有此提示）。", suggest:"复用 view_welcome.go 的引导文案，避免两个空态信息不一致。"}
+    {id:"N5", p:"new", st:"new", title:"空集合状态缺少引导", where:"view_overview.go:16-19", desc:"无集合时只显示标题与快捷按钮，未说明需要含 opencollection.yml 的目录（欢迎页有此提示）。", suggest:"复用 view_welcome.go 的引导文案，避免两个空态信息不一致。"},
+    {id:"R1", p:"r6", st:"new", title:"集合行前的文件夹图标多余", where:"集合树 · 集合行", desc:"移除集合行前的文件夹图标，只保留展开箭头与名称，减少与展开状态的重复表达。", suggest:"native：现无该图标，保持不加；HTML 已与 native 对齐。"},
+    {id:"R2", p:"r6", st:"new", title:"顶栏集合下拉未对齐分栏线", where:"顶栏 · 集合下拉 / 侧栏边界", desc:"下拉左缘原先在 x=190，比分栏线（x=249）靠左 59px；改为与侧栏同宽占位后对齐到 249。", suggest:"native：collectionChip 已在 x=286 与分栏 286 对齐，无需改动；此为 HTML 对齐 native。"},
+    {id:"R3", p:"r6", st:"new", title:"顶栏三点菜单与其它入口重复", where:"顶栏 · ⋯ 按钮", desc:"移除顶栏 ⋯ 按钮及其菜单（原型为请求历史/快捷键/关于），这些入口底栏与设置页都有。", suggest:"native ⚠️ 不能直接整删：moreMenu 里的「变量高亮/Mock/托盘/Runner/导入导出/分享」是唯一入口，须先迁移到底栏「更多 ▾」，再删除按钮与重复的「新建请求/新建文档/新建分组」三项。"},
+    {id:"R4", p:"r6", st:"new", title:"底栏缺同步设置管理入口", where:"底栏 · 更多 ▾ 菜单", desc:"在「更多 ▾」中新增「同步设置管理」，与只看状态的「同步状态」区分。", suggest:"native：app.go statusBar 的低频菜单加一项，动作打开现有同步设置面板。"},
+    {id:"R5", p:"r6", st:"new", title:"概览页缺 Mock / 同步设置入口", where:"概览 · 常用操作", desc:"常用操作新增「Mock 设置」「同步设置」，与底栏同名入口一致。", suggest:"native：view_overview.go 常用操作 Row 追加两个 Button，分别打开 Mock 面板与同步设置。"},
+    {id:"R6", p:"r6", st:"new", title:"已开启同步的集合缺少云朵标识", where:"集合树 · 集合名后", desc:"集合名后加云朵图标表示已开启同步；原型同步卡片文案同步改为已绑定，避免状态自相矛盾。", suggest:"native：view_tree.go collectionRow 在名称后按同步状态加云朵 Icon，并给 Tooltip「已开启同步」。"}
   ];
   function renderReviews(filter){
     var box = $("#reviewList"); box.innerHTML = "";
@@ -533,9 +541,9 @@ kbd{font-family:inherit;font-size:10px;padding:1px 5px;border:1px solid var(--bo
         (i.icon||"")+'<span>'+i.label+'</span>'+(i.active?'<span class="check">✓</span>':'')+'</button>';
     }).join("");
   }
-  win.addEventListener("click", function(e){ if(!e.target.closest(".menu") && !e.target.closest(".chip") && !e.target.closest("#moreBtn") && !e.target.closest("#statusMore")) closeMenus() });
+  win.addEventListener("click", function(e){ if(!e.target.closest(".menu") && !e.target.closest(".chip") && !e.target.closest("#statusMore")) closeMenus() });
 
-  var colMenu = $("#colMenu"), envMenu = $("#envMenu"), moreMenu = $("#moreMenu"), statusMenu = $("#statusMenu");
+  var colMenu = $("#colMenu"), envMenu = $("#envMenu"), statusMenu = $("#statusMenu");
   function fillColMenu(){
     colMenu.innerHTML = menuHTML([
       {key:"apidocgo1",label:"apidocgo1",active:$("#colName").textContent==="apidocgo1"},
@@ -547,16 +555,11 @@ kbd{font-family:inherit;font-size:10px;padding:1px 5px;border:1px solid var(--bo
   function fillEnvMenu(){
     envMenu.innerHTML = menuHTML(["dev","prod","test"].map(function(v){return {key:v,label:v,active:$("#envName").textContent===v}}));
   }
-  moreMenu.innerHTML = menuHTML([
-    {key:"history",label:"请求历史"},{key:"shortcuts",label:"快捷键"},{div:true},
-    {key:"about",label:"关于"}
-  ]);
   statusMenu.innerHTML = menuHTML([
-    {key:"sync",label:"同步状态"},{key:"line",label:"行号"},{key:"tray",label:"系统托盘"},{div:true},{key:"settings",label:"全局设置"}
+    {key:"sync",label:"同步状态"},{key:"syncSettings",label:"同步设置管理"},{key:"line",label:"行号"},{key:"tray",label:"系统托盘"},{div:true},{key:"settings",label:"全局设置"}
   ]);
   $("#colChip").addEventListener("click", function(e){e.stopPropagation();fillColMenu();openMenu(colMenu,this)});
   $("#envChip").addEventListener("click", function(e){e.stopPropagation();fillEnvMenu();openMenu(envMenu,this)});
-  $("#moreBtn").addEventListener("click", function(e){e.stopPropagation();openMenu(moreMenu,this)});
   $("#statusMore").addEventListener("click", function(e){e.stopPropagation();openMenu(statusMenu,this)});
   colMenu.addEventListener("click", function(e){
     var b=e.target.closest("[data-mi]"); if(!b)return; var k=b.dataset.mi;
@@ -569,8 +572,21 @@ kbd{font-family:inherit;font-size:10px;padding:1px 5px;border:1px solid var(--bo
     $("#envName").textContent=b.dataset.mi;$("#detailEnv").textContent=b.dataset.mi;
     toast("环境已切换为 "+b.dataset.mi);closeMenus();
   });
-  moreMenu.addEventListener("click", function(e){var b=e.target.closest("[data-mi]");if(b){toast("更多 → "+b.textContent.trim());closeMenus()}});
-  statusMenu.addEventListener("click", function(e){var b=e.target.closest("[data-mi]");if(b){toast("工具 → "+b.textContent.trim());closeMenus()}});
+  statusMenu.addEventListener("click", function(e){
+    var b=e.target.closest("[data-mi]"); if(!b)return;
+    if(b.dataset.mi==="syncSettings"){ closeMenus(); openSyncSettings(); return }
+    toast("工具 → "+b.textContent.trim()); closeMenus()
+  });
+  function openSyncSettings(){
+    showModal("同步设置管理",
+      "<p>管理同步项目绑定、同步方向与冲突策略。</p>"+
+      "<p style='margin-top:8px;color:var(--ink-3)'>原型：接入现有同步设置面板；此处只演示入口位置。</p>");
+  }
+  $("#syncSettings").addEventListener("click", openSyncSettings);
+  $("#mockSettings").addEventListener("click", function(){
+    showModal("Mock 设置","<p>设置 Mock 服务监听地址、延迟与默认响应。</p>"+
+      "<p style='margin-top:8px;color:var(--ink-3)'>原型：沿用现有 Mock 面板。</p>");
+  });
 
   /* ---------- 模态框 ---------- */
   var mask=$("#mask"), modal=$("#modal");
@@ -592,6 +608,9 @@ kbd{font-family:inherit;font-size:10px;padding:1px 5px;border:1px solid var(--bo
     "<p>字段字典保存在 <code>field_mappings.yml</code>，每条包含：</p><p style='margin-top:8px'><code>path</code> 字段路径 · <code>type</code> 类型 · <code>description</code> 说明</p><p style='margin-top:8px;color:var(--ink-3)'>完整格式见项目文档；本原型仅展示文案改动。</p>")});
   $("#openFieldMap").addEventListener("click",function(){showModal("字段映射","<p>当前集合有 0 条字段映射。</p><p style='margin-top:8px;color:var(--ink-3)'>真实实现沿用现有字段映射弹窗；此处用于演示卡片操作行的一致性。</p>")});
   $("#bindSync").addEventListener("click",function(){
+    if($("#bindSync").textContent==="立即同步"){
+      toast("已同步至项目 128（原型状态）"); return
+    }
     showModal("绑定同步","<p>输入项目 ID 后即可绑定，绑定状态会显示在「同步」卡片。</p>",[
       {label:"取消"},{label:"确认绑定",primary:true,fn:function(){
         $("#syncDesc").textContent="已绑定项目 128 · 手动同步；最近同步 2 分钟前";
@@ -610,7 +629,6 @@ kbd{font-family:inherit;font-size:10px;padding:1px 5px;border:1px solid var(--bo
   });
   $("#settingsBtn").addEventListener("click",function(){toast("全局设置（沿用已完成的设置页设计）")});
   $("#copyPath").addEventListener("click",function(){toast("已复制完整路径：/home/zq-deepin/my-project/apidocgo1")});
-  $("#openOther").addEventListener("click",function(){fillColMenu();openMenu(colMenu,$("#colChip"))});
   [$("#newReq"),$("#sideNew"),$("#tabAdd")].forEach(function(b){b.addEventListener("click",function(){openTab({name:"临时请求",type:"req",method:"GET",url:""})})});
   $("#newDoc").addEventListener("click",function(){openTab({name:"新建文档",type:"doc"})});
   [$("#refreshHead"),$("#refreshList")].forEach(function(b){b.addEventListener("click",function(){toast("集合已刷新（原型）")})});

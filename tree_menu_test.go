@@ -67,8 +67,8 @@ func TestOpenCollectionUsesDirectoryPicker(t *testing.T) {
 
 	a := testApp()
 	tt := ui.NewTester(a.view, 1120, 760)
-	if err := tt.Click("更多"); err != nil {
-		t.Fatalf("open more menu: %v", err)
+	if err := tt.Click("切换集合"); err != nil {
+		t.Fatalf("open collection chip: %v", err)
 	}
 	if err := tt.ChooseMenuItem("打开集合…"); err != nil {
 		t.Fatalf("choose open collection: %v", err)
@@ -212,7 +212,7 @@ func TestOpenCollectionCancelled(t *testing.T) {
 
 	a := testApp()
 	tt := ui.NewTester(a.view, 1120, 760)
-	if err := tt.Click("更多"); err != nil {
+	if err := tt.Click("切换集合"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("打开集合…"); err != nil {

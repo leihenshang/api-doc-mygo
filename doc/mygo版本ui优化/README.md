@@ -18,11 +18,15 @@ mygo版本ui优化/
     │   ├── 设置页-MyGo原生UI实现规格.md ← 主要依据：改什么/改哪里/用什么 API
     │   ├── 任务清单与验证说明.md        ← to-do（T0–T12）+ 验收标准
     │   └── verify-settings.sh         ← 一键验收脚本
-    └── 02-集合概览页/                 ← 集合概览模块（视觉原型 + 修正对照）
-        └── collection-overview.html   ← 单文件交互原型（右下角「修正对照 · 16 项」抽屉）
+    └── 02-集合概览页/                 ← 集合概览模块（视觉定稿 + 规格 + 门禁，待实现）
+        ├── collection-overview.html   ← 定稿视觉基准（右下角「修正对照 · 22 项」抽屉）
+        ├── 集合概览页-MyGo原生UI实现规格.md ← 改什么/改哪里/用什么 API
+        ├── 任务清单与验收说明.md        ← to-do（O0–O6）+ 差距基线与验收命令
+        └── verify-overview.sh         ← 一键验收脚本
 ```
 
-> **测试文件说明**：一致性测试代码（`dialogs_settings_*_test.go`）必须留在 `api-doc-mygo/` 源码根目录（Go 要求同包），不在本目录；它们通过 `verify-settings.sh` 调用，在模块文档中有索引。
+> **测试文件说明**：一致性测试代码必须留在 `api-doc-mygo/` 源码根目录（Go 要求同包），不在本目录。
+> 设置页是 `dialogs_settings_*_test.go`（`verify-settings.sh`），概览页是 `view_overview_{spec,geometry,visual}_test.go`（`verify-overview.sh`）。
 
 ---
 
@@ -31,7 +35,7 @@ mygo版本ui优化/
 | 模块 | 视觉定稿 | 实现规格 | 契约门禁 | native 实现 | 验收 | 状态 |
 |---|---|---|---|---|---|---|
 | [01-设置页](modules/01-设置页/) | ✅ | ✅ | ✅ 语义+几何+视觉+像素 | ✅ 六轮全部落地 | ✅ 0 项差距（仅 4 张旧 golden 待授权） | **已验收** |
-| [02-集合概览页](modules/02-集合概览页/) | ✅ | ⏳ 未写 native 规格 | ⏳ 未建门禁 | ⏳ 未实现 | ⏳ 未验收 | **视觉原型** |
+| [02-集合概览页](modules/02-集合概览页/) | ✅ | ✅ 已写（O0–O6） | ✅ 语义+几何+视觉 | ⏳ 未实现 | ⏳ 基线：24/6/4 项 | **待实现** |
 
 **图例**：✅ 完成 ｜ 🟡 部分完成 ｜ ⏳ 进行中/待办 ｜ ❌ 阻塞
 
@@ -44,7 +48,9 @@ mygo版本ui优化/
 HTML 基准已同步为相同四格布局；视觉测试新增 `[等高布局]` 断言防回退。
 **唯一遗留**：4 张旧 `settings-*.png` golden 仍是改造前布局，需设计方人工确认新图后授权重生成；
 `verify-settings.sh` 的 `[2/6]` 已改用 `go test -short ./...` 跳过旧基线，避免冒充代码回归阻断门禁。
-集合概览页只有交互原型，尚未进入 native 规格与门禁阶段。
+**集合概览页本轮进入第二阶段**：HTML 定稿（含 22 项对照清单）→ 已补齐 native 实现规格（O0–O6）、
+三层契约测试与一键脚本，当前基线 **语义 24 / 几何 6 / 视觉 4 项差距**，全部反向验证过会红。
+native 实现尚未开始，验收命令见模块 `任务清单与验收说明.md`。
 
 ---
 
@@ -63,6 +69,20 @@ HTML 基准已同步为相同四格布局；视觉测试新增 `[等高布局]` 
 | 契约测试 | `dialogs_settings_spec_test.go` / `dialogs_settings_geometry_test.go` / `dialogs_settings_visual_test.go` / `dialogs_settings_golden_test.go` / `dialogs_settings_acceptance_test.go`（在源码根目录） |
 | 当前差距 | **0 项**（语义/几何/容器/输入框高度/视觉全部归零，`SETTINGS_ACCEPT=1` 打印「设置页验收通过」） |
 | blocker | 无代码阻塞。仅 4 张旧 `settings-*.png` golden 仍是改造前布局，待设计方人工确认新图后授权重生成（另 24 张分区基线从未生成） |
+
+### 02-集合概览页
+
+| 项 | 内容 |
+|---|---|
+| 范围 | 概览页（固定最左标签）：面包屑/页头、4 张统计卡、常用操作、字段映射+同步两张信息卡、最近使用 |
+| 主要改动 | H1 改为集合名+「集合概览」tag、删页头重复计数换「刚刚刷新」、小节「快捷动作」→「常用操作」加蓝竖条、删「打开集合」加「Mock 设置/同步设置」、两信息卡统一 helper、新增「最近使用」 |
+| 视觉基准 | `modules/02-集合概览页/collection-overview.html`（定稿，含 22 项对照抽屉） |
+| 实现规格 | `modules/02-集合概览页/集合概览页-MyGo原生UI实现规格.md`（差异表 + 容器尺寸 + 逐块清单 + 组件映射 + 代码骨架） |
+| 任务清单 | `modules/02-集合概览页/任务清单与验收说明.md`（O0–O6 + 基线 + 验收命令 + 硬性约束） |
+| 一键验收 | `modules/02-集合概览页/verify-overview.sh`（编译→基础测试→语义→几何→视觉） |
+| 契约测试 | `view_overview_spec_test.go` / `view_overview_geometry_test.go` / `view_overview_visual_test.go`（在源码根目录） |
+| 当前差距 | 语义 **24** / 几何 **6** / 视觉 **4** 项（`OVERVIEW_*_REPORT=1` 查看） |
+| blocker | native 未实现；「最近使用」无持久化数据源，规格给的是 `tabs+history` 方案 |
 
 **实现方入口**：
 
@@ -107,4 +127,5 @@ bash verify-settings.sh
 | 2026-12-04 | 建立总览；设置页产物从平铺目录重组为 `modules/01-设置页/`；新增流程手册与 skill 化分析；修正所有路径引用并验证一键脚本可用 |
 | 2026-12-04 | 将 skill 化分析的结论落地为 3 个项目级 skill（`ui-to-native-delivery` / `native-ui-contract-test` / `html-visual-mock`），写入 `.workbuddy/skills/` 并通过官方校验 |
 | 2026-12-04 | 新增 `modules/02-集合概览页/collection-overview.html`（16 项逐条修正对照 + 交互原型） |
+| 2026-12-04 | 02 模块补齐 native 四件套：实现规格（O0–O6）、三层契约测试（基线 24/6/4）、`verify-overview.sh`；HTML 对照清单扩到 22 项 |
 | 2026-12-04 | 补录「容器级尺寸」到规格/任务/测试/skill；实现方两轮改造后 49+9 项归零，补 1280×720 小屏场景与输入框等高断言，skill 升 v0.3.0 |

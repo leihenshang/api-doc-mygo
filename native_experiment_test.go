@@ -71,7 +71,10 @@ func TestWindowAndTrayIconPNG(t *testing.T) {
 
 func TestTitleBarFusionOption(t *testing.T) {
 	hidden := appWindowOptions("hidden", nil)
-	if hidden.TitleBarStyle != mygo.TitleBarHidden || hidden.TitleBarHeight != 44 {
+	// The bar takes the toolbar's own height rather than a number of its own, so
+	// the window buttons and the icons in the row share one band whatever that
+	// height is.
+	if hidden.TitleBarStyle != mygo.TitleBarHidden || hidden.TitleBarHeight != int(appToolbarHeight) {
 		t.Errorf("hidden title bar: %q height %d", hidden.TitleBarStyle, hidden.TitleBarHeight)
 	}
 	normal := appWindowOptions("default", nil)
