@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -138,48 +139,54 @@ type app struct {
 	mcpConfirmCh       chan bool
 	mcpConfirmDeadline time.Time
 	placeholderOpen    bool
-	syncOpen           bool
-	syncLastCheck      time.Time
-	syncLog            []string    // newest run summaries, shown in the sync panel
-	lastSyncReport     *syncReport // report card of the last run
-	syncBusy           bool        // a run is in flight
-	syncServerDraft    string      // binding form values
-	syncTokenDraft     string
-	syncProjectDraft   string
-	syncModeDraft      string
-	syncBindMsg        string
-	syncPassphrase     string // in-memory passphrase for secret variables
-	syncIndexes        map[string]*syncindex.Index
-	nextAutoSync       time.Time     // next automatic run for auto/mirror roots
-	syncInterval       time.Duration // auto-sync period; tests shorten it
-	watchCancel        context.CancelFunc
-	mcpGrants          map[string]time.Time // group -> 15-minute grant expiry
-	mcpConfirmGroup    string
-	mcpAuditFilter     string
-	mcpAuditLimit      int
-	updateURL          string
-	grpcMethods        []string
-	grpcSchemaMsg      string
-	docGenOpen         bool
-	docGenReq          *Request
-	docGenText         string
-	fieldMapOpen       bool
-	fieldMapDraft      []fieldMapping
-	placeholderTitle   string
-	placeholderBody    string
-	codeOpen           bool
-	codeLang           string
-	codeText           string
-	curlOpen           bool
-	curlText           string
-	reqSettingsOpen    bool
-	paletteOpen        bool
-	paletteQuery       string
-	paletteSelected    int
-	titlebarMode       string    // -titlebar flag value, shown in settings
-	lastSaved          time.Time // last successful write, shown in the status bar
-	persist            bool      // remember the opened collections (real app only)
-	zoom               float32   // content zoom, applied with Context.SetZoom
+	// 只读分享：session 持有当前打开的链接，输入框与错误跨帧保留。
+	share            *shareSession
+	shareOpen        bool
+	shareInput       string
+	shareErr         string
+	shareSection     int
+	syncOpen         bool
+	syncLastCheck    time.Time
+	syncLog          []string    // newest run summaries, shown in the sync panel
+	lastSyncReport   *syncReport // report card of the last run
+	syncBusy         bool        // a run is in flight
+	syncServerDraft  string      // binding form values
+	syncTokenDraft   string
+	syncProjectDraft string
+	syncModeDraft    string
+	syncBindMsg      string
+	syncPassphrase   string // in-memory passphrase for secret variables
+	syncIndexes      map[string]*syncindex.Index
+	nextAutoSync     time.Time     // next automatic run for auto/mirror roots
+	syncInterval     time.Duration // auto-sync period; tests shorten it
+	watchCancel      context.CancelFunc
+	mcpGrants        map[string]time.Time // group -> 15-minute grant expiry
+	mcpConfirmGroup  string
+	mcpAuditFilter   string
+	mcpAuditLimit    int
+	updateURL        string
+	grpcMethods      []string
+	grpcSchemaMsg    string
+	docGenOpen       bool
+	docGenReq        *Request
+	docGenText       string
+	fieldMapOpen     bool
+	fieldMapDraft    []fieldMapping
+	placeholderTitle string
+	placeholderBody  string
+	codeOpen         bool
+	codeLang         string
+	codeText         string
+	curlOpen         bool
+	curlText         string
+	reqSettingsOpen  bool
+	paletteOpen      bool
+	paletteQuery     string
+	paletteSelected  int
+	titlebarMode     string    // -titlebar flag value, shown in settings
+	lastSaved        time.Time // last successful write, shown in the status bar
+	persist          bool      // remember the opened collections (real app only)
+	zoom             float32   // content zoom, applied with Context.SetZoom
 
 	urlHighlight  bool             // experimental: inline {{var}} highlighting in the URL field
 	themeSource   mygo.ThemeSource // appearance override used by the toolbar toggle
@@ -305,6 +312,14 @@ func (a *app) toggleTheme() {
 }
 
 func (a *app) openRequest(r *Request) {
+	if r.ReadOnly {
+		if a.share != nil {
+			a.share.Sel, a.share.SelD = r, nil
+			a.shareSection = 0
+			a.overview = false
+		}
+		return
+	}
 	for i, t := range a.tabs {
 		if t.Req != nil && t.Req.ID != "" && t.Req.ID == r.ID {
 			a.active = i
@@ -318,7 +333,7 @@ func (a *app) openRequest(r *Request) {
 	if saved := loadDraft(a.currentCollection(), r.ID); saved != nil {
 		draft = saved
 		draft.ID = r.ID
-		a.setStatus("已恢复草稿 "+displayName(r), false)
+		a.setStatus(T("已恢复草稿 ")+displayName(r), false)
 	}
 	draft.Examples = loadResponseExamples(a.currentCollection(), draft)
 	a.tabs = append(a.tabs, &tab{Req: draft, Section: 0, Seq: a.seq, splitSet: true, splitVertical: a.splitVertical, panePercent: a.panePercent, paneVertical: a.paneVertical})
@@ -326,13 +341,20 @@ func (a *app) openRequest(r *Request) {
 	a.active = len(a.tabs) - 1
 	a.tabScrollSeq = a.seq
 	a.selected = r.ID
-	a.setStatus("已打开 "+displayName(r), false)
+	a.setStatus(T("已打开 ")+displayName(r), false)
 }
 
 // openDoc opens a markdown document in a tab. An already-open document is
 // reused rather than duplicated, matching how request tabs work.
 func (a *app) openDoc(d *mdDoc) {
 	if d == nil {
+		return
+	}
+	if d.ReadOnly {
+		if a.share != nil {
+			a.share.SelD, a.share.Sel = d, nil
+			a.overview = false
+		}
 		return
 	}
 	for i, t := range a.tabs {
@@ -373,7 +395,7 @@ func (a *app) openDoc(d *mdDoc) {
 	a.active = len(a.tabs) - 1
 	a.tabScrollSeq = a.seq
 	a.selected = d.ID
-	a.setStatus("已打开文档 "+d.Name, false)
+	a.setStatus(T("已打开文档 ")+d.Name, false)
 }
 
 // closeTab removes a tab; document drafts that are dirty are still discarded
@@ -402,14 +424,14 @@ func (a *app) closeTab(i int) {
 func (a *app) newScratch() {
 	a.seq++
 	r := newRequest()
-	r.Name = fmt.Sprintf("临时请求 %d", a.seq)
+	r.Name = fmt.Sprintf(T("临时请求 %d"), a.seq)
 	r.ID = ""
 	seedRequestDefaults(a.currentCollection(), r)
 	a.tabs = append(a.tabs, &tab{Req: r, Seq: a.seq, splitSet: true, splitVertical: a.splitVertical, panePercent: a.panePercent, paneVertical: a.paneVertical})
 	a.overview = false
 	a.active = len(a.tabs) - 1
 	a.tabScrollSeq = a.seq
-	a.setStatus("临时请求不会落盘，用「另存为」保存", false)
+	a.setStatus(T("临时请求不会落盘，用「另存为」保存"), false)
 }
 
 // send runs the active request. With a window it runs in a goroutine so the
@@ -417,7 +439,7 @@ func (a *app) newScratch() {
 func (a *app) send() {
 	t := a.activeRequestTab()
 	if t == nil {
-		a.setStatus("请先打开一个请求", true)
+		a.setStatus(T("请先打开一个请求"), true)
 		return
 	}
 	if t.Sending {
@@ -525,12 +547,12 @@ func (a *app) saveActive() {
 // decides whether to report the message, so save-all can summarize once.
 func (a *app) saveTab(t *tab) (string, error) {
 	if t == nil {
-		return "", fmt.Errorf("当前标签没有可保存的请求")
+		return "", errors.New(T("当前标签没有可保存的请求"))
 	}
 	if t.isDoc() {
 		c := a.currentCollection()
 		if c == nil || c.Dir == "" {
-			return "", fmt.Errorf("文档没有关联的磁盘集合，无法保存")
+			return "", errors.New(T("文档没有关联的磁盘集合，无法保存"))
 		}
 		if t.Md != nil {
 			t.Doc.Content = t.Md.currentSource()
@@ -540,23 +562,23 @@ func (a *app) saveTab(t *tab) (string, error) {
 		}
 		if t.Md != nil {
 			t.Md.dirty = false
-			t.Md.status = "已保存"
+			t.Md.status = T("已保存")
 		}
 		t.Dirty = false
-		return "已保存文档 " + t.Doc.Name, nil
+		return T("已保存文档 ") + t.Doc.Name, nil
 	}
 	if t.Req == nil {
-		return "", fmt.Errorf("当前标签没有可保存的请求")
+		return "", errors.New(T("当前标签没有可保存的请求"))
 	}
 	if t.Req.ID == "" {
-		return "", fmt.Errorf("临时请求没有落盘路径，请用「另存为」保存")
+		return "", errors.New(T("临时请求没有落盘路径，请用「另存为」保存"))
 	}
 	if err := saveRequest(a.currentCollection(), t.Req); err != nil {
 		return "", err
 	}
 	deleteDraft(a.currentCollection(), t.Req.ID)
 	t.Dirty = false
-	return "已保存 " + t.Req.Name, nil
+	return T("已保存 ") + t.Req.Name, nil
 }
 
 // saveActiveDoc is the MD editor's save callback; saveTab already syncs the
@@ -602,13 +624,13 @@ func (a *app) saveAll() {
 	}
 	switch {
 	case failed > 0:
-		a.setStatus(fmt.Sprintf("保存 %d 个，失败 %d 个：%v", saved, failed, firstErr), true)
+		a.setStatus(fmt.Sprintf(T("保存 %d 个，失败 %d 个：%v"), saved, failed, firstErr), true)
 	case saved == 0 && skipped > 0:
-		a.setStatus("临时请求未保存，请用「另存为」", true)
+		a.setStatus(T("临时请求未保存，请用「另存为」"), true)
 	case saved == 0:
-		a.setStatus("没有需要保存的标签", false)
+		a.setStatus(T("没有需要保存的标签"), false)
 	default:
-		a.setStatus(fmt.Sprintf("已保存 %d 个标签", saved), false)
+		a.setStatus(fmt.Sprintf(T("已保存 %d 个标签"), saved), false)
 	}
 }
 
@@ -617,7 +639,7 @@ func (a *app) saveAll() {
 func (a *app) newDocAt(folder, name string) {
 	c := a.currentCollection()
 	if c == nil {
-		a.setStatus("请先打开一个集合", true)
+		a.setStatus(T("请先打开一个集合"), true)
 		return
 	}
 	d, err := createDoc(c, folder, name)
@@ -627,7 +649,7 @@ func (a *app) newDocAt(folder, name string) {
 	}
 	a.newDocOpen = false
 	a.newDocName = ""
-	a.setStatus("已新建文档 "+d.Name, false)
+	a.setStatus(T("已新建文档 ")+d.Name, false)
 	a.openDoc(d)
 }
 
@@ -635,12 +657,12 @@ func (a *app) saveAs(name string) {
 	t := a.activeRequestTab()
 	c := a.currentCollection()
 	if t == nil || c == nil || c.Dir == "" {
-		a.setStatus("请先打开一个磁盘集合里的请求再另存为", true)
+		a.setStatus(T("请先打开一个磁盘集合里的请求再另存为"), true)
 		return
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
-		a.setStatus("名称不能为空", true)
+		a.setStatus(T("名称不能为空"), true)
 		return
 	}
 	folder := strings.TrimSpace(strings.Split(t.Req.Folder, "/")[0])
@@ -670,7 +692,7 @@ func (a *app) saveAs(name string) {
 	t.Dirty = false
 	a.lastSaved = time.Now()
 	a.saveAsOpen = false
-	a.setStatus("已另存为 "+r.Name, false)
+	a.setStatus(T("已另存为 ")+r.Name, false)
 }
 
 func nextAvailableID(dir, name, folder string) string {
@@ -716,9 +738,9 @@ func (a *app) confirmDeleteFolder(f *folder) {
 		return
 	}
 	path := f.Path
-	a.confirmTitle = "删除分组"
-	a.confirmText = "将把「" + f.Name + "」移动到 .trash，可从回收站恢复。"
-	a.confirmOK = "删除分组"
+	a.confirmTitle = T("删除分组")
+	a.confirmText = T("将把「") + f.Name + T("」移动到 .trash，可从回收站恢复。")
+	a.confirmOK = T("删除分组")
 	a.confirmRun = func() { a.deleteFolderAt(path) }
 	a.confirmOpen = true
 }
@@ -727,7 +749,7 @@ func (a *app) deleteFolderAt(path string) {
 	c := a.currentCollection()
 	f := findFolder(c, path)
 	if f == nil {
-		a.setStatus("分组已不存在", true)
+		a.setStatus(T("分组已不存在"), true)
 		return
 	}
 	trash, err := deleteFolder(c, f)
@@ -741,7 +763,7 @@ func (a *app) deleteFolderAt(path string) {
 	})
 	a.selected = ""
 	a.reloadCollection(c)
-	a.setStatus("已移动分组到回收站 "+trash, false)
+	a.setStatus(T("已移动分组到回收站 ")+trash, false)
 }
 
 // newFolderAt creates a real folder (with folder.yml) under parent, then
@@ -750,7 +772,7 @@ func (a *app) newFolderAt(parent string) {
 	name := strings.TrimSpace(a.newFolderName)
 	c := a.currentCollection()
 	if c == nil || c.Dir == "" {
-		a.setStatus("请先打开磁盘集合再新建分组", true)
+		a.setStatus(T("请先打开磁盘集合再新建分组"), true)
 		return
 	}
 	rel, err := createFolder(c, parent, name)
@@ -767,25 +789,25 @@ func (a *app) newFolderAt(parent string) {
 		}
 		a.setBranchOpen(folderKey(col, &folder{Path: rel}), true)
 	}
-	a.setStatus("已新建分组 "+rel, false)
+	a.setStatus(T("已新建分组 ")+rel, false)
 }
 
 func (a *app) applyRename() {
 	name := strings.TrimSpace(a.renameName)
 	if name == "" {
-		a.setStatus("名称不能为空", true)
+		a.setStatus(T("名称不能为空"), true)
 		return
 	}
 	c := a.currentCollection()
 	if c == nil || c.Dir == "" {
-		a.setStatus("内置示例集合不能重命名，请先打开磁盘集合", true)
+		a.setStatus(T("内置示例集合不能重命名，请先打开磁盘集合"), true)
 		return
 	}
 	switch a.renameKind {
 	case "request":
 		r := findRequest(c, a.renameID)
 		if r == nil {
-			a.setStatus("请求已不存在", true)
+			a.setStatus(T("请求已不存在"), true)
 			return
 		}
 		if err := renameRequestFile(c, r, name); err != nil {
@@ -796,7 +818,7 @@ func (a *app) applyRename() {
 	case "doc":
 		d := findDoc(c, a.renameID)
 		if d == nil {
-			a.setStatus("文档已不存在", true)
+			a.setStatus(T("文档已不存在"), true)
 			return
 		}
 		if err := renameDocFile(c, d, name); err != nil {
@@ -807,7 +829,7 @@ func (a *app) applyRename() {
 	case "folder":
 		f := findFolder(c, a.renameID)
 		if f == nil {
-			a.setStatus("分组已不存在", true)
+			a.setStatus(T("分组已不存在"), true)
 			return
 		}
 		newRel, err := renameFolder(c, f, name)
@@ -830,12 +852,12 @@ func (a *app) applyRename() {
 			a.selected = newRel + strings.TrimPrefix(a.selected, old)
 		}
 	default:
-		a.setStatus("没有可重命名的条目", true)
+		a.setStatus(T("没有可重命名的条目"), true)
 		return
 	}
 	a.renameOpen = false
 	a.reloadCollection(c)
-	a.setStatus("已重命名为 "+name, false)
+	a.setStatus(T("已重命名为 ")+name, false)
 }
 
 // dropTabs removes every tab keep rejects and keeps the active index valid.
@@ -860,8 +882,8 @@ func (a *app) confirmDeleteRequest(r *Request) {
 		return
 	}
 	id := r.ID
-	a.confirmTitle = "删除请求"
-	a.confirmText = fmt.Sprintf("将从磁盘删除「%s」，无法撤销。", displayName(r))
+	a.confirmTitle = T("删除请求")
+	a.confirmText = fmt.Sprintf(T("将从磁盘删除「%s」，无法撤销。"), displayName(r))
 	a.confirmRun = func() { a.deleteRequest(id) }
 	a.confirmOpen = true
 }
@@ -870,7 +892,7 @@ func (a *app) deleteRequest(id string) {
 	c := a.currentCollection()
 	r := findRequest(c, id)
 	if r == nil {
-		a.setStatus("请求已不存在", true)
+		a.setStatus(T("请求已不存在"), true)
 		return
 	}
 	if err := deleteRequestFile(c, r); err != nil {
@@ -879,7 +901,7 @@ func (a *app) deleteRequest(id string) {
 	}
 	a.dropTabs(func(t *tab) bool { return t.Req == nil || t.Req.ID != id })
 	a.reloadCollection(c)
-	a.setStatus("已删除 "+displayName(r), false)
+	a.setStatus(T("已删除 ")+displayName(r), false)
 }
 
 func (a *app) confirmDeleteDoc(d *mdDoc) {
@@ -887,8 +909,8 @@ func (a *app) confirmDeleteDoc(d *mdDoc) {
 		return
 	}
 	id := d.ID
-	a.confirmTitle = "删除文档"
-	a.confirmText = fmt.Sprintf("将从磁盘删除「%s」，无法撤销。", d.Name)
+	a.confirmTitle = T("删除文档")
+	a.confirmText = fmt.Sprintf(T("将从磁盘删除「%s」，无法撤销。"), d.Name)
 	a.confirmRun = func() { a.deleteDoc(id) }
 	a.confirmOpen = true
 }
@@ -897,7 +919,7 @@ func (a *app) deleteDoc(id string) {
 	c := a.currentCollection()
 	d := findDoc(c, id)
 	if d == nil {
-		a.setStatus("文档已不存在", true)
+		a.setStatus(T("文档已不存在"), true)
 		return
 	}
 	name := d.Name
@@ -907,7 +929,7 @@ func (a *app) deleteDoc(id string) {
 	}
 	a.dropTabs(func(t *tab) bool { return t.Doc == nil || t.Doc.ID != id })
 	a.reloadCollection(c)
-	a.setStatus("已删除文档 "+name, false)
+	a.setStatus(T("已删除文档 ")+name, false)
 }
 
 func (a *app) addCollection(dir string) {
@@ -918,7 +940,7 @@ func (a *app) addCollection(dir string) {
 	}
 	for _, existing := range a.collections {
 		if existing.Dir == c.Dir {
-			a.setStatus("这个集合已经打开", true)
+			a.setStatus(T("这个集合已经打开"), true)
 			return
 		}
 	}
@@ -932,7 +954,7 @@ func (a *app) addCollection(dir string) {
 	}
 	a.newColOpen = false
 	a.remember()
-	a.setStatus("已打开集合 "+c.Name, false)
+	a.setStatus(T("已打开集合 ")+c.Name, false)
 }
 
 func (a *app) toggleMock() {
@@ -943,7 +965,7 @@ func (a *app) toggleMock() {
 		a.mockOn = false
 		a.prefs.MockEnabled = false
 		a.saveSettings()
-		a.setStatus("本地 Mock 服务已停止", false)
+		a.setStatus(T("本地 Mock 服务已停止"), false)
 		return
 	}
 	addr := strings.TrimSpace(a.mockAddr)
@@ -954,7 +976,7 @@ func (a *app) toggleMock() {
 	a.mock.setRoutes(mockRoutesFromCollections(a.mockEnabledCollections()))
 	if err := a.mock.Start(); err != nil {
 		a.mockErr = err.Error()
-		a.setStatus("Mock 启动失败："+err.Error(), true)
+		a.setStatus(T("Mock 启动失败：")+err.Error(), true)
 		return
 	}
 	a.mockErr = ""
@@ -962,7 +984,7 @@ func (a *app) toggleMock() {
 	a.prefs.MockAddr = addr
 	a.prefs.MockEnabled = true
 	a.saveSettings()
-	a.setStatus("本地 Mock 服务已启动："+addr, false)
+	a.setStatus(T("本地 Mock 服务已启动：")+addr, false)
 }
 
 func (a *app) view(c *ui.Context) {
@@ -1042,14 +1064,14 @@ func (a *app) toolbar(c *ui.Context) {
 		a.envChip(c)
 		a.searchChip(c)
 		ui.Spacer(c).Grow(1)
-		if a.topbarIcon(c, iconLayers, "分栏", "切换请求/响应分栏方向").Clicked() {
+		if a.topbarIcon(c, iconLayers, T("分栏"), T("切换请求/响应分栏方向")).Clicked() {
 			a.toggleSplit()
 		}
 		a.themeButton(c)
-		if a.topbarIcon(c, iconGear, "设置", "设置").Clicked() {
+		if a.topbarIcon(c, iconGear, T("设置"), T("设置")).Clicked() {
 			a.settingsOpen = true
 		}
-		more := a.topbarIcon(c, iconMore, "更多", "更多")
+		more := a.topbarIcon(c, iconMore, T("更多"), T("更多"))
 		more.PopoverMenuButton(func(m *ui.Menu) { a.moreMenu(m) })
 	})
 }
@@ -1081,11 +1103,11 @@ func (a *app) chipBase(c *ui.Context, label string) ui.Element {
 
 func (a *app) collectionChip(c *ui.Context) {
 	t := c.Theme()
-	name := "打开集合"
+	name := T("打开集合")
 	if col := a.currentCollection(); col != nil {
 		name = col.Name
 	}
-	b := a.chipBase(c, "切换集合")
+	b := a.chipBase(c, T("切换集合"))
 	b.Children(func() {
 		ui.Icon(c, iconLayers).FontSize(13).TextColor(t.TextMuted).Shrink(0)
 		ui.Text(c, name).FontSize(12.5).SingleLine().Tooltip(name).MaxWidth(150)
@@ -1116,20 +1138,20 @@ func (a *app) collectionChip(c *ui.Context) {
 			if seen {
 				continue
 			}
-			if m.Item("最近：" + filepath.Base(dir)).Chosen() {
+			if m.Item(T("最近：") + filepath.Base(dir)).Chosen() {
 				a.addCollection(dir)
 			}
 		}
-		if m.Item("新建集合…").Chosen() {
+		if m.Item(T("新建集合…")).Chosen() {
 			a.newColOpen = true
 			if a.newColDir == "" {
 				a.newColDir, _ = os.Getwd()
 			}
 		}
-		if m.Item("打开集合…").Chosen() {
+		if m.Item(T("打开集合…")).Chosen() {
 			a.chooseCollectionDir(nil)
 		}
-		if m.Item("关闭当前集合").Disabled(len(a.collections) <= 1).Chosen() {
+		if m.Item(T("关闭当前集合")).Disabled(len(a.collections) <= 1).Chosen() {
 			if col := a.currentCollection(); col != nil {
 				a.askCloseCollection(col)
 			}
@@ -1139,11 +1161,11 @@ func (a *app) collectionChip(c *ui.Context) {
 
 func (a *app) envChip(c *ui.Context) {
 	t := c.Theme()
-	name := "无环境"
+	name := T("无环境")
 	if e := a.currentEnv(); e != nil {
 		name = e.Name
 	}
-	b := a.chipBase(c, "环境设置")
+	b := a.chipBase(c, T("环境设置"))
 	b.Children(func() {
 		ui.Icon(c, iconGlobe).FontSize(13).TextColor(t.TextMuted).Shrink(0)
 		ui.Text(c, name).FontSize(12.5).SingleLine().Tooltip(name).MaxWidth(120)
@@ -1152,11 +1174,11 @@ func (a *app) envChip(c *ui.Context) {
 	b.PopoverMenuButton(func(m *ui.Menu) {
 		col := a.currentCollection()
 		if col == nil {
-			m.Item("没有打开的集合").Disabled(true)
+			m.Item(T("没有打开的集合")).Disabled(true)
 			return
 		}
 		if len(col.EnvOrder) == 0 {
-			m.Item("没有环境").Disabled(true)
+			m.Item(T("没有环境")).Disabled(true)
 		}
 		for _, env := range col.EnvOrder {
 			label := env
@@ -1169,7 +1191,7 @@ func (a *app) envChip(c *ui.Context) {
 			}
 		}
 		m.Separator()
-		if m.Item("管理环境…").Chosen() {
+		if m.Item(T("管理环境…")).Chosen() {
 			a.envOpen = true
 		}
 	})
@@ -1177,7 +1199,7 @@ func (a *app) envChip(c *ui.Context) {
 
 func (a *app) searchChip(c *ui.Context) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label("打开命令面板").Width(240).MinWidth(140).Height(appControlHeight).
+	b := ui.ButtonBase(c).Label(T("打开命令面板")).Width(240).MinWidth(140).Height(appControlHeight).
 		Padding(0, 7).Radius(6).Gap(6).
 		Border(1, t.Border).Background(t.Surface).Shrink(1)
 	switch {
@@ -1188,7 +1210,7 @@ func (a *app) searchChip(c *ui.Context) {
 	}
 	b.Children(func() {
 		ui.Icon(c, iconSearch).FontSize(13).TextColor(t.TextMuted).Shrink(0)
-		ui.Text(c, "搜索请求、环境、命令").FontSize(12.5).TextColor(t.TextMuted).SingleLine().Grow(1)
+		ui.Text(c, T("搜索请求、环境、命令")).FontSize(12.5).TextColor(t.TextMuted).SingleLine().Grow(1)
 		kbdChip(c, modKey())
 		kbdChip(c, "K")
 	})
@@ -1226,7 +1248,7 @@ func (a *app) topbarIcon(c *ui.Context, icon *ui.SVG, label, tip string) ui.Elem
 }
 
 func (a *app) themeButton(c *ui.Context) {
-	label, icon := "深色模式", iconMoon
+	label, icon := T("深色模式"), iconMoon
 	if a.themeSource == mygo.ThemeDark {
 		label, icon = "浅色模式", iconSun
 	}
@@ -1236,64 +1258,68 @@ func (a *app) themeButton(c *ui.Context) {
 }
 
 func (a *app) moreMenu(m *ui.Menu) {
-	if m.Item("新建请求").Chosen() {
+	if m.Item(T("新建请求")).Chosen() {
 		a.newScratch()
 	}
-	if m.Item("新建文档").Chosen() {
+	if m.Item(T("新建文档")).Chosen() {
 		a.newDocOpen = true
 		a.newDocName = ""
 		a.newDocFolder = ""
 	}
-	if m.Item("新建分组").Chosen() {
+	if m.Item(T("新建分组")).Chosen() {
 		a.newFolderOpen = true
 		a.newFolderName = ""
 		a.newFolderParent = ""
 	}
-	if m.Item("打开集合…").Chosen() {
+	if m.Item(T("打开集合…")).Chosen() {
 		a.chooseCollectionDir(nil)
 	}
-	if m.Item("导入 / 导出…").Chosen() {
+	if m.Item(T("导入 / 导出…")).Chosen() {
 		a.transferOpen = true
 		a.transferMode = "import"
 		a.transferMsg = ""
+	}
+	if m.Item(T("打开分享链接…")).Chosen() {
+		a.shareOpen = true
+		a.shareErr = ""
 	}
 	if m.Item("Runner…").Chosen() {
 		a.runnerOpen = true
 		a.initRunnerSelection()
 	}
 	m.Separator()
-	hl := "变量高亮：关"
+	hl := T("变量高亮：关")
 	if a.urlHighlight {
-		hl = "变量高亮：开"
+		hl = T("变量高亮：开")
 	}
 	if m.Item(hl).Chosen() {
 		a.urlHighlight = !a.urlHighlight
 	}
-	mock := "启动 Mock"
+	mock := T("启动 Mock")
 	if a.mockOn {
-		mock = "停止 Mock"
+		mock = T("停止 Mock")
 	}
 	if m.Item(mock).Chosen() {
 		a.toggleMock()
 	}
-	if m.Item("Mock 面板…").Chosen() {
+	if m.Item(T("Mock 面板…")).Chosen() {
 		a.mockPanelOpen = true
 	}
-	tray := "托盘：关"
+	tray := T("托盘：关")
 	if a.tray != nil {
-		tray = "托盘：开"
+		tray = T("托盘：开")
 	}
 	if m.Item(tray).Chosen() {
 		a.toggleTray()
 	}
 	m.Separator()
-	if m.Item("请求历史").Chosen() {
+	if m.Item(T("请求历史")).Chosen() {
 		a.historyOpen = true
 	}
-	if m.Item("快捷键").Chosen() {
+	if m.Item(T("快捷键")).Chosen() {
 		a.shortcutsOpen = true
 	}
-	if m.Item("关于").Chosen() {
+	if m.Item(T("关于")).Chosen() {
 		a.aboutOpen = true
 	}
 }
@@ -1353,7 +1379,10 @@ func (a *app) applyThemeIndex(i int) {
 type command struct {
 	label string
 	hint  string
-	run   func()
+	// kind says what the command opens ("request"/"doc"/""), so grouping never
+	// depends on the label text, which changes with the interface language.
+	kind string
+	run  func()
 }
 
 func (a *app) openPalette() {
@@ -1390,7 +1419,8 @@ func (a *app) paletteCommands() []command {
 			// them: searching "api.example.com/users" across roots is the point
 			// of the palette, not just searching names.
 			cmd := command{
-				label: "打开：" + r.Name,
+				label: Tf("打开：%s", r.Name),
+				kind:  "request",
 				hint:  strings.ToUpper(r.Method) + " · " + r.URL + " · " + col.Name,
 				run:   func() { a.setActiveCollection(idx); a.openRequest(req) },
 			}
@@ -1401,7 +1431,8 @@ func (a *app) paletteCommands() []command {
 		for _, d := range allDocs(col) {
 			doc := d
 			cmd := command{
-				label: "打开文档：" + d.Name,
+				label: Tf("打开文档：%s", d.Name),
+				kind:  "doc",
 				hint:  "MD · " + d.Path + " · " + col.Name,
 				run:   func() { a.setActiveCollection(idx); a.openDoc(doc) },
 			}
@@ -1410,42 +1441,43 @@ func (a *app) paletteCommands() []command {
 			}
 		}
 	}
-	hl := "变量高亮：关"
+	hl := T("变量高亮：关")
 	if a.urlHighlight {
-		hl = "变量高亮：开"
+		hl = T("变量高亮：开")
 	}
-	mock := "启动 Mock"
+	mock := T("启动 Mock")
 	if a.mockOn {
-		mock = "停止 Mock"
+		mock = T("停止 Mock")
 	}
-	tray := "托盘：关"
+	tray := T("托盘：关")
 	if a.tray != nil {
-		tray = "托盘：开"
+		tray = T("托盘：开")
 	}
 	commands := []command{
-		{"新建请求", "临时请求，保存时另存为", a.newScratch},
-		{"新建文档", "docs/ 或当前分组", func() {
+		{T("新建请求"), T("临时请求，保存时另存为"), "", a.newScratch},
+		{T("新建文档"), T("docs/ 或当前分组"), "", func() {
 			a.newDocOpen = true
 			a.newDocName = ""
 			a.newDocFolder = ""
 		}},
-		{"新建分组", "写入 folder.yml", func() {
+		{T("新建分组"), T("写入 folder.yml"), "", func() {
 			a.newFolderOpen = true
 			a.newFolderName = ""
 			a.newFolderParent = ""
 		}},
-		{"打开集合…", "选择含 opencollection.yml 的目录", func() { a.chooseCollectionDir(nil) }},
-		{"导入 / 导出…", "Postman / OpenAPI / Markdown", func() { a.transferOpen = true; a.transferMode = "import" }},
-		{"Runner…", "批量顺序执行与 JUnit", func() { a.runnerOpen = true; a.initRunnerSelection() }},
-		{hl, "地址栏 {{var}} 行内高亮", func() { a.urlHighlight = !a.urlHighlight }},
-		{mock, a.mockAddr, a.toggleMock},
-		{"Mock 面板…", "集合开关、端口、路由", func() { a.mockPanelOpen = true }},
-		{"环境设置", "环境与变量", func() { a.envOpen = true }},
-		{"请求历史", "本次会话最近 100 条", func() { a.historyOpen = true }},
-		{tray, "系统托盘图标", a.toggleTray},
-		{"快捷键", "查看快捷键", func() { a.shortcutsOpen = true }},
-		{"设置…", "外观与顶栏", func() { a.settingsOpen = true }},
-		{"关于", "版本与验证范围", func() { a.aboutOpen = true }},
+		{T("打开集合…"), T("选择含 opencollection.yml 的目录"), "", func() { a.chooseCollectionDir(nil) }},
+		{T("导入 / 导出…"), "Postman / OpenAPI / Markdown", "", func() { a.transferOpen = true; a.transferMode = "import" }},
+		{T("打开分享链接…"), T("只读浏览服务端分享的项目"), "", func() { a.shareOpen = true; a.shareErr = "" }},
+		{"Runner…", T("批量顺序执行与 JUnit"), "", func() { a.runnerOpen = true; a.initRunnerSelection() }},
+		{hl, "地址栏 {{var}} 行内高亮", "", func() { a.urlHighlight = !a.urlHighlight }},
+		{mock, a.mockAddr, "", a.toggleMock},
+		{T("Mock 面板…"), T("集合开关、端口、路由"), "", func() { a.mockPanelOpen = true }},
+		{T("环境设置"), T("环境与变量"), "", func() { a.envOpen = true }},
+		{T("请求历史"), T("本次会话最近 100 条"), "", func() { a.historyOpen = true }},
+		{tray, "系统托盘图标", "", a.toggleTray},
+		{T("快捷键"), T("查看快捷键"), "", func() { a.shortcutsOpen = true }},
+		{T("设置…"), T("外观与顶栏"), "", func() { a.settingsOpen = true }},
+		{T("关于"), T("版本与验证范围"), "", func() { a.aboutOpen = true }},
 	}
 	for _, cmd := range commands {
 		if match(cmd) {
@@ -1466,7 +1498,7 @@ func (a *app) paletteCommands() []command {
 // and is the only way back to the aggregate view after opening a request.
 func (a *app) overviewTab(c *ui.Context) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label("标签：概览").Height(appTabBarHeight).Padding(0, 10).Gap(4).Radius(0).Shrink(0)
+	b := ui.ButtonBase(c).Label(T("标签：概览")).Height(appTabBarHeight).Padding(0, 10).Gap(4).Radius(0).Shrink(0)
 	if a.overview {
 		b.BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
 	} else if b.Hovered() {
@@ -1474,7 +1506,7 @@ func (a *app) overviewTab(c *ui.Context) {
 	}
 	b.Children(func() {
 		ui.Icon(c, iconLayers).FontSize(12).TextColor(t.TextMuted)
-		ui.Text(c, "概览").FontSize(12.5)
+		ui.Text(c, T("概览")).FontSize(12.5)
 	})
 	if b.Clicked() {
 		a.overview = true
@@ -1487,7 +1519,7 @@ func (a *app) tabBar(c *ui.Context) {
 		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Background(t.Surface).Children(func() {
 		a.overviewTab(c)
 		if len(a.tabs) == 0 {
-			ui.Text(c, "没有打开的标签 — 从左侧树打开，或点右侧 + 新建请求").
+			ui.Text(c, T("没有打开的标签 — 从左侧树打开，或点右侧 + 新建请求")).
 				FontSize(11.5).TextColor(t.TextMuted).Grow(1).SingleLine()
 		} else {
 			ui.ScrollHorizontal(c).Grow(1).MinWidth(0).ScrollbarAxes(false, false).Gap(2).Children(func() {
@@ -1527,7 +1559,7 @@ func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
 	wrap.Drag(tb.Seq)
 	wrap.ContextMenu(func(m *ui.Menu) { a.tabMenu(m, i) })
 	wrap.Children(func() {
-		body := ui.ButtonBase(c).Label("标签："+title).
+		body := ui.ButtonBase(c).Label(T("标签：")+title).
 			Height(appTabBarHeight).Padding(0, 8).Gap(4).Radius(0).Shrink(1).MaxWidth(230)
 		if body.Hovered() && !active {
 			body.Background(t.SurfaceHover)
@@ -1535,7 +1567,7 @@ func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
 		body.Children(func() {
 			tabTag(c, tb)
 			if tb.Dirty || (tb.Md != nil && tb.Md.dirty) {
-				ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0).Tooltip("未保存")
+				ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0).Tooltip(T("未保存"))
 			}
 			ui.Text(c, title).FontSize(12.5).SingleLine().MaxWidth(190).Tooltip(title)
 		})
@@ -1546,7 +1578,7 @@ func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
 		if active && a.tabScrollSeq == tb.Seq {
 			body.ScrollIntoView()
 		}
-		tabCloseButton(c, "关闭 "+title, func() { a.tabAction = func() { a.requestCloseTab(i) } })
+		tabCloseButton(c, T("关闭 ")+title, func() { a.tabAction = func() { a.requestCloseTab(i) } })
 	})
 	if _, over := ui.DragOver[int](wrap); over {
 		wrap.Background(t.Accent.Alpha(0.08))
@@ -1577,7 +1609,7 @@ func tabTag(c *ui.Context, tb *tab) {
 
 func tabCloseButton(c *ui.Context, label string, run func()) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(label).Width(20).Height(20).Padding(2).Radius(3).Shrink(0).Tooltip("关闭")
+	b := ui.ButtonBase(c).Label(label).Width(20).Height(20).Padding(2).Radius(3).Shrink(0).Tooltip(T("关闭"))
 	switch {
 	case b.Pressed():
 		b.Background(t.SurfacePressed)
@@ -1599,10 +1631,10 @@ func tabCloseButton(c *ui.Context, label string, run func()) {
 
 func (a *app) tabStepButton(c *ui.Context, delta int) {
 	t := c.Theme()
-	label := "下一个标签"
+	label := T("下一个标签")
 	icon := iconChevron
 	if delta < 0 {
-		label = "上一个标签"
+		label = T("上一个标签")
 		icon = iconChevron
 	}
 	b := ui.ButtonBase(c).Label(label).Width(20).Height(appTabBarHeight).Padding(0).Radius(0).Shrink(0)
@@ -1633,7 +1665,7 @@ func (a *app) tabStepButton(c *ui.Context, delta int) {
 
 func (a *app) tabListButton(c *ui.Context) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label("标签列表").Width(24).Height(appTabBarHeight).Padding(0).Radius(0).Shrink(0)
+	b := ui.ButtonBase(c).Label(T("标签列表")).Width(24).Height(appTabBarHeight).Padding(0).Radius(0).Shrink(0)
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
@@ -1653,18 +1685,18 @@ func (a *app) tabListButton(c *ui.Context) {
 			}
 		}
 		m.Separator()
-		if m.Item("关闭其他").Disabled(len(a.tabs) <= 1).Chosen() {
-			a.confirmBatchClose("关闭其他标签", func() { a.closeOtherTabs(a.active) })
+		if m.Item(T("关闭其他")).Disabled(len(a.tabs) <= 1).Chosen() {
+			a.confirmBatchClose(T("关闭其他标签"), func() { a.closeOtherTabs(a.active) })
 		}
-		if m.Item("全部关闭").Chosen() {
-			a.confirmBatchClose("关闭全部标签", a.closeAllTabs)
+		if m.Item(T("全部关闭")).Chosen() {
+			a.confirmBatchClose(T("关闭全部标签"), a.closeAllTabs)
 		}
 	})
 }
 
 func (a *app) tabAddButton(c *ui.Context) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label("新建请求").Width(30).Height(appTabBarHeight).Padding(0).Radius(0).Shrink(0)
+	b := ui.ButtonBase(c).Label(T("新建请求")).Width(30).Height(appTabBarHeight).Padding(0).Radius(0).Shrink(0)
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
@@ -1689,32 +1721,32 @@ func (a *app) tabMenu(m *ui.Menu, i int) {
 	a.active = i
 	// Build (and read) every item before acting: an action may shrink the
 	// slice, and later reads would index past it.
-	closeCurrent := m.Item("关闭").Chosen()
-	closeOthers := m.Item("关闭其他").Disabled(len(a.tabs) <= 1).Chosen()
-	closeLeft := m.Item("关闭左侧").Disabled(i == 0).Chosen()
-	closeRight := m.Item("关闭右侧").Disabled(i == len(a.tabs)-1).Chosen()
-	saveAll := m.Item("保存全部").Chosen()
+	closeCurrent := m.Item(T("关闭")).Chosen()
+	closeOthers := m.Item(T("关闭其他")).Disabled(len(a.tabs) <= 1).Chosen()
+	closeLeft := m.Item(T("关闭左侧")).Disabled(i == 0).Chosen()
+	closeRight := m.Item(T("关闭右侧")).Disabled(i == len(a.tabs)-1).Chosen()
+	saveAll := m.Item(T("保存全部")).Chosen()
 	m.Separator()
 	duplicate := false
 	if tb := a.tabs[i]; tb != nil && tb.Req != nil {
-		duplicate = m.Item("复制新建").Chosen()
+		duplicate = m.Item(T("复制新建")).Chosen()
 	}
-	closeAll := m.Item("全部关闭").Chosen()
+	closeAll := m.Item(T("全部关闭")).Chosen()
 	switch {
 	case closeCurrent:
 		a.requestCloseTab(i)
 	case closeOthers:
-		a.confirmBatchClose("关闭其他标签", func() { a.closeOtherTabs(i) })
+		a.confirmBatchClose(T("关闭其他标签"), func() { a.closeOtherTabs(i) })
 	case closeLeft:
-		a.confirmBatchClose("关闭左侧标签", func() { a.closeTabsBefore(i) })
+		a.confirmBatchClose(T("关闭左侧标签"), func() { a.closeTabsBefore(i) })
 	case closeRight:
-		a.confirmBatchClose("关闭右侧标签", func() { a.closeTabsAfter(i) })
+		a.confirmBatchClose(T("关闭右侧标签"), func() { a.closeTabsAfter(i) })
 	case saveAll:
 		a.saveAll()
 	case duplicate:
 		a.duplicateTab(i)
 	case closeAll:
-		a.confirmBatchClose("关闭全部标签", a.closeAllTabs)
+		a.confirmBatchClose(T("关闭全部标签"), a.closeAllTabs)
 	}
 }
 
@@ -1732,9 +1764,9 @@ func (a *app) requestCloseTab(i int) {
 		return
 	}
 	seq := tb.Seq
-	a.confirmTitle = "关闭未保存标签"
-	a.confirmText = "「" + tb.title() + "」有未保存修改，关闭后会丢弃。"
-	a.confirmOK = "关闭标签"
+	a.confirmTitle = T("关闭未保存标签")
+	a.confirmText = "「" + tb.title() + T("」有未保存修改，关闭后会丢弃。")
+	a.confirmOK = T("关闭标签")
 	a.confirmRun = func() {
 		for j, t := range a.tabs {
 			if t.Seq == seq {
@@ -1758,7 +1790,7 @@ func (a *app) confirmBatchClose(label string, run func()) {
 		return
 	}
 	a.confirmTitle = label
-	a.confirmText = fmt.Sprintf("有 %d 个标签未保存，继续会丢弃这些修改。", dirty)
+	a.confirmText = fmt.Sprintf(T("有 %d 个标签未保存，继续会丢弃这些修改。"), dirty)
 	a.confirmOK = label
 	a.confirmRun = run
 	a.confirmOpen = true
@@ -1833,7 +1865,7 @@ func (a *app) duplicateTab(i int) {
 	a.overview = false
 	a.active = len(a.tabs) - 1
 	a.tabScrollSeq = a.seq
-	a.setStatus("已复制新建 "+r.Name, false)
+	a.setStatus(T("已复制新建 ")+r.Name, false)
 }
 
 func (a *app) closeOtherTabs(i int) {
@@ -1878,13 +1910,17 @@ func (a *app) workspace(c *ui.Context) {
 		a.welcomePane(c)
 		return
 	}
+	if a.share != nil && (a.share.Sel != nil || a.share.SelD != nil) {
+		a.sharePane(c)
+		return
+	}
 	if a.overview {
 		a.overviewPane(c)
 		return
 	}
 	tb := a.activeTab()
 	if tb == nil {
-		emptyState(c, "还没有打开的内容", "从左侧集合树点一条请求或文档，或点「新建请求 / 新建文档」。")
+		emptyState(c, T("还没有打开的内容"), T("从左侧集合树点一条请求或文档，或点「新建请求 / 新建文档」。"))
 		return
 	}
 	if tb.isDoc() {
@@ -1943,7 +1979,7 @@ func (a *app) toggleLineNumbers() {
 			}
 		}
 	}
-	a.setStatus("编辑器行号："+map[bool]string{true: "开", false: "关"}[a.lineNumbers], false)
+	a.setStatus(T("编辑器行号：")+map[bool]string{true: T("开"), false: T("关")}[a.lineNumbers], false)
 }
 
 // applySplitSettings applies the persisted left/right preference to the
@@ -1981,35 +2017,35 @@ func (a *app) statusBar(c *ui.Context) {
 		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 		status := a.status
 		if status == "" {
-			status = "就绪 · Mock 服务" + map[bool]string{true: "运行中", false: "未启动"}[a.mockOn]
+			status = T("就绪 · Mock 服务") + map[bool]string{true: T("运行中"), false: T("未启动")}[a.mockOn]
 		}
 		ui.Text(c, status).FontSize(11).Font("monospace").TextColor(col).Grow(1).SingleLine().Tooltip(status)
 		if a.mockErr != "" {
 			ui.Text(c, a.mockErr).FontSize(11).Font("monospace").TextColor(t.Danger).SingleLine().Tooltip(a.mockErr)
 		}
 
-		statusAction(c, iconClock, "请求历史", false, func() { a.historyOpen = true })
-		statusAction(c, iconGlobe, "环境变量", false, func() { a.envOpen = true })
+		statusAction(c, iconClock, T("请求历史"), false, func() { a.historyOpen = true })
+		statusAction(c, iconGlobe, T("环境变量"), false, func() { a.envOpen = true })
 		if col := a.currentCollection(); col != nil && len(col.Globals) > 0 {
-			statusAction(c, iconGlobe, "全局变量", false, func() { a.envOpen = true })
+			statusAction(c, iconGlobe, T("全局变量"), false, func() { a.envOpen = true })
 		}
 		statusAction(c, iconCode, "Mock", a.mockOn, func() { a.toggleMock() })
 		statusAction(c, iconLayers, "MCP", false, func() {
 			a.panel, a.panelOpen = "mcp", true
 		})
 		statusAction(c, iconSearch, "Cookie", false, func() { a.cookieOpen = true })
-		statusAction(c, iconClose, "回收站", false, func() { a.trashOpen = true })
-		statusAction(c, iconSort, "同步状态", false, func() { a.syncOpen = true })
+		statusAction(c, iconClose, T("回收站"), false, func() { a.trashOpen = true })
+		statusAction(c, iconSort, T("同步状态"), false, func() { a.syncOpen = true })
 		running := a.lineNumbers
-		statusAction(c, iconCode, "行号", running, func() { a.toggleLineNumbers() })
-		statusAction(c, iconGear, "全局设置", false, func() { a.settingsOpen = true })
+		statusAction(c, iconCode, T("行号"), running, func() { a.toggleLineNumbers() })
+		statusAction(c, iconGear, T("全局设置"), false, func() { a.settingsOpen = true })
 
 		if col := a.currentCollection(); col != nil {
-			ui.Textf(c, "%d 个请求 · %d 个环境", len(allRequests(col)), len(col.EnvOrder)).
+			ui.Textf(c, T("%d 个请求 · %d 个环境"), len(allRequests(col)), len(col.EnvOrder)).
 				FontSize(11).Font("monospace").TextColor(t.TextMuted).Shrink(0)
 		}
 		if !a.lastSaved.IsZero() {
-			ui.Text(c, "已保存 "+a.lastSaved.Format("15:04")).
+			ui.Text(c, T("已保存 ")+a.lastSaved.Format("15:04")).
 				FontSize(11).Font("monospace").TextColor(t.TextMuted).Shrink(0)
 		}
 	})

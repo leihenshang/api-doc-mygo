@@ -40,6 +40,7 @@ func (a *app) dialogs(c *ui.Context) {
 	a.mcpPanel(c)
 	a.placeholderDialog(c)
 	a.syncDialog(c)
+	a.shareDialog(c)
 	a.codeDialog(c)
 	a.curlImportDialog(c)
 	a.requestSettingsDialog(c)
@@ -52,21 +53,21 @@ func (a *app) dialogs(c *ui.Context) {
 func (a *app) newFolderDialog(c *ui.Context) {
 	appModal(c, &a.newFolderOpen, func() {
 		t := c.Theme()
-		title := "新建分组"
+		title := T("新建分组")
 		if a.newFolderParent != "" {
-			title = "新建子分组：" + a.newFolderParent
+			title = T("新建子分组：") + a.newFolderParent
 		}
 		ui.Text(c, title).Bold().FontSize(16)
-		ui.Text(c, "会创建目录并写入 folder.yml（info.name / type / seq）。").FontSize(11).TextColor(t.TextMuted)
-		in := ui.TextInput(c, &a.newFolderName).Placeholder("分组名").Width(360).AutoFocus().Label("分组名")
+		ui.Text(c, T("会创建目录并写入 folder.yml（info.name / type / seq）。")).FontSize(11).TextColor(t.TextMuted)
+		in := ui.TextInput(c, &a.newFolderName).Placeholder(T("分组名")).Width(360).AutoFocus().Label(T("分组名"))
 		if in.Submitted() {
 			a.newFolderAt(a.newFolderParent)
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "取消").Label("取消新建分组").Clicked() {
+			if ui.Button(c, T("取消")).Label(T("取消新建分组")).Clicked() {
 				a.newFolderOpen = false
 			}
-			if ui.PrimaryButton(c, "创建").Label("确认新建分组").Clicked() {
+			if ui.PrimaryButton(c, T("创建")).Label(T("确认新建分组")).Clicked() {
 				a.newFolderAt(a.newFolderParent)
 			}
 		})
@@ -77,21 +78,21 @@ func (a *app) newFolderDialog(c *ui.Context) {
 func (a *app) renameDialog(c *ui.Context) {
 	appModal(c, &a.renameOpen, func() {
 		t := c.Theme()
-		title := "重命名请求"
+		title := T("重命名请求")
 		if a.renameKind == "doc" {
-			title = "重命名文档"
+			title = T("重命名文档")
 		}
 		ui.Text(c, title).Bold().FontSize(16)
-		ui.Text(c, "名称会同时改动文件名与内容里的 name。").FontSize(11).TextColor(t.TextMuted)
-		in := ui.TextInput(c, &a.renameName).Placeholder("新名称").Width(360).AutoFocus().Label("新名称")
+		ui.Text(c, T("名称会同时改动文件名与内容里的 name。")).FontSize(11).TextColor(t.TextMuted)
+		in := ui.TextInput(c, &a.renameName).Placeholder(T("新名称")).Width(360).AutoFocus().Label(T("新名称"))
 		if in.Submitted() {
 			a.applyRename()
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "取消").Label("取消重命名").Clicked() {
+			if ui.Button(c, T("取消")).Label(T("取消重命名")).Clicked() {
 				a.renameOpen = false
 			}
-			if ui.PrimaryButton(c, "重命名").Label("确认重命名").Clicked() {
+			if ui.PrimaryButton(c, T("重命名")).Label(T("确认重命名")).Clicked() {
 				a.applyRename()
 			}
 		})
@@ -107,12 +108,12 @@ func (a *app) confirmDialog(c *ui.Context) {
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			action := a.confirmOK
 			if action == "" {
-				action = "删除"
+				action = T("删除")
 			}
-			if ui.Button(c, "取消").Label("取消" + action).Clicked() {
+			if ui.Button(c, T("取消")).Label(T("取消") + action).Clicked() {
 				a.confirmOpen, a.confirmRun, a.confirmOK = false, nil, ""
 			}
-			if ui.PrimaryButton(c, action).Label("确认" + action).Clicked() {
+			if ui.PrimaryButton(c, action).Label(T("确认") + action).Clicked() {
 				run := a.confirmRun
 				a.confirmOpen, a.confirmRun, a.confirmOK = false, nil, ""
 				if run != nil {
@@ -128,9 +129,9 @@ func (a *app) confirmDialog(c *ui.Context) {
 func (a *app) paletteDialog(c *ui.Context) {
 	appModal(c, &a.paletteOpen, func() {
 		t := c.Theme()
-		ui.Text(c, "命令").Bold().FontSize(16)
+		ui.Text(c, T("命令")).Bold().FontSize(16)
 		before := a.paletteQuery
-		in := ui.TextInput(c, &a.paletteQuery).Placeholder("搜索请求、环境、命令").Width(420).AutoFocus().Label("命令搜索")
+		in := ui.TextInput(c, &a.paletteQuery).Placeholder(T("搜索请求、环境、命令")).Width(420).AutoFocus().Label(T("命令搜索"))
 		if a.paletteQuery != before {
 			a.paletteSelected = 0
 		}
@@ -164,7 +165,7 @@ func (a *app) paletteDialog(c *ui.Context) {
 		})
 		ui.Scroll(c).MinHeight(120).MaxHeight(360).Children(func() {
 			if len(actions) == 0 {
-				ui.Text(c, "没有匹配项").FontSize(12).TextColor(t.TextMuted).Padding(8)
+				ui.Text(c, T("没有匹配项")).FontSize(12).TextColor(t.TextMuted).Padding(8)
 				return
 			}
 			lastGroup := ""
@@ -191,8 +192,8 @@ func (a *app) paletteDialog(c *ui.Context) {
 			}
 		})
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "↑↓ 选择 · Enter 执行 · Esc 关闭").FontSize(11).TextColor(t.TextMuted).Grow(1)
-			if ui.Button(c, "关闭").Label("关闭命令面板").Clicked() {
+			ui.Text(c, T("↑↓ 选择 · Enter 执行 · Esc 关闭")).FontSize(11).TextColor(t.TextMuted).Grow(1)
+			if ui.Button(c, T("关闭")).Label(T("关闭命令面板")).Clicked() {
 				a.paletteOpen = false
 			}
 		})
@@ -204,12 +205,12 @@ func (a *app) paletteDialog(c *ui.Context) {
 func (a *app) settingsDialog(c *ui.Context) {
 	appModal(c, &a.settingsOpen, func() {
 		t := c.Theme()
-		ui.Text(c, "设置").Bold().FontSize(16)
+		ui.Text(c, T("设置")).Bold().FontSize(16)
 		ui.Row(c).Grow(1).Gap(12).Children(func() {
 			ui.Column(c).Width(120).Gap(2).Children(func() {
-				for i, label := range []string{"外观", "网络", "本地", "同步", "MCP", "关于"} {
+				for i, label := range []string{T("外观"), T("网络"), T("本地"), T("同步"), "MCP", T("关于")} {
 					i, label := i, label
-					b := ui.ButtonBase(c).Label("设置分区："+label).Height(appControlHeight).
+					b := ui.ButtonBase(c).Label(T("设置分区：")+label).Height(appControlHeight).
 						Padding(0, 8).Radius(appControlRadius).Gap(6)
 					if a.settingsSection == i {
 						b.Background(t.SurfaceHover)
@@ -238,14 +239,14 @@ func (a *app) settingsDialog(c *ui.Context) {
 			})
 		})
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "保存").Label("保存设置").Clicked() {
+			if ui.Button(c, T("保存")).Label(T("保存设置")).Clicked() {
 				a.saveSettings()
 				if client, err := newHTTPClient(a.prefs); err == nil {
 					a.client = client
 				}
-				a.setStatus("设置已保存", false)
+				a.setStatus(T("设置已保存"), false)
 			}
-			if ui.PrimaryButton(c, "完成").Label("关闭设置").Clicked() {
+			if ui.PrimaryButton(c, T("完成")).Label(T("关闭设置")).Clicked() {
 				a.settingsOpen = false
 			}
 		})
@@ -254,25 +255,37 @@ func (a *app) settingsDialog(c *ui.Context) {
 
 func (a *app) settingsAppearance(c *ui.Context) {
 	t := c.Theme()
-	ui.Text(c, "外观").Bold().FontSize(12)
+	ui.Text(c, T("语言")).Bold().FontSize(12)
+	lang := 0
+	if uiLang == langEN {
+		lang = 1
+	}
+	if ui.Segmented(c, &lang, "中文", "English").Label(T("语言")).Changed() {
+		if lang == 1 {
+			a.setLanguage(langEN)
+		} else {
+			a.setLanguage(langZH)
+		}
+	}
+	ui.Text(c, T("外观")).Bold().FontSize(12)
 	mode := themeIndex(a.themeSource)
-	if ui.Segmented(c, &mode, "跟随系统", "浅色", "深色").Label("外观").Changed() {
+	if ui.Segmented(c, &mode, T("跟随系统"), T("浅色"), T("深色")).Label(T("外观")).Changed() {
 		a.applyThemeIndex(mode)
 	}
-	ui.Text(c, "界面缩放").Bold().FontSize(12)
+	ui.Text(c, T("界面缩放")).Bold().FontSize(12)
 	zoom := zoomLabel(a.zoom)
-	ui.Select(c, &zoom, zoomLabels).Width(140).Label("界面缩放")
+	ui.Select(c, &zoom, zoomLabels).Width(140).Label(T("界面缩放"))
 	if zoom != zoomLabel(a.zoom) {
 		a.zoom = zoomValue(zoom)
 		a.remember()
 		c.SetZoom(a.zoom)
 	}
-	ui.Text(c, "分栏与窗口").Bold().FontSize(12)
-	if ui.Checkbox(c, &a.prefs.SplitSideBySide, "左右分栏").Label("左右分栏").Changed() {
+	ui.Text(c, T("分栏与窗口")).Bold().FontSize(12)
+	if ui.Checkbox(c, &a.prefs.SplitSideBySide, T("左右分栏")).Label(T("左右分栏")).Changed() {
 		a.applySplitSettings()
 	}
 	docSplit := float64(a.prefs.DocSplit)
-	if ui.NumberInput(c, &docSplit, 10, 90, 1).Label("文档分屏比例").Changed() {
+	if ui.NumberInput(c, &docSplit, 10, 90, 1).Label(T("文档分屏比例")).Changed() {
 		a.prefs.DocSplit = float32(docSplit)
 		if tb := a.activeTab(); tb != nil && tb.isDoc() {
 			a.docSplits[tb.Doc.ID] = float32(docSplit)
@@ -281,177 +294,183 @@ func (a *app) settingsAppearance(c *ui.Context) {
 			}
 		}
 	}
-	ui.Checkbox(c, &a.prefs.StartWindowed, "启动时窗口化").Label("启动时窗口化")
-	ui.Checkbox(c, &a.prefs.CloseToTray, "关闭到托盘").Label("关闭到托盘")
-	ui.Checkbox(c, &a.lineNumbers, "编辑器行号").Label("编辑器行号")
-	ui.Checkbox(c, &a.urlHighlight, "地址栏变量高亮").Label("地址栏变量高亮")
-	ui.Text(c, "文档与响应").Bold().FontSize(12)
+	ui.Checkbox(c, &a.prefs.StartWindowed, T("启动时窗口化")).Label(T("启动时窗口化"))
+	ui.Checkbox(c, &a.prefs.CloseToTray, T("关闭到托盘")).Label(T("关闭到托盘"))
+	ui.Checkbox(c, &a.lineNumbers, T("编辑器行号")).Label(T("编辑器行号"))
+	ui.Checkbox(c, &a.urlHighlight, T("地址栏变量高亮")).Label(T("地址栏变量高亮"))
+	ui.Text(c, T("文档与响应")).Bold().FontSize(12)
 	mdMode := a.prefs.MdEditorMode
 	if mdMode == "" {
 		mdMode = "rich"
 	}
-	ui.Select(c, &mdMode, []string{"rich", "source", "preview", "split"}).Width(140).Label("Markdown 默认模式")
+	ui.Select(c, &mdMode, []string{"rich", "source", "preview", "split"}).Width(140).Label(T("Markdown 默认模式"))
 	if mdMode != a.prefs.MdEditorMode {
 		a.prefs.MdEditorMode = mdMode
 		mdDefaultMode = mdModeFromName(mdMode)
 	}
 	capMiB := float64(a.prefs.MaxResponseMB())
-	if ui.NumberInput(c, &capMiB, 1, 200, 1).Label("响应读取上限（MB）").Changed() {
+	if ui.NumberInput(c, &capMiB, 1, 200, 1).Label(T("响应读取上限（MB）")).Changed() {
 		a.prefs.MaxResponseMiB = int(capMiB)
 		setMaxResponseMiB(a.prefs.MaxResponseMiB)
 	}
-	ui.Text(c, "两项都立即生效；默认模式只影响新打开的文档。").FontSize(11).TextColor(t.TextMuted)
-	ui.Text(c, "顶栏").Bold().FontSize(12)
-	current := "融合（-titlebar hidden）"
-	if a.titlebarMode == "default" {
-		current = "系统标题栏（-titlebar default）"
+	ui.Text(c, T("两项都立即生效；默认模式只影响新打开的文档。")).FontSize(11).TextColor(t.TextMuted)
+	ui.TextInput(c, &a.prefs.PDFFont).Placeholder(T("留空自动查找系统中文字体")).Width(360).Label(T("PDF 导出字体（.ttf）"))
+	if font, ferr := findPDFFont(a.prefs.PDFFont); ferr == nil {
+		ui.Text(c, Tf("当前字体：%s", font)).FontSize(11).TextColor(t.TextMuted).Selectable()
+	} else {
+		ui.Text(c, ferr.Error()).FontSize(11).TextColor(t.Danger)
 	}
-	ui.Text(c, "当前："+current).FontSize(12)
-	ui.Text(c, "运行中不能切换；用 -titlebar 参数启动另一种模式。").FontSize(11).TextColor(t.TextMuted)
+	ui.Text(c, T("顶栏")).Bold().FontSize(12)
+	current := T("融合（-titlebar hidden）")
+	if a.titlebarMode == "default" {
+		current = T("系统标题栏（-titlebar default）")
+	}
+	ui.Text(c, T("当前：")+current).FontSize(12)
+	ui.Text(c, T("运行中不能切换；用 -titlebar 参数启动另一种模式。")).FontSize(11).TextColor(t.TextMuted)
 }
 
 func (a *app) settingsNetwork(c *ui.Context) {
 	t := c.Theme()
-	ui.Text(c, "网络").Bold().FontSize(12)
+	ui.Text(c, T("网络")).Bold().FontSize(12)
 	timeout := float64(a.prefs.TimeoutSec)
-	if ui.NumberInput(c, &timeout, 0, 300, 1).Label("默认超时（秒）").Changed() {
+	if ui.NumberInput(c, &timeout, 0, 300, 1).Label(T("默认超时（秒）")).Changed() {
 		a.prefs.TimeoutSec = int(timeout)
 	}
-	ui.TextInput(c, &a.prefs.Proxy).Placeholder("http://127.0.0.1:7890").Width(340).Label("代理")
-	ui.TextInput(c, &a.prefs.ClientCert).Placeholder("客户端证书路径").Width(340).Label("mTLS 证书")
-	ui.TextInput(c, &a.prefs.ClientKey).Placeholder("客户端私钥路径").Width(340).Label("mTLS 私钥")
-	ui.Checkbox(c, &a.prefs.NoFollowRedirects, "不跟随重定向").Label("不跟随重定向")
-	ui.Checkbox(c, &a.prefs.InsecureSSL, "忽略证书校验").Label("忽略证书校验")
-	ui.Checkbox(c, &a.prefs.NoCookiePersist, "不持久化 Cookie").Label("不持久化 Cookie")
-	ui.Checkbox(c, &a.prefs.NoSealSecrets, "不加密敏感值").Label("不加密敏感值")
-	ui.Text(c, "修改后点「保存」，新的发送任务会使用新的客户端。").FontSize(11).TextColor(t.TextMuted)
+	ui.TextInput(c, &a.prefs.Proxy).Placeholder("http://127.0.0.1:7890").Width(340).Label(T("代理"))
+	ui.TextInput(c, &a.prefs.ClientCert).Placeholder(T("客户端证书路径")).Width(340).Label(T("mTLS 证书"))
+	ui.TextInput(c, &a.prefs.ClientKey).Placeholder(T("客户端私钥路径")).Width(340).Label(T("mTLS 私钥"))
+	ui.Checkbox(c, &a.prefs.NoFollowRedirects, T("不跟随重定向")).Label(T("不跟随重定向"))
+	ui.Checkbox(c, &a.prefs.InsecureSSL, T("忽略证书校验")).Label(T("忽略证书校验"))
+	ui.Checkbox(c, &a.prefs.NoCookiePersist, T("不持久化 Cookie")).Label(T("不持久化 Cookie"))
+	ui.Checkbox(c, &a.prefs.NoSealSecrets, T("不加密敏感值")).Label(T("不加密敏感值"))
+	ui.Text(c, T("修改后点「保存」，新的发送任务会使用新的客户端。")).FontSize(11).TextColor(t.TextMuted)
 }
 
 func (a *app) settingsLocal(c *ui.Context) {
 	t := c.Theme()
-	ui.Text(c, "本地").Bold().FontSize(12)
-	ui.Checkbox(c, &a.prefs.NoAutoSave, "关闭自动保存").Label("关闭自动保存")
+	ui.Text(c, T("本地")).Bold().FontSize(12)
+	ui.Checkbox(c, &a.prefs.NoAutoSave, T("关闭自动保存")).Label(T("关闭自动保存"))
 	autoSave := float64(a.prefs.AutoSaveSec)
-	if ui.NumberInput(c, &autoSave, 1, 600, 1).Label("自动保存间隔（秒）").Changed() {
+	if ui.NumberInput(c, &autoSave, 1, 600, 1).Label(T("自动保存间隔（秒）")).Changed() {
 		a.prefs.AutoSaveSec = int(autoSave)
 	}
-	ui.TextInput(c, &a.prefs.CollectionRoot).Placeholder("新建集合默认根目录").Width(340).Label("默认集合根")
+	ui.TextInput(c, &a.prefs.CollectionRoot).Placeholder(T("新建集合默认根目录")).Width(340).Label(T("默认集合根"))
 	sortMode := float64(a.prefs.SortMode)
-	if ui.NumberInput(c, &sortMode, 0, 5, 1).Label("集合排序模式").Changed() {
+	if ui.NumberInput(c, &sortMode, 0, 5, 1).Label(T("集合排序模式")).Changed() {
 		a.prefs.SortMode = int(sortMode)
 	}
-	ui.Checkbox(c, &a.prefs.MockEnabled, "启动 Mock").Label("启动 Mock")
-	ui.TextInput(c, &a.prefs.MockAddr).Placeholder("127.0.0.1:2027").Width(220).Label("Mock 地址")
+	ui.Checkbox(c, &a.prefs.MockEnabled, T("启动 Mock")).Label(T("启动 Mock"))
+	ui.TextInput(c, &a.prefs.MockAddr).Placeholder("127.0.0.1:2027").Width(220).Label(T("Mock 地址"))
 	ui.Row(c).Gap(8).Children(func() {
-		mock := "启动 Mock"
+		mock := T("启动 Mock")
 		if a.mockOn {
-			mock = "停止 Mock"
+			mock = T("停止 Mock")
 		}
 		if ui.Button(c, mock).Label(mock).Clicked() {
 			a.toggleMock()
 		}
-		tray := "托盘：关"
+		tray := T("托盘：关")
 		if a.tray != nil {
-			tray = "托盘：开"
+			tray = T("托盘：开")
 		}
-		if ui.Button(c, tray).Label("切换托盘").Clicked() {
+		if ui.Button(c, tray).Label(T("切换托盘")).Clicked() {
 			a.toggleTray()
 		}
-		if ui.Button(c, "快捷键").Label("快捷键").Clicked() {
+		if ui.Button(c, T("快捷键")).Label(T("快捷键")).Clicked() {
 			a.settingsOpen = false
 			a.shortcutsOpen = true
 		}
 	})
-	ui.Textf(c, "最近集合：%d 个 · 环境覆盖：%d 个 · Mock 目录：%d 个",
+	ui.Textf(c, T("最近集合：%d 个 · 环境覆盖：%d 个 · Mock 目录：%d 个"),
 		len(a.prefs.RecentCollections), len(a.prefs.Envs), len(a.prefs.MockDirs)).FontSize(11).TextColor(t.TextMuted)
 }
 
 func (a *app) settingsSync(c *ui.Context) {
 	t := c.Theme()
-	ui.Text(c, "同步").Bold().FontSize(12)
-	ui.TextInput(c, &a.prefs.UpdateRepo).Placeholder("https://github.com/owner/repo").Width(420).Label("更新/同步仓库")
-	ui.TextInput(c, &a.prefs.LastCollection).Placeholder("上次打开的集合").Width(420).Label("上次集合")
+	ui.Text(c, T("同步")).Bold().FontSize(12)
+	ui.TextInput(c, &a.prefs.UpdateRepo).Placeholder("https://github.com/owner/repo").Width(420).Label(T("更新/同步仓库"))
+	ui.TextInput(c, &a.prefs.LastCollection).Placeholder(T("上次打开的集合")).Width(420).Label(T("上次集合"))
 	active := float64(a.prefs.ActiveCollection)
-	if ui.NumberInput(c, &active, 0, 20, 1).Label("活动集合序号").Changed() {
+	if ui.NumberInput(c, &active, 0, 20, 1).Label(T("活动集合序号")).Changed() {
 		a.prefs.ActiveCollection = int(active)
 	}
 	recent := strings.Join(a.prefs.RecentCollections, "; ")
-	if ui.TextInput(c, &recent).Placeholder("集合路径，分号分隔").Width(420).Label("最近集合").Changed() {
+	if ui.TextInput(c, &recent).Placeholder(T("集合路径，分号分隔")).Width(420).Label(T("最近集合")).Changed() {
 		a.prefs.RecentCollections = splitList(recent)
 	}
 	col := a.currentCollection()
 	if col != nil && col.Dir != "" {
 		b := col.Binding
 		if b.isBound() {
-			ui.Textf(c, "当前根已绑定：项目 %d · %s（%s）", b.ProjectID, b.modeLabel(), b.ServerURL).FontSize(11).TextColor(t.TextMuted)
+			ui.Textf(c, T("当前根已绑定：项目 %d · %s（%s）"), b.ProjectID, b.modeLabel(), b.ServerURL).FontSize(11).TextColor(t.TextMuted)
 		} else {
-			ui.Text(c, "当前根未绑定同步项目。").FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, T("当前根未绑定同步项目。")).FontSize(11).TextColor(t.TextMuted)
 		}
 		ui.Row(c).Gap(8).Children(func() {
-			if ui.Button(c, "打开同步面板").Label("打开同步面板").Clicked() {
+			if ui.Button(c, T("打开同步面板")).Label(T("打开同步面板")).Clicked() {
 				a.settingsOpen = false
 				a.syncOpen = true
 			}
-			if ui.Button(c, "重建索引").Label("重建索引").Clicked() {
+			if ui.Button(c, T("重建索引")).Label(T("重建索引")).Clicked() {
 				a.rebuildIndex(col)
 			}
 		})
 	}
-	ui.Text(c, "同步面板也在状态栏「同步状态」；绑定信息写在各集合目录的 .sync.json。").FontSize(11).TextColor(t.TextMuted)
+	ui.Text(c, T("同步面板也在状态栏「同步状态」；绑定信息写在各集合目录的 .sync.json。")).FontSize(11).TextColor(t.TextMuted)
 }
 
 func (a *app) settingsMCP(c *ui.Context) {
 	t := c.Theme()
 	ui.Text(c, "MCP").Bold().FontSize(12)
-	ui.Checkbox(c, &a.prefs.MCPEnabled, "启用 MCP").Label("启用 MCP")
-	ui.TextInput(c, &a.prefs.MCPAddr).Placeholder("127.0.0.1:3010").Width(280).Label("MCP 地址")
-	ui.Checkbox(c, &a.prefs.MCPReadOnly, "只读模式").Label("MCP 只读模式")
-	ui.TextInput(c, &a.prefs.MCPToken).Placeholder("访问令牌").Width(360).Label("MCP 令牌")
+	ui.Checkbox(c, &a.prefs.MCPEnabled, T("启用 MCP")).Label(T("启用 MCP"))
+	ui.TextInput(c, &a.prefs.MCPAddr).Placeholder("127.0.0.1:3010").Width(280).Label(T("MCP 地址"))
+	ui.Checkbox(c, &a.prefs.MCPReadOnly, T("只读模式")).Label(T("MCP 只读模式"))
+	ui.TextInput(c, &a.prefs.MCPToken).Placeholder(T("访问令牌")).Width(360).Label(T("MCP 令牌"))
 	origins := strings.Join(a.prefs.MCPAllowOrigins, ", ")
-	if ui.TextInput(c, &origins).Placeholder("允许来源，逗号分隔").Width(360).Label("MCP 允许来源").Changed() {
+	if ui.TextInput(c, &origins).Placeholder(T("允许来源，逗号分隔")).Width(360).Label(T("MCP 允许来源")).Changed() {
 		a.prefs.MCPAllowOrigins = splitList(origins)
 	}
-	ui.Checkbox(c, &a.prefs.MCPConsentDisabled, "关闭授权确认").Label("关闭 MCP 授权确认")
+	ui.Checkbox(c, &a.prefs.MCPConsentDisabled, T("关闭授权确认")).Label(T("关闭 MCP 授权确认"))
 	groups := strings.Join(a.prefs.MCPGroups, ", ")
-	if ui.TextInput(c, &groups).Placeholder("工具分组，逗号分隔").Width(360).Label("MCP 分组").Changed() {
+	if ui.TextInput(c, &groups).Placeholder(T("工具分组，逗号分隔")).Width(360).Label(T("MCP 分组")).Changed() {
 		a.prefs.MCPGroups = splitList(groups)
 	}
 	allow := strings.Join(a.prefs.MCPAllow, ", ")
-	if ui.TextInput(c, &allow).Placeholder("允许工具，逗号分隔").Width(360).Label("MCP 允许工具").Changed() {
+	if ui.TextInput(c, &allow).Placeholder(T("允许工具，逗号分隔")).Width(360).Label(T("MCP 允许工具")).Changed() {
 		a.prefs.MCPAllow = splitList(allow)
 	}
-	ui.Text(c, "工具服务本体在 O 系列接入；这里先保存设置。").FontSize(11).TextColor(t.TextMuted)
+	ui.Text(c, T("工具服务本体在 O 系列接入；这里先保存设置。")).FontSize(11).TextColor(t.TextMuted)
 }
 
 func (a *app) settingsAbout(c *ui.Context) {
 	t := c.Theme()
-	ui.Text(c, "关于").Bold().FontSize(12)
+	ui.Text(c, T("关于")).Bold().FontSize(12)
 	ui.Text(c, "api-doc-mygo "+appVersion).FontSize(13).Bold()
-	ui.Text(c, "MyGo 原生 UI 验证版；集合格式来自 api-doc-go-share。").FontSize(12).TextColor(t.TextMuted)
+	ui.Text(c, T("MyGo 原生 UI 验证版；集合格式来自 api-doc-go-share。")).FontSize(12).TextColor(t.TextMuted)
 	repo := a.prefs.UpdateRepo
 	if repo == "" {
-		repo = "未配置（设置 → 同步 填写仓库地址）"
+		repo = T("未配置（设置 → 同步 填写仓库地址）")
 	}
-	ui.Text(c, "仓库："+repo).FontSize(11).TextColor(t.TextMuted).Selectable()
-	ui.Text(c, "许可：THIRD_PARTY_NOTICES.md（第三方依赖、资源与发布许可）").FontSize(11).TextColor(t.TextMuted)
-	ui.Text(c, "配置：settings.json（0600，原子写）；旧 session.json 仅迁移。").FontSize(11).TextColor(t.TextMuted)
+	ui.Text(c, T("仓库：")+repo).FontSize(11).TextColor(t.TextMuted).Selectable()
+	ui.Text(c, T("许可：THIRD_PARTY_NOTICES.md（第三方依赖、资源与发布许可）")).FontSize(11).TextColor(t.TextMuted)
+	ui.Text(c, T("配置：settings.json（0600，原子写）；旧 session.json 仅迁移。")).FontSize(11).TextColor(t.TextMuted)
 	if a.aboutStatus != "" {
 		ui.Text(c, a.aboutStatus).FontSize(11).TextColor(t.TextMuted)
 	}
 	ui.Row(c).Gap(8).Children(func() {
-		if ui.Button(c, "检查更新").Label("检查更新").Clicked() {
+		if ui.Button(c, T("检查更新")).Label(T("检查更新")).Clicked() {
 			a.checkUpdates()
 		}
-		if a.updateURL != "" && ui.Button(c, "打开发布页").Label("打开发布页").Clicked() {
+		if a.updateURL != "" && ui.Button(c, T("打开发布页")).Label(T("打开发布页")).Clicked() {
 			a.openReleasePage()
 		}
-		if ui.Button(c, "复制仓库").Label("复制仓库地址").Clicked() {
+		if ui.Button(c, T("复制仓库")).Label(T("复制仓库地址")).Clicked() {
 			mygo.Clipboard.WriteText(a.prefs.UpdateRepo)
-			a.setStatus("已复制仓库地址", false)
+			a.setStatus(T("已复制仓库地址"), false)
 		}
-		if ui.Button(c, "复制许可路径").Label("复制许可路径").Clicked() {
+		if ui.Button(c, T("复制许可路径")).Label(T("复制许可路径")).Clicked() {
 			mygo.Clipboard.WriteText("THIRD_PARTY_NOTICES.md")
-			a.setStatus("已复制许可路径", false)
+			a.setStatus(T("已复制许可路径"), false)
 		}
 	})
 }
@@ -473,7 +492,7 @@ func (a *app) placeholderDialog(c *ui.Context) {
 		ui.Text(c, a.placeholderTitle).Bold().FontSize(16)
 		ui.Text(c, a.placeholderBody).FontSize(12).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.PrimaryButton(c, "知道了").Label("关闭占位面板").Clicked() {
+			if ui.PrimaryButton(c, T("知道了")).Label(T("关闭占位面板")).Clicked() {
 				a.placeholderOpen = false
 			}
 		})
@@ -485,31 +504,31 @@ func (a *app) envDialog(c *ui.Context) {
 		t := c.Theme()
 		col := a.currentCollection()
 		if col == nil {
-			ui.Text(c, "请先打开集合。").TextColor(t.TextMuted)
+			ui.Text(c, T("请先打开集合。")).TextColor(t.TextMuted)
 			return
 		}
-		ui.Text(c, "环境与变量").Bold().FontSize(16)
-		ui.Text(c, "发送前按顺序替换 {{变量}}：请求级变量优先，其次环境变量；敏感值写入 .secrets.yml。").FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, T("环境与变量")).Bold().FontSize(16)
+		ui.Text(c, T("发送前按顺序替换 {{变量}}：请求级变量优先，其次环境变量；敏感值写入 .secrets.yml。")).FontSize(11).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "当前环境").FontSize(12)
+			ui.Text(c, T("当前环境")).FontSize(12)
 			name := a.envNames[col.Name]
 			if name == "" && len(col.EnvOrder) > 0 {
 				name = col.EnvOrder[0]
 				a.envNames[col.Name] = name
 			}
 			if len(col.EnvOrder) > 0 {
-				ui.Select(c, &name, col.EnvOrder).Width(180).Label("选择环境")
+				ui.Select(c, &name, col.EnvOrder).Width(180).Label(T("选择环境"))
 				if name != a.envNames[col.Name] {
 					a.envNames[col.Name] = name
 					a.remember()
 				}
 			} else {
-				ui.Text(c, "（无环境）").FontSize(12).TextColor(t.TextMuted)
+				ui.Text(c, T("（无环境）")).FontSize(12).TextColor(t.TextMuted)
 			}
 		})
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c, &a.envNewName).Placeholder("新环境名").Width(160).Label("新环境名")
-			if ui.Button(c, "新建环境").Label("新建环境").Clicked() {
+			ui.TextInput(c, &a.envNewName).Placeholder(T("新环境名")).Width(160).Label(T("新环境名"))
+			if ui.Button(c, T("新建环境")).Label(T("新建环境")).Clicked() {
 				env, err := createEnvironment(col, a.envNewName)
 				if err != nil {
 					a.setStatus(err.Error(), true)
@@ -517,19 +536,19 @@ func (a *app) envDialog(c *ui.Context) {
 					a.envNames[col.Name] = env.Name
 					a.envNewName = ""
 					a.remember()
-					a.setStatus("已新建环境 "+env.Name, false)
+					a.setStatus(T("已新建环境 ")+env.Name, false)
 				}
 			}
 		})
 		env := col.Envs[a.envNames[col.Name]]
 		if env == nil {
-			ui.Text(c, "这个集合还没有环境；可在上方新建，或放 environments/dev.yml。").TextColor(t.TextMuted)
+			ui.Text(c, T("这个集合还没有环境；可在上方新建，或放 environments/dev.yml。")).TextColor(t.TextMuted)
 			a.globalsSection(c, col)
 			return
 		}
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c, &a.envRenameName).Placeholder(env.Name).Width(160).Label("环境新名称")
-			if ui.Button(c, "重命名环境").Label("重命名当前环境").Clicked() {
+			ui.TextInput(c, &a.envRenameName).Placeholder(env.Name).Width(160).Label(T("环境新名称"))
+			if ui.Button(c, T("重命名环境")).Label(T("重命名当前环境")).Clicked() {
 				old := env.Name
 				if err := renameEnvironment(col, old, a.envRenameName); err != nil {
 					a.setStatus(err.Error(), true)
@@ -540,10 +559,10 @@ func (a *app) envDialog(c *ui.Context) {
 					}
 					a.envRenameName = ""
 					a.remember()
-					a.setStatus("已重命名环境", false)
+					a.setStatus(T("已重命名环境"), false)
 				}
 			}
-			if ui.Button(c, "删除环境").Label("删除当前环境").Clicked() {
+			if ui.Button(c, T("删除环境")).Label(T("删除当前环境")).Clicked() {
 				if err := deleteEnvironment(col, env.Name); err != nil {
 					a.setStatus(err.Error(), true)
 				} else {
@@ -552,74 +571,74 @@ func (a *app) envDialog(c *ui.Context) {
 						a.envNames[col.Name] = col.EnvOrder[0]
 					}
 					a.remember()
-					a.setStatus("已删除环境", false)
+					a.setStatus(T("已删除环境"), false)
 				}
 			}
 		})
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c, &a.envDraftName).Placeholder("变量名").Width(150).Label("新变量名")
-			ui.TextInput(c, &a.envDraftVal).Placeholder("值").Width(220).Label("新变量值")
-			if ui.PrimaryButton(c, "添加环境变量").Label("添加环境变量").Clicked() {
+			ui.TextInput(c, &a.envDraftName).Placeholder(T("变量名")).Width(150).Label(T("新变量名"))
+			ui.TextInput(c, &a.envDraftVal).Placeholder(T("值")).Width(220).Label(T("新变量值"))
+			if ui.PrimaryButton(c, T("添加环境变量")).Label(T("添加环境变量")).Clicked() {
 				name := strings.TrimSpace(a.envDraftName)
 				if name == "" {
-					a.setStatus("变量名不能为空", true)
+					a.setStatus(T("变量名不能为空"), true)
 				} else {
 					env.set(name, a.envDraftVal)
 					a.envDraftName, a.envDraftVal = "", ""
-					a.setStatus("已更新 "+name, false)
+					a.setStatus(T("已更新 ")+name, false)
 				}
 			}
 		})
 		if env.SecretsErr != "" {
-			ui.Text(c, "敏感值解密失败："+env.SecretsErr).FontSize(11).TextColor(t.Danger)
+			ui.Text(c, T("敏感值解密失败：")+env.SecretsErr).FontSize(11).TextColor(t.Danger)
 		}
-		ui.Checkbox(c, &a.envShowSecret, "显示敏感值").Label("显示敏感值")
+		ui.Checkbox(c, &a.envShowSecret, T("显示敏感值")).Label(T("显示敏感值"))
 		ui.Row(c).Gap(6).PaddingX(4).Children(func() {
-			for _, h := range []string{"启用", "名称", "值", "敏感", ""} {
+			for _, h := range []string{T("启用"), T("名称"), T("值"), T("敏感"), ""} {
 				ui.Text(c, h).Grow(1).FontSize(11).TextColor(t.TextMuted)
 			}
 		})
 		for i := range env.Vars {
 			i := i
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Checkbox(c, &env.Vars[i].Enabled, "").Label(fmt.Sprintf("环境变量启用 %d", i+1)).Width(42)
-				ui.TextInput(c, &env.Vars[i].Name).Grow(1).Label(fmt.Sprintf("环境变量名 %d", i+1))
+				ui.Checkbox(c, &env.Vars[i].Enabled, "").Label(fmt.Sprintf(T("环境变量启用 %d"), i+1)).Width(42)
+				ui.TextInput(c, &env.Vars[i].Name).Grow(1).Label(fmt.Sprintf(T("环境变量名 %d"), i+1))
 				if env.Vars[i].Secret && !a.envShowSecret {
-					ui.Text(c, "••••••").Grow(2).FontSize(12).TextColor(t.TextMuted).Label(fmt.Sprintf("环境变量值 %d（已隐藏）", i+1))
+					ui.Text(c, "••••••").Grow(2).FontSize(12).TextColor(t.TextMuted).Label(fmt.Sprintf(T("环境变量值 %d（已隐藏）"), i+1))
 				} else {
-					ui.TextInput(c, &env.Vars[i].Value).Grow(2).Label(fmt.Sprintf("环境变量值 %d", i+1))
+					ui.TextInput(c, &env.Vars[i].Value).Grow(2).Label(fmt.Sprintf(T("环境变量值 %d"), i+1))
 				}
-				ui.Checkbox(c, &env.Vars[i].Secret, "敏感").Label(fmt.Sprintf("环境变量敏感 %d", i+1))
+				ui.Checkbox(c, &env.Vars[i].Secret, T("敏感")).Label(fmt.Sprintf(T("环境变量敏感 %d"), i+1))
 				if i > 0 {
-					if ui.Button(c, "↑").Label(fmt.Sprintf("上移环境变量 %d", i+1)).Width(20).Clicked() {
+					if ui.Button(c, "↑").Label(fmt.Sprintf(T("上移环境变量 %d"), i+1)).Width(20).Clicked() {
 						env.Vars[i-1], env.Vars[i] = env.Vars[i], env.Vars[i-1]
 					}
 				}
 				if i < len(env.Vars)-1 {
-					if ui.Button(c, "↓").Label(fmt.Sprintf("下移环境变量 %d", i+1)).Width(20).Clicked() {
+					if ui.Button(c, "↓").Label(fmt.Sprintf(T("下移环境变量 %d"), i+1)).Width(20).Clicked() {
 						env.Vars[i], env.Vars[i+1] = env.Vars[i+1], env.Vars[i]
 					}
 				}
-				if iconbutton.Button(c, iconClose, fmt.Sprintf("删除环境变量 %d", i+1)).Clicked() {
+				if iconbutton.Button(c, iconClose, fmt.Sprintf(T("删除环境变量 %d"), i+1)).Clicked() {
 					env.remove(env.Vars[i].Name)
 				}
 			})
 		}
 		ui.Row(c).Gap(8).Children(func() {
-			if ui.Button(c, "+ 添加变量").Label("添加空环境变量").Clicked() {
+			if ui.Button(c, T("+ 添加变量")).Label(T("添加空环境变量")).Clicked() {
 				env.Vars = append(env.Vars, KV{Enabled: true})
 			}
-			if ui.PrimaryButton(c, "保存环境").Label("保存环境变量").Clicked() {
+			if ui.PrimaryButton(c, T("保存环境")).Label(T("保存环境变量")).Clicked() {
 				if err := saveEnvironment(col, env); err != nil {
 					a.setStatus(err.Error(), true)
 				} else {
-					a.setStatus("已保存环境 "+env.Name, false)
+					a.setStatus(T("已保存环境 ")+env.Name, false)
 				}
 			}
 		})
 		a.globalsSection(c, col)
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "完成").Label("完成").Clicked() {
+			if ui.Button(c, T("完成")).Label(T("完成")).Clicked() {
 				a.envOpen = false
 			}
 		})
@@ -629,13 +648,13 @@ func (a *app) envDialog(c *ui.Context) {
 func (a *app) historyDialog(c *ui.Context) {
 	appModal(c, &a.historyOpen, func() {
 		t := c.Theme()
-		ui.Text(c, "请求历史").Bold().FontSize(16)
-		ui.Text(c, fmt.Sprintf("共 %d 条，最多保留 %d 条；JSONL 持久化，按根隔离。", len(a.history), historyLimit)).FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, T("请求历史")).Bold().FontSize(16)
+		ui.Text(c, fmt.Sprintf(T("共 %d 条，最多保留 %d 条；JSONL 持久化，按根隔离。"), len(a.history), historyLimit)).FontSize(11).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c, &a.historyFilter).Placeholder("过滤 URL / 方法 / 状态码").Width(300).Label("历史过滤")
-			ui.Checkbox(c, &a.historyAllRoots, "显示全部根").Label("显示全部根")
-			ui.Text(c, "范围："+a.historyRootLabel()).FontSize(11).TextColor(t.TextMuted)
-			if ui.Button(c, "清空历史").Label("清空请求历史").Clicked() {
+			ui.TextInput(c, &a.historyFilter).Placeholder(T("过滤 URL / 方法 / 状态码")).Width(300).Label(T("历史过滤"))
+			ui.Checkbox(c, &a.historyAllRoots, T("显示全部根")).Label(T("显示全部根"))
+			ui.Text(c, T("范围：")+a.historyRootLabel()).FontSize(11).TextColor(t.TextMuted)
+			if ui.Button(c, T("清空历史")).Label(T("清空请求历史")).Clicked() {
 				a.clearHistory()
 			}
 		})
@@ -646,11 +665,11 @@ func (a *app) historyDialog(c *ui.Context) {
 		ui.Row(c).Grow(1).Gap(10).Children(func() {
 			ui.Scroll(c).Width(420).MinHeight(180).MaxHeight(360).Children(func() {
 				if len(rows) == 0 {
-					ui.Text(c, "没有匹配的记录。").TextColor(t.TextMuted)
+					ui.Text(c, T("没有匹配的记录。")).TextColor(t.TextMuted)
 				}
 				for i, h := range rows {
 					i, h := i, h
-					b := ui.ButtonBase(c).Label(fmt.Sprintf("历史记录 %d", i+1)).FillWidth().Padding(4, 8).Radius(4)
+					b := ui.ButtonBase(c).Label(fmt.Sprintf(T("历史记录 %d"), i+1)).FillWidth().Padding(4, 8).Radius(4)
 					if i == a.historySelected {
 						b.Background(t.SurfaceHover)
 					}
@@ -679,7 +698,7 @@ func (a *app) historyDialog(c *ui.Context) {
 					}
 					ui.Text(c, meta).FontSize(11).TextColor(t.TextMuted)
 					if h.ReqName != "" {
-						ui.Text(c, "原请求："+h.ReqName).FontSize(11).TextColor(t.TextMuted)
+						ui.Text(c, T("原请求：")+h.ReqName).FontSize(11).TextColor(t.TextMuted)
 					}
 					var notes []string
 					if h.ContentType != "" {
@@ -692,10 +711,10 @@ func (a *app) historyDialog(c *ui.Context) {
 						notes = append(notes, "TLS "+h.TLS)
 					}
 					if h.Truncated {
-						notes = append(notes, "已截断")
+						notes = append(notes, T("已截断"))
 					}
 					if h.Binary {
-						notes = append(notes, "二进制（base64 预览）")
+						notes = append(notes, T("二进制（base64 预览）"))
 					}
 					if len(notes) > 0 {
 						ui.Text(c, strings.Join(notes, " · ")).FontSize(10.5).TextColor(t.TextMuted)
@@ -712,7 +731,7 @@ func (a *app) historyDialog(c *ui.Context) {
 						})
 					}
 					if len(h.Headers) > 0 {
-						ui.Textf(c, "响应头快照（%d）", len(h.Headers)).FontSize(10.5).TextColor(t.TextMuted)
+						ui.Textf(c, T("响应头快照（%d）"), len(h.Headers)).FontSize(10.5).TextColor(t.TextMuted)
 						ui.Scroll(c).MaxHeight(80).Children(func() {
 							for _, kv := range h.Headers {
 								ui.Text(c, kv.Name+": "+kv.Value).Font("monospace").FontSize(10.5).SingleLine().TextColor(t.TextMuted).Selectable()
@@ -721,13 +740,13 @@ func (a *app) historyDialog(c *ui.Context) {
 					}
 					ui.Row(c).Gap(8).Children(func() {
 						if h.ReqID != "" {
-							if ui.Button(c, "定位原请求").Label("定位原请求").Clicked() {
+							if ui.Button(c, T("定位原请求")).Label(T("定位原请求")).Clicked() {
 								if !a.locateHistoryRequest(h) {
-									a.setStatus("原请求已不存在，可改为从历史新建", true)
+									a.setStatus(T("原请求已不存在，可改为从历史新建"), true)
 								}
 							}
 						}
-						if ui.PrimaryButton(c, "回到请求").Label("从历史回到请求").Clicked() {
+						if ui.PrimaryButton(c, T("回到请求")).Label(T("从历史回到请求")).Clicked() {
 							a.reopenHistory(h)
 						}
 					})
@@ -735,7 +754,7 @@ func (a *app) historyDialog(c *ui.Context) {
 			}
 		})
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "关闭").Label("关闭历史").Clicked() {
+			if ui.Button(c, T("关闭")).Label(T("关闭历史")).Clicked() {
 				a.historyOpen = false
 			}
 		})
@@ -744,24 +763,24 @@ func (a *app) historyDialog(c *ui.Context) {
 
 func (a *app) openCollectionDialog(c *ui.Context) {
 	appModal(c, &a.newColOpen, func() {
-		ui.Text(c, "打开集合目录").Bold().FontSize(16)
-		ui.Text(c, "目录里必须有 opencollection.yml；支持多根同时打开。").FontSize(11).TextColor(c.Theme().TextMuted)
-		ui.TextInput(c, &a.newColDir).Placeholder("/path/to/collection").Width(420).Label("集合目录")
+		ui.Text(c, T("打开集合目录")).Bold().FontSize(16)
+		ui.Text(c, T("目录里必须有 opencollection.yml；支持多根同时打开。")).FontSize(11).TextColor(c.Theme().TextMuted)
+		ui.TextInput(c, &a.newColDir).Placeholder("/path/to/collection").Width(420).Label(T("集合目录"))
 		ui.Row(c).Gap(8).Children(func() {
-			if ui.Button(c, "选择当前目录").Label("选择当前目录").Clicked() {
+			if ui.Button(c, T("选择当前目录")).Label(T("选择当前目录")).Clicked() {
 				if wd, err := os.Getwd(); err == nil {
 					a.newColDir = wd
 				}
 			}
-			if ui.Button(c, "浏览…").Label("浏览集合目录").Clicked() {
+			if ui.Button(c, T("浏览…")).Label(T("浏览集合目录")).Clicked() {
 				// Fill the field from the system picker, so the user can still
 				// review the path before opening it. Dialogs block, so it runs
 				// off the UI goroutine; the result comes back via Update.
 				win := a.win
 				go func() {
-					paths, err := pickDirectory(win, "选择集合目录")
+					paths, err := pickDirectory(win, T("选择集合目录"))
 					if err != nil {
-						fail := func() { a.setStatus("选择目录失败："+err.Error(), true) }
+						fail := func() { a.setStatus(T("选择目录失败：")+err.Error(), true) }
 						if win != nil {
 							win.Update(fail)
 						} else {
@@ -782,10 +801,10 @@ func (a *app) openCollectionDialog(c *ui.Context) {
 			}
 		})
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "取消").Label("取消打开集合").Clicked() {
+			if ui.Button(c, T("取消")).Label(T("取消打开集合")).Clicked() {
 				a.newColOpen = false
 			}
-			if ui.PrimaryButton(c, "打开").Label("确认打开集合").Clicked() {
+			if ui.PrimaryButton(c, T("打开")).Label(T("确认打开集合")).Clicked() {
 				a.addCollection(strings.TrimSpace(a.newColDir))
 			}
 		})
@@ -794,13 +813,13 @@ func (a *app) openCollectionDialog(c *ui.Context) {
 
 func (a *app) saveAsDialog(c *ui.Context) {
 	appModal(c, &a.saveAsOpen, func() {
-		ui.Text(c, "另存为请求").Bold().FontSize(16)
-		ui.TextInput(c, &a.saveAsName).Placeholder("请求名").Width(320).AutoFocus().Label("另存为名称")
+		ui.Text(c, T("另存为请求")).Bold().FontSize(16)
+		ui.TextInput(c, &a.saveAsName).Placeholder(T("请求名")).Width(320).AutoFocus().Label(T("另存为名称"))
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "取消").Label("取消另存为").Clicked() {
+			if ui.Button(c, T("取消")).Label(T("取消另存为")).Clicked() {
 				a.saveAsOpen = false
 			}
-			if ui.PrimaryButton(c, "保存").Label("确认另存为").Clicked() {
+			if ui.PrimaryButton(c, T("保存")).Label(T("确认另存为")).Clicked() {
 				a.saveAs(a.saveAsName)
 			}
 		})
@@ -813,19 +832,19 @@ func (a *app) saveAsDialog(c *ui.Context) {
 func (a *app) newDocDialog(c *ui.Context) {
 	appModal(c, &a.newDocOpen, func() {
 		t := c.Theme()
-		ui.Text(c, "新建 MD 文档").Bold().FontSize(16)
-		ui.Text(c, "文档保存为集合内的 .md 文件，含 uid/name/seq frontmatter。").FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, T("新建 MD 文档")).Bold().FontSize(16)
+		ui.Text(c, T("文档保存为集合内的 .md 文件，含 uid/name/seq frontmatter。")).FontSize(11).TextColor(t.TextMuted)
 		locs, folders := docLocations(a.currentCollection())
 		if a.newDocLoc == "" {
 			a.newDocLoc = locLabel(a.newDocFolder)
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "位置").FontSize(12)
-			ui.Select(c, &a.newDocLoc, locs).Width(240).Label("文档位置")
+			ui.Text(c, T("位置")).FontSize(12)
+			ui.Select(c, &a.newDocLoc, locs).Width(240).Label(T("文档位置"))
 		})
 
-		in := ui.TextInput(c, &a.newDocName).Placeholder("文档名").Width(320).AutoFocus().Label("文档名称")
-		if in.Submitted() || ui.PrimaryButton(c, "创建并打开").Label("确认新建文档").Clicked() {
+		in := ui.TextInput(c, &a.newDocName).Placeholder(T("文档名")).Width(320).AutoFocus().Label(T("文档名称"))
+		if in.Submitted() || ui.PrimaryButton(c, T("创建并打开")).Label(T("确认新建文档")).Clicked() {
 			idx := indexOf(locs, a.newDocLoc)
 			folder := ""
 			if idx >= 0 && idx < len(folders) {
@@ -834,7 +853,7 @@ func (a *app) newDocDialog(c *ui.Context) {
 			a.newDocAt(folder, a.newDocName)
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "取消").Label("取消新建文档").Clicked() {
+			if ui.Button(c, T("取消")).Label(T("取消新建文档")).Clicked() {
 				a.newDocOpen = false
 			}
 		})
@@ -843,22 +862,22 @@ func (a *app) newDocDialog(c *ui.Context) {
 
 func (a *app) findDialog(c *ui.Context) {
 	appModal(c, &a.findOpen, func() {
-		ui.Text(c, "查找响应正文").Bold().FontSize(16)
-		in := ui.TextInput(c, &a.findText).Placeholder("文本").Width(320).AutoFocus().Label("查找内容")
-		ui.Checkbox(c, &a.findCase, "区分大小写").Label("查找区分大小写")
-		ui.Checkbox(c, &a.findRegex, "正则").Label("查找使用正则")
+		ui.Text(c, T("查找响应正文")).Bold().FontSize(16)
+		in := ui.TextInput(c, &a.findText).Placeholder(T("文本")).Width(320).AutoFocus().Label(T("查找内容"))
+		ui.Checkbox(c, &a.findCase, T("区分大小写")).Label(T("查找区分大小写"))
+		ui.Checkbox(c, &a.findRegex, T("正则")).Label(T("查找使用正则"))
 		text := a.responseSearchText()
 		matches := findMatches(text, a.findText, a.findCase, a.findRegex)
-		ui.Textf(c, "命中 %d 处", len(matches)).FontSize(11).TextColor(c.Theme().TextMuted)
+		ui.Textf(c, T("命中 %d 处"), len(matches)).FontSize(11).TextColor(c.Theme().TextMuted)
 		ui.Row(c).Gap(8).Children(func() {
-			if ui.Button(c, "上一处").Label("查找上一处").Clicked() {
+			if ui.Button(c, T("上一处")).Label(T("查找上一处")).Clicked() {
 				a.findStep(-1, len(matches))
 			}
-			if ui.Button(c, "下一处").Label("查找下一处").Clicked() {
+			if ui.Button(c, T("下一处")).Label(T("查找下一处")).Clicked() {
 				a.findStep(1, len(matches))
 			}
 		})
-		if in.Submitted() || ui.PrimaryButton(c, "完成").Label("完成查找").Clicked() {
+		if in.Submitted() || ui.PrimaryButton(c, T("完成")).Label(T("完成查找")).Clicked() {
 			a.findOpen = false
 			if tab := a.activeTab(); tab != nil {
 				tab.RespSection = 0
@@ -872,32 +891,32 @@ func (a *app) aboutDialog(c *ui.Context) {
 		t := c.Theme()
 		ui.Column(c).Gap(6).Children(func() {
 			ui.Text(c, "api-doc-mygo "+appVersion).Bold().FontSize(18)
-			ui.Text(c, "基于 mygo 原生 UI（github.com/egoist/mygo）的 api-doc-go client 验证版。").FontSize(12)
-			ui.Text(c, "覆盖：集合树 / 多根 / 过滤排序 / 请求九分段 / 变量替换 / 真实发送 / 断言 / 响应查看 / 历史 / 本地 Mock。").FontSize(12)
+			ui.Text(c, T("基于 mygo 原生 UI（github.com/egoist/mygo）的 api-doc-go client 验证版。")).FontSize(12)
+			ui.Text(c, T("覆盖：集合树 / 多根 / 过滤排序 / 请求九分段 / 变量替换 / 真实发送 / 断言 / 响应查看 / 历史 / 本地 Mock。")).FontSize(12)
 			repo := a.prefs.UpdateRepo
 			if repo == "" {
-				repo = "未配置（设置 → 同步）"
+				repo = T("未配置（设置 → 同步）")
 			}
-			ui.Text(c, "仓库："+repo).FontSize(11).TextColor(t.TextMuted).Selectable()
-			ui.Text(c, "许可：THIRD_PARTY_NOTICES.md").FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, T("仓库：")+repo).FontSize(11).TextColor(t.TextMuted).Selectable()
+			ui.Text(c, T("许可：THIRD_PARTY_NOTICES.md")).FontSize(11).TextColor(t.TextMuted)
 			if a.aboutStatus != "" {
 				ui.Text(c, a.aboutStatus).FontSize(11).TextColor(t.TextMuted)
 			}
 			ui.Row(c).Gap(8).Children(func() {
-				if ui.Button(c, "检查更新").Label("检查更新").Clicked() {
+				if ui.Button(c, T("检查更新")).Label(T("检查更新")).Clicked() {
 					a.checkUpdates()
 				}
-				if ui.Button(c, "复制仓库").Label("复制仓库地址").Clicked() {
+				if ui.Button(c, T("复制仓库")).Label(T("复制仓库地址")).Clicked() {
 					mygo.Clipboard.WriteText(a.prefs.UpdateRepo)
-					a.setStatus("已复制仓库地址", false)
+					a.setStatus(T("已复制仓库地址"), false)
 				}
-				if ui.Button(c, "复制许可路径").Label("复制许可路径").Clicked() {
+				if ui.Button(c, T("复制许可路径")).Label(T("复制许可路径")).Clicked() {
 					mygo.Clipboard.WriteText("THIRD_PARTY_NOTICES.md")
-					a.setStatus("已复制许可路径", false)
+					a.setStatus(T("已复制许可路径"), false)
 				}
 			})
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, "关闭").Label("关闭关于").Clicked() {
+				if ui.Button(c, T("关闭")).Label(T("关闭关于")).Clicked() {
 					a.aboutOpen = false
 				}
 			})
@@ -907,21 +926,21 @@ func (a *app) aboutDialog(c *ui.Context) {
 
 func (a *app) shortcutsDialog(c *ui.Context) {
 	appModal(c, &a.shortcutsOpen, func() {
-		ui.Text(c, "快捷键").Bold().FontSize(16)
+		ui.Text(c, T("快捷键")).Bold().FontSize(16)
 		for _, line := range []string{
-			"Ctrl/Cmd+Shift+Enter — 发送请求",
-			"Ctrl/Cmd+S — 保存当前请求或文档",
-			"Ctrl/Cmd+K — 打开命令面板",
-			"Ctrl/Cmd+F — 查找响应正文（按钮入口）",
-			"Esc — 关闭弹窗",
+			T("Ctrl/Cmd+Shift+Enter — 发送请求"),
+			T("Ctrl/Cmd+S — 保存当前请求或文档"),
+			T("Ctrl/Cmd+K — 打开命令面板"),
+			T("Ctrl/Cmd+F — 查找响应正文（按钮入口）"),
+			T("Esc — 关闭弹窗"),
 		} {
 			ui.Text(c, line).FontSize(12)
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "关于").Label("关于").Clicked() {
+			if ui.Button(c, T("关于")).Label(T("关于")).Clicked() {
 				a.shortcutsOpen, a.aboutOpen = false, true
 			}
-			if ui.Button(c, "关闭").Label("关闭快捷键").Clicked() {
+			if ui.Button(c, T("关闭")).Label(T("关闭快捷键")).Clicked() {
 				a.shortcutsOpen = false
 			}
 		})
@@ -929,20 +948,20 @@ func (a *app) shortcutsDialog(c *ui.Context) {
 }
 
 func paletteGroup(cmd command) string {
-	switch {
-	case strings.HasPrefix(cmd.label, "打开文档："):
-		return "文档"
-	case strings.HasPrefix(cmd.label, "打开："):
-		return "请求"
+	switch cmd.kind {
+	case "doc":
+		return T("文档")
+	case "request":
+		return T("请求")
 	default:
-		return "命令"
+		return T("命令")
 	}
 }
 
 // docLocations returns the labels and folder values offered by the new-doc
 // dialog. Folder "" means the collection's docs/ directory; "." is its root.
 func docLocations(c *collection) ([]string, []string) {
-	labels := []string{"docs/（默认）", "集合根"}
+	labels := []string{T("docs/（默认）"), T("集合根")}
 	folders := []string{"", "."}
 	if c != nil {
 		var walk func(*folder)
@@ -966,9 +985,9 @@ func docLocations(c *collection) ([]string, []string) {
 func locLabel(folder string) string {
 	switch {
 	case folder == "":
-		return "docs/（默认）"
+		return T("docs/（默认）")
 	case folder == ".":
-		return "集合根"
+		return T("集合根")
 	default:
 		return folder + "/"
 	}
@@ -988,15 +1007,15 @@ func indexOf(list []string, value string) int {
 // has globals, and the early return used to hide them.
 func (a *app) globalsSection(c *ui.Context, col *collection) {
 	t := c.Theme()
-	ui.Text(c, "全局变量（只读镜像）").Bold().FontSize(12).PaddingY(4)
+	ui.Text(c, T("全局变量（只读镜像）")).Bold().FontSize(12).PaddingY(4)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Textf(c, "来自集合根目录 globals.yml，共 %d 条；优先级低于环境与请求变量，界面不会写回。", len(col.Globals)).
+		ui.Textf(c, T("来自集合根目录 globals.yml，共 %d 条；优先级低于环境与请求变量，界面不会写回。"), len(col.Globals)).
 			FontSize(11).TextColor(t.TextMuted).Grow(1)
-		if ui.Button(c, "刷新").Label("刷新全局变量").Clicked() {
+		if ui.Button(c, T("刷新")).Label(T("刷新全局变量")).Clicked() {
 			if err := a.reloadGlobals(col); err != nil {
-				a.setStatus("刷新全局变量失败："+err.Error(), true)
+				a.setStatus(T("刷新全局变量失败：")+err.Error(), true)
 			} else {
-				a.setStatus(fmt.Sprintf("已刷新全局变量，共 %d 条", len(col.Globals)), false)
+				a.setStatus(fmt.Sprintf(T("已刷新全局变量，共 %d 条"), len(col.Globals)), false)
 			}
 		}
 	})
@@ -1005,7 +1024,7 @@ func (a *app) globalsSection(c *ui.Context, col *collection) {
 			ui.Text(c, v.Name).Width(160).FontSize(12)
 			ui.Text(c, globalDisplayValue(v)).Grow(1).FontSize(12).TextColor(t.TextMuted).Selectable()
 			if !v.Enabled {
-				ui.Text(c, "已停用").FontSize(10.5).TextColor(t.TextMuted)
+				ui.Text(c, T("已停用")).FontSize(10.5).TextColor(t.TextMuted)
 			}
 		})
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,7 +26,7 @@ func draftDir() (string, error) {
 func draftPath(c *collection, id string) (string, error) {
 	dir, err := draftDir()
 	if err != nil || c == nil || id == "" {
-		return "", fmt.Errorf("没有草稿路径")
+		return "", errors.New(T("没有草稿路径"))
 	}
 	sum := sha256.Sum256([]byte(c.Dir + "|" + id))
 	return filepath.Join(dir, fmt.Sprintf("%x.json", sum[:8])), nil

@@ -67,9 +67,16 @@ type Settings struct {
 	MockAddr    string   `json:"mockAddr"`
 
 	// App-only preferences. The 36 fields above are the desktop contract;
-	// these two are additions of this client and are ignored by older builds.
+	// these are additions of this client and are ignored by older builds.
 	MaxResponseMiB int    `json:"maxResponseMiB"` // response read cap, 1..200
 	MdEditorMode   string `json:"mdEditorMode"`   // rich | source | preview
+	// Language is the interface language: "zh" (default) or "en". Empty means
+	// Chinese, which is also the source language of the message table.
+	Language string `json:"language,omitempty"`
+	// PDFFont is a TrueType font used for PDF export. Empty means the platform
+	// candidates are tried; fpdf cannot read .ttc or CFF outlines, so a user
+	// whose only CJK font is one of those has to point this at a .ttf.
+	PDFFont string `json:"pdfFont,omitempty"`
 
 	// SyncDeviceID is this machine's stable id in sync pushes. One machine has
 	// one id even when it syncs several roots.

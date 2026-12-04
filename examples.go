@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -65,10 +66,10 @@ func loadResponseExamples(c *collection, r *Request) []responseExample {
 func saveResponseExample(c *collection, r *Request, name string, res *result) (responseExample, error) {
 	dir := examplesDir(c, r)
 	if dir == "" {
-		return responseExample{}, fmt.Errorf("临时请求没有示例目录，请先另存为")
+		return responseExample{}, errors.New(T("临时请求没有示例目录，请先另存为"))
 	}
 	if res == nil {
-		return responseExample{}, fmt.Errorf("当前没有可保存的响应")
+		return responseExample{}, errors.New(T("当前没有可保存的响应"))
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -102,7 +103,7 @@ func saveResponseExample(c *collection, r *Request, name string, res *result) (r
 func deleteResponseExample(c *collection, r *Request, name string) error {
 	dir := examplesDir(c, r)
 	if dir == "" || strings.TrimSpace(name) == "" {
-		return fmt.Errorf("没有可删除的示例")
+		return errors.New(T("没有可删除的示例"))
 	}
 	return os.Remove(filepath.Join(dir, name+".json"))
 }

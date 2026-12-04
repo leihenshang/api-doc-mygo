@@ -137,7 +137,7 @@ func (a *app) addHistory(r *result) {
 		a.history = a.history[len(a.history)-historyLimit:]
 	}
 	if err := saveHistoryFile(a.history); err != nil {
-		a.setStatus("保存历史失败："+err.Error(), true)
+		a.setStatus(T("保存历史失败：")+err.Error(), true)
 	}
 }
 
@@ -147,7 +147,7 @@ func (a *app) clearHistory() {
 	if err == nil {
 		_ = os.Remove(path)
 	}
-	a.setStatus("已清空请求历史", false)
+	a.setStatus(T("已清空请求历史"), false)
 }
 
 // currentRoot is the directory of the collection the history pane is scoped
@@ -211,15 +211,15 @@ func (a *app) historyMatches(filter string) []*result {
 // historyRootLabel is the scope shown above the list.
 func (a *app) historyRootLabel() string {
 	if a.historyAllRoots {
-		return "全部根"
+		return T("全部根")
 	}
 	if col := a.currentCollection(); col != nil {
 		if col.Dir == "" {
-			return "内置示例（无根目录）"
+			return T("内置示例（无根目录）")
 		}
 		return col.Name
 	}
-	return "未打开集合"
+	return T("未打开集合")
 }
 
 // reopenHistory puts a history item's method and URL into a fresh scratch
@@ -231,13 +231,13 @@ func (a *app) reopenHistory(h *result) {
 	r := newRequest()
 	r.Method, r.URL = h.Method, h.URL
 	r.Root = h.Root
-	r.Name = "历史 " + h.Method + " " + h.URL
+	r.Name = T("历史 ") + h.Method + " " + h.URL
 	a.seq++
 	a.tabs = append(a.tabs, &tab{Req: r, Seq: a.seq, splitSet: true, splitVertical: a.splitVertical, panePercent: a.panePercent, paneVertical: a.paneVertical})
 	a.overview = false
 	a.active = len(a.tabs) - 1
 	a.historyOpen = false
-	a.setStatus("已从历史新建请求", false)
+	a.setStatus(T("已从历史新建请求"), false)
 }
 
 // locateHistoryRequest jumps from a history row to the saved request that
@@ -274,6 +274,6 @@ func (a *app) locateHistoryRequest(h *result) bool {
 	}
 	a.historyOpen = false
 	a.openRequest(r)
-	a.setStatus("已定位到 "+col.Name+" · "+displayName(r), false)
+	a.setStatus(T("已定位到 ")+col.Name+" · "+displayName(r), false)
 	return true
 }

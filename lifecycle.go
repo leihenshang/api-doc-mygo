@@ -22,11 +22,11 @@ func lifecycleLabel(r *Request) (string, string) {
 	}
 	switch r.LifecycleStatus {
 	case lifecycleDraft:
-		return "草稿", "draft"
+		return T("草稿"), "draft"
 	case lifecyclePublished:
-		return "已发布", "published"
+		return T("已发布"), "published"
 	case lifecycleDeprecated:
-		return "已废弃", "deprecated"
+		return T("已废弃"), "deprecated"
 	}
 	return "", ""
 }
@@ -64,7 +64,7 @@ func lifecycleTooltip(r *Request) string {
 	if label == "" {
 		return ""
 	}
-	tip := "生命周期：" + label + "（服务端权威，客户端只读）"
+	tip := T("生命周期：") + label + T("（服务端权威，客户端只读）")
 	if r.Version != "" {
 		tip += "\n版本：" + r.Version
 	}
@@ -78,11 +78,11 @@ func lifecycleTooltip(r *Request) string {
 func lifecycleLine(r *Request) string {
 	label, _ := lifecycleLabel(r)
 	if label == "" && r.Version == "" {
-		return "未标记（本地请求；发布/废弃状态由服务端维护）"
+		return T("未标记（本地请求；发布/废弃状态由服务端维护）")
 	}
 	out := label
 	if out == "" {
-		out = "未标记"
+		out = T("未标记")
 	}
 	if r.Version != "" {
 		out += " · 版本 " + r.Version
@@ -131,7 +131,7 @@ func lifecycleSummary(col *collection) string {
 		}
 	}
 	if draft+published+deprecated == 0 {
-		return "无生命周期标记"
+		return T("无生命周期标记")
 	}
-	return fmt.Sprintf("草稿 %d · 已发布 %d · 已废弃 %d", draft, published, deprecated)
+	return fmt.Sprintf(T("草稿 %d · 已发布 %d · 已废弃 %d"), draft, published, deprecated)
 }

@@ -45,7 +45,7 @@ const (
 	respTypeBinary = "binary"
 )
 
-var respTypeNames = []string{"JSON", "XML", "HTML", "文本", "二进制"}
+var respTypeNames = []string{"JSON", "XML", "HTML", T("文本"), T("二进制")}
 
 func respTypeFromName(name string) string {
 	switch name {
@@ -72,11 +72,11 @@ func respTypeName(kind string) string {
 	case respTypeHTML:
 		return "HTML"
 	case respTypeText:
-		return "文本"
+		return T("文本")
 	case respTypeBinary:
-		return "二进制"
+		return T("二进制")
 	}
-	return "未设置"
+	return T("未设置")
 }
 
 // loadRespDoc reads the respdoc block from a request file's extras. A missing,
@@ -262,9 +262,9 @@ func mediaTypeLabel(ct string) string {
 	case ct == "":
 		return ""
 	case strings.Contains(lower, "text/"), strings.Contains(lower, "x-www-form-urlencoded"):
-		return "文本"
+		return T("文本")
 	}
-	return "二进制"
+	return T("二进制")
 }
 
 // inferRespDoc builds a response doc from a finished response: the content

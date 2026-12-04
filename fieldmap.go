@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -54,7 +55,7 @@ func loadFieldMappings(dir string) ([]fieldMapping, error) {
 	}
 	var doc fieldMappingDoc
 	if err := yaml.Unmarshal(b, &doc); err != nil {
-		return nil, fmt.Errorf("解析 %s: %w", fieldMappingsFile, err)
+		return nil, fmt.Errorf(T("解析 %s: %w"), fieldMappingsFile, err)
 	}
 	return doc.Mappings, nil
 }
@@ -64,7 +65,7 @@ func loadFieldMappings(dir string) ([]fieldMapping, error) {
 // every commit and look like data loss to a reviewer.
 func saveFieldMappings(dir string, items []fieldMapping) error {
 	if dir == "" {
-		return fmt.Errorf("临时集合不能保存字段映射")
+		return errors.New(T("临时集合不能保存字段映射"))
 	}
 	path := fieldMappingPath(dir)
 	if len(items) == 0 {
@@ -87,16 +88,16 @@ func saveFieldMappings(dir string, items []fieldMapping) error {
 // offending row instead of failing on push.
 func validateFieldMapping(fm fieldMapping) error {
 	if strings.TrimSpace(fm.Field) == "" {
-		return fmt.Errorf("字段路径不能为空")
+		return errors.New(T("字段路径不能为空"))
 	}
 	if utf8.RuneCountInString(fm.Field) > fieldMapFieldMax {
-		return fmt.Errorf("字段路径不能超过 %d 个字符", fieldMapFieldMax)
+		return fmt.Errorf(T("字段路径不能超过 %d 个字符"), fieldMapFieldMax)
 	}
 	if utf8.RuneCountInString(fm.Type) > fieldMapTypeMax {
-		return fmt.Errorf("类型不能超过 %d 个字符", fieldMapTypeMax)
+		return fmt.Errorf(T("类型不能超过 %d 个字符"), fieldMapTypeMax)
 	}
 	if utf8.RuneCountInString(fm.Description) > fieldMapDescMax {
-		return fmt.Errorf("说明不能超过 %d 个字符", fieldMapDescMax)
+		return fmt.Errorf(T("说明不能超过 %d 个字符"), fieldMapDescMax)
 	}
 	return nil
 }

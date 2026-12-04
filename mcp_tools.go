@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"sort"
@@ -223,58 +224,58 @@ func (a *app) mcpCollection(name string) (*collection, error) {
 	if name == "" {
 		c := a.currentCollection()
 		if c == nil {
-			return nil, fmt.Errorf("没有打开的集合")
+			return nil, errors.New(T("没有打开的集合"))
 		}
 		if !a.mcpRootAllowed(c) {
-			return nil, fmt.Errorf("集合未授权：%s", c.Name)
+			return nil, fmt.Errorf(T("集合未授权：%s"), c.Name)
 		}
 		return c, nil
 	}
 	for _, c := range a.collections {
 		if c.Name == name || c.Dir == name || filepath.Base(c.Dir) == name {
 			if !a.mcpRootAllowed(c) {
-				return nil, fmt.Errorf("集合未授权：%s", name)
+				return nil, fmt.Errorf(T("集合未授权：%s"), name)
 			}
 			return c, nil
 		}
 	}
-	return nil, fmt.Errorf("集合不存在：%s", name)
+	return nil, fmt.Errorf(T("集合不存在：%s"), name)
 }
 
 func (a *app) mcpRequest(c *collection, id string) (*Request, error) {
 	if id == "" {
-		return nil, fmt.Errorf("缺少请求 id")
+		return nil, errors.New(T("缺少请求 id"))
 	}
 	for _, r := range allRequests(c) {
 		if r.ID == id || r.Name == id {
 			return r, nil
 		}
 	}
-	return nil, fmt.Errorf("请求不存在：%s", id)
+	return nil, fmt.Errorf(T("请求不存在：%s"), id)
 }
 
 func (a *app) mcpDoc(c *collection, id string) (*mdDoc, error) {
 	if id == "" {
-		return nil, fmt.Errorf("缺少文档 id")
+		return nil, errors.New(T("缺少文档 id"))
 	}
 	for _, d := range allDocs(c) {
 		if d.ID == id || d.Path == id || d.Name == id {
 			return d, nil
 		}
 	}
-	return nil, fmt.Errorf("文档不存在：%s", id)
+	return nil, fmt.Errorf(T("文档不存在：%s"), id)
 }
 
 func (a *app) requireWritable() error {
 	if !a.mcpWritable {
-		return fmt.Errorf("MCP 集合写入未启用")
+		return errors.New(T("MCP 集合写入未启用"))
 	}
 	return nil
 }
 
 func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
-	collection := mcpProp("string", "集合名称或目录；留空为当前集合")
-	id := mcpProp("string", "请求/文档 id、路径或名称")
+	collection := mcpProp("string", T("集合名称或目录；留空为当前集合"))
+	id := mcpProp("string", T("请求/文档 id、路径或名称"))
 	read := func(name, desc, group string, schema map[string]any, fn func(map[string]any) (string, error)) mcp.Tool {
 		return mcp.Tool{Name: name, Description: desc, Group: group, InputSchema: schema, Handler: fn}
 	}
@@ -392,7 +393,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			env := c.Envs[mcpArgString(args, "name")]
 			if env == nil {
-				return "", fmt.Errorf("环境不存在")
+				return "", errors.New(T("环境不存在"))
 			}
 			return mcpJSON(map[string]any{"name": env.Name, "vars": env.Vars})
 		}),
@@ -417,7 +418,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 		read("get_history", "读取一条历史详情", "read", mcpSchema(map[string]any{"index": mcpProp("number", "从 0 开始")}, "index"), func(args map[string]any) (string, error) {
 			i := mcpArgInt(args, "index")
 			if i < 0 || i >= len(a.history) {
-				return "", fmt.Errorf("历史条目不存在")
+				return "", errors.New(T("历史条目不存在"))
 			}
 			h := a.history[i]
 			return mcpJSON(map[string]any{"method": h.Method, "url": h.URL, "status": h.Status, "body": h.Body, "at": h.At})
@@ -551,7 +552,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			f := findFolder(c, mcpArgString(args, "path"))
 			if f == nil {
-				return "", fmt.Errorf("分组不存在")
+				return "", errors.New(T("分组不存在"))
 			}
 			rel, err := renameFolder(c, f, mcpArgString(args, "name"))
 			if err != nil {
@@ -570,7 +571,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			f := findFolder(c, mcpArgString(args, "path"))
 			if f == nil {
-				return "", fmt.Errorf("分组不存在")
+				return "", errors.New(T("分组不存在"))
 			}
 			rel, err := deleteFolder(c, f)
 			if err != nil {
@@ -720,7 +721,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			env := c.Envs[mcpArgString(args, "name")]
 			if env == nil {
-				return "", fmt.Errorf("环境不存在")
+				return "", errors.New(T("环境不存在"))
 			}
 			env.Vars = mcpKVs(args["vars"])
 			if err := saveEnvironment(c, env); err != nil {
@@ -968,17 +969,17 @@ func (a *app) mcpStream(c *collection, r *Request) map[string]any {
 func decodeImageArg(raw string) ([]byte, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return nil, fmt.Errorf("缺少图片数据")
+		return nil, errors.New(T("缺少图片数据"))
 	}
 	if i := strings.Index(raw, ","); strings.HasPrefix(raw, "data:") && i > 0 {
 		raw = raw[i+1:]
 	}
 	data, err := base64.StdEncoding.DecodeString(raw)
 	if err != nil {
-		return nil, fmt.Errorf("图片 base64 解析失败：%w", err)
+		return nil, fmt.Errorf(T("图片 base64 解析失败：%w"), err)
 	}
 	if len(data) == 0 {
-		return nil, fmt.Errorf("图片数据为空")
+		return nil, errors.New(T("图片数据为空"))
 	}
 	return data, nil
 }

@@ -12,12 +12,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-var respSections = []string{"正文", "响应头", "断言"}
+var respSections = []string{T("正文"), T("响应头"), T("断言")}
 
 func (a *app) responsePane(c *ui.Context, tab *tab) {
 	t := c.Theme()
 	ui.Row(c).AlignItems(ui.Center).Gap(8).PaddingY(2).Children(func() {
-		ui.Text(c, "响应").Bold()
+		ui.Text(c, T("响应")).Bold()
 		a.responseTypeBar(c, tab)
 		ui.Spacer(c).Grow(1)
 		if tab.Res != nil {
@@ -31,28 +31,28 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			} else {
 				ui.Text(c, tab.Res.summary()).FontSize(12).TextColor(color)
 			}
-			if ui.Button(c, "复制").Width(52).Label("复制响应正文").Clicked() {
+			if ui.Button(c, T("复制")).Width(52).Label(T("复制响应正文")).Clicked() {
 				if tab.Res.Binary {
 					mygo.Clipboard.WriteText(tab.Res.Body)
-					a.setStatus("已复制二进制正文（base64）", false)
+					a.setStatus(T("已复制二进制正文（base64）"), false)
 				} else {
 					mygo.Clipboard.WriteText(tab.Res.Body)
 					if tab.Res.Truncated {
-						a.setStatus("已复制截断正文（超过 "+formatBytes(int(maxResponseBytes))+"）", false)
+						a.setStatus(T("已复制截断正文（超过 ")+formatBytes(int(maxResponseBytes))+"）", false)
 					} else {
-						a.setStatus("已复制响应正文", false)
+						a.setStatus(T("已复制响应正文"), false)
 					}
 				}
 			}
-			if ui.Button(c, "查找").Width(52).Label("查找响应").Clicked() {
+			if ui.Button(c, T("查找")).Width(52).Label(T("查找响应")).Clicked() {
 				a.findOpen = true
 			}
 			if !tab.Res.Binary && strings.TrimSpace(tab.Res.Body) != "" {
-				label := "格式化"
+				label := T("格式化")
 				if tab.formattedBody != "" && tab.formattedSrc == tab.Res.Body {
-					label = "还原"
+					label = T("还原")
 				}
-				if ui.Button(c, label).Width(52).Label("格式化响应正文").Clicked() {
+				if ui.Button(c, label).Width(52).Label(T("格式化响应正文")).Clicked() {
 					a.toggleResponseFormat(tab)
 				}
 			}
@@ -61,10 +61,10 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 	if tab.Sending {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Spinner(c)
-			ui.Text(c, "请求中…").TextColor(t.TextMuted)
-			if ui.Button(c, "停止").Label("停止请求").Clicked() && tab.sendCancel != nil {
+			ui.Text(c, T("请求中…")).TextColor(t.TextMuted)
+			if ui.Button(c, T("停止")).Label(T("停止请求")).Clicked() && tab.sendCancel != nil {
 				tab.sendCancel()
-				a.setStatus("已停止请求", false)
+				a.setStatus(T("已停止请求"), false)
 			}
 		})
 		streamEventsView(c, tab)
@@ -79,17 +79,17 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			a.responseSampleView(c, tab)
 			return
 		}
-		emptyState(c, "尚未发送", "点地址栏右侧「发送」，或按 Ctrl/Cmd+Shift+Enter。")
+		emptyState(c, T("尚未发送"), T("点地址栏右侧「发送」，或按 Ctrl/Cmd+Shift+Enter。"))
 		return
 	}
 	res := tab.Res
-	ui.Tabs(c, &tab.RespSection, respSections...).Label("响应分段")
+	ui.Tabs(c, &tab.RespSection, respSections...).Label(T("响应分段"))
 	ui.Row(c).Gap(10).AlignItems(ui.Center).PaddingY(4).Children(func() {
-		ui.Checkbox(c, &tab.Raw, "原始正文").Label("原始正文")
+		ui.Checkbox(c, &tab.Raw, T("原始正文")).Label(T("原始正文"))
 		if !tab.Raw {
-			fold := []string{"全部展开", "折叠 1 层", "折叠 2 层", "折叠 3 层"}[tab.jsonDepth]
-			ui.Select(c, &fold, []string{"全部展开", "折叠 1 层", "折叠 2 层", "折叠 3 层"}).Width(110).Label("内容折叠")
-			for i, label := range []string{"全部展开", "折叠 1 层", "折叠 2 层", "折叠 3 层"} {
+			fold := []string{T("全部展开"), T("折叠 1 层"), T("折叠 2 层"), T("折叠 3 层")}[tab.jsonDepth]
+			ui.Select(c, &fold, []string{T("全部展开"), T("折叠 1 层"), T("折叠 2 层"), T("折叠 3 层")}).Width(110).Label(T("内容折叠"))
+			for i, label := range []string{T("全部展开"), T("折叠 1 层"), T("折叠 2 层"), T("折叠 3 层")} {
 				if fold == label && tab.jsonDepth != i {
 					tab.jsonDepth = i
 					tab.jsonDoc = nil
@@ -100,7 +100,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 		ui.Text(c, res.connection()).FontSize(10.5).TextColor(t.TextMuted).SingleLine().Tooltip(res.connection())
 	})
 	if res.Truncated {
-		ui.Textf(c, "响应超过 %s，已截断显示与复制；保存时也只写入截断内容。", formatBytes(int(maxResponseBytes))).
+		ui.Textf(c, T("响应超过 %s，已截断显示与复制；保存时也只写入截断内容。"), formatBytes(int(maxResponseBytes))).
 			FontSize(11).TextColor(t.Warning)
 	}
 	streamEventsView(c, tab)
@@ -115,11 +115,11 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 	}
 	if a.findText != "" {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Textf(c, "查找 %q：%d / %d", a.findText, map[bool]int{true: current + 1, false: 0}[len(matches) > 0], len(matches)).FontSize(11).TextColor(t.TextMuted)
-			if ui.Button(c, "上一处").Label("查找上一处").Clicked() {
+			ui.Textf(c, T("查找 %q：%d / %d"), a.findText, map[bool]int{true: current + 1, false: 0}[len(matches) > 0], len(matches)).FontSize(11).TextColor(t.TextMuted)
+			if ui.Button(c, T("上一处")).Label(T("查找上一处")).Clicked() {
 				a.findStep(-1, len(matches))
 			}
-			if ui.Button(c, "下一处").Label("查找下一处").Clicked() {
+			if ui.Button(c, T("下一处")).Label(T("查找下一处")).Clicked() {
 				a.findStep(1, len(matches))
 			}
 		})
@@ -133,15 +133,15 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			}
 			if res.Binary || responseLooksBinary(res) {
 				ui.Column(c).Gap(8).Padding(12).Children(func() {
-					ui.Text(c, "文件类响应").Bold()
+					ui.Text(c, T("文件类响应")).Bold()
 					ui.Textf(c, "%s · %s", res.ContentType, formatBytes(res.Size)).FontSize(11).TextColor(t.TextMuted)
 					if res.Truncated {
-						ui.Textf(c, "内容超过 %s，已截断；保存文件不完整。", formatBytes(int(maxResponseBytes))).
+						ui.Textf(c, T("内容超过 %s，已截断；保存文件不完整。"), formatBytes(int(maxResponseBytes))).
 							FontSize(11).TextColor(t.Warning)
 					}
-					ui.Text(c, "以 base64 预览前 4 KB：").FontSize(11).TextColor(t.TextMuted)
+					ui.Text(c, T("以 base64 预览前 4 KB：")).FontSize(11).TextColor(t.TextMuted)
 					ui.Text(c, base64Preview(res.Body, 4096)).Font("monospace").FontSize(11).Selectable()
-					if ui.Button(c, "保存响应…").Label("保存响应文件").Clicked() {
+					if ui.Button(c, T("保存响应…")).Label(T("保存响应文件")).Clicked() {
 						a.saveResponse(res)
 					}
 				})
@@ -152,7 +152,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 				body = tab.formattedBody
 			}
 			if strings.TrimSpace(body) == "" {
-				ui.Text(c, "响应体为空").TextColor(t.TextMuted)
+				ui.Text(c, T("响应体为空")).TextColor(t.TextMuted)
 				return
 			}
 			var doc *jsonDoc
@@ -165,7 +165,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 				text = doc.Text
 			}
 			if a.findOpen && a.findText != "" && strings.Contains(text, a.findText) {
-				ui.Text(c, "命中 "+"1"+" 处").FontSize(11).TextColor(t.Warning)
+				ui.Text(c, T("命中 ")+"1"+T(" 处")).FontSize(11).TextColor(t.Warning)
 			}
 			if highlighted {
 				ui.RichText(c, doc.Spans(c.Theme().Dark)...).Font("monospace").FontSize(12).Selectable()
@@ -174,7 +174,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			if !tab.Raw {
 				if xdoc, ok := tab.xmlTokens(body); ok {
 					if a.findOpen && a.findText != "" && strings.Contains(xdoc.Text, a.findText) {
-						ui.Text(c, "命中 "+"1"+" 处").FontSize(11).TextColor(t.Warning)
+						ui.Text(c, T("命中 ")+"1"+T(" 处")).FontSize(11).TextColor(t.Warning)
 					}
 					ui.RichText(c, xdoc.Spans(c.Theme().Dark)...).Font("monospace").FontSize(12).Selectable()
 					return
@@ -191,7 +191,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			// trailers (sent at the end); showing both is what makes a failed
 			// call diagnosable, since servers put the reason in trailers.
 			if len(res.RespHeaders) > 0 {
-				ui.Text(c, "gRPC 响应头").FontSize(11).Bold().PaddingY(4)
+				ui.Text(c, T("gRPC 响应头")).FontSize(11).Bold().PaddingY(4)
 				kvTable(c, res.RespHeaders)
 			}
 			if len(res.Trailers) > 0 {
@@ -201,11 +201,11 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 		case 2:
 			ui.Column(c).Gap(6).Children(func() {
 				if res.ScriptErr != "" {
-					ui.Text(c, "后置脚本："+res.ScriptErr).TextColor(t.Danger)
+					ui.Text(c, T("后置脚本：")+res.ScriptErr).TextColor(t.Danger)
 				}
-				ui.Textf(c, "%d / %d 通过", res.Passed, res.Passed+res.Failed).Bold()
+				ui.Textf(c, T("%d / %d 通过"), res.Passed, res.Passed+res.Failed).Bold()
 				if len(res.Failures) == 0 {
-					ui.Text(c, "没有断言失败。").TextColor(t.TextMuted)
+					ui.Text(c, T("没有断言失败。")).TextColor(t.TextMuted)
 				}
 				for _, f := range res.Failures {
 					ui.Row(c).Gap(6).Children(func() {
@@ -222,7 +222,7 @@ func kvTable(c *ui.Context, rows []KV) {
 	t := c.Theme()
 	ui.Column(c).Gap(2).Children(func() {
 		if len(rows) == 0 {
-			ui.Text(c, "（空）").TextColor(t.TextMuted)
+			ui.Text(c, T("（空）")).TextColor(t.TextMuted)
 			return
 		}
 		for _, k := range rows {
@@ -247,7 +247,7 @@ func (r *result) connection() string {
 		parts = append(parts, r.Host)
 	}
 	if len(parts) == 0 {
-		return "未连接"
+		return T("未连接")
 	}
 	return strings.Join(parts, " · ")
 }
@@ -288,12 +288,12 @@ func (a *app) toggleResponseFormat(tab *tab) {
 	}
 	if tab.formattedBody != "" && tab.formattedSrc == tab.Res.Body {
 		tab.formattedBody, tab.formattedSrc, tab.formattedKind = "", "", ""
-		a.setStatus("已还原响应原文", false)
+		a.setStatus(T("已还原响应原文"), false)
 		return
 	}
 	kind := sniffBodyKind(tab.Res.ContentType, tab.Res.Body)
 	if kind == "" {
-		a.setStatus("无法判断响应格式，只支持 JSON / XML 格式化", true)
+		a.setStatus(T("无法判断响应格式，只支持 JSON / XML 格式化"), true)
 		return
 	}
 	out, err := formatBody(tab.Res.Body, kind)
@@ -302,7 +302,7 @@ func (a *app) toggleResponseFormat(tab *tab) {
 		return
 	}
 	tab.formattedBody, tab.formattedSrc, tab.formattedKind = out, tab.Res.Body, kind
-	a.setStatus("已格式化响应（"+strings.ToUpper(kind)+"），再点一次还原", false)
+	a.setStatus(T("已格式化响应（")+strings.ToUpper(kind)+T("），再点一次还原"), false)
 }
 
 // base64Preview trims the base64 text to limit bytes for display.
@@ -334,7 +334,7 @@ func (a *app) saveResponse(r *result) {
 		a.setStatus(err.Error(), true)
 		return
 	}
-	a.setStatus("已保存响应 "+filepath.Base(path), false)
+	a.setStatus(T("已保存响应 ")+filepath.Base(path), false)
 }
 
 func responseFilename(r *result) string {
@@ -364,7 +364,7 @@ func (a *app) responseExamplesTools(c *ui.Context, tab *tab) {
 		return
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).PaddingY(2).Children(func() {
-		ui.Text(c, "响应示例").FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, T("响应示例")).FontSize(11).TextColor(t.TextMuted)
 		if len(examples) > 0 {
 			names := make([]string, 0, len(examples))
 			selected := ""
@@ -377,7 +377,7 @@ func (a *app) responseExamplesTools(c *ui.Context, tab *tab) {
 			if selected == "" {
 				selected = names[0]
 			}
-			ui.Select(c, &selected, names).Width(180).Label("响应示例")
+			ui.Select(c, &selected, names).Width(180).Label(T("响应示例"))
 			if selected != tab.exampleName {
 				for _, ex := range examples {
 					if ex.Name == selected {
@@ -388,31 +388,31 @@ func (a *app) responseExamplesTools(c *ui.Context, tab *tab) {
 					}
 				}
 			}
-			if ui.Button(c, "删除示例").Label("删除当前响应示例").Clicked() {
+			if ui.Button(c, T("删除示例")).Label(T("删除当前响应示例")).Clicked() {
 				if err := deleteResponseExample(a.currentCollection(), tab.Req, tab.exampleName); err != nil {
 					a.setStatus(err.Error(), true)
 				} else {
 					tab.Req.Examples = removeExample(tab.Req.Examples, tab.exampleName)
 					tab.exampleName = ""
-					a.setStatus("已删除响应示例", false)
+					a.setStatus(T("已删除响应示例"), false)
 				}
 			}
 		}
 		if tab.Res != nil {
-			if ui.Button(c, "存为示例").Label("保存当前响应为示例").Clicked() {
+			if ui.Button(c, T("存为示例")).Label(T("保存当前响应为示例")).Clicked() {
 				ex, err := saveResponseExample(a.currentCollection(), tab.Req, "", tab.Res)
 				if err != nil {
 					a.setStatus(err.Error(), true)
 				} else {
 					tab.Req.Examples = append([]responseExample{ex}, tab.Req.Examples...)
 					tab.exampleName = ex.Name
-					a.setStatus("已保存响应示例 "+ex.Name, false)
+					a.setStatus(T("已保存响应示例 ")+ex.Name, false)
 				}
 			}
-			if ui.Button(c, "生成字段").Label("从响应生成字段").Clicked() {
+			if ui.Button(c, T("生成字段")).Label(T("从响应生成字段")).Clicked() {
 				a.deriveFieldsFromResponse(tab)
 			}
-			if ui.Button(c, "存为文档样例").Label("存为文档样例").Clicked() {
+			if ui.Button(c, T("存为文档样例")).Label(T("存为文档样例")).Clicked() {
 				a.saveResponseSample(tab)
 			}
 		}
@@ -427,7 +427,7 @@ func (a *app) deriveFieldsFromResponse(tab *tab) {
 		return
 	}
 	if tab.Res.Binary {
-		a.setStatus("二进制响应没有字段结构", true)
+		a.setStatus(T("二进制响应没有字段结构"), true)
 		return
 	}
 	body := tab.Res.Body
@@ -440,14 +440,14 @@ func (a *app) deriveFieldsFromResponse(tab *tab) {
 		return
 	}
 	if len(derived) == 0 {
-		a.setStatus("响应里没有可生成的字段", true)
+		a.setStatus(T("响应里没有可生成的字段"), true)
 		return
 	}
 	prev := tab.Req.clone()
 	tab.Req.Fields = derived
 	tab.Dirty = true
 	a.pushUndoSnapshot(tab, prev)
-	a.setStatus(fmt.Sprintf("已用响应生成 %d 个字段（覆盖原字段表，可撤销）", len(derived)), false)
+	a.setStatus(fmt.Sprintf(T("已用响应生成 %d 个字段（覆盖原字段表，可撤销）"), len(derived)), false)
 }
 
 func removeExample(in []responseExample, name string) []responseExample {

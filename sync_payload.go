@@ -38,7 +38,7 @@ func syncRequestHash(r *Request) string {
 // read mygo's pushes exactly like the client's.
 func syncPayloadFor(c *collection, r *Request) (json.RawMessage, error) {
 	if r == nil {
-		return nil, errors.New("请求为空")
+		return nil, errors.New(T("请求为空"))
 	}
 	p := syncing.Payload{
 		Name:     r.Name,
@@ -246,7 +246,7 @@ func (a *app) applySyncGroup(col *collection, it syncing.Item) error {
 	}
 	title := strings.TrimSpace(p.Title)
 	if title == "" {
-		title = "未命名分组"
+		title = T("未命名分组")
 	}
 	if f := findFolderByUID(col, it.UID); f != nil {
 		// Follow a rename and a parent change.
@@ -315,7 +315,7 @@ func (a *app) applySyncAPI(col *collection, it syncing.Item, rep *syncReport) er
 	}
 	name := strings.TrimSpace(p.Name)
 	if name == "" {
-		name = "未命名请求"
+		name = T("未命名请求")
 	}
 	r, err := createRequest(col, folder, safeEntryName(name))
 	if err != nil {
@@ -378,7 +378,7 @@ func (a *app) applySyncDoc(col *collection, it syncing.Item, rep *syncReport) er
 	}
 	name := strings.TrimSpace(p.Title)
 	if name == "" {
-		name = "未命名文档"
+		name = T("未命名文档")
 	}
 	d, err := createDoc(col, "", safeEntryName(name))
 	if err != nil {
@@ -694,7 +694,7 @@ func safeEntryName(name string) string {
 	name = replacer.Replace(name)
 	name = strings.Trim(name, ". ")
 	if name == "" {
-		return "未命名"
+		return T("未命名")
 	}
 	if len([]rune(name)) > 60 {
 		name = string([]rune(name)[:60])
@@ -725,21 +725,21 @@ func createFolderForSync(c *collection, parent, name string) (string, error) {
 // merge silently changes every request in the project.
 func (a *app) applySyncDefaults(col *collection, p syncing.Payload) error {
 	if col == nil || col.Dir == "" {
-		return errors.New("集合没有目录")
+		return errors.New(T("集合没有目录"))
 	}
 	raw := strings.TrimSpace(p.Defaults)
 	var d *explorer.Defaults
 	if raw != "" {
 		var parsed explorer.Defaults
 		if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
-			return fmt.Errorf("公共参数解析失败：%w", err)
+			return fmt.Errorf(T("公共参数解析失败：%w"), err)
 		}
 		d = &parsed
 	}
 	path := filepath.Join(col.Dir, "opencollection.yml")
 	mf, err := explorer.ReadManifest(path)
 	if err != nil {
-		return fmt.Errorf("读 opencollection.yml: %w", err)
+		return fmt.Errorf(T("读 opencollection.yml: %w"), err)
 	}
 	mf.Defaults = d
 	version := col.Version
@@ -792,7 +792,7 @@ func setRequestDefaults(col *collection) {
 // leave rows the server thinks exist missing locally.
 func (a *app) applySyncFieldMapping(col *collection, it syncing.Item, p syncing.Payload) error {
 	if col == nil || col.Dir == "" {
-		return errors.New("集合没有目录")
+		return errors.New(T("集合没有目录"))
 	}
 	items, err := loadFieldMappings(col.Dir)
 	if err != nil {

@@ -67,7 +67,7 @@ func (a *app) undoActive() {
 	t.undoBase = prev.clone()
 	t.undoAt = time.Now()
 	t.Dirty = true
-	a.setStatus("已撤销", false)
+	a.setStatus(T("已撤销"), false)
 }
 
 func (a *app) redoActive() {
@@ -83,7 +83,7 @@ func (a *app) redoActive() {
 	t.undoBase = next.clone()
 	t.undoAt = time.Now()
 	t.Dirty = true
-	a.setStatus("已重做", false)
+	a.setStatus(T("已重做"), false)
 }
 
 // autoSaveTick saves a dirty request tab after the configured idle period.
@@ -101,10 +101,10 @@ func (a *app) autoSaveTick() {
 		c := a.currentCollection()
 		if c != nil && c.Dir != "" {
 			if err := saveDraft(c, t.Req); err != nil {
-				a.setStatus("保存草稿失败："+err.Error(), true)
+				a.setStatus(T("保存草稿失败：")+err.Error(), true)
 			} else {
 				t.lastDraft = time.Now()
-				a.setStatus("已保存草稿", false)
+				a.setStatus(T("已保存草稿"), false)
 			}
 		}
 		return
@@ -120,9 +120,9 @@ func (a *app) autoSaveTick() {
 	}
 	msg, err := a.saveTab(t)
 	if err != nil {
-		a.setStatus("自动保存失败："+err.Error(), true)
+		a.setStatus(T("自动保存失败：")+err.Error(), true)
 		return
 	}
 	a.lastSaved = time.Now()
-	a.setStatus("已自动保存："+msg, false)
+	a.setStatus(T("已自动保存：")+msg, false)
 }

@@ -48,6 +48,7 @@ func main() {
 	themeFlag := flag.String("theme", "", "外观：dark / light / system（留空跟随系统）")
 	trayFlag := flag.Bool("tray", true, "启动时添加系统托盘图标")
 	titlebarFlag := flag.String("titlebar", "hidden", "窗口顶栏：hidden（与应用工具栏融合）/ default（系统标题栏）")
+	langFlag := flag.String("lang", "", "界面语言：zh / en（留空沿用设置里的选择）")
 	panelFlag := flag.String("panel", "", "启动时打开面板：mcp")
 	flag.Parse()
 	if !validPanel(*panelFlag) {
@@ -92,6 +93,12 @@ func main() {
 	savedActive := 0
 	savedZoom := float32(0)
 	prefs, havePrefs := loadAppSettings()
+	// The flag wins over the saved preference so a reviewer can show the English
+	// interface without changing (and re-saving) the user's settings.
+	setUILang(prefs.Language)
+	if strings.TrimSpace(*langFlag) != "" {
+		setUILang(*langFlag)
+	}
 	st, haveSession := loadSession()
 	docModes, docSplits := st.DocModes, st.DocSplits
 	if havePrefs {

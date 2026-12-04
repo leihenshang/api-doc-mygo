@@ -22,15 +22,15 @@ func (a *app) syncDialog(c *ui.Context) {
 	appModal(c, &a.syncOpen, func() {
 		t := c.Theme()
 		col := a.currentCollection()
-		ui.Text(c, "同步").Bold().FontSize(16)
-		ui.Text(c, "绑定一个服务端项目后，集合目录即成为该项目的本地副本；绑定信息写在该目录的 .sync.json。").FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, T("同步")).Bold().FontSize(16)
+		ui.Text(c, T("绑定一个服务端项目后，集合目录即成为该项目的本地副本；绑定信息写在该目录的 .sync.json。")).FontSize(11).TextColor(t.TextMuted)
 		if col == nil {
-			ui.Text(c, "未打开集合。").TextColor(t.TextMuted)
+			ui.Text(c, T("未打开集合。")).TextColor(t.TextMuted)
 			return
 		}
-		ui.Textf(c, "当前集合：%s", col.Name).FontSize(12)
+		ui.Textf(c, T("当前集合：%s"), col.Name).FontSize(12)
 		if col.Dir == "" {
-			ui.Text(c, "内置示例集合没有目录，无法同步。").FontSize(11).TextColor(t.Warning)
+			ui.Text(c, T("内置示例集合没有目录，无法同步。")).FontSize(11).TextColor(t.Warning)
 			return
 		}
 
@@ -45,7 +45,7 @@ func (a *app) syncDialog(c *ui.Context) {
 		a.syncLogView(c)
 
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.PrimaryButton(c, "关闭").Label("关闭同步面板").Clicked() {
+			if ui.PrimaryButton(c, T("关闭")).Label(T("关闭同步面板")).Clicked() {
 				a.syncOpen = false
 			}
 		})
@@ -77,47 +77,47 @@ func (a *app) initSyncForm() {
 func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
 	t := c.Theme()
 	ui.Row(c).Gap(16).PaddingY(4).Children(func() {
-		ui.Text(c, "已绑定").FontSize(12).Bold().TextColor(t.Success)
-		ui.Textf(c, "项目 %d · %s", b.ProjectID, b.modeLabel()).FontSize(12)
+		ui.Text(c, T("已绑定")).FontSize(12).Bold().TextColor(t.Success)
+		ui.Textf(c, T("项目 %d · %s"), b.ProjectID, b.modeLabel()).FontSize(12)
 		ui.Text(c, b.ServerURL).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(b.ServerURL)
 	})
-	ui.Textf(c, "游标 %d · 上次同步 %s", b.Cursor, formatSyncTime(b.LastSync)).FontSize(11).TextColor(t.TextMuted)
+	ui.Textf(c, T("游标 %d · 上次同步 %s"), b.Cursor, formatSyncTime(b.LastSync)).FontSize(11).TextColor(t.TextMuted)
 	switch {
 	case b.TokenEnc == "":
-		ui.Text(c, "访问令牌未保存，请重新绑定。").FontSize(11).TextColor(t.Warning)
+		ui.Text(c, T("访问令牌未保存，请重新绑定。")).FontSize(11).TextColor(t.Warning)
 	case tokenLocked(b):
-		ui.Text(c, "令牌已锁定：本机密钥与绑定不匹配（多半是从别的机器拷来的集合），请重新填写令牌。").FontSize(11).TextColor(t.Warning)
+		ui.Text(c, T("令牌已锁定：本机密钥与绑定不匹配（多半是从别的机器拷来的集合），请重新填写令牌。")).FontSize(11).TextColor(t.Warning)
 	default:
-		ui.Text(c, "令牌已加密保存在 .sync.json（pat:v1:），界面不回显。").FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, T("令牌已加密保存在 .sync.json（pat:v1:），界面不回显。")).FontSize(11).TextColor(t.TextMuted)
 	}
 	ui.Row(c).Gap(8).Children(func() {
 		if a.syncBusy {
 			ui.Spinner(c)
-			ui.Text(c, "同步中…").FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, T("同步中…")).FontSize(11).TextColor(t.TextMuted)
 		}
-		if ui.PrimaryButton(c, "同步").Label("立即同步").Disabled(a.syncBusy).Clicked() {
+		if ui.PrimaryButton(c, T("同步")).Label(T("立即同步")).Disabled(a.syncBusy).Clicked() {
 			a.startSync(col, true, b.Mode != syncModeMirror)
 		}
-		if ui.Button(c, "仅拉取").Label("仅拉取").Disabled(a.syncBusy).Clicked() {
+		if ui.Button(c, T("仅拉取")).Label(T("仅拉取")).Disabled(a.syncBusy).Clicked() {
 			a.startSync(col, true, false)
 		}
-		if b.Mode != syncModeMirror && ui.Button(c, "仅推送").Label("仅推送").Disabled(a.syncBusy).Clicked() {
+		if b.Mode != syncModeMirror && ui.Button(c, T("仅推送")).Label(T("仅推送")).Disabled(a.syncBusy).Clicked() {
 			a.startSync(col, false, true)
 		}
-		if ui.Button(c, "重建索引").Label("重建索引").Clicked() {
+		if ui.Button(c, T("重建索引")).Label(T("重建索引")).Clicked() {
 			a.rebuildIndex(col)
 		}
-		if ui.Button(c, "解绑…").Label("解除同步绑定").Clicked() {
-			a.confirmTitle = "解除同步绑定"
-			a.confirmText = "只删除本目录的 .sync.json，不会删除本地文件，也不会动服务端数据。"
-			a.confirmOK = "解绑"
+		if ui.Button(c, T("解绑…")).Label(T("解除同步绑定")).Clicked() {
+			a.confirmTitle = T("解除同步绑定")
+			a.confirmText = T("只删除本目录的 .sync.json，不会删除本地文件，也不会动服务端数据。")
+			a.confirmOK = T("解绑")
 			a.confirmRun = func() {
 				if err := clearSyncBinding(col.Dir); err != nil {
-					a.setStatus("解绑失败："+err.Error(), true)
+					a.setStatus(T("解绑失败：")+err.Error(), true)
 					return
 				}
 				col.Binding = syncBinding{}
-				a.setStatus("已解除同步绑定", false)
+				a.setStatus(T("已解除同步绑定"), false)
 			}
 			a.confirmOpen = true
 		}
@@ -129,14 +129,14 @@ func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
 // on success so the token is not left on screen.
 func (a *app) syncBindForm(c *ui.Context, col *collection) {
 	t := c.Theme()
-	ui.Text(c, "绑定项目").Bold().FontSize(12)
-	ui.TextInput(c, &a.syncServerDraft).Placeholder("https://api-doc.example.com").Width(420).Label("同步服务器")
-	ui.TextInput(c, &a.syncTokenDraft).Password().Placeholder("PAT 或个人访问令牌").Width(420).Label("同步令牌")
-	ui.TextInput(c, &a.syncProjectDraft).Placeholder("项目 ID").Width(200).Label("同步项目")
-	ui.Select(c, &a.syncModeDraft, syncModeNames).Width(240).Label("同步模式")
-	ui.Text(c, "mirror 只拉不推；auto 双向；manual 自动推、手动拉。").FontSize(10.5).TextColor(t.TextMuted)
+	ui.Text(c, T("绑定项目")).Bold().FontSize(12)
+	ui.TextInput(c, &a.syncServerDraft).Placeholder("https://api-doc.example.com").Width(420).Label(T("同步服务器"))
+	ui.TextInput(c, &a.syncTokenDraft).Password().Placeholder(T("PAT 或个人访问令牌")).Width(420).Label(T("同步令牌"))
+	ui.TextInput(c, &a.syncProjectDraft).Placeholder(T("项目 ID")).Width(200).Label(T("同步项目"))
+	ui.Select(c, &a.syncModeDraft, syncModeNames).Width(240).Label(T("同步模式"))
+	ui.Text(c, T("mirror 只拉不推；auto 双向；manual 自动推、手动拉。")).FontSize(10.5).TextColor(t.TextMuted)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.PrimaryButton(c, "绑定").Label("绑定同步").Clicked() {
+		if ui.PrimaryButton(c, T("绑定")).Label(T("绑定同步")).Clicked() {
 			a.bindSync(col)
 		}
 		if a.syncBindMsg != "" {
@@ -149,34 +149,34 @@ func (a *app) syncBindForm(c *ui.Context, col *collection) {
 // values in transit. Without it, secret values are not pushed at all.
 func (a *app) syncPassphraseForm(c *ui.Context) {
 	t := c.Theme()
-	ui.Text(c, "敏感值口令").Bold().FontSize(12)
+	ui.Text(c, T("敏感值口令")).Bold().FontSize(12)
 	path, _ := syncing.PassphrasePath()
 	_, saved, _ := syncing.LoadPassphrase(path)
-	status := "未设置：secret 变量不会推送"
+	status := T("未设置：secret 变量不会推送")
 	if saved {
-		status = "已设置（" + path + "，0600）"
+		status = T("已设置（") + path + "，0600）"
 	}
 	ui.Text(c, status).FontSize(10.5).TextColor(t.TextMuted).SingleLine().Tooltip(path)
-	ui.TextInput(c, &a.syncPassphrase).Password().Placeholder("同步口令（至少 8 位）").Width(300).Label("同步口令")
+	ui.TextInput(c, &a.syncPassphrase).Password().Placeholder(T("同步口令（至少 8 位）")).Width(300).Label(T("同步口令"))
 	ui.Row(c).Gap(8).Children(func() {
-		if ui.Button(c, "保存口令").Label("保存同步口令").Clicked() {
+		if ui.Button(c, T("保存口令")).Label(T("保存同步口令")).Clicked() {
 			if len(strings.TrimSpace(a.syncPassphrase)) < 8 {
-				a.setStatus("同步口令至少 8 位", true)
+				a.setStatus(T("同步口令至少 8 位"), true)
 				return
 			}
 			if err := syncing.SavePassphrase(path, a.syncPassphrase); err != nil {
-				a.setStatus("保存口令失败："+err.Error(), true)
+				a.setStatus(T("保存口令失败：")+err.Error(), true)
 				return
 			}
-			a.setStatus("同步口令已保存（0600）", false)
+			a.setStatus(T("同步口令已保存（0600）"), false)
 		}
-		if ui.Button(c, "清除口令").Label("清除同步口令").Disabled(!saved).Clicked() {
+		if ui.Button(c, T("清除口令")).Label(T("清除同步口令")).Disabled(!saved).Clicked() {
 			if err := syncing.ClearPassphrase(path); err != nil {
 				a.setStatus(err.Error(), true)
 				return
 			}
 			a.syncPassphrase = ""
-			a.setStatus("已清除同步口令", false)
+			a.setStatus(T("已清除同步口令"), false)
 		}
 	})
 }
@@ -188,12 +188,12 @@ func (a *app) syncReportCard(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
-	ui.Text(c, "上次同步").Bold().FontSize(12)
+	ui.Text(c, T("上次同步")).Bold().FontSize(12)
 	color := t.TextMuted
 	if rep.hasErrors() {
 		color = t.Danger
 	}
-	ui.Textf(c, "%s · 用时 %d ms", rep.summary(), rep.Duration.Milliseconds()).FontSize(11).TextColor(color)
+	ui.Textf(c, T("%s · 用时 %d ms"), rep.summary(), rep.Duration.Milliseconds()).FontSize(11).TextColor(color)
 	for _, e := range rep.Errors {
 		ui.Text(c, "· "+e).FontSize(10.5).TextColor(t.Danger).SingleLine().Tooltip(e)
 	}
@@ -205,7 +205,7 @@ func (a *app) syncLogView(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
-	ui.Text(c, "同步日志").Bold().FontSize(12)
+	ui.Text(c, T("同步日志")).Bold().FontSize(12)
 	ui.Scroll(c).MaxHeight(120).Border(1, t.Border).Padding(6).Children(func() {
 		for _, line := range a.syncLog {
 			ui.Text(c, line).Font("monospace").FontSize(10.5).SingleLine().TextColor(t.TextMuted).Selectable()
@@ -225,19 +225,19 @@ func (a *app) bindSync(col *collection) {
 	}
 	token := strings.TrimSpace(a.syncTokenDraft)
 	if token == "" {
-		a.syncBindMsg = "请填写访问令牌"
-		a.setStatus("请填写访问令牌", true)
+		a.syncBindMsg = T("请填写访问令牌")
+		a.setStatus(T("请填写访问令牌"), true)
 		return
 	}
 	projectID, err := strconv.ParseUint(strings.TrimSpace(a.syncProjectDraft), 10, 64)
 	if err != nil || projectID == 0 {
-		a.syncBindMsg = "项目 ID 必须是正整数"
-		a.setStatus("项目 ID 必须是正整数", true)
+		a.syncBindMsg = T("项目 ID 必须是正整数")
+		a.setStatus(T("项目 ID 必须是正整数"), true)
 		return
 	}
 	sealed, err := syncing.SealPAT(token, "")
 	if err != nil {
-		a.syncBindMsg = "令牌加密失败：" + err.Error()
+		a.syncBindMsg = T("令牌加密失败：") + err.Error()
 		a.setStatus(a.syncBindMsg, true)
 		return
 	}
@@ -252,7 +252,7 @@ func (a *app) bindSync(col *collection) {
 		b.Cursor = 0
 	}
 	if err := a.setSyncBinding(col, b); err != nil {
-		a.syncBindMsg = "保存绑定失败：" + err.Error()
+		a.syncBindMsg = T("保存绑定失败：") + err.Error()
 		a.setStatus(a.syncBindMsg, true)
 		return
 	}
@@ -260,7 +260,7 @@ func (a *app) bindSync(col *collection) {
 	a.saveSettings()
 	a.syncTokenDraft = ""
 	a.syncBindMsg = ""
-	a.setStatus("已绑定项目 "+strconv.FormatUint(projectID, 10), false)
+	a.setStatus(T("已绑定项目 ")+strconv.FormatUint(projectID, 10), false)
 	a.startSync(col, true, mode != syncModeMirror)
 }
 
@@ -268,11 +268,11 @@ func (a *app) bindSync(col *collection) {
 // tests (no window). syncBusy keeps two runs from interleaving cursors.
 func (a *app) startSync(col *collection, pull, push bool) {
 	if a.syncBusy {
-		a.setStatus("已有同步在进行", true)
+		a.setStatus(T("已有同步在进行"), true)
 		return
 	}
 	if col == nil || !col.Binding.isBound() {
-		a.setStatus("请先绑定同步项目", true)
+		a.setStatus(T("请先绑定同步项目"), true)
 		return
 	}
 	a.syncBusy = true
@@ -282,7 +282,7 @@ func (a *app) startSync(col *collection, pull, push bool) {
 		done := func() {
 			a.syncBusy = false
 			if rep.hasErrors() {
-				a.setStatus("同步有问题："+rep.summary(), true)
+				a.setStatus(T("同步有问题：")+rep.summary(), true)
 			}
 		}
 		if a.win != nil {
@@ -337,16 +337,16 @@ func (a *app) rebuildIndex(col *collection) {
 	a.refreshIndex(col)
 	idx, err := a.indexFor(col)
 	if err != nil {
-		a.setStatus("重建索引失败："+err.Error(), true)
+		a.setStatus(T("重建索引失败：")+err.Error(), true)
 		return
 	}
 	n, _ := idx.Count()
-	a.setStatus(fmt.Sprintf("已重建索引：%d 条（%d ms）", n, time.Since(start).Milliseconds()), false)
+	a.setStatus(fmt.Sprintf(T("已重建索引：%d 条（%d ms）"), n, time.Since(start).Milliseconds()), false)
 }
 
 func formatSyncTime(t time.Time) string {
 	if t.IsZero() {
-		return "从未"
+		return T("从未")
 	}
 	return t.Format("2006-01-02 15:04:05")
 }

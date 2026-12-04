@@ -10,36 +10,36 @@ func (a *app) requestSettingsDialog(c *ui.Context) {
 		t := c.Theme()
 		tb := a.activeTab()
 		if tb == nil || tb.Req == nil {
-			ui.Text(c, "请先打开一个请求").TextColor(t.TextMuted)
+			ui.Text(c, T("请先打开一个请求")).TextColor(t.TextMuted)
 			return
 		}
 		r := tb.Req
-		ui.Text(c, "请求设置").Bold().FontSize(16)
-		ui.Text(c, "未显式设置时跟随 settings.json；保存后写入请求文件。").FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, T("请求设置")).Bold().FontSize(16)
+		ui.Text(c, T("未显式设置时跟随 settings.json；保存后写入请求文件。")).FontSize(11).TextColor(t.TextMuted)
 		if summary := respDocSummary(r.RespDoc); summary != "" {
-			ui.Text(c, "响应文档："+summary).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, T("响应文档：")+summary).FontSize(11).TextColor(t.TextMuted)
 		}
 
-		ui.Text(c, "生命周期").Bold().FontSize(12)
+		ui.Text(c, T("生命周期")).Bold().FontSize(12)
 		ui.Text(c, lifecycleLine(r)).FontSize(11).TextColor(t.TextMuted).Selectable()
 
-		ui.Text(c, "超时（秒，0 = 跟随全局）").Bold().FontSize(12)
+		ui.Text(c, T("超时（秒，0 = 跟随全局）")).Bold().FontSize(12)
 		timeout := float64(r.TimeoutSec)
 		if ui.NumberInput(c, &timeout, 0, 300, 1).Changed() {
 			r.TimeoutSec = int(timeout)
 			tb.Dirty = true
 		}
 
-		ui.Text(c, "跟随重定向").Bold().FontSize(12)
-		follow := "跟随全局"
+		ui.Text(c, T("跟随重定向")).Bold().FontSize(12)
+		follow := T("跟随全局")
 		if r.FollowRedirects != nil {
 			if *r.FollowRedirects {
-				follow = "跟随"
+				follow = T("跟随")
 			} else {
-				follow = "不跟随"
+				follow = T("不跟随")
 			}
 		}
-		follow, changed := selectString(c, follow, []string{"跟随全局", "跟随", "不跟随"}, "跟随重定向")
+		follow, changed := selectString(c, follow, []string{T("跟随全局"), T("跟随"), T("不跟随")}, T("跟随重定向"))
 		if changed {
 			switch follow {
 			case "跟随":
@@ -54,23 +54,23 @@ func (a *app) requestSettingsDialog(c *ui.Context) {
 			tb.Dirty = true
 		}
 
-		ui.Text(c, "最大重定向次数").Bold().FontSize(12)
+		ui.Text(c, T("最大重定向次数")).Bold().FontSize(12)
 		maxR := float64(r.MaxRedirects)
 		if ui.NumberInput(c, &maxR, 0, 50, 1).Changed() {
 			r.MaxRedirects = int(maxR)
 			tb.Dirty = true
 		}
 
-		ui.Text(c, "URL 编码").Bold().FontSize(12)
-		enc := "跟随全局"
+		ui.Text(c, T("URL 编码")).Bold().FontSize(12)
+		enc := T("跟随全局")
 		if r.EncodeURL != nil {
 			if *r.EncodeURL {
-				enc = "编码"
+				enc = T("编码")
 			} else {
-				enc = "不编码"
+				enc = T("不编码")
 			}
 		}
-		enc, changed = selectString(c, enc, []string{"跟随全局", "编码", "不编码"}, "URL 编码")
+		enc, changed = selectString(c, enc, []string{T("跟随全局"), T("编码"), T("不编码")}, T("URL 编码"))
 		if changed {
 			switch enc {
 			case "编码":
@@ -85,9 +85,9 @@ func (a *app) requestSettingsDialog(c *ui.Context) {
 			tb.Dirty = true
 		}
 
-		ui.Checkbox(c, &r.InsecureSSL, "忽略证书校验").Label("请求忽略证书校验")
+		ui.Checkbox(c, &r.InsecureSSL, T("忽略证书校验")).Label(T("请求忽略证书校验"))
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.PrimaryButton(c, "完成").Label("关闭请求设置").Clicked() {
+			if ui.PrimaryButton(c, T("完成")).Label(T("关闭请求设置")).Clicked() {
 				a.reqSettingsOpen = false
 			}
 		})

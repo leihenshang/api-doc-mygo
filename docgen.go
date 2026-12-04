@@ -22,7 +22,7 @@ func requestDocMarkdown(r *Request) string {
 	var b strings.Builder
 	title := strings.TrimSpace(r.Name)
 	if title == "" {
-		title = "未命名接口"
+		title = T("未命名接口")
 	}
 	fmt.Fprintf(&b, "## %s\n\n", title)
 	if s := strings.TrimSpace(r.Summary); s != "" {
@@ -31,7 +31,7 @@ func requestDocMarkdown(r *Request) string {
 	if r.Kind == "grpc" && r.GRPC != nil {
 		full := strings.Trim(strings.TrimSuffix(r.GRPC.Service, "/")+"/"+strings.TrimPrefix(r.GRPC.Method, "/"), "/")
 		fmt.Fprintf(&b, "`gRPC %s`\n\n", full)
-		fmt.Fprintf(&b, "- 目标：`%s`\n", r.GRPC.Target)
+		fmt.Fprintf(&b, T("- 目标：`%s`\n"), r.GRPC.Target)
 		if r.GRPC.Proto != "" {
 			fmt.Fprintf(&b, "- proto：`%s`\n", r.GRPC.Proto)
 		}
@@ -39,7 +39,7 @@ func requestDocMarkdown(r *Request) string {
 			b.WriteString("- 流类型：服务端流\n")
 		}
 		if msg := strings.TrimSpace(r.GRPC.Message); msg != "" {
-			fmt.Fprintf(&b, "\n**请求消息**\n\n```json\n%s\n```\n\n", msg)
+			fmt.Fprintf(&b, T("\n**请求消息**\n\n```json\n%s\n```\n\n"), msg)
 		}
 	} else {
 		method := r.Method
@@ -64,7 +64,7 @@ func requestDocMarkdown(r *Request) string {
 			if r.BodyType == "json" {
 				lang = "json"
 			}
-			fmt.Fprintf(&b, "**请求体（%s）**\n\n```%s\n%s\n```\n\n", r.BodyType, lang, body)
+			fmt.Fprintf(&b, T("**请求体（%s）**\n\n```%s\n%s\n```\n\n"), r.BodyType, lang, body)
 		}
 	case "form":
 		writeKVTable(&b, "表单字段", "字段", "值", enabledOnly(r.BodyForm))
@@ -81,19 +81,19 @@ func requestDocMarkdown(r *Request) string {
 	}
 
 	if r.AuthType != "" && r.AuthType != "none" {
-		fmt.Fprintf(&b, "**认证**：%s\n\n", authDocLine(r))
+		fmt.Fprintf(&b, T("**认证**：%s\n\n"), authDocLine(r))
 	}
 
 	if doc := r.RespDoc; doc != nil && !doc.isEmpty() {
 		b.WriteString("### 响应\n\n")
 		if doc.Status != 0 {
-			fmt.Fprintf(&b, "- 状态码：`%d`\n", doc.Status)
+			fmt.Fprintf(&b, T("- 状态码：`%d`\n"), doc.Status)
 		}
 		if doc.ContentType != "" {
-			fmt.Fprintf(&b, "- 内容类型：`%s`\n", doc.ContentType)
+			fmt.Fprintf(&b, T("- 内容类型：`%s`\n"), doc.ContentType)
 		}
 		if doc.Type != "" {
-			fmt.Fprintf(&b, "- 返回结构：`%s`\n", doc.Type)
+			fmt.Fprintf(&b, T("- 返回结构：`%s`\n"), doc.Type)
 		}
 		if len(doc.Params) > 0 {
 			b.WriteString("\n| 字段 | 类型 | 必填 | 说明 | 示例 |\n| --- | --- | --- | --- | --- |\n")
@@ -103,7 +103,7 @@ func requestDocMarkdown(r *Request) string {
 			}
 		}
 		if s := strings.TrimSpace(doc.Sample); s != "" {
-			fmt.Fprintf(&b, "\n**响应示例**\n\n```json\n%s\n```\n", s)
+			fmt.Fprintf(&b, T("\n**响应示例**\n\n```json\n%s\n```\n"), s)
 		}
 		b.WriteString("\n")
 	}
@@ -117,15 +117,15 @@ func collectionDocMarkdown(c *collection) string {
 		return ""
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s 接口文档\n\n", c.Name)
+	fmt.Fprintf(&b, T("# %s 接口文档\n\n"), c.Name)
 	reqs := allRequests(c)
-	fmt.Fprintf(&b, "共 %d 个请求。\n\n", len(reqs))
+	fmt.Fprintf(&b, T("共 %d 个请求。\n\n"), len(reqs))
 	byFolder := map[string][]*Request{}
 	var order []string
 	for _, r := range reqs {
 		folder := r.Folder
 		if folder == "" {
-			folder = "（根目录）"
+			folder = T("（根目录）")
 		}
 		if _, ok := byFolder[folder]; !ok {
 			order = append(order, folder)
@@ -158,7 +158,7 @@ func writeKVTable(b *strings.Builder, title, keyHead, valHead string, kvs []KV) 
 	if len(kvs) == 0 {
 		return
 	}
-	fmt.Fprintf(b, "**%s**\n\n| %s | %s | 说明 |\n| --- | --- | --- |\n", title, keyHead, valHead)
+	fmt.Fprintf(b, T("**%s**\n\n| %s | %s | 说明 |\n| --- | --- | --- |\n"), title, keyHead, valHead)
 	for _, kv := range kvs {
 		fmt.Fprintf(b, "| `%s` | %s | %s |\n", esc(kv.Name), esc(kv.Value), esc(kv.Description))
 	}
@@ -167,9 +167,9 @@ func writeKVTable(b *strings.Builder, title, keyHead, valHead string, kvs []KV) 
 
 func yesNo(v bool) string {
 	if v {
-		return "是"
+		return T("是")
 	}
-	return "否"
+	return T("否")
 }
 
 // esc keeps a cell from breaking the table: a pipe or newline inside a value
@@ -184,7 +184,7 @@ func esc(s string) string {
 func authDocLine(r *Request) string {
 	switch r.AuthType {
 	case "basic":
-		return "Basic（用户名 `" + r.AuthUser + "`）"
+		return T("Basic（用户名 `") + r.AuthUser + "`）"
 	case "bearer":
 		return "Bearer Token"
 	case "apikey":
@@ -194,7 +194,7 @@ func authDocLine(r *Request) string {
 		}
 		return fmt.Sprintf("API Key `%s`（%s）", r.AuthKey, in)
 	case "inherit":
-		return "继承集合公共参数"
+		return T("继承集合公共参数")
 	}
 	return r.AuthType
 }
@@ -204,7 +204,7 @@ func authDocLine(r *Request) string {
 func (a *app) openDocGen() {
 	tb := a.activeTab()
 	if tb == nil || tb.Req == nil {
-		a.setStatus("请先打开一个请求", true)
+		a.setStatus(T("请先打开一个请求"), true)
 		return
 	}
 	a.docGenReq = tb.Req
@@ -216,27 +216,27 @@ func (a *app) docGenDialog(c *ui.Context) {
 	appModal(c, &a.docGenOpen, func() {
 		t := c.Theme()
 		if a.docGenReq == nil {
-			ui.Text(c, "请先打开一个请求").TextColor(t.TextMuted)
+			ui.Text(c, T("请先打开一个请求")).TextColor(t.TextMuted)
 			return
 		}
-		ui.Text(c, "生成接口文档").Bold().FontSize(16)
-		ui.Text(c, "内容来自当前请求的参数、请求体、字段表与响应文档；修改请求后重新生成即可。").FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, T("生成接口文档")).Bold().FontSize(16)
+		ui.Text(c, T("内容来自当前请求的参数、请求体、字段表与响应文档；修改请求后重新生成即可。")).FontSize(11).TextColor(t.TextMuted)
 		ui.Scroll(c).MinHeight(220).MaxHeight(420).Border(1, t.Border).Padding(8).Children(func() {
 			ui.Text(c, a.docGenText).Font("monospace").FontSize(11).Selectable()
 		})
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, "重新生成").Label("重新生成接口文档").Clicked() {
+			if ui.Button(c, T("重新生成")).Label(T("重新生成接口文档")).Clicked() {
 				a.docGenText = requestDocMarkdown(a.docGenReq)
 			}
-			if ui.Button(c, "复制").Label("复制接口文档").Clicked() {
+			if ui.Button(c, T("复制")).Label(T("复制接口文档")).Clicked() {
 				mygo.Clipboard.WriteText(a.docGenText)
-				a.setStatus("已复制接口文档", false)
+				a.setStatus(T("已复制接口文档"), false)
 			}
-			if ui.Button(c, "下载 .md").Label("下载接口文档").Clicked() {
+			if ui.Button(c, T("下载 .md")).Label(T("下载接口文档")).Clicked() {
 				a.saveDocGen()
 			}
 			ui.Spacer(c).Grow(1)
-			if ui.Button(c, "关闭").Label("关闭接口文档").Clicked() {
+			if ui.Button(c, T("关闭")).Label(T("关闭接口文档")).Clicked() {
 				a.docGenOpen = false
 			}
 		})
@@ -247,10 +247,10 @@ func (a *app) docGenDialog(c *ui.Context) {
 // a directory, falling back to a save dialog for the in-memory demo collection.
 func (a *app) saveDocGen() {
 	if strings.TrimSpace(a.docGenText) == "" {
-		a.setStatus("没有可保存的内容", true)
+		a.setStatus(T("没有可保存的内容"), true)
 		return
 	}
-	name := "接口文档.md"
+	name := T("接口文档.md")
 	if a.docGenReq != nil && a.docGenReq.Name != "" {
 		name = safeFileName(a.docGenReq.Name) + ".md"
 	}
@@ -269,8 +269,8 @@ func (a *app) saveDocGen() {
 		return
 	}
 	if err := os.WriteFile(path, []byte(a.docGenText), 0o644); err != nil {
-		a.setStatus("保存失败："+err.Error(), true)
+		a.setStatus(T("保存失败：")+err.Error(), true)
 		return
 	}
-	a.setStatus("已生成接口文档 "+path, false)
+	a.setStatus(T("已生成接口文档 ")+path, false)
 }

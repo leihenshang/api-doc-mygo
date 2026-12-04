@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -127,14 +128,14 @@ func loadDocsIn(dir, folderPath, root string) []*mdDoc {
 // folder "." means the collection root.
 func createDoc(c *collection, folder, name string) (*mdDoc, error) {
 	if c == nil || c.Dir == "" {
-		return nil, fmt.Errorf("请先打开一个磁盘集合再新建文档")
+		return nil, errors.New(T("请先打开一个磁盘集合再新建文档"))
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return nil, fmt.Errorf("文档名不能为空")
+		return nil, errors.New(T("文档名不能为空"))
 	}
 	if strings.ContainsAny(name, `/\:*?"<>|`) {
-		return nil, fmt.Errorf("文档名不能包含路径分隔符或特殊字符")
+		return nil, errors.New(T("文档名不能包含路径分隔符或特殊字符"))
 	}
 
 	base := c.Dir
@@ -157,7 +158,7 @@ func createDoc(c *collection, folder, name string) (*mdDoc, error) {
 
 	path := filepath.Join(base, safeFileName(name)+".md")
 	if _, err := os.Stat(path); err == nil {
-		return nil, fmt.Errorf("文档 %q 已存在", name)
+		return nil, fmt.Errorf(T("文档 %q 已存在"), name)
 	}
 
 	seq := 1
@@ -251,7 +252,7 @@ func shortHash(s string) string {
 // saveDoc writes a document back to its .md file, preserving frontmatter.
 func saveDoc(c *collection, d *mdDoc) error {
 	if c == nil || c.Dir == "" || d == nil {
-		return fmt.Errorf("文档没有关联的磁盘集合")
+		return errors.New(T("文档没有关联的磁盘集合"))
 	}
 	rel := d.Path
 	if rel == "" {
@@ -263,7 +264,7 @@ func saveDoc(c *collection, d *mdDoc) error {
 	path := filepath.Join(c.Dir, filepath.FromSlash(rel))
 	if d.DiskHash != "" {
 		if old, err := os.ReadFile(path); err == nil && fileHash(old) != d.DiskHash {
-			return fmt.Errorf("文档已被其他程序修改，已拒绝覆盖：%s", rel)
+			return fmt.Errorf(T("文档已被其他程序修改，已拒绝覆盖：%s"), rel)
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -388,7 +389,7 @@ func docRelPath(d *mdDoc) string {
 // frontmatter. The caller reloads the collection afterwards.
 func renameDocFile(c *collection, d *mdDoc, newName string) error {
 	if c == nil || c.Dir == "" || d == nil {
-		return fmt.Errorf("文档没有关联的磁盘集合")
+		return errors.New(T("文档没有关联的磁盘集合"))
 	}
 	newName = strings.TrimSpace(newName)
 	if err := validEntryName(newName); err != nil {
@@ -396,13 +397,13 @@ func renameDocFile(c *collection, d *mdDoc, newName string) error {
 	}
 	rel := docRelPath(d)
 	if rel == "" {
-		return fmt.Errorf("找不到文档的磁盘路径")
+		return errors.New(T("找不到文档的磁盘路径"))
 	}
 	oldPath := filepath.Join(c.Dir, filepath.FromSlash(rel))
 	newPath := filepath.Join(filepath.Dir(oldPath), newName+".md")
 	if newPath != oldPath {
 		if _, err := os.Stat(newPath); err == nil {
-			return fmt.Errorf("文档 %q 已存在", newName)
+			return fmt.Errorf(T("文档 %q 已存在"), newName)
 		}
 		if err := os.Rename(oldPath, newPath); err != nil {
 			return err
@@ -415,11 +416,11 @@ func renameDocFile(c *collection, d *mdDoc, newName string) error {
 
 func deleteDocFile(c *collection, d *mdDoc) error {
 	if c == nil || c.Dir == "" || d == nil {
-		return fmt.Errorf("文档没有关联的磁盘集合")
+		return errors.New(T("文档没有关联的磁盘集合"))
 	}
 	rel := docRelPath(d)
 	if rel == "" {
-		return fmt.Errorf("找不到文档的磁盘路径")
+		return errors.New(T("找不到文档的磁盘路径"))
 	}
 	_, err := moveToTrash(c, rel)
 	return err
@@ -429,15 +430,15 @@ func deleteDocFile(c *collection, d *mdDoc) error {
 // root), keeping its UID and body. The caller reloads the collection.
 func moveDocFile(c *collection, d *mdDoc, targetFolder string) error {
 	if c == nil || c.Dir == "" || d == nil {
-		return fmt.Errorf("文档没有关联的磁盘集合")
+		return errors.New(T("文档没有关联的磁盘集合"))
 	}
 	targetFolder = strings.Trim(filepath.ToSlash(targetFolder), "/")
 	if targetFolder != "" && findFolder(c, targetFolder) == nil {
-		return fmt.Errorf("目标分组 %q 不存在", targetFolder)
+		return fmt.Errorf(T("目标分组 %q 不存在"), targetFolder)
 	}
 	oldRel := docRelPath(d)
 	if oldRel == "" {
-		return fmt.Errorf("找不到文档的磁盘路径")
+		return errors.New(T("找不到文档的磁盘路径"))
 	}
 	name := filepath.Base(filepath.FromSlash(oldRel))
 	newRel := name
@@ -450,7 +451,7 @@ func moveDocFile(c *collection, d *mdDoc, targetFolder string) error {
 	oldPath := filepath.Join(c.Dir, filepath.FromSlash(oldRel))
 	newPath := filepath.Join(c.Dir, filepath.FromSlash(newRel))
 	if _, err := os.Stat(newPath); err == nil {
-		return fmt.Errorf("目标分组已有同名文档 %q", name)
+		return fmt.Errorf(T("目标分组已有同名文档 %q"), name)
 	}
 	if err := os.Rename(oldPath, newPath); err != nil {
 		return err

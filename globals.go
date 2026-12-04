@@ -1,7 +1,7 @@
 package main
 
 import (
-	"fmt"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,7 +45,7 @@ func loadGlobalsFromDisk(c *collection) ([]KV, error) {
 func saveGlobals(c *collection, vars []KV) error {
 	path := globalsPath(c)
 	if path == "" {
-		return fmt.Errorf("临时集合不能保存全局变量")
+		return errors.New(T("临时集合不能保存全局变量"))
 	}
 	f := &explorer.EnvFile{}
 	f.Info.Name = "globals"
@@ -84,7 +84,7 @@ func upsertGlobal(c *collection, kv KV) error {
 // entry is the place a user looks when a {{global}} value seems stale.
 func (a *app) reloadGlobals(col *collection) error {
 	if col == nil || col.Dir == "" {
-		return fmt.Errorf("当前集合没有目录")
+		return errors.New(T("当前集合没有目录"))
 	}
 	vars, err := loadGlobalsFromDisk(col)
 	if err != nil {

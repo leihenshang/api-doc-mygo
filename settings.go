@@ -94,6 +94,16 @@ func (a *app) saveSettings() {
 	_ = settings.Save(a.prefs)
 }
 
+// setLanguage switches the interface language and remembers it. The frame is
+// rebuilt after the event, so every label already drawn this frame is redrawn
+// in the new language on the next one; nothing else has to be reloaded.
+func (a *app) setLanguage(tag string) {
+	setUILang(tag)
+	a.prefs.Language = uiLang
+	a.saveSettings()
+	a.setStatus(T("语言已切换"), false)
+}
+
 func themeName(s mygo.ThemeSource) string {
 	switch s {
 	case mygo.ThemeLight:

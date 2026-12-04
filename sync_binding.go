@@ -27,7 +27,7 @@ const (
 	syncModeMirror = "mirror" // pull only
 )
 
-var syncModeNames = []string{"auto（双向）", "manual（自动推、手动拉）", "mirror（只拉）"}
+var syncModeNames = []string{T("auto（双向）"), T("manual（自动推、手动拉）"), T("mirror（只拉）")}
 
 func syncModeFromName(name string) string {
 	switch {
@@ -44,11 +44,11 @@ func syncModeFromName(name string) string {
 func syncModeName(mode string) string {
 	switch mode {
 	case syncModeManual:
-		return "manual（自动推、手动拉）"
+		return T("manual（自动推、手动拉）")
 	case syncModeMirror:
-		return "mirror（只拉）"
+		return T("mirror（只拉）")
 	}
-	return "auto（双向）"
+	return T("auto（双向）")
 }
 
 // syncBinding is one root's attachment to a sync source.
@@ -90,19 +90,19 @@ func (b syncBinding) readOnly() bool {
 func (b syncBinding) modeLabel() string {
 	switch b.Mode {
 	case syncModeAuto:
-		return "云端"
+		return T("云端")
 	case syncModeManual:
-		return "云端 · 手动拉"
+		return T("云端 · 手动拉")
 	case syncModeMirror:
-		return "镜像"
+		return T("镜像")
 	}
-	return "本地"
+	return T("本地")
 }
 
 // LastSyncLabel is the short human form used by the overview card.
 func (b syncBinding) LastSyncLabel() string {
 	if b.LastSync.IsZero() {
-		return "从未"
+		return T("从未")
 	}
 	return b.LastSync.Format("01-02 15:04")
 }
@@ -176,7 +176,7 @@ func tokenLocked(b syncBinding) bool {
 func saveSyncBinding(dir string, b syncBinding) error {
 	path := syncBindingPath(dir)
 	if path == "" {
-		return errors.New("集合没有目录，无法写入同步绑定")
+		return errors.New(T("集合没有目录，无法写入同步绑定"))
 	}
 	if b.Mode == "" {
 		b.Mode = syncModeAuto
@@ -243,7 +243,14 @@ func clearSyncBinding(dir string) error {
 // collection (the common case must stay quiet), otherwise the mode label and
 // whether the root is read-only.
 func syncBadge(col *collection) (label string, readOnly bool) {
-	if col == nil || col.Dir == "" {
+	if col == nil {
+		return "", false
+	}
+	// 只读分享的根没有目录，也没有 .sync.json；它自己的徽标说明来源。
+	if col.ReadOnly {
+		return T("只读分享"), true
+	}
+	if col.Dir == "" {
 		return "", false
 	}
 	b := col.Binding
@@ -262,7 +269,7 @@ func syncBadge(col *collection) (label string, readOnly bool) {
 // failed write leaves the UI on the old state.
 func (a *app) setSyncBinding(col *collection, b syncBinding) error {
 	if col == nil {
-		return errors.New("没有集合")
+		return errors.New(T("没有集合"))
 	}
 	if err := saveSyncBinding(col.Dir, b); err != nil {
 		return err

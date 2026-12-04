@@ -57,7 +57,7 @@ func (a *app) tree(c *ui.Context) ui.Element {
 		a.treeSearch(c)
 		ui.Scroll(c).Grow(1).Padding(4, 0, 10, 0).Children(func() {
 			if len(a.collections) == 0 {
-				emptyState(c, "没有打开的集合", "点「打开集合」选一个含 opencollection.yml 的目录。")
+				emptyState(c, T("没有打开的集合"), T("点「打开集合」选一个含 opencollection.yml 的目录。"))
 				return
 			}
 			tree := ui.TreeBase(c)
@@ -92,7 +92,7 @@ func (a *app) treeToolbar(c *ui.Context) {
 		}
 		ui.Spacer(c).Grow(1)
 		if col := a.currentCollection(); col != nil {
-			label := []string{"顺序", "A→Z", "Z→A"}[col.SortMode%3]
+			label := []string{T("顺序"), "A→Z", "Z→A"}[col.SortMode%3]
 			if treeIconButton(c, iconSort, "排序："+label).Clicked() {
 				col.SortMode = (col.SortMode + 1) % 3
 				c.Invalidate()
@@ -103,7 +103,7 @@ func (a *app) treeToolbar(c *ui.Context) {
 
 func (a *app) treeSearch(c *ui.Context) {
 	ui.Row(c).PaddingX(10).PaddingBottom(6).Gap(4).AlignItems(ui.Center).Children(func() {
-		ui.TextInput(c, &a.filter).Placeholder("搜索请求…").Label("过滤请求").Grow(1).Height(appControlHeight).FontSize(12.5)
+		ui.TextInput(c, &a.filter).Placeholder(T("搜索请求…")).Label(T("过滤请求")).Grow(1).Height(appControlHeight).FontSize(12.5)
 		if a.filter != "" {
 			if treeIconButton(c, iconClose, "清空过滤").Clicked() {
 				a.filter = ""
@@ -450,7 +450,7 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 	c.Key(key)
 	item := tree.Item(&open)
 	row := a.treeRow(c, item, 0)
-	row.Label("集合行 " + col.Name)
+	row.Label(T("集合行 ") + col.Name)
 	active := a.currentCollection() == col
 	entries := a.visibleEntries(col, nil)
 	switch {
@@ -479,7 +479,7 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 			syncBadgeChip(c, label, ro)
 		}
 		ui.Spacer(c).Grow(1)
-		rowMoreButton(c, "集合菜单 "+col.Name, func(m *ui.Menu) { a.collectionMenu(m, col) })
+		rowMoreButton(c, T("集合菜单 ")+col.Name, func(m *ui.Menu) { a.collectionMenu(m, col) })
 	})
 	if row.Clicked() {
 		a.setActiveCollection(idx)
@@ -521,7 +521,7 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 	c.Key(key)
 	item := tree.Item(&open)
 	row := a.treeRow(c, item, depth)
-	row.Label("分组行 " + f.Name)
+	row.Label(T("分组行 ") + f.Name)
 	if row.Hovered() {
 		row.Background(t.SurfaceHover)
 	}
@@ -533,7 +533,7 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 		ui.Text(c, f.Name).FontSize(12.5).SingleLine().Tooltip(f.Name)
 		ui.Spacer(c).Grow(1)
 		if row.Hovered() {
-			rowMoreButton(c, "分组菜单 "+f.Name, func(m *ui.Menu) { a.folderMenu(m, col, f) })
+			rowMoreButton(c, T("分组菜单 ")+f.Name, func(m *ui.Menu) { a.folderMenu(m, col, f) })
 		}
 	})
 	if _, over := ui.DragOver[treeDrag](row); over {
@@ -573,7 +573,7 @@ func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *
 	t := c.Theme()
 	item := tree.Item(nil)
 	row := a.treeRow(c, item, depth)
-	row.Label("请求行 " + r.Name)
+	row.Label(T("请求行 ") + r.Name)
 	selected := a.selected == r.ID
 	multi := a.selectedIDs["req|"+r.ID]
 	switch {
@@ -593,7 +593,7 @@ func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *
 		}
 		lifecycleBadge(c, r)
 		if selected || row.Hovered() {
-			rowMoreButton(c, "请求菜单 "+r.Name, func(m *ui.Menu) { a.requestMenu(m, r) })
+			rowMoreButton(c, T("请求菜单 ")+r.Name, func(m *ui.Menu) { a.requestMenu(m, r) })
 		}
 	})
 	if from, ok := ui.Drop[treeDrag](row); ok {
@@ -614,7 +614,7 @@ func (a *app) docNode(c *ui.Context, tree ui.TreeParts, col *collection, d *mdDo
 	t := c.Theme()
 	item := tree.Item(nil)
 	row := a.treeRow(c, item, depth)
-	row.Label("文档行 " + d.Name)
+	row.Label(T("文档行 ") + d.Name)
 	selected := a.selected == d.ID
 	multi := a.selectedIDs["doc|"+d.Path]
 	switch {
@@ -633,7 +633,7 @@ func (a *app) docNode(c *ui.Context, tree ui.TreeParts, col *collection, d *mdDo
 			name.FontWeight(500)
 		}
 		if selected || row.Hovered() {
-			rowMoreButton(c, "文档菜单 "+d.Name, func(m *ui.Menu) { a.docMenu(m, d) })
+			rowMoreButton(c, T("文档菜单 ")+d.Name, func(m *ui.Menu) { a.docMenu(m, d) })
 		}
 	})
 	if from, ok := ui.Drop[treeDrag](row); ok {
@@ -653,117 +653,117 @@ func (a *app) docNode(c *ui.Context, tree ui.TreeParts, col *collection, d *mdDo
 // collectionMenu is shared by the row's right-click and its ··· button, so
 // both offer exactly the same actions.
 func (a *app) collectionMenu(m *ui.Menu, col *collection) {
-	if m.Item("新建请求").Chosen() {
+	if m.Item(T("新建请求")).Chosen() {
 		a.newScratch()
 	}
-	if m.Item("新建 MD 文档").Chosen() {
+	if m.Item(T("新建 MD 文档")).Chosen() {
 		a.newDocOpen = true
 		a.newDocName = ""
 		a.newDocFolder = ""
 	}
-	if m.Item("新建分组").Chosen() {
+	if m.Item(T("新建分组")).Chosen() {
 		a.newFolderOpen = true
 		a.newFolderName = ""
 		a.newFolderParent = ""
 	}
 	m.Separator()
-	if m.Item("刷新集合").Chosen() {
+	if m.Item(T("刷新集合")).Chosen() {
 		a.reloadCollection(col)
 	}
-	if m.Item("展开全部").Chosen() {
+	if m.Item(T("展开全部")).Chosen() {
 		a.expandAll()
 	}
-	if m.Item("折叠全部").Chosen() {
+	if m.Item(T("折叠全部")).Chosen() {
 		a.collapseAll()
 	}
-	if m.Item("在文件管理器中打开").Chosen() && col.Dir != "" {
+	if m.Item(T("在文件管理器中打开")).Chosen() && col.Dir != "" {
 		if err := openPath(col.Dir); err != nil {
 			a.setStatus(err.Error(), true)
 		}
 	}
 	m.Separator()
-	if m.Item("关闭集合").Disabled(len(a.collections) <= 1).Chosen() {
+	if m.Item(T("关闭集合")).Disabled(len(a.collections) <= 1).Chosen() {
 		a.askCloseCollection(col)
 	}
 }
 
 func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
-	if m.Item("新建子分组").Chosen() {
+	if m.Item(T("新建子分组")).Chosen() {
 		a.newFolderOpen = true
 		a.newFolderName = ""
 		a.newFolderParent = f.Path
 	}
-	if m.Item("在此新建请求").Chosen() {
+	if m.Item(T("在此新建请求")).Chosen() {
 		a.newRequestInFolder(f.Path)
 	}
-	if m.Item("在此新建 MD 文档").Chosen() {
+	if m.Item(T("在此新建 MD 文档")).Chosen() {
 		a.newDocOpen = true
 		a.newDocName = ""
 		a.newDocFolder = f.Path
 	}
-	if m.Item("在文件管理器中打开").Chosen() && col.Dir != "" {
+	if m.Item(T("在文件管理器中打开")).Chosen() && col.Dir != "" {
 		if err := openPath(col.Dir + "/" + f.Path); err != nil {
 			a.setStatus(err.Error(), true)
 		}
 	}
-	if m.Item("克隆分组").Chosen() {
+	if m.Item(T("克隆分组")).Chosen() {
 		a.cloneFolderAt(f)
 	}
-	if m.Item("重命名分组…").Chosen() {
+	if m.Item(T("重命名分组…")).Chosen() {
 		a.openRenameFolder(f)
 	}
-	if m.Item("删除分组…").Chosen() {
+	if m.Item(T("删除分组…")).Chosen() {
 		a.confirmDeleteFolder(f)
 	}
 	m.Separator()
-	if m.Item("刷新集合").Chosen() {
+	if m.Item(T("刷新集合")).Chosen() {
 		a.reloadCollection(col)
 	}
 }
 
 func (a *app) requestMenu(m *ui.Menu, r *Request) {
-	if m.Item("打开").Chosen() {
+	if m.Item(T("打开")).Chosen() {
 		a.openRequest(r)
 	}
-	if m.Item("复制 URL").Chosen() {
+	if m.Item(T("复制 URL")).Chosen() {
 		mygo.Clipboard.WriteText(r.URL)
-		a.setStatus("已复制 URL", false)
+		a.setStatus(T("已复制 URL"), false)
 	}
-	if r.ID != "" && m.Item("在文件管理器中打开").Chosen() {
+	if r.ID != "" && m.Item(T("在文件管理器中打开")).Chosen() {
 		a.openContainingDir(r.ID)
 	}
 	m.Separator()
-	if m.Item("重命名…").Chosen() {
+	if m.Item(T("重命名…")).Chosen() {
 		a.openRenameRequest(r)
 	}
-	if m.Item("删除…").Chosen() {
+	if m.Item(T("删除…")).Chosen() {
 		a.confirmDeleteRequest(r)
 	}
 }
 
 func (a *app) docMenu(m *ui.Menu, d *mdDoc) {
-	if m.Item("打开").Chosen() {
+	if m.Item(T("打开")).Chosen() {
 		a.openDoc(d)
 	}
-	if m.Item("复制路径").Chosen() {
+	if m.Item(T("复制路径")).Chosen() {
 		mygo.Clipboard.WriteText(d.Path)
-		a.setStatus("已复制文档路径 "+d.Path, false)
+		a.setStatus(T("已复制文档路径 ")+d.Path, false)
 	}
-	if d.Path != "" && m.Item("在文件管理器中打开").Chosen() {
+	if d.Path != "" && m.Item(T("在文件管理器中打开")).Chosen() {
 		a.openContainingDir(d.Path)
 	}
 	m.Separator()
-	if m.Item("重命名…").Chosen() {
+	if m.Item(T("重命名…")).Chosen() {
 		a.openRenameDoc(d)
 	}
-	if m.Item("删除…").Chosen() {
+	if m.Item(T("删除…")).Chosen() {
 		a.confirmDeleteDoc(d)
 	}
 }
 
 func (a *app) expandAll() {
 	a.treeOpen = map[string]bool{}
-	a.setStatus("已展开全部分组", false)
+	a.setStatus(T("已展开全部分组"), false)
 }
 
 func (a *app) collapseAll() {
@@ -780,12 +780,12 @@ func (a *app) collapseAll() {
 		}
 		walk(col.Folders)
 	}
-	a.setStatus("已折叠全部分组", false)
+	a.setStatus(T("已折叠全部分组"), false)
 }
 
 func (a *app) reloadCollection(col *collection) {
 	if col.Dir == "" {
-		a.setStatus("内置示例集合没有可刷新的目录", true)
+		a.setStatus(T("内置示例集合没有可刷新的目录"), true)
 		return
 	}
 	nc, err := loadCollection(col.Dir)
@@ -800,24 +800,24 @@ func (a *app) reloadCollection(col *collection) {
 		}
 	}
 	a.syncMockRoutes()
-	a.setStatus("已刷新集合 "+nc.Name, false)
+	a.setStatus(T("已刷新集合 ")+nc.Name, false)
 }
 
 func (a *app) askCloseCollection(col *collection) {
 	if len(a.collections) <= 1 {
-		a.setStatus("至少保留一个集合", true)
+		a.setStatus(T("至少保留一个集合"), true)
 		return
 	}
-	a.confirmTitle = "关闭集合"
-	a.confirmText = "关闭「" + col.Name + "」只会从工作区移除，不会删除磁盘文件。"
-	a.confirmOK = "关闭集合"
+	a.confirmTitle = T("关闭集合")
+	a.confirmText = T("关闭「") + col.Name + T("」只会从工作区移除，不会删除磁盘文件。")
+	a.confirmOK = T("关闭集合")
 	a.confirmRun = func() { a.closeCollection(col) }
 	a.confirmOpen = true
 }
 
 func (a *app) closeCollection(col *collection) {
 	if len(a.collections) <= 1 {
-		a.setStatus("至少保留一个集合", true)
+		a.setStatus(T("至少保留一个集合"), true)
 		return
 	}
 	a.saveRootUI()
@@ -825,6 +825,11 @@ func (a *app) closeCollection(col *collection) {
 		if existing == col {
 			a.collections = append(a.collections[:i], a.collections[i+1:]...)
 			delete(a.envNames, col.Name)
+			// Closing the root of an open share ends the session with it; the
+			// pane would otherwise draw a collection that is no longer listed.
+			if a.share != nil && a.share.Col == col {
+				a.share = nil
+			}
 			if a.activeCol > i {
 				a.activeCol--
 			}
@@ -836,7 +841,7 @@ func (a *app) closeCollection(col *collection) {
 			}
 			a.restoreRootUI()
 			a.remember()
-			a.setStatus("已关闭集合 "+col.Name, false)
+			a.setStatus(T("已关闭集合 ")+col.Name, false)
 			return
 		}
 	}
@@ -890,7 +895,7 @@ func (a *app) reorderTreeEntry(from, target treeDrag) {
 		}
 	}
 	a.reloadCollection(c)
-	a.setStatus("已调整顺序", false)
+	a.setStatus(T("已调整顺序"), false)
 }
 
 func (a *app) moveTreeEntry(from treeDrag, target string) {
@@ -931,7 +936,7 @@ func (a *app) moveTreeEntryTo(from treeDrag, targetCol *collection, target strin
 		if targetIdx >= 0 && targetIdx < len(a.collections) && a.collections[targetIdx] != srcCol {
 			a.reloadCollection(a.collections[targetIdx])
 		}
-		a.setStatus("已移动分组到 "+targetCol.Name, false)
+		a.setStatus(T("已移动分组到 ")+targetCol.Name, false)
 		return
 	}
 	var newID string
@@ -977,7 +982,7 @@ func (a *app) moveTreeEntryTo(from treeDrag, targetCol *collection, target strin
 	if newID != "" {
 		a.selected = newID
 	}
-	a.setStatus("已移动到 "+target, false)
+	a.setStatus(T("已移动到 ")+target, false)
 }
 
 func (a *app) toggleSelected(kind, id string) {
@@ -997,9 +1002,9 @@ func (a *app) confirmDeleteSelected() {
 		return
 	}
 	n := len(a.selectedIDs)
-	a.confirmTitle = "删除所选"
-	a.confirmText = "将把选中的 " + itoa(n) + " 项移动到 .trash，可从回收站恢复。"
-	a.confirmOK = "删除所选"
+	a.confirmTitle = T("删除所选")
+	a.confirmText = T("将把选中的 ") + itoa(n) + T(" 项移动到 .trash，可从回收站恢复。")
+	a.confirmOK = T("删除所选")
 	a.confirmRun = a.deleteSelected
 	a.confirmOpen = true
 }
@@ -1046,7 +1051,7 @@ func (a *app) deleteSelected() {
 	})
 	a.selectedIDs = map[string]bool{}
 	a.reloadCollection(c)
-	a.setStatus("已移动所选到回收站", false)
+	a.setStatus(T("已移动所选到回收站"), false)
 }
 
 func itoa(n int) string {
@@ -1066,7 +1071,7 @@ func itoa(n int) string {
 func (a *app) cloneFolderAt(f *folder) {
 	c := a.currentCollection()
 	if c == nil || c.Dir == "" {
-		a.setStatus("请先打开磁盘集合再克隆分组", true)
+		a.setStatus(T("请先打开磁盘集合再克隆分组"), true)
 		return
 	}
 	rel, err := cloneFolder(c, f)
@@ -1075,16 +1080,16 @@ func (a *app) cloneFolderAt(f *folder) {
 		return
 	}
 	a.reloadCollection(c)
-	a.setStatus("已克隆分组到 "+rel, false)
+	a.setStatus(T("已克隆分组到 ")+rel, false)
 }
 
 func (a *app) newRequestInFolder(folder string) {
 	c := a.currentCollection()
 	if c == nil || c.Dir == "" {
-		a.setStatus("请先打开磁盘集合再新建请求", true)
+		a.setStatus(T("请先打开磁盘集合再新建请求"), true)
 		return
 	}
-	r, err := createRequest(c, folder, "新建请求")
+	r, err := createRequest(c, folder, T("新建请求"))
 	if err != nil {
 		a.setStatus(err.Error(), true)
 		return
@@ -1096,18 +1101,18 @@ func (a *app) newRequestInFolder(folder string) {
 			a.openRequest(found)
 		}
 	}
-	a.setStatus("已新建请求 "+r.Name, false)
+	a.setStatus(T("已新建请求 ")+r.Name, false)
 }
 
 func (a *app) openContainingDir(rel string) {
 	c := a.currentCollection()
 	if c == nil || c.Dir == "" {
-		a.setStatus("内置示例集合没有所在目录", true)
+		a.setStatus(T("内置示例集合没有所在目录"), true)
 		return
 	}
 	path := filepath.Dir(filepath.Join(c.Dir, filepath.FromSlash(rel)))
 	if err := openPath(path); err != nil {
-		a.setStatus("打开目录失败："+err.Error(), true)
+		a.setStatus(T("打开目录失败：")+err.Error(), true)
 	}
 }
 
@@ -1124,9 +1129,9 @@ var pickDirectory = func(parent *mygo.Window, title string) ([]string, error) {
 // it runs on its own goroutine; Context.Invalidate may be called from any.
 func (a *app) chooseCollectionDir(c *ui.Context) {
 	choose := func() {
-		paths, err := pickDirectory(a.win, "选择集合目录")
+		paths, err := pickDirectory(a.win, T("选择集合目录"))
 		if err != nil {
-			a.setStatus("选择目录失败："+err.Error(), true)
+			a.setStatus(T("选择目录失败：")+err.Error(), true)
 			return
 		}
 		if len(paths) == 0 {

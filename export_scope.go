@@ -99,25 +99,25 @@ func exportGroupNames(c *collection) []string {
 func (a *app) exportScopeTree(c *ui.Context, col *collection) {
 	t := c.Theme()
 	reqs, docs := a.selectedExport(col)
-	ui.Textf(c, "已选 %d/%d 个请求 · %d/%d 个文档", len(reqs), len(allRequests(col)), len(docs), len(allDocs(col))).FontSize(11).TextColor(t.TextMuted)
+	ui.Textf(c, T("已选 %d/%d 个请求 · %d/%d 个文档"), len(reqs), len(allRequests(col)), len(docs), len(allDocs(col))).FontSize(11).TextColor(t.TextMuted)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, "全选").Label("导出全选").Clicked() {
+		if ui.Button(c, T("全选")).Label(T("导出全选")).Clicked() {
 			a.setAllExportSelected(col, true)
 		}
-		if ui.Button(c, "清空").Label("导出清空").Clicked() {
+		if ui.Button(c, T("清空")).Label(T("导出清空")).Clicked() {
 			a.setAllExportSelected(col, false)
 		}
 	})
 	ui.Scroll(c).MinHeight(120).MaxHeight(240).Border(1, t.Border).Radius(t.Radius).Padding(6).Children(func() {
 		for _, group := range exportGroupNames(col) {
 			group := group
-			label := "集合根"
+			label := T("集合根")
 			if group != "" {
 				label = group
 			}
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, label).Bold().FontSize(11).Grow(1)
-				if ui.Button(c, "分组全选").Label("分组全选 " + label).Clicked() {
+				if ui.Button(c, T("分组全选")).Label(T("分组全选 ") + label).Clicked() {
 					for _, r := range allRequests(col) {
 						if strings.Trim(r.Folder, "/") == group {
 							a.exportSelected[exportRequestKey(r)] = true
@@ -129,7 +129,7 @@ func (a *app) exportScopeTree(c *ui.Context, col *collection) {
 						}
 					}
 				}
-				if ui.Button(c, "分组清空").Label("分组清空 " + label).Clicked() {
+				if ui.Button(c, T("分组清空")).Label(T("分组清空 ") + label).Clicked() {
 					for _, r := range allRequests(col) {
 						if strings.Trim(r.Folder, "/") == group {
 							a.exportSelected[exportRequestKey(r)] = false
@@ -149,7 +149,7 @@ func (a *app) exportScopeTree(c *ui.Context, col *collection) {
 				key := exportRequestKey(r)
 				on := a.exportSelected[key]
 				ui.Row(c).Gap(6).PaddingX(10).AlignItems(ui.Center).Children(func() {
-					if ui.Checkbox(c, &on, "").Label("导出请求 " + r.Name).Changed() {
+					if ui.Checkbox(c, &on, "").Label(T("导出请求 ") + r.Name).Changed() {
 						a.exportSelected[key] = on
 					}
 					ui.Text(c, fmt.Sprintf("%s %s", r.Method, r.Name)).FontSize(11).Grow(1)
@@ -162,10 +162,10 @@ func (a *app) exportScopeTree(c *ui.Context, col *collection) {
 				key := exportDocKey(d)
 				on := a.exportSelected[key]
 				ui.Row(c).Gap(6).PaddingX(10).AlignItems(ui.Center).Children(func() {
-					if ui.Checkbox(c, &on, "").Label("导出文档 " + d.Name).Changed() {
+					if ui.Checkbox(c, &on, "").Label(T("导出文档 ") + d.Name).Changed() {
 						a.exportSelected[key] = on
 					}
-					ui.Text(c, "文档 "+d.Name).FontSize(11).Grow(1)
+					ui.Text(c, T("文档 ")+d.Name).FontSize(11).Grow(1)
 				})
 			}
 		}

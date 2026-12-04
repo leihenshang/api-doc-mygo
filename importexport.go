@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -77,7 +78,7 @@ func importPostman(c *collection, folder string, data []byte) (importReport, err
 		Item []postmanItem `json:"item"`
 	}
 	if err := json.Unmarshal(data, &doc); err != nil {
-		return importReport{}, fmt.Errorf("Postman 文件解析失败：%w", err)
+		return importReport{}, fmt.Errorf(T("Postman 文件解析失败：%w"), err)
 	}
 	rep := importReport{}
 	var walk func([]postmanItem, string)
@@ -179,7 +180,7 @@ func postmanRequest(item postmanItem) *Request {
 func importOpenAPI(c *collection, folder string, data []byte) (importReport, error) {
 	var doc map[string]any
 	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return importReport{}, fmt.Errorf("OpenAPI 解析失败：%w", err)
+		return importReport{}, fmt.Errorf(T("OpenAPI 解析失败：%w"), err)
 	}
 	base := ""
 	if servers, ok := doc["servers"].([]any); ok && len(servers) > 0 {
@@ -257,7 +258,7 @@ func importOpenAPI(c *collection, folder string, data []byte) (importReport, err
 
 func writeImportedRequest(c *collection, r *Request) error {
 	if c == nil || c.Dir == "" {
-		return fmt.Errorf("请先打开磁盘集合")
+		return errors.New(T("请先打开磁盘集合"))
 	}
 	dir := c.Dir
 	if r.Folder != "" {
@@ -344,14 +345,14 @@ func escapeMD(s string) string {
 
 func exportOpenAPI(c *collection) ([]byte, error) {
 	if c == nil {
-		return nil, fmt.Errorf("没有集合")
+		return nil, errors.New(T("没有集合"))
 	}
 	return exportOpenAPIScope(c, allRequests(c))
 }
 
 func exportOpenAPIScope(c *collection, reqs []*Request) ([]byte, error) {
 	if c == nil {
-		return nil, fmt.Errorf("没有集合")
+		return nil, errors.New(T("没有集合"))
 	}
 	paths := map[string]any{}
 	for _, r := range reqs {

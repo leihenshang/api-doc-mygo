@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,10 +14,10 @@ import (
 func validEnvName(name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return fmt.Errorf("环境名不能为空")
+		return errors.New(T("环境名不能为空"))
 	}
 	if strings.ContainsAny(name, `/\:*?"<>|`) || strings.ContainsAny(name, "\r\n\t") {
-		return fmt.Errorf("环境名不能包含路径分隔符或特殊字符")
+		return errors.New(T("环境名不能包含路径分隔符或特殊字符"))
 	}
 	return nil
 }
@@ -30,7 +31,7 @@ func envPaths(c *collection, name string) (mainPath, secretPath string) {
 // never written into the main file; unknown top-level fields are preserved.
 func saveEnvironment(c *collection, env *environment) error {
 	if c == nil || c.Dir == "" || env == nil {
-		return fmt.Errorf("临时集合不能保存环境")
+		return errors.New(T("临时集合不能保存环境"))
 	}
 	if err := validEnvName(env.Name); err != nil {
 		return err
@@ -72,14 +73,14 @@ func saveEnvironment(c *collection, env *environment) error {
 
 func createEnvironment(c *collection, name string) (*environment, error) {
 	if c == nil || c.Dir == "" {
-		return nil, fmt.Errorf("临时集合不能新建环境")
+		return nil, errors.New(T("临时集合不能新建环境"))
 	}
 	name = strings.TrimSpace(name)
 	if err := validEnvName(name); err != nil {
 		return nil, err
 	}
 	if _, ok := c.Envs[name]; ok {
-		return nil, fmt.Errorf("环境 %q 已存在", name)
+		return nil, fmt.Errorf(T("环境 %q 已存在"), name)
 	}
 	env := &environment{Name: name, Secrets: map[string]string{}}
 	if err := saveEnvironment(c, env); err != nil {
@@ -92,7 +93,7 @@ func createEnvironment(c *collection, name string) (*environment, error) {
 
 func renameEnvironment(c *collection, oldName, newName string) error {
 	if c == nil || c.Dir == "" {
-		return fmt.Errorf("临时集合不能重命名环境")
+		return errors.New(T("临时集合不能重命名环境"))
 	}
 	newName = strings.TrimSpace(newName)
 	if err := validEnvName(newName); err != nil {
@@ -103,10 +104,10 @@ func renameEnvironment(c *collection, oldName, newName string) error {
 	}
 	env := c.Envs[oldName]
 	if env == nil {
-		return fmt.Errorf("环境 %q 不存在", oldName)
+		return fmt.Errorf(T("环境 %q 不存在"), oldName)
 	}
 	if _, ok := c.Envs[newName]; ok {
-		return fmt.Errorf("环境 %q 已存在", newName)
+		return fmt.Errorf(T("环境 %q 已存在"), newName)
 	}
 	oldMain, oldSecret := envPaths(c, oldName)
 	newMain, newSecret := envPaths(c, newName)
@@ -132,10 +133,10 @@ func renameEnvironment(c *collection, oldName, newName string) error {
 
 func deleteEnvironment(c *collection, name string) error {
 	if c == nil || c.Dir == "" {
-		return fmt.Errorf("临时集合不能删除环境")
+		return errors.New(T("临时集合不能删除环境"))
 	}
 	if _, ok := c.Envs[name]; !ok {
-		return fmt.Errorf("环境 %q 不存在", name)
+		return fmt.Errorf(T("环境 %q 不存在"), name)
 	}
 	mainPath, secretPath := envPaths(c, name)
 	if err := os.Remove(mainPath); err != nil {

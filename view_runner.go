@@ -16,22 +16,22 @@ func (a *app) runnerDialog(c *ui.Context) {
 		t := c.Theme()
 		a.initRunnerSelection()
 		ui.Text(c, "Runner").Bold().FontSize(16)
-		ui.Textf(c, "已选 %d / 共 %d 个请求；顺序执行，失败即停。", len(a.runnerSelectedRequests()), len(a.runnerRequests())).FontSize(11).TextColor(t.TextMuted)
+		ui.Textf(c, T("已选 %d / 共 %d 个请求；顺序执行，失败即停。"), len(a.runnerSelectedRequests()), len(a.runnerRequests())).FontSize(11).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			if a.runnerRunning {
 				ui.Spinner(c)
-				ui.Textf(c, "执行中 %d / %d", a.runnerDone, a.runnerTotal).FontSize(11).TextColor(t.TextMuted)
-				if ui.Button(c, "停止").Label("停止 Runner").Clicked() {
+				ui.Textf(c, T("执行中 %d / %d"), a.runnerDone, a.runnerTotal).FontSize(11).TextColor(t.TextMuted)
+				if ui.Button(c, T("停止")).Label(T("停止 Runner")).Clicked() {
 					a.stopRunner()
 				}
 			} else {
-				if ui.PrimaryButton(c, "运行").Label("运行选中请求").Clicked() {
+				if ui.PrimaryButton(c, T("运行")).Label(T("运行选中请求")).Clicked() {
 					a.startRunner(false)
 				}
-				if ui.Button(c, "重跑失败项").Label("重跑失败项").Disabled(len(a.runnerRecords) == 0).Clicked() {
+				if ui.Button(c, T("重跑失败项")).Label(T("重跑失败项")).Disabled(len(a.runnerRecords) == 0).Clicked() {
 					a.startRunner(true)
 				}
-				if ui.Button(c, "导出 JUnit").Label("导出 JUnit").Disabled(len(a.runnerRecords) == 0).Clicked() {
+				if ui.Button(c, T("导出 JUnit")).Label(T("导出 JUnit")).Disabled(len(a.runnerRecords) == 0).Clicked() {
 					a.exportJUnit()
 				}
 			}
@@ -42,7 +42,7 @@ func (a *app) runnerDialog(c *ui.Context) {
 					r := r
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 						on := a.runnerSelected[r.ID]
-						ui.Checkbox(c, &on, "").Disabled(a.runnerRunning).Label("Runner 选择 " + r.Name).Changed()
+						ui.Checkbox(c, &on, "").Disabled(a.runnerRunning).Label(T("Runner 选择 ") + r.Name).Changed()
 						if on != a.runnerSelected[r.ID] {
 							a.runnerSelected[r.ID] = on
 						}
@@ -53,7 +53,7 @@ func (a *app) runnerDialog(c *ui.Context) {
 			})
 			ui.Scroll(c).Grow(1).MinHeight(180).MaxHeight(360).Children(func() {
 				if len(a.runnerRecords) == 0 {
-					ui.Text(c, "还没有运行结果。").TextColor(t.TextMuted)
+					ui.Text(c, T("还没有运行结果。")).TextColor(t.TextMuted)
 				}
 				for i, rec := range a.runnerRecords {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).PaddingY(3).Children(func() {
@@ -75,9 +75,9 @@ func (a *app) runnerDialog(c *ui.Context) {
 		})
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if a.runnerStopped {
-				ui.Text(c, "已在失败项停止").FontSize(11).TextColor(t.Warning)
+				ui.Text(c, T("已在失败项停止")).FontSize(11).TextColor(t.Warning)
 			}
-			if ui.Button(c, "关闭").Label("关闭 Runner").Clicked() {
+			if ui.Button(c, T("关闭")).Label(T("关闭 Runner")).Clicked() {
 				a.runnerOpen = false
 			}
 		})
@@ -101,5 +101,5 @@ func (a *app) exportJUnit() {
 		a.setStatus(err.Error(), true)
 		return
 	}
-	a.setStatus("已导出 JUnit "+path, false)
+	a.setStatus(T("已导出 JUnit ")+path, false)
 }

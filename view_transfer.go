@@ -10,55 +10,105 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// 导入格式用稳定的 id 存状态，界面按当前语言显示。把中文标签直接当值会在
+// 切到英文后让下面的分支全部落空，所以显示与判定必须分开。
+const (
+	fmtAuto     = "auto"
+	fmtPostman  = "postman"
+	fmtInsomnia = "insomnia"
+	fmtOpenAPI  = "openapi"
+	fmtBruno    = "bruno"
+	fmtPackage  = "package"
+
+	transferImport = "import"
+	transferExport = "export"
+)
+
+var importFormatOptions = []struct{ id, label string }{
+	{fmtAuto, "自动识别"},
+	{fmtPostman, "Postman"},
+	{fmtInsomnia, "Insomnia"},
+	{fmtOpenAPI, "OpenAPI"},
+	{fmtBruno, "Bruno"},
+	{fmtPackage, "集合包"},
+}
+
+func importFormatLabel(id string) string {
+	for _, o := range importFormatOptions {
+		if o.id == id {
+			return T(o.label)
+		}
+	}
+	return T("自动识别")
+}
+
+func importFormatFromLabel(label string) string {
+	for _, o := range importFormatOptions {
+		if T(o.label) == label {
+			return o.id
+		}
+	}
+	return fmtAuto
+}
+
 func (a *app) transferDialog(c *ui.Context) {
 	if !a.transferOpen {
 		return
 	}
 	appModal(c, &a.transferOpen, func() {
 		t := c.Theme()
-		ui.Text(c, "导入 / 导出").Bold().FontSize(16)
+		ui.Text(c, T("导入 / 导出")).Bold().FontSize(16)
 		mode := 0
-		if a.transferMode == "导出" {
+		if a.transferMode == transferExport {
 			mode = 1
 		}
-		ui.Segmented(c, &mode, "导入", "导出").Label("导入导出模式")
+		ui.Segmented(c, &mode, T("导入"), T("导出")).Label(T("导入导出模式"))
 		if mode == 0 {
-			a.transferMode = "导入"
+			a.transferMode = transferImport
 		} else {
-			a.transferMode = "导出"
+			a.transferMode = transferExport
 		}
 		col := a.currentCollection()
 		if col == nil {
-			ui.Text(c, "请先打开集合").TextColor(t.Danger)
+			ui.Text(c, T("请先打开集合")).TextColor(t.Danger)
 			return
 		}
-		if a.transferMode == "导入" || a.transferMode == "" {
+		if a.transferMode == transferImport || a.transferMode == "" {
 			if a.transferMode == "" {
-				a.transferMode = "导入"
+				a.transferMode = transferImport
 			}
-			ui.Text(c, "支持 Postman v2 JSON、OpenAPI 3 JSON/YAML；脚本与断言不导入，会在结果里提示。").FontSize(11).TextColor(t.TextMuted)
-			ui.TextInput(c, &a.transferPath).Placeholder("Postman/Insomnia/OpenAPI/Bruno 文件或集合目录").Width(480).Label("导入文件路径")
-			ui.TextInput(c, &a.transferFolder).Placeholder("目标分组（留空为集合根）").Width(280).Label("导入目标分组")
-			format := a.importFormat
-			if format == "" {
-				format = "自动识别"
+			ui.Text(c, T("支持 Postman v2 JSON、OpenAPI 3 JSON/YAML；脚本与断言不导入，会在结果里提示。")).FontSize(11).TextColor(t.TextMuted)
+			ui.TextInput(c, &a.transferPath).Placeholder(T("Postman/Insomnia/OpenAPI/Bruno 文件或集合目录")).Width(480).Label(T("导入文件路径"))
+			ui.TextInput(c, &a.transferFolder).Placeholder(T("目标分组（留空为集合根）")).Width(280).Label(T("导入目标分组"))
+			opts := make([]string, len(importFormatOptions))
+			for i, o := range importFormatOptions {
+				opts[i] = T(o.label)
 			}
-			ui.Select(c, &format, []string{"自动识别", "Postman", "Insomnia", "OpenAPI", "Bruno", "集合包"}).Width(140).Label("导入格式")
-			a.importFormat = format
-			if ui.PrimaryButton(c, "开始导入").Label("开始导入文件").Clicked() {
+			shown := importFormatLabel(a.importFormat)
+			if ui.Select(c, &shown, opts).Width(140).Label(T("导入格式")).Changed() {
+				a.importFormat = importFormatFromLabel(shown)
+			}
+			if ui.PrimaryButton(c, T("开始导入")).Label(T("开始导入文件")).Clicked() {
 				a.runImport(col)
 			}
 		} else {
-			ui.Text(c, "勾选导出范围；Markdown/HTML 含请求、字段、文档；OpenAPI 为 3.0 JSON。").FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, T("勾选导出范围；Markdown/HTML/PDF 含请求、字段、文档；OpenAPI 为 3.0 JSON。")).FontSize(11).TextColor(t.TextMuted)
 			a.ensureExportSelection(col)
 			a.exportScopeTree(c, col)
 			format := a.transferFormat
 			if format == "" {
 				format = "Markdown"
 			}
-			ui.Select(c, &format, []string{"Markdown", "HTML", "OpenAPI"}).Width(150).Label("导出格式")
+			ui.Select(c, &format, []string{"Markdown", "HTML", "OpenAPI", "PDF"}).Width(150).Label(T("导出格式"))
 			a.transferFormat = format
-			if ui.PrimaryButton(c, "导出…").Label("导出集合").Clicked() {
+			if format == "PDF" {
+				if font, ferr := findPDFFont(a.prefs.PDFFont); ferr == nil {
+					ui.Text(c, Tf("PDF 字体：%s", font)).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				} else {
+					ui.Text(c, ferr.Error()).FontSize(11).TextColor(t.Danger)
+				}
+			}
+			if ui.PrimaryButton(c, T("导出…")).Label(T("导出集合")).Clicked() {
 				a.runExport(col, format)
 			}
 		}
@@ -66,7 +116,7 @@ func (a *app) transferDialog(c *ui.Context) {
 			ui.Text(c, a.transferMsg).FontSize(11).TextColor(t.TextMuted).Selectable()
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "关闭").Label("关闭导入导出").Clicked() {
+			if ui.Button(c, T("关闭")).Label(T("关闭导入导出")).Clicked() {
 				a.transferOpen = false
 			}
 		})
@@ -76,7 +126,7 @@ func (a *app) transferDialog(c *ui.Context) {
 func (a *app) runImport(col *collection) {
 	path := strings.TrimSpace(a.transferPath)
 	if path == "" {
-		a.transferMsg = "请填写文件路径"
+		a.transferMsg = T("请填写文件路径")
 		return
 	}
 	folder := strings.Trim(strings.TrimSpace(a.transferFolder), "/")
@@ -84,7 +134,7 @@ func (a *app) runImport(col *collection) {
 	var rep importReport
 	var err error
 	switch {
-	case statErr == nil && info.IsDir() && a.importFormat == "集合包":
+	case statErr == nil && info.IsDir() && a.importFormat == fmtPackage:
 		dest, ierr := importCollectionPackage(filepath.Dir(col.Dir), path, "")
 		if ierr != nil {
 			a.transferMsg = ierr.Error()
@@ -93,13 +143,13 @@ func (a *app) runImport(col *collection) {
 		if nc, lerr := loadCollection(dest); lerr == nil {
 			a.collections = append(a.collections, nc)
 			a.activeCol = len(a.collections) - 1
-			a.transferMsg = "已导入集合包 " + dest
+			a.transferMsg = Tf("已导入集合包 %s", dest)
 			a.setStatus(a.transferMsg, false)
 		}
 		return
 	case statErr == nil && info.IsDir():
 		rep, err = importBruno(col, folder, path)
-	case statErr == nil && a.importFormat == "集合包":
+	case statErr == nil && a.importFormat == fmtPackage:
 		dest, ierr := importCollectionPackage(filepath.Dir(col.Dir), path, "")
 		if ierr != nil {
 			a.transferMsg = ierr.Error()
@@ -108,7 +158,7 @@ func (a *app) runImport(col *collection) {
 		if nc, lerr := loadCollection(dest); lerr == nil {
 			a.collections = append(a.collections, nc)
 			a.activeCol = len(a.collections) - 1
-			a.transferMsg = "已导入集合包 " + dest
+			a.transferMsg = Tf("已导入集合包 %s", dest)
 			a.setStatus(a.transferMsg, false)
 		}
 		return
@@ -120,9 +170,9 @@ func (a *app) runImport(col *collection) {
 		}
 		lower := strings.ToLower(path) + " " + strings.ToLower(string(data[:min(len(data), 512)]))
 		switch {
-		case a.importFormat == "Insomnia" || (a.importFormat == "自动识别" && strings.Contains(lower, "insomnia")):
+		case a.importFormat == fmtInsomnia || (a.importFormat == fmtAuto && strings.Contains(lower, "insomnia")):
 			rep, err = importInsomnia(col, folder, data)
-		case a.importFormat == "Bruno" || (a.importFormat == "自动识别" && strings.HasSuffix(strings.ToLower(path), ".bru")):
+		case a.importFormat == fmtBruno || (a.importFormat == fmtAuto && strings.HasSuffix(strings.ToLower(path), ".bru")):
 			r, perr := parseBru(data)
 			if perr != nil {
 				err = perr
@@ -134,7 +184,7 @@ func (a *app) runImport(col *collection) {
 					rep.Requests = 1
 				}
 			}
-		case a.importFormat == "OpenAPI" || (a.importFormat == "自动识别" && (strings.Contains(lower, "openapi") || strings.Contains(lower, "swagger"))):
+		case a.importFormat == fmtOpenAPI || (a.importFormat == fmtAuto && (strings.Contains(lower, "openapi") || strings.Contains(lower, "swagger"))):
 			rep, err = importOpenAPI(col, folder, data)
 		default:
 			rep, err = importPostman(col, folder, data)
@@ -145,9 +195,9 @@ func (a *app) runImport(col *collection) {
 		return
 	}
 	a.reloadCollection(col)
-	a.transferMsg = fmt.Sprintf("已导入 %d 个请求", rep.Requests)
+	a.transferMsg = fmt.Sprintf(T("已导入 %d 个请求"), rep.Requests)
 	if len(rep.Warnings) > 0 {
-		a.transferMsg += "；" + strings.Join(rep.Warnings, "；")
+		a.transferMsg += T("；") + strings.Join(rep.Warnings, T("；"))
 	}
 	a.setStatus(a.transferMsg, false)
 }
@@ -155,12 +205,18 @@ func (a *app) runImport(col *collection) {
 func (a *app) runExport(col *collection, format string) {
 	reqs, docs := a.selectedExport(col)
 	if len(reqs) == 0 && len(docs) == 0 {
-		a.transferMsg = "没有勾选任何请求或文档"
+		a.transferMsg = T("没有勾选任何请求或文档")
 		return
 	}
 	var content []byte
+	var markdown string
 	defaultName := safeFileName(col.Name)
 	switch format {
+	case "PDF":
+		// PDF is laid out from the same Markdown the .md export writes, so the
+		// two never disagree about what a collection contains.
+		markdown = exportMarkdownScope(col, reqs, docs)
+		defaultName += ".pdf"
 	case "HTML":
 		htmlText, _ := docExportHTML(col.Name, exportMarkdownScope(col, reqs, docs), col.Dir)
 		content = []byte(htmlText)
@@ -184,10 +240,21 @@ func (a *app) runExport(col *collection, format string) {
 		}
 		return
 	}
+	if format == "PDF" {
+		pages, perr := exportPDF(markdown, path, a.prefs.PDFFont)
+		if perr != nil {
+			a.transferMsg = perr.Error()
+			a.setStatus(perr.Error(), true)
+			return
+		}
+		a.transferMsg = Tf("已导出 %s（%d 页）", path, pages)
+		a.setStatus(a.transferMsg, false)
+		return
+	}
 	if err := os.WriteFile(path, content, 0o644); err != nil {
 		a.transferMsg = err.Error()
 		return
 	}
-	a.transferMsg = "已导出 " + path
+	a.transferMsg = Tf("已导出 %s", path)
 	a.setStatus(a.transferMsg, false)
 }

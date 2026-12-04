@@ -81,12 +81,12 @@ func (a *app) toggleTray() {
 	if a.tray != nil {
 		a.tray.Destroy()
 		a.tray = nil
-		a.setStatus("托盘图标已移除", false)
+		a.setStatus(T("托盘图标已移除"), false)
 		return
 	}
 	icon, err := appIconPNG(32)
 	if err != nil {
-		a.setStatus("托盘图标生成失败："+err.Error(), true)
+		a.setStatus(T("托盘图标生成失败：")+err.Error(), true)
 		return
 	}
 	tray, err := mygo.NewTray(mygo.TrayOptions{
@@ -101,11 +101,11 @@ func (a *app) toggleTray() {
 		}),
 	})
 	if err != nil {
-		a.setStatus("托盘图标创建失败："+err.Error(), true)
+		a.setStatus(T("托盘图标创建失败：")+err.Error(), true)
 		return
 	}
 	a.tray = tray
-	a.setStatus("托盘图标已添加", false)
+	a.setStatus(T("托盘图标已添加"), false)
 }
 
 // startMaximized follows the persisted StartWindowed preference: the desktop
@@ -128,7 +128,7 @@ func (a *app) handleWindowClose(e *mygo.CloseEvent) {
 	if a.win != nil {
 		a.win.Hide()
 	}
-	a.setStatus("已隐藏到托盘；从托盘菜单恢复", false)
+	a.setStatus(T("已隐藏到托盘；从托盘菜单恢复"), false)
 }
 
 func (a *app) shutdown() {

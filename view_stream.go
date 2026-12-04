@@ -21,46 +21,46 @@ func (a *app) streamRequestPane(c *ui.Context, tab *tab) {
 			method = "GET"
 			tab.Req.Method = method
 		}
-		ui.Select(c, &method, methods).Width(100).Label("流请求方法")
+		ui.Select(c, &method, methods).Width(100).Label(T("流请求方法"))
 		if method != tab.Req.Method {
 			tab.Req.Method = method
 			tab.Dirty = true
 		}
 		a.urlInput(c, tab)
 		if tab.Sending {
-			if ui.Button(c, "停止").Label("停止流请求").Clicked() && tab.sendCancel != nil {
+			if ui.Button(c, T("停止")).Label(T("停止流请求")).Clicked() && tab.sendCancel != nil {
 				tab.sendCancel()
-				a.setStatus("已停止流请求", false)
+				a.setStatus(T("已停止流请求"), false)
 			}
-		} else if ui.PrimaryButton(c, "连接").Label("发送流请求").Clicked() {
+		} else if ui.PrimaryButton(c, T("连接")).Label(T("发送流请求")).Clicked() {
 			a.send()
 		}
-		if ui.Button(c, "保存").Label("保存流请求").Clicked() {
+		if ui.Button(c, T("保存")).Label(T("保存流请求")).Clicked() {
 			a.saveActive()
 		}
 	})
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Textf(c, "事件 %d 条", len(tab.StreamEvents)).FontSize(11).TextColor(t.TextMuted).Grow(1)
-		if ui.Button(c, "清空事件").Label("清空流事件").Clicked() {
+		ui.Textf(c, T("事件 %d 条"), len(tab.StreamEvents)).FontSize(11).TextColor(t.TextMuted).Grow(1)
+		if ui.Button(c, T("清空事件")).Label(T("清空流事件")).Clicked() {
 			tab.StreamEvents = nil
 		}
 	})
 	ui.Scroll(c).Grow(1).Padding(6, 2).Children(func() {
 		ui.Column(c).Gap(8).Children(func() {
-			ui.Text(c, "URL 参数").Bold().FontSize(12)
+			ui.Text(c, T("URL 参数")).Bold().FontSize(12)
 			kvEditor(c, "stream-query", &tab.Req.Params, tab, true)
-			ui.Text(c, "请求头").Bold().FontSize(12)
+			ui.Text(c, T("请求头")).Bold().FontSize(12)
 			kvEditor(c, "stream-header", &tab.Req.Headers, tab, true)
 			if kind == "websocket" {
-				ui.Text(c, "连接后发送的消息").Bold().FontSize(12)
-				ui.TextArea(c, &tab.Req.BodyRaw).Placeholder("hello").Height(80).Font("monospace").Label("WebSocket 发送消息")
+				ui.Text(c, T("连接后发送的消息")).Bold().FontSize(12)
+				ui.TextArea(c, &tab.Req.BodyRaw).Placeholder("hello").Height(80).Font("monospace").Label(T("WebSocket 发送消息"))
 			}
-			ui.Text(c, "请求变量").Bold().FontSize(12)
+			ui.Text(c, T("请求变量")).Bold().FontSize(12)
 			kvEditor(c, "stream-var", &tab.Req.Vars, tab, false)
 			if kind == "websocket" {
-				ui.Text(c, "连接建立后自动发送上面的消息，随后显示收到的每条消息。").FontSize(11).TextColor(t.TextMuted)
+				ui.Text(c, T("连接建立后自动发送上面的消息，随后显示收到的每条消息。")).FontSize(11).TextColor(t.TextMuted)
 			} else {
-				ui.Text(c, "SSE 逐条解析 event/data/id，点「停止」或关闭标签结束连接。").FontSize(11).TextColor(t.TextMuted)
+				ui.Text(c, T("SSE 逐条解析 event/data/id，点「停止」或关闭标签结束连接。")).FontSize(11).TextColor(t.TextMuted)
 			}
 		})
 	})
@@ -72,9 +72,9 @@ func streamEventsView(c *ui.Context, tab *tab) {
 	}
 	t := c.Theme()
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Textf(c, "流事件 · %d 条", len(tab.StreamEvents)).Bold().FontSize(11)
+		ui.Textf(c, T("流事件 · %d 条"), len(tab.StreamEvents)).Bold().FontSize(11)
 		ui.Text(c, fmt.Sprintf("%s %s", tab.Req.Method, tab.Req.URL)).FontSize(10.5).TextColor(t.TextMuted).SingleLine().Grow(1).Tooltip(tab.Req.URL)
-		if ui.Button(c, "清空").Width(48).Label("清空流事件").Clicked() {
+		if ui.Button(c, T("清空")).Width(48).Label(T("清空流事件")).Clicked() {
 			tab.StreamEvents = nil
 		}
 	})

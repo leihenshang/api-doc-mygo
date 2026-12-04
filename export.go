@@ -32,7 +32,7 @@ func docExportHTML(title, markdown, docDir string) (string, int) {
 func (a *app) exportDoc() {
 	t := a.activeTab()
 	if t == nil || !t.isDoc() {
-		a.setStatus("请先打开一个文档", true)
+		a.setStatus(T("请先打开一个文档"), true)
 		return
 	}
 	markdown := docExportMarkdown(t)
@@ -58,9 +58,9 @@ func (a *app) exportDoc() {
 		a.setStatus(err.Error(), true)
 		return
 	}
-	msg := "已导出文档 " + filepath.Base(path)
+	msg := T("已导出文档 ") + filepath.Base(path)
 	if inlined > 0 {
-		msg += fmt.Sprintf("（内联 %d 张图片）", inlined)
+		msg += fmt.Sprintf(T("（内联 %d 张图片）"), inlined)
 	}
 	a.setStatus(msg, false)
 }

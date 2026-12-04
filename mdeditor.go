@@ -35,7 +35,7 @@ const (
 	modeSplit          // 左源码右预览
 )
 
-var modeNames = []string{"富文本", "源码", "预览", "分屏"}
+var modeNames = []string{T("富文本"), T("源码"), T("预览"), T("分屏")}
 
 // mdDemoSource 是一份覆盖常见语法的示例文档，用于直观看到三种模式的效果。
 // 用双引号拼接以便直接写出反引号。
@@ -126,7 +126,7 @@ func mdModeFromName(name string) int {
 }
 
 func newMDEditor(src string) *mdEditor {
-	e := &mdEditor{source: src, lastMode: mdDefaultMode, status: "就绪", showHints: true, splitPercent: 50}
+	e := &mdEditor{source: src, lastMode: mdDefaultMode, status: T("就绪"), showHints: true, splitPercent: 50}
 	// Mermaid fences render with native mygo painting; unsupported syntax
 	// falls back to the highlighted code block with an explanation. The same
 	// options serve the request-docs preview in view_request.go.
@@ -201,9 +201,9 @@ func (e *mdEditor) body(c *ui.Context, standalone bool) {
 		if standalone {
 			// One compact heading line instead of three stacked paragraphs: the old
 			// title + two description lines left a wide empty band above the editor.
-			line := "MD 富文本编辑器 · 可行性实验 — 富文本 / 源码 / 预览共用一份 Markdown"
+			line := T("MD 富文本编辑器 · 可行性实验 — 富文本 / 源码 / 预览共用一份 Markdown")
 			if e.showHints {
-				line += "（输入 # 、- 、**粗体** 可即时格式化）"
+				line += T("（输入 # 、- 、**粗体** 可即时格式化）")
 			}
 			ui.Text(c, line).Bold().FontSize(14).SingleLine()
 		}
@@ -230,7 +230,7 @@ func (e *mdEditor) body(c *ui.Context, standalone bool) {
 		if e.mode == modeRich && e.richDirty {
 			e.source = e.doc.Text().Markdown()
 			e.richDirty = false
-			e.status = "格式已修改，Markdown 已同步"
+			e.status = T("格式已修改，Markdown 已同步")
 		}
 
 		if standalone {
@@ -244,8 +244,8 @@ func (e *mdEditor) body(c *ui.Context, standalone bool) {
 // modeSelector 渲染三模式切换。
 func (e *mdEditor) modeSelector(c *ui.Context) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "视图").FontSize(12).TextColor(c.Theme().TextMuted)
-		ui.Segmented(c, &e.mode, modeNames...).Label("编辑模式")
+		ui.Text(c, T("视图")).FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.Segmented(c, &e.mode, modeNames...).Label(T("编辑模式"))
 		ui.Spacer(c).Grow(1)
 	})
 }
@@ -268,14 +268,14 @@ func (e *mdEditor) switchMode(from, to int) {
 	case modeSource:
 		e.code.Buffer.Reset(e.source)
 	}
-	e.status = "已切换到「" + modeNames[to] + "」并同步"
+	e.status = T("已切换到「") + modeNames[to] + T("」并同步")
 }
 
 // richView 是所见即所得编辑区。用户的编辑实时回写 source，保证另两种模式立即跟上。
 func (e *mdEditor) richView(c *ui.Context) {
 	changed := richtext.Editor(c, e.doc, richtext.EditorOptions{
-		Label:         "MD 富文本编辑器",
-		Placeholder:   "开始写作…",
+		Label:         T("MD 富文本编辑器"),
+		Placeholder:   T("开始写作…"),
 		OnLinkCommand: func() { e.openLink() },
 		OnCommand: func(name string) bool {
 			if name == "paste" {
@@ -287,7 +287,7 @@ func (e *mdEditor) richView(c *ui.Context) {
 	if changed {
 		e.source = e.doc.Text().Markdown()
 		e.richDirty = false
-		e.status = "富文本已编辑，Markdown 已同步"
+		e.status = T("富文本已编辑，Markdown 已同步")
 		e.markEdited()
 	}
 }
@@ -302,16 +302,16 @@ func (e *mdEditor) sourceToolbar(c *ui.Context) {
 		}
 	}
 	ui.Row(c).Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
-		button("B", "源码加粗", "加粗选中文本", func() { e.wrapSource("**", "**", "粗体") })
-		button("I", "源码斜体", "斜体选中文本", func() { e.wrapSource("*", "*", "斜体") })
-		button("</>", "源码行内代码", "行内代码", func() { e.wrapSource("`", "`", "代码") })
-		button("{}", "源码代码块", "代码块", func() { e.wrapSource("```\n", "\n```", "code") })
-		button("链接", "源码链接", "插入链接", func() { e.insertLink() })
-		button("❝", "源码引用", "引用当前行", func() { e.prefixSourceLines("> ") })
-		button("•", "源码列表", "无序列表", func() { e.prefixSourceLines("- ") })
-		button("表格", "源码表格", "插入表格", func() { e.insertSource("| 列 1 | 列 2 |\n| --- | --- |\n|  |  |\n") })
+		button("B", T("源码加粗"), T("加粗选中文本"), func() { e.wrapSource("**", "**", T("粗体")) })
+		button("I", T("源码斜体"), T("斜体选中文本"), func() { e.wrapSource("*", "*", T("斜体")) })
+		button("</>", T("源码行内代码"), T("行内代码"), func() { e.wrapSource("`", "`", T("代码")) })
+		button("{}", T("源码代码块"), T("代码块"), func() { e.wrapSource("```\n", "\n```", "code") })
+		button(T("链接"), T("源码链接"), T("插入链接"), func() { e.insertLink() })
+		button("❝", T("源码引用"), T("引用当前行"), func() { e.prefixSourceLines("> ") })
+		button("•", T("源码列表"), T("无序列表"), func() { e.prefixSourceLines("- ") })
+		button(T("表格"), T("源码表格"), T("插入表格"), func() { e.insertSource(T("| 列 1 | 列 2 |\n| --- | --- |\n|  |  |\n")) })
 		ui.Spacer(c).Grow(1)
-		ui.Text(c, "源码工具栏").FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, T("源码工具栏")).FontSize(11).TextColor(t.TextMuted)
 	})
 }
 
@@ -345,7 +345,7 @@ func (e *mdEditor) insertLink() {
 	start, end := e.sourceSelection()
 	selected := e.code.Buffer.Slice(start, end)
 	if selected == "" {
-		selected = "链接"
+		selected = T("链接")
 	}
 	e.replaceSource(start, end, "["+selected+"](https://)")
 }
@@ -372,7 +372,7 @@ func (e *mdEditor) replaceSource(start, end int, text string) {
 	e.code.SetSelections(editor.Selection{Anchor: start + len(text), Head: start + len(text)})
 	e.source = e.code.Buffer.String()
 	e.markEdited()
-	e.status = "源码已编辑"
+	e.status = T("源码已编辑")
 }
 
 // sourceView 是带 Markdown 语法高亮的源码编辑区，编辑后回写 source。
@@ -384,7 +384,7 @@ func (e *mdEditor) sourceView(c *ui.Context) {
 	})
 	if v1 := e.code.Buffer.Version(); v1 != v0 {
 		e.source = e.code.Buffer.String()
-		e.status = "源码已编辑，切回富文本将重新解析"
+		e.status = T("源码已编辑，切回富文本将重新解析")
 		e.markEdited()
 	}
 }
@@ -449,30 +449,30 @@ func (e *mdEditor) toolbar(c *ui.Context) {
 	divider := func() { ui.Box(c).Width(1).Height(20).Background(t.Border) }
 
 	ui.Row(c).Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
-		style := map[int]string{0: "正文", 1: "标题 1", 2: "标题 2", 3: "标题 3", 4: "标题 4"}[f.Paragraph.Heading]
+		style := map[int]string{0: T("正文"), 1: T("标题 1"), 2: T("标题 2"), 3: T("标题 3"), 4: T("标题 4")}[f.Paragraph.Heading]
 		if f.ParagraphsMixed {
 			style = ""
 		}
-		if ui.Select(c, &style, []string{"标题 1", "标题 2", "标题 3", "标题 4", "正文"}).KeepFocus().Width(110).Label("段落样式").Changed() {
-			doc.SetHeading(map[string]int{"标题 1": 1, "标题 2": 2, "标题 3": 3, "标题 4": 4, "正文": 0}[style])
+		if ui.Select(c, &style, []string{T("标题 1"), T("标题 2"), T("标题 3"), T("标题 4"), T("正文")}).KeepFocus().Width(110).Label(T("段落样式")).Changed() {
+			doc.SetHeading(map[string]int{T("标题 1"): 1, T("标题 2"): 2, T("标题 3"): 3, T("标题 4"): 4, T("正文"): 0}[style])
 			e.richDirty = true
 		}
 		divider()
-		button("B", "加粗", "加粗 (Ctrl/Cmd+B)", f.Bold == richtext.FormatOn, doc.ToggleBold).Bold()
-		button("I", "斜体", "斜体 (Ctrl/Cmd+I)", f.Italic == richtext.FormatOn, doc.ToggleItalic).Italic()
-		button("U", "下划线", "下划线 (Ctrl/Cmd+U)", f.Underline == richtext.FormatOn, doc.ToggleUnderline).Underline()
-		button("S", "删除线", "删除线 (Ctrl+Shift+X)", f.Strikethrough == richtext.FormatOn, doc.ToggleStrikethrough).Strikethrough()
-		button("</>", "行内代码", "行内代码 (Ctrl+Shift+E)", f.Code == richtext.FormatOn, doc.ToggleCode)
-		link := button("链接", "链接", "插入链接 (Ctrl/Cmd+K)", f.Link != "", func() { e.openLink() })
+		button("B", T("加粗"), T("加粗 (Ctrl/Cmd+B)"), f.Bold == richtext.FormatOn, doc.ToggleBold).Bold()
+		button("I", T("斜体"), T("斜体 (Ctrl/Cmd+I)"), f.Italic == richtext.FormatOn, doc.ToggleItalic).Italic()
+		button("U", T("下划线"), T("下划线 (Ctrl/Cmd+U)"), f.Underline == richtext.FormatOn, doc.ToggleUnderline).Underline()
+		button("S", T("删除线"), T("删除线 (Ctrl+Shift+X)"), f.Strikethrough == richtext.FormatOn, doc.ToggleStrikethrough).Strikethrough()
+		button("</>", T("行内代码"), T("行内代码 (Ctrl+Shift+E)"), f.Code == richtext.FormatOn, doc.ToggleCode)
+		link := button(T("链接"), T("链接"), T("插入链接 (Ctrl/Cmd+K)"), f.Link != "", func() { e.openLink() })
 		ui.Popover(c, link, &e.linkOpen, func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				input := ui.TextInput(c, &e.linkURL).Placeholder("https://").Width(260).AutoFocus().Label("链接地址")
-				if input.Submitted() || ui.Button(c, "插入链接").Clicked() {
+				input := ui.TextInput(c, &e.linkURL).Placeholder("https://").Width(260).AutoFocus().Label(T("链接地址"))
+				if input.Submitted() || ui.Button(c, T("插入链接")).Clicked() {
 					doc.SetLink(strings.TrimSpace(e.linkURL))
 					e.linkOpen = false
 					e.richDirty = true
 				}
-				if f.Link != "" && ui.Button(c, "移除链接").Clicked() {
+				if f.Link != "" && ui.Button(c, T("移除链接")).Clicked() {
 					doc.SetLink("")
 					e.linkOpen = false
 					e.richDirty = true
@@ -480,14 +480,14 @@ func (e *mdEditor) toolbar(c *ui.Context) {
 			})
 		})
 		divider()
-		button("•", "无序列表", "无序列表 (Ctrl+Shift+8)", f.Paragraph.List == richtext.Bullets, func() { doc.ToggleList(richtext.Bullets) })
-		button("1.", "有序列表", "有序列表 (Ctrl+Shift+7)", f.Paragraph.List == richtext.Numbers, func() { doc.ToggleList(richtext.Numbers) })
-		button("☑", "任务列表", "任务列表 (Ctrl+Shift+L)", f.Paragraph.List == richtext.Tasks, func() { doc.ToggleList(richtext.Tasks) })
-		button("❝", "引用", "引用", f.Paragraph.Quote, doc.ToggleQuote)
-		button("{}", "代码块", "代码块", f.Paragraph.CodeBlock, doc.ToggleCodeBlock)
+		button("•", T("无序列表"), T("无序列表 (Ctrl+Shift+8)"), f.Paragraph.List == richtext.Bullets, func() { doc.ToggleList(richtext.Bullets) })
+		button("1.", T("有序列表"), T("有序列表 (Ctrl+Shift+7)"), f.Paragraph.List == richtext.Numbers, func() { doc.ToggleList(richtext.Numbers) })
+		button("☑", T("任务列表"), T("任务列表 (Ctrl+Shift+L)"), f.Paragraph.List == richtext.Tasks, func() { doc.ToggleList(richtext.Tasks) })
+		button("❝", T("引用"), T("引用"), f.Paragraph.Quote, doc.ToggleQuote)
+		button("{}", T("代码块"), T("代码块"), f.Paragraph.CodeBlock, doc.ToggleCodeBlock)
 		divider()
-		button("←", "撤销", "撤销 (Ctrl/Cmd+Z)", false, doc.Undo)
-		button("→", "重做", "重做 (Ctrl/Cmd+Shift+Z)", false, doc.Redo)
+		button("←", T("撤销"), T("撤销 (Ctrl/Cmd+Z)"), false, doc.Undo)
+		button("→", T("重做"), T("重做 (Ctrl/Cmd+Shift+Z)"), false, doc.Redo)
 	})
 }
 
@@ -504,14 +504,14 @@ func (e *mdEditor) statusBar(c *ui.Context) {
 	chars := len([]rune(plain))
 
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Textf(c, "%s · %d 字 · %d 字符 · Markdown %d 字符 · %s", modeNames[e.mode], words, chars, len([]rune(e.source)), e.status).FontSize(12).TextColor(t.TextMuted).Grow(1)
-		ui.Checkbox(c, &e.showHints, "显示提示").Label("显示提示")
-		if ui.Button(c, "载入示例").Clicked() {
+		ui.Textf(c, T("%s · %d 字 · %d 字符 · Markdown %d 字符 · %s"), modeNames[e.mode], words, chars, len([]rune(e.source)), e.status).FontSize(12).TextColor(t.TextMuted).Grow(1)
+		ui.Checkbox(c, &e.showHints, T("显示提示")).Label(T("显示提示"))
+		if ui.Button(c, T("载入示例")).Clicked() {
 			e.reset()
 		}
-		if ui.Button(c, "复制 Markdown").Clicked() {
+		if ui.Button(c, T("复制 Markdown")).Clicked() {
 			c.Services().WriteClipboard(e.source)
-			e.status = "已复制 Markdown 到剪贴板"
+			e.status = T("已复制 Markdown 到剪贴板")
 		}
 	})
 }
@@ -526,18 +526,18 @@ func (e *mdEditor) docStatusBar(c *ui.Context) {
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		mark := ""
 		if e.dirty {
-			mark = " · 未保存"
+			mark = T(" · 未保存")
 		}
 		lines := len(strings.Split(e.currentSource(), "\n"))
-		ui.Textf(c, "%d 行 · %d 字%s · %s", lines, words, mark, modeNames[e.mode]).FontSize(11).TextColor(t.TextMuted).Grow(1)
-		if ui.Button(c, "复制预览").Label("复制预览文本").Clicked() {
+		ui.Textf(c, T("%d 行 · %d 字%s · %s"), lines, words, mark, modeNames[e.mode]).FontSize(11).TextColor(t.TextMuted).Grow(1)
+		if ui.Button(c, T("复制预览")).Label(T("复制预览文本")).Clicked() {
 			c.Services().WriteClipboard(richtext.ParseMarkdown(e.currentSource()).PlainText())
-			e.status = "已复制预览文本"
+			e.status = T("已复制预览文本")
 		}
-		if e.onExport != nil && ui.Button(c, "导出").Label("导出文档").Clicked() {
+		if e.onExport != nil && ui.Button(c, T("导出")).Label(T("导出文档")).Clicked() {
 			e.onExport()
 		}
-		if e.onSave != nil && ui.PrimaryButton(c, "保存文档").Label("保存文档").Clicked() {
+		if e.onSave != nil && ui.PrimaryButton(c, T("保存文档")).Label(T("保存文档")).Clicked() {
 			e.onSave()
 		}
 	})
@@ -548,7 +548,7 @@ func (e *mdEditor) reset() {
 	e.doc.SetText(richtext.ParseMarkdown(e.source))
 	e.code.Buffer.Reset(e.source)
 	e.richDirty = false
-	e.status = "已载入示例文档"
+	e.status = T("已载入示例文档")
 }
 
 // runMDEditor 启动独立实验窗口，不加载集合、不启动 Mock 服务。
@@ -565,7 +565,7 @@ func runMDEditor(mode int) {
 			{Role: mygo.RoleWindowMenu},
 		}))
 		mygo.NewWindow(mygo.WindowOptions{
-			Title:     "MD 富文本编辑器 · 可行性实验",
+			Title:     T("MD 富文本编辑器 · 可行性实验"),
 			Width:     1200,
 			Height:    820,
 			MinWidth:  820,
@@ -593,7 +593,7 @@ func (e *mdEditor) pasteImage(c *ui.Context) bool {
 	}
 	link, err := e.onImage(png)
 	if err != nil {
-		e.status = "插入图片失败：" + err.Error()
+		e.status = T("插入图片失败：") + err.Error()
 		return true
 	}
 	start, caret := e.doc.Selection()
@@ -606,6 +606,6 @@ func (e *mdEditor) pasteImage(c *ui.Context) bool {
 	e.source = e.doc.Text().Markdown()
 	e.richDirty = false
 	e.markEdited()
-	e.status = "已插入图片"
+	e.status = T("已插入图片")
 	return true
 }

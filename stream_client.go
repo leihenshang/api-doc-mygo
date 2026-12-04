@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,10 +24,10 @@ type StreamEvent struct {
 func buildStreamRequest(ctx context.Context, r *Request, env *environment) (*http.Request, error) {
 	rawURL, missing := resolve(r.URL, env, r.Vars)
 	if len(missing) > 0 {
-		return nil, fmt.Errorf("缺少变量：%s", strings.Join(missing, ", "))
+		return nil, fmt.Errorf(T("缺少变量：%s"), strings.Join(missing, ", "))
 	}
 	if strings.TrimSpace(rawURL) == "" {
-		return nil, fmt.Errorf("地址不能为空")
+		return nil, errors.New(T("地址不能为空"))
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil {
@@ -171,7 +172,7 @@ func sendWebSocket(ctx context.Context, r *Request, env *environment, onEvent fu
 	res := &result{URL: r.URL, Method: "WS", At: time.Now()}
 	rawURL, missing := resolve(r.URL, env, r.Vars)
 	if len(missing) > 0 {
-		res.Err = fmt.Errorf("缺少变量：%s", strings.Join(missing, ", "))
+		res.Err = fmt.Errorf(T("缺少变量：%s"), strings.Join(missing, ", "))
 		return res
 	}
 	u, err := url.Parse(rawURL)

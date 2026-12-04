@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,7 +15,7 @@ import (
 func (a *app) attachPastedImage(t *tab, data []byte) (string, error) {
 	c := a.currentCollection()
 	if c == nil || c.Dir == "" || t == nil || !t.isDoc() || len(data) == 0 {
-		return "", fmt.Errorf("当前文档没有可写的集合目录")
+		return "", errors.New(T("当前文档没有可写的集合目录"))
 	}
 	sum := sha256.Sum256(data)
 	name := fmt.Sprintf("%x.png", sum[:4])
@@ -45,7 +46,7 @@ func (a *app) attachPastedImage(t *tab, data []byte) (string, error) {
 // produce identical links.
 func saveDocImage(c *collection, d *mdDoc, data []byte, alt string) (string, error) {
 	if c == nil || c.Dir == "" || d == nil || len(data) == 0 {
-		return "", fmt.Errorf("文档没有可写的集合目录")
+		return "", errors.New(T("文档没有可写的集合目录"))
 	}
 	sum := sha256.Sum256(data)
 	name := fmt.Sprintf("%x.png", sum[:4])

@@ -103,6 +103,11 @@ func (a *app) setActiveCollection(i int) {
 	}
 	a.saveRootUI()
 	a.activeCol = i
+	// Leaving a share root drops the share view; the read-only root stays in the
+	// sidebar so the user can come back without fetching the link again.
+	if a.share != nil && (a.share.Col == nil || a.share.Col != a.collections[i]) {
+		a.share = nil
+	}
 	a.restoreRootUI()
 	a.remember()
 	// Follow the newly active root: watching every root at once multiplies

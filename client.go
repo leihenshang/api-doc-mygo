@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -155,11 +156,11 @@ func sendWithStream(ctx context.Context, r *Request, env *environment, client *h
 	}
 	rawURL, missing := resolve(r.URL, env, reqVars)
 	if len(missing) > 0 {
-		res.Err = fmt.Errorf("缺少变量：%s", strings.Join(missing, ", "))
+		res.Err = fmt.Errorf(T("缺少变量：%s"), strings.Join(missing, ", "))
 		return res
 	}
 	if strings.TrimSpace(rawURL) == "" {
-		res.Err = fmt.Errorf("地址不能为空")
+		res.Err = errors.New(T("地址不能为空"))
 		return res
 	}
 	// Query parameters are appended from the enabled rows, leaving any
@@ -167,7 +168,7 @@ func sendWithStream(ctx context.Context, r *Request, env *environment, client *h
 	if ps := resolveKVs(r.Params, env, reqVars); len(ps) > 0 {
 		u, err := url.Parse(rawURL)
 		if err != nil {
-			res.Err = fmt.Errorf("地址格式错误：%w", err)
+			res.Err = fmt.Errorf(T("地址格式错误：%w"), err)
 			return res
 		}
 		if r.EncodeURL != nil && !*r.EncodeURL {
@@ -219,21 +220,21 @@ func sendWithStream(ctx context.Context, r *Request, env *environment, client *h
 				path := filepath.Clean(k.Value)
 				info, statErr := os.Stat(path)
 				if statErr != nil {
-					res.Err = fmt.Errorf("读取文件 %s：%w", k.Value, statErr)
+					res.Err = fmt.Errorf(T("读取文件 %s：%w"), k.Value, statErr)
 					return res
 				}
 				if info.IsDir() {
-					res.Err = fmt.Errorf("文件字段 %s 指向目录：%s", k.Name, k.Value)
+					res.Err = fmt.Errorf(T("文件字段 %s 指向目录：%s"), k.Name, k.Value)
 					return res
 				}
 				if info.Size() > maxUploadBytes {
-					res.Err = fmt.Errorf("文件 %s 为 %s，超过单文件 %s 上限",
+					res.Err = fmt.Errorf(T("文件 %s 为 %s，超过单文件 %s 上限"),
 						filepath.Base(path), formatBytes(int(info.Size())), formatBytes(int(maxUploadBytes)))
 					return res
 				}
 				f, err := os.Open(path)
 				if err != nil {
-					res.Err = fmt.Errorf("读取文件 %s：%w", k.Value, err)
+					res.Err = fmt.Errorf(T("读取文件 %s：%w"), k.Value, err)
 					return res
 				}
 				part, err := mw.CreateFormFile(k.Name, filepath.Base(k.Value))
@@ -242,18 +243,18 @@ func sendWithStream(ctx context.Context, r *Request, env *environment, client *h
 				}
 				_ = f.Close()
 				if err != nil {
-					res.Err = fmt.Errorf("写入 multipart：%w", err)
+					res.Err = fmt.Errorf(T("写入 multipart：%w"), err)
 					return res
 				}
 				continue
 			}
 			if err := mw.WriteField(k.Name, k.Value); err != nil {
-				res.Err = fmt.Errorf("写入 multipart：%w", err)
+				res.Err = fmt.Errorf(T("写入 multipart：%w"), err)
 				return res
 			}
 		}
 		if err := mw.Close(); err != nil {
-			res.Err = fmt.Errorf("写入 multipart：%w", err)
+			res.Err = fmt.Errorf(T("写入 multipart：%w"), err)
 			return res
 		}
 		body = &buf
@@ -263,7 +264,7 @@ func sendWithStream(ctx context.Context, r *Request, env *environment, client *h
 		b, _ := resolve(r.BodyRaw, env, reqVars)
 		return b
 	}())) {
-		res.Err = fmt.Errorf("请求体不是合法 JSON")
+		res.Err = errors.New(T("请求体不是合法 JSON"))
 		return res
 	}
 
@@ -273,7 +274,7 @@ func sendWithStream(ctx context.Context, r *Request, env *environment, client *h
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, method, rawURL, body)
 	if err != nil {
-		res.Err = fmt.Errorf("构造请求失败：%w", err)
+		res.Err = fmt.Errorf(T("构造请求失败：%w"), err)
 		return res
 	}
 	for _, h := range resolveKVs(r.DefaultHeaders, env, reqVars) {
@@ -339,13 +340,13 @@ func sendWithStream(ctx context.Context, r *Request, env *environment, client *h
 	resp, err := cli.Do(httpReq.WithContext(requestCtx))
 	res.Duration = time.Since(start)
 	if err != nil {
-		res.Err = fmt.Errorf("请求失败：%w", err)
+		res.Err = fmt.Errorf(T("请求失败：%w"), err)
 		return res
 	}
 	defer resp.Body.Close()
 	b, truncated, err := readResponseBody(resp.Body, maxResponseBytes, onChunk)
 	if err != nil {
-		res.Err = fmt.Errorf("读响应失败：%w", err)
+		res.Err = fmt.Errorf(T("读响应失败：%w"), err)
 		return res
 	}
 	res.Status = resp.StatusCode
@@ -516,7 +517,7 @@ func applyAuth(req *http.Request, r *Request, env *environment, vars []KV) error
 	case "apikey":
 		key, value := val(keyName), val(keyValue)
 		if key == "" {
-			return fmt.Errorf("API Key 的名称不能为空")
+			return errors.New(T("API Key 的名称不能为空"))
 		}
 		if strings.EqualFold(in, "query") {
 			q := req.URL.Query()
@@ -553,7 +554,7 @@ func evaluateAssertions(res *result, asserts []Assertion) {
 func evalAssertion(res *result, expr string) (bool, string) {
 	expr = strings.TrimSpace(expr)
 	if expr == "" {
-		return false, "表达式为空"
+		return false, T("表达式为空")
 	}
 	if res.Err != nil {
 		return false, res.Err.Error()
@@ -571,7 +572,7 @@ func evalAssertion(res *result, expr string) (bool, string) {
 			return false, err.Error()
 		}
 		if !pass {
-			return false, "表达式结果为 false"
+			return false, T("表达式结果为 false")
 		}
 		return true, ""
 	}
@@ -580,22 +581,22 @@ func evalAssertion(res *result, expr string) (bool, string) {
 func containsAssertion(body, expr string) (bool, string) {
 	_, raw, ok := strings.Cut(expr, "contains")
 	if !ok {
-		return false, "缺少 contains"
+		return false, T("缺少 contains")
 	}
 	want := strings.Trim(strings.TrimSpace(raw), `"'`)
 	if want == "" {
-		return false, "缺少比较值"
+		return false, T("缺少比较值")
 	}
 	if strings.Contains(body, want) {
 		return true, ""
 	}
-	return false, fmt.Sprintf("正文不含 %q", want)
+	return false, fmt.Sprintf(T("正文不含 %q"), want)
 }
 
 func jsonAssertion(body, expr string) (bool, string) {
 	var doc map[string]any
 	if err := json.Unmarshal([]byte(body), &doc); err != nil {
-		return false, "响应不是 JSON 对象"
+		return false, T("响应不是 JSON 对象")
 	}
 	// Split on the first comparator, keeping the path intact.
 	ops := []string{"===", "!==", "==", "!=", ">=", "<=", ">", "<"}
@@ -607,18 +608,18 @@ func jsonAssertion(body, expr string) (bool, string) {
 		}
 	}
 	if op == "" {
-		return false, "缺少比较运算符"
+		return false, T("缺少比较运算符")
 	}
 	parts := strings.Split(strings.TrimSpace(path), ".")
 	var cur any = doc
 	for _, p := range parts {
 		m, ok := cur.(map[string]any)
 		if !ok {
-			return false, fmt.Sprintf("字段 %s 不存在", path)
+			return false, fmt.Sprintf(T("字段 %s 不存在"), path)
 		}
 		cur, ok = m[p]
 		if !ok {
-			return false, fmt.Sprintf("字段 %s 不存在", path)
+			return false, fmt.Sprintf(T("字段 %s 不存在"), path)
 		}
 	}
 	rhs = strings.Trim(strings.TrimSpace(rhs), `"'`)
@@ -631,9 +632,9 @@ func jsonAssertion(body, expr string) (bool, string) {
 	equal := got == rhs
 	switch op {
 	case "===", "==":
-		return equal, fmt.Sprintf("%s = %q，期望 %q", path, got, rhs)
+		return equal, fmt.Sprintf(T("%s = %q，期望 %q"), path, got, rhs)
 	case "!==", "!=":
-		return !equal, fmt.Sprintf("%s = %q，不应等于 %q", path, got, rhs)
+		return !equal, fmt.Sprintf(T("%s = %q，不应等于 %q"), path, got, rhs)
 	default:
 		return false, "字符串仅支持 === / !=="
 	}
@@ -645,7 +646,7 @@ func compareNumbers(left float64, expr string) (bool, string) {
 		if strings.HasPrefix(expr, op) {
 			right, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimPrefix(expr, op)), 64)
 			if err != nil {
-				return false, "比较值不是数字"
+				return false, T("比较值不是数字")
 			}
 			var pass bool
 			switch op {
@@ -662,10 +663,10 @@ func compareNumbers(left float64, expr string) (bool, string) {
 			case "<":
 				pass = left < right
 			}
-			return pass, fmt.Sprintf("实际 %v，期望 %s %v", left, op, right)
+			return pass, fmt.Sprintf(T("实际 %v，期望 %s %v"), left, op, right)
 		}
 	}
-	return false, "不支持的比较运算符"
+	return false, T("不支持的比较运算符")
 }
 
 func builtinVar(name string) (string, bool) {

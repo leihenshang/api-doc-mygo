@@ -35,27 +35,27 @@ func (r syncReport) hasErrors() bool { return len(r.Errors) > 0 }
 
 // summary is the one-line status shown in the sync panel and the log.
 func (r syncReport) summary() string {
-	parts := []string{fmt.Sprintf("拉取 %d · 应用 %d", r.Pulled, r.Applied)}
+	parts := []string{fmt.Sprintf(T("拉取 %d · 应用 %d"), r.Pulled, r.Applied)}
 	if r.Deleted > 0 {
-		parts = append(parts, fmt.Sprintf("删除 %d", r.Deleted))
+		parts = append(parts, fmt.Sprintf(T("删除 %d"), r.Deleted))
 	}
 	if r.Pushed > 0 {
-		parts = append(parts, fmt.Sprintf("推送 %d", r.Pushed))
+		parts = append(parts, fmt.Sprintf(T("推送 %d"), r.Pushed))
 	}
 	if r.Conflicts > 0 {
-		parts = append(parts, fmt.Sprintf("冲突 %d", r.Conflicts))
+		parts = append(parts, fmt.Sprintf(T("冲突 %d"), r.Conflicts))
 	}
 	if r.Rejected > 0 {
-		parts = append(parts, fmt.Sprintf("拒绝 %d", r.Rejected))
+		parts = append(parts, fmt.Sprintf(T("拒绝 %d"), r.Rejected))
 	}
 	if r.Skipped > 0 {
-		parts = append(parts, fmt.Sprintf("跳过 %d", r.Skipped))
+		parts = append(parts, fmt.Sprintf(T("跳过 %d"), r.Skipped))
 	}
 	if r.Gap {
-		parts = append(parts, "服务端历史缺口，已全量拉取")
+		parts = append(parts, T("服务端历史缺口，已全量拉取"))
 	}
 	if r.hasErrors() {
-		parts = append(parts, "错误："+strings.Join(r.Errors, "；"))
+		parts = append(parts, T("错误：")+strings.Join(r.Errors, T("；")))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -77,18 +77,18 @@ func (a *app) recordSyncLog(line string) {
 // silently pushing to the server without auth.
 func (a *app) syncClientFor(col *collection) (*syncing.Client, error) {
 	if col == nil || col.Dir == "" {
-		return nil, errors.New("内置示例集合没有目录，无法同步")
+		return nil, errors.New(T("内置示例集合没有目录，无法同步"))
 	}
 	b := col.Binding
 	if !b.isBound() {
-		return nil, errors.New("这个集合还没有绑定同步项目")
+		return nil, errors.New(T("这个集合还没有绑定同步项目"))
 	}
 	token, err := syncing.OpenPAT(b.TokenEnc, "")
 	if err != nil {
 		return nil, err
 	}
 	if token == "" {
-		return nil, errors.New("绑定的访问令牌为空，请重新绑定")
+		return nil, errors.New(T("绑定的访问令牌为空，请重新绑定"))
 	}
 	return syncing.NewClient(b.ServerURL, token, a.deviceID(), a.deviceName())
 }
@@ -122,22 +122,25 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 	if err != nil {
 		rep.Errors = append(rep.Errors, err.Error())
 		if a.win != nil {
-			a.setStatus("同步失败："+err.Error(), true)
+			a.setStatus(T("同步失败：")+err.Error(), true)
 		}
 		return rep
 	}
 	if col.Binding.readOnly() && push {
 		push = false
-		rep.Errors = append(rep.Errors, "镜像模式只拉不推，已跳过推送")
+		rep.Errors = append(rep.Errors, T("镜像模式只拉不推，已跳过推送"))
 	}
+	protoBroken := false
 	if meta, err := cl.Meta(); err != nil {
-		rep.Errors = append(rep.Errors, "能力协商失败："+err.Error())
+		rep.Errors = append(rep.Errors, T("能力协商失败：")+err.Error())
 	} else if err := syncing.CheckProtocol(meta); err != nil {
 		rep.Errors = append(rep.Errors, err.Error())
+		protoBroken = true
 	}
 	// A protocol failure is fatal: pushing to a server we do not understand is
-	// how data gets silently mangled.
-	if rep.hasErrors() && strings.Contains(strings.Join(rep.Errors, "；"), "同步协议") {
+	// how data gets silently mangled. The flag is explicit because matching the
+	// message text would break as soon as the message is translated.
+	if protoBroken {
 		return rep
 	}
 	b := col.Binding
@@ -168,9 +171,9 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 		rep.Errors = append(rep.Errors, "保存绑定失败："+err.Error())
 	}
 	if rep.hasErrors() {
-		a.setStatus("同步完成但有问题："+rep.summary(), true)
+		a.setStatus(T("同步完成但有问题：")+rep.summary(), true)
 	} else {
-		a.setStatus("同步完成："+rep.summary(), false)
+		a.setStatus(T("同步完成：")+rep.summary(), false)
 	}
 	return rep
 }
@@ -379,7 +382,7 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 		}
 	}
 	if skippedSecret {
-		rep.Errors = append(rep.Errors, "未设置同步口令，secret 变量已跳过")
+		rep.Errors = append(rep.Errors, T("未设置同步口令，secret 变量已跳过"))
 	}
 	if len(ops) == 0 {
 		return nil

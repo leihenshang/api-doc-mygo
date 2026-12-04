@@ -78,7 +78,7 @@ func (a *app) startMCP() error {
 	a.mcpSrv, a.mcpHTTP, a.mcpListener = srv, httpSrv, ln
 	a.mcpOn = true
 	a.mcpErr = ""
-	a.setStatus("MCP 服务已启动："+ln.Addr().String(), false)
+	a.setStatus(T("MCP 服务已启动：")+ln.Addr().String(), false)
 	return nil
 }
 
@@ -91,7 +91,7 @@ func (a *app) stopMCP() {
 	}
 	a.mcpSrv, a.mcpHTTP, a.mcpListener = nil, nil, nil
 	a.mcpOn = false
-	a.setStatus("MCP 服务已停止", false)
+	a.setStatus(T("MCP 服务已停止"), false)
 }
 
 // restartMCP applies token/permission changes without leaving an old listener.
@@ -101,7 +101,7 @@ func (a *app) restartMCP() {
 	}
 	if a.prefs.MCPEnabled {
 		if err := a.startMCP(); err != nil {
-			a.setStatus("MCP 启动失败："+err.Error(), true)
+			a.setStatus(T("MCP 启动失败：")+err.Error(), true)
 		}
 	}
 }
@@ -325,12 +325,12 @@ func (a *app) mcpAddr() string {
 
 func (a *app) mcpStatus() string {
 	if a.mcpOn {
-		return "运行中 · " + a.mcpAddr()
+		return T("运行中 · ") + a.mcpAddr()
 	}
 	if a.mcpErr != "" {
-		return "错误：" + a.mcpErr
+		return T("错误：") + a.mcpErr
 	}
-	return "未启动"
+	return T("未启动")
 }
 
 // exportMCPAudit writes the audit log to a timestamped file in the user's home
@@ -338,7 +338,7 @@ func (a *app) mcpStatus() string {
 // telling the user where the file is beats a modal they have to navigate.
 func (a *app) exportMCPAudit() (string, error) {
 	if a.mcpSrv == nil {
-		return "", errors.New("MCP 服务未启动")
+		return "", errors.New(T("MCP 服务未启动"))
 	}
 	text := a.mcpSrv.Audit.Export()
 	home, err := os.UserHomeDir()

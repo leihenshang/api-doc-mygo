@@ -18,7 +18,7 @@ import (
 // something to open on first run. It points at the built-in mock server on
 // 127.0.0.1:2027, the same default the checklist records.
 func demoCollection() *collection {
-	c := &collection{Name: "示例集合", Dir: "", Envs: map[string]*environment{}}
+	c := &collection{Name: T("示例集合"), Dir: "", Envs: map[string]*environment{}}
 	dev := &environment{Name: "dev", Vars: []KV{
 		{Name: "host", Value: "http://127.0.0.1:2027", Enabled: true},
 		{Name: "token", Value: "demo-token", Enabled: true},
@@ -33,7 +33,7 @@ func demoCollection() *collection {
 		BodyType: "none", AuthType: "none", Vars: []KV{{Enabled: true}}, TimeoutSec: 20,
 	}}
 
-	users := &folder{Name: "用户中心", Path: "用户中心", Open: true}
+	users := &folder{Name: T("用户中心"), Path: T("用户中心"), Open: true}
 	users.Requests = []*Request{
 		{
 			ID: "用户中心/用户列表.yml", Name: "用户列表", Folder: users.Name,
@@ -41,7 +41,7 @@ func demoCollection() *collection {
 			Params:   []KV{{Name: "page", Value: "1", Enabled: true, Description: "页码"}, {Name: "size", Value: "10", Enabled: true}, {Enabled: true}},
 			Headers:  []KV{{Name: "Authorization", Value: "Bearer {{token}}", Enabled: true}, {Enabled: true}},
 			BodyType: "none", AuthType: "none", Vars: []KV{{Enabled: true}},
-			Assertions: []Assertion{{Name: "状态码 200", Expr: "response.status === 200"}},
+			Assertions: []Assertion{{Name: T("状态码 200"), Expr: "response.status === 200"}},
 			Docs:       "## 查询参数\n\n| 参数 | 说明 |\n| --- | --- |\n| page | 从 1 开始 |\n| size | 最大 100 |",
 			TimeoutSec: 20,
 		},
@@ -54,7 +54,7 @@ func demoCollection() *collection {
 			Fields:   []Field{{Name: "name", Type: "string", Required: true}, {Name: "email", Type: "string", Required: true}},
 			AuthType: "bearer", AuthToken: "{{token}}",
 			Vars:       []KV{{Enabled: true}},
-			Assertions: []Assertion{{Name: "状态码 201", Expr: "response.status === 201"}, {Name: "有 id", Expr: "response.json.data.id != \"\""}},
+			Assertions: []Assertion{{Name: T("状态码 201"), Expr: "response.status === 201"}, {Name: T("有 id"), Expr: "response.json.data.id != \"\""}},
 			Docs:       "发送 JSON 请求体创建用户；`{{token}}` 来自 dev 环境。",
 			TimeoutSec: 20,
 		},
@@ -63,11 +63,11 @@ func demoCollection() *collection {
 			Method: "GET", URL: "{{host}}/api/users/1",
 			Params: []KV{{Enabled: true}}, Headers: []KV{{Enabled: true}},
 			BodyType: "none", AuthType: "none", Vars: []KV{{Enabled: true}},
-			Assertions: []Assertion{{Name: "状态码 200", Expr: "response.status === 200"}},
+			Assertions: []Assertion{{Name: T("状态码 200"), Expr: "response.status === 200"}},
 			TimeoutSec: 20,
 		},
 	}
-	tools := &folder{Name: "工具", Path: "工具", Open: true}
+	tools := &folder{Name: T("工具"), Path: T("工具"), Open: true}
 	tools.Requests = []*Request{
 		{
 			ID: "工具/回显.yml", Name: "回显请求", Folder: tools.Name,

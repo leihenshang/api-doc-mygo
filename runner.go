@@ -120,7 +120,7 @@ func (a *app) startRunner(onlyFailed bool) {
 		reqs = a.runnerSelectedRequests()
 	}
 	if len(reqs) == 0 {
-		a.setStatus("没有选中的请求", true)
+		a.setStatus(T("没有选中的请求"), true)
 		return
 	}
 	a.runnerRunning = true
@@ -136,7 +136,7 @@ func (a *app) startRunner(onlyFailed bool) {
 			apply := func() {
 				a.runnerRunning = false
 				a.runnerCancel = nil
-				a.setStatus(fmt.Sprintf("Runner 完成：%d 个请求", len(a.runnerRecords)), false)
+				a.setStatus(fmt.Sprintf(T("Runner 完成：%d 个请求"), len(a.runnerRecords)), false)
 			}
 			a.runnerApply(apply)
 		}()
@@ -185,7 +185,7 @@ func (a *app) startRunner(onlyFailed bool) {
 			if rec.Err != nil || rec.Failed > 0 {
 				a.runnerApply(func() {
 					a.runnerStopped = true
-					a.setStatus("Runner 在失败项停止："+r.Name, true)
+					a.setStatus(T("Runner 在失败项停止：")+r.Name, true)
 				})
 				return
 			}
@@ -214,7 +214,7 @@ func (a *app) stopRunner() {
 	if a.runnerRunning {
 		a.runnerStopped = true
 		a.runnerRunning = false
-		a.setStatus("Runner 已停止", false)
+		a.setStatus(T("Runner 已停止"), false)
 	}
 }
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -102,11 +103,11 @@ func loadCollection(dir string) (*collection, error) {
 	}
 	manifest := filepath.Join(abs, "opencollection.yml")
 	if _, err := os.Stat(manifest); err != nil {
-		return nil, fmt.Errorf("%s: %w（目录需要 opencollection.yml）", dir, err)
+		return nil, fmt.Errorf(T("%s: %w（目录需要 opencollection.yml）"), dir, err)
 	}
 	mf, err := explorer.ReadManifest(manifest)
 	if err != nil {
-		return nil, fmt.Errorf("读 opencollection.yml: %w", err)
+		return nil, fmt.Errorf(T("读 opencollection.yml: %w"), err)
 	}
 	name := mf.Info.Name
 	if name == "" {
@@ -408,12 +409,12 @@ func relID(path, root string) string {
 // deliberately the same shape loadRequestFile reads.
 func saveRequest(c *collection, r *Request) error {
 	if c == nil || c.Dir == "" || r.ID == "" {
-		return fmt.Errorf("临时请求只能「另存为」，不能保存到集合")
+		return errors.New(T("临时请求只能「另存为」，不能保存到集合"))
 	}
 	path := filepath.Join(c.Dir, filepath.FromSlash(r.ID))
 	if r.DiskHash != "" {
 		if old, err := os.ReadFile(path); err == nil && fileHash(old) != r.DiskHash {
-			return fmt.Errorf("文件已被其他程序修改，已拒绝覆盖：%s", r.ID)
+			return fmt.Errorf(T("文件已被其他程序修改，已拒绝覆盖：%s"), r.ID)
 		}
 	}
 	insecure := r.InsecureSSL
@@ -539,16 +540,16 @@ func fromFields(in []Field) []fieldFile {
 func validEntryName(name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return fmt.Errorf("名称不能为空")
+		return errors.New(T("名称不能为空"))
 	}
 	if name == "." || name == ".." {
-		return fmt.Errorf("名称不合法")
+		return errors.New(T("名称不合法"))
 	}
 	if strings.ContainsAny(name, `/\:*?"<>|`) {
-		return fmt.Errorf("名称不能包含路径分隔符或特殊字符")
+		return errors.New(T("名称不能包含路径分隔符或特殊字符"))
 	}
 	if strings.ContainsAny(name, "\r\n\t") {
-		return fmt.Errorf("名称不能包含换行或制表符")
+		return errors.New(T("名称不能包含换行或制表符"))
 	}
 	return nil
 }
@@ -630,22 +631,22 @@ func writeRequestName(path, name string) error {
 			return os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644)
 		}
 	}
-	return fmt.Errorf("请求文件缺少 info.name")
+	return errors.New(T("请求文件缺少 info.name"))
 }
 
 // createRequest writes a new request file into a folder ("" = collection
 // root), choosing a non-colliding name. The caller reloads the collection.
 func createRequest(c *collection, folder, name string) (*Request, error) {
 	if c == nil || c.Dir == "" {
-		return nil, fmt.Errorf("请先打开磁盘集合再新建请求")
+		return nil, errors.New(T("请先打开磁盘集合再新建请求"))
 	}
 	folder = strings.Trim(filepath.ToSlash(folder), "/")
 	if folder != "" && findFolder(c, folder) == nil {
-		return nil, fmt.Errorf("分组 %q 不存在", folder)
+		return nil, fmt.Errorf(T("分组 %q 不存在"), folder)
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
-		name = "新建请求"
+		name = T("新建请求")
 	}
 	if err := validEntryName(name); err != nil {
 		return nil, err
@@ -692,7 +693,7 @@ func seedRequestDefaults(c *collection, r *Request) {
 // info.name. The caller reloads the collection afterwards.
 func renameRequestFile(c *collection, r *Request, newName string) error {
 	if c == nil || c.Dir == "" || r == nil || r.ID == "" {
-		return fmt.Errorf("临时请求不能重命名，请先另存为")
+		return errors.New(T("临时请求不能重命名，请先另存为"))
 	}
 	newName = strings.TrimSpace(newName)
 	if err := validEntryName(newName); err != nil {
@@ -713,7 +714,7 @@ func renameRequestFile(c *collection, r *Request, newName string) error {
 		return nil
 	}
 	if _, err := os.Stat(newPath); err == nil {
-		return fmt.Errorf("%q 已存在", newName)
+		return fmt.Errorf(T("%q 已存在"), newName)
 	}
 	if err := os.Rename(oldPath, newPath); err != nil {
 		return err
@@ -728,7 +729,7 @@ func renameRequestFile(c *collection, r *Request, newName string) error {
 
 func deleteRequestFile(c *collection, r *Request) error {
 	if c == nil || c.Dir == "" || r == nil || r.ID == "" {
-		return fmt.Errorf("临时请求没有可删除的文件")
+		return errors.New(T("临时请求没有可删除的文件"))
 	}
 	_, err := moveToTrash(c, r.ID)
 	return err
@@ -739,11 +740,11 @@ func deleteRequestFile(c *collection, r *Request) error {
 // The caller reloads the collection after a successful move.
 func moveRequestFile(c *collection, r *Request, targetFolder string) (string, error) {
 	if c == nil || c.Dir == "" || r == nil || r.ID == "" {
-		return "", fmt.Errorf("临时请求不能移动，请先另存为")
+		return "", errors.New(T("临时请求不能移动，请先另存为"))
 	}
 	targetFolder = strings.Trim(filepath.ToSlash(targetFolder), "/")
 	if targetFolder != "" && findFolder(c, targetFolder) == nil {
-		return "", fmt.Errorf("目标分组 %q 不存在", targetFolder)
+		return "", fmt.Errorf(T("目标分组 %q 不存在"), targetFolder)
 	}
 	if targetFolder == strings.Trim(filepath.ToSlash(r.Folder), "/") {
 		return r.ID, nil
@@ -756,7 +757,7 @@ func moveRequestFile(c *collection, r *Request, targetFolder string) (string, er
 	oldPath := filepath.Join(c.Dir, filepath.FromSlash(r.ID))
 	newPath := filepath.Join(c.Dir, filepath.FromSlash(newID))
 	if _, err := os.Stat(newPath); err == nil {
-		return "", fmt.Errorf("目标分组已有同名文件 %q", name)
+		return "", fmt.Errorf(T("目标分组已有同名文件 %q"), name)
 	}
 	if err := os.Rename(oldPath, newPath); err != nil {
 		return "", err
@@ -787,7 +788,7 @@ func nextFolderSeq(c *collection, parent string) int {
 // relative to the collection root. The caller reloads the collection.
 func createFolder(c *collection, parent, name string) (string, error) {
 	if c == nil || c.Dir == "" {
-		return "", fmt.Errorf("请先打开磁盘集合再新建分组")
+		return "", errors.New(T("请先打开磁盘集合再新建分组"))
 	}
 	name = strings.TrimSpace(name)
 	if err := validEntryName(name); err != nil {
@@ -797,13 +798,13 @@ func createFolder(c *collection, parent, name string) (string, error) {
 	rel := name
 	if parent != "" {
 		if findFolder(c, parent) == nil {
-			return "", fmt.Errorf("父分组 %q 不存在", parent)
+			return "", fmt.Errorf(T("父分组 %q 不存在"), parent)
 		}
 		rel = parent + "/" + name
 	}
 	dir := filepath.Join(c.Dir, filepath.FromSlash(rel))
 	if _, err := os.Stat(dir); err == nil {
-		return "", fmt.Errorf("分组 %q 已存在", name)
+		return "", fmt.Errorf(T("分组 %q 已存在"), name)
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
@@ -826,7 +827,7 @@ const trashDir = ".trash"
 // reload the tree exactly as before.
 func moveToTrash(c *collection, rel string) (string, error) {
 	if c == nil || c.Dir == "" || rel == "" {
-		return "", fmt.Errorf("没有可删除的磁盘条目")
+		return "", errors.New(T("没有可删除的磁盘条目"))
 	}
 	src := filepath.Join(c.Dir, filepath.FromSlash(rel))
 	if _, err := os.Stat(src); err != nil {
@@ -848,7 +849,7 @@ func moveToTrash(c *collection, rel string) (string, error) {
 // restoreFromTrash moves a .trash entry back to a collection-relative path.
 func restoreFromTrash(c *collection, trashRel, destRel string) error {
 	if c == nil || c.Dir == "" || trashRel == "" || destRel == "" {
-		return fmt.Errorf("无效的回收站恢复路径")
+		return errors.New(T("无效的回收站恢复路径"))
 	}
 	src := filepath.Join(c.Dir, filepath.FromSlash(trashRel))
 	dest := filepath.Join(c.Dir, filepath.FromSlash(destRel))
@@ -856,7 +857,7 @@ func restoreFromTrash(c *collection, trashRel, destRel string) error {
 		return err
 	}
 	if _, err := os.Stat(dest); err == nil {
-		return fmt.Errorf("目标位置已存在：%s", destRel)
+		return fmt.Errorf(T("目标位置已存在：%s"), destRel)
 	}
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return err
@@ -904,14 +905,14 @@ func trashOrigin(c *collection, trashRel string) string {
 func restoreTrashEntry(c *collection, trashRel string) error {
 	origin := trashOrigin(c, trashRel)
 	if origin == "" {
-		return fmt.Errorf("找不到回收站条目的原路径")
+		return errors.New(T("找不到回收站条目的原路径"))
 	}
 	return restoreFromTrash(c, trashRel, origin)
 }
 
 func deleteTrashEntry(c *collection, trashRel string) error {
 	if c == nil || c.Dir == "" || trashRel == "" {
-		return fmt.Errorf("没有可删除的回收站条目")
+		return errors.New(T("没有可删除的回收站条目"))
 	}
 	path := filepath.Join(c.Dir, filepath.FromSlash(trashRel))
 	if err := os.RemoveAll(path); err != nil {
@@ -934,13 +935,13 @@ func emptyTrash(c *collection) error {
 // fresh uid, and returns the new folder's collection-relative path.
 func cloneFolder(c *collection, src *folder) (string, error) {
 	if c == nil || c.Dir == "" || src == nil || src.Path == "" {
-		return "", fmt.Errorf("没有可克隆的分组")
+		return "", errors.New(T("没有可克隆的分组"))
 	}
 	parent := filepath.ToSlash(filepath.Dir(filepath.FromSlash(src.Path)))
 	if parent == "." {
 		parent = ""
 	}
-	base := src.Name + " 副本"
+	base := src.Name + T(" 副本")
 	name := base
 	for n := 2; ; n++ {
 		rel := name
@@ -1031,18 +1032,18 @@ func rewriteCloneUIDs(c *collection, rel, rootName string) error {
 // back to a copy followed by removal.
 func moveFolderBetweenCollections(srcCol *collection, srcRel string, dstCol *collection, targetParent string) (string, error) {
 	if srcCol == nil || dstCol == nil || srcCol.Dir == "" || dstCol.Dir == "" {
-		return "", fmt.Errorf("跨根移动需要两个磁盘集合")
+		return "", errors.New(T("跨根移动需要两个磁盘集合"))
 	}
 	srcRel = strings.Trim(filepath.ToSlash(srcRel), "/")
 	targetParent = strings.Trim(filepath.ToSlash(targetParent), "/")
 	if srcRel == "" {
-		return "", fmt.Errorf("不能移动集合根")
+		return "", errors.New(T("不能移动集合根"))
 	}
 	if targetParent == srcRel || strings.HasPrefix(targetParent, srcRel+"/") {
-		return "", fmt.Errorf("不能把分组移动到自身内部")
+		return "", errors.New(T("不能把分组移动到自身内部"))
 	}
 	if targetParent != "" && findFolder(dstCol, targetParent) == nil {
-		return "", fmt.Errorf("目标分组 %q 不存在", targetParent)
+		return "", fmt.Errorf(T("目标分组 %q 不存在"), targetParent)
 	}
 	name := filepath.Base(filepath.FromSlash(srcRel))
 	destRel := name
@@ -1054,13 +1055,13 @@ func moveFolderBetweenCollections(srcCol *collection, srcRel string, dstCol *col
 			return srcRel, nil
 		}
 		if strings.HasPrefix(destRel, srcRel+"/") {
-			return "", fmt.Errorf("不能把分组移动到自身内部")
+			return "", errors.New(T("不能把分组移动到自身内部"))
 		}
 	}
 	src := filepath.Join(srcCol.Dir, filepath.FromSlash(srcRel))
 	dest := filepath.Join(dstCol.Dir, filepath.FromSlash(destRel))
 	if _, err := os.Stat(dest); err == nil {
-		return "", fmt.Errorf("目标位置已有同名分组 %q", name)
+		return "", fmt.Errorf(T("目标位置已有同名分组 %q"), name)
 	}
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return "", err
@@ -1079,7 +1080,7 @@ func moveFolderBetweenCollections(srcCol *collection, srcRel string, dstCol *col
 // renameFolder moves the directory and rewrites folder.yml info.name.
 func renameFolder(c *collection, f *folder, newName string) (string, error) {
 	if c == nil || c.Dir == "" || f == nil || f.Path == "" {
-		return "", fmt.Errorf("没有可重命名的分组")
+		return "", errors.New(T("没有可重命名的分组"))
 	}
 	newName = strings.TrimSpace(newName)
 	if err := validEntryName(newName); err != nil {
@@ -1099,7 +1100,7 @@ func renameFolder(c *collection, f *folder, newName string) (string, error) {
 	oldPath := filepath.Join(c.Dir, filepath.FromSlash(f.Path))
 	newPath := filepath.Join(c.Dir, filepath.FromSlash(newRel))
 	if _, err := os.Stat(newPath); err == nil {
-		return "", fmt.Errorf("分组 %q 已存在", newName)
+		return "", fmt.Errorf(T("分组 %q 已存在"), newName)
 	}
 	if err := os.Rename(oldPath, newPath); err != nil {
 		return "", err
@@ -1120,7 +1121,7 @@ func renameFolder(c *collection, f *folder, newName string) (string, error) {
 // deleteFolder moves a folder into .trash.
 func deleteFolder(c *collection, f *folder) (string, error) {
 	if f == nil || f.Path == "" {
-		return "", fmt.Errorf("没有可删除的分组")
+		return "", errors.New(T("没有可删除的分组"))
 	}
 	return moveToTrash(c, f.Path)
 }

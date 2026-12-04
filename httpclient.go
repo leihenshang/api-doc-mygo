@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -18,7 +19,7 @@ func newHTTPClient(prefs settings.Settings) (*http.Client, error) {
 	if prefs.Proxy != "" {
 		u, err := url.Parse(prefs.Proxy)
 		if err != nil {
-			return nil, fmt.Errorf("代理地址无效：%w", err)
+			return nil, fmt.Errorf(T("代理地址无效：%w"), err)
 		}
 		tr.Proxy = http.ProxyURL(u)
 	}
@@ -28,11 +29,11 @@ func newHTTPClient(prefs settings.Settings) (*http.Client, error) {
 	}
 	if prefs.ClientCert != "" || prefs.ClientKey != "" {
 		if prefs.ClientCert == "" || prefs.ClientKey == "" {
-			return nil, fmt.Errorf("客户端证书和私钥必须同时配置")
+			return nil, errors.New(T("客户端证书和私钥必须同时配置"))
 		}
 		cert, err := tls.LoadX509KeyPair(prefs.ClientCert, prefs.ClientKey)
 		if err != nil {
-			return nil, fmt.Errorf("加载客户端证书：%w", err)
+			return nil, fmt.Errorf(T("加载客户端证书：%w"), err)
 		}
 		tlsCfg.Certificates = []tls.Certificate{cert}
 	}

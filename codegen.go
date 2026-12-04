@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -116,7 +117,7 @@ func shellQuote(s string) string {
 func parseCurlImport(src string) (*Request, error) {
 	toks := curlTokens(src)
 	if len(toks) == 0 || toks[0] != "curl" {
-		return nil, fmt.Errorf("不是 curl 命令")
+		return nil, errors.New(T("不是 curl 命令"))
 	}
 	r := &Request{Method: "GET", BodyType: "none"}
 	for i := 1; i < len(toks); i++ {
@@ -156,7 +157,7 @@ func parseCurlImport(src string) (*Request, error) {
 		}
 	}
 	if r.URL == "" {
-		return nil, fmt.Errorf("curl 中没有 URL")
+		return nil, errors.New(T("curl 中没有 URL"))
 	}
 	if r.Method == "POST" && r.BodyType == "none" {
 		r.BodyType = "raw"

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -25,20 +26,20 @@ var openExternal = func(url string) error { return mygo.Shell.OpenExternal(url) 
 func updateRepoSlug(raw string) (string, error) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
-		return "", fmt.Errorf("未配置更新仓库")
+		return "", errors.New(T("未配置更新仓库"))
 	}
 	s = strings.TrimSuffix(s, "/")
 	s = strings.TrimSuffix(s, ".git")
 	if strings.Contains(s, "://") {
 		i := strings.Index(s, "github.com/")
 		if i < 0 {
-			return "", fmt.Errorf("只支持 GitHub 仓库：%s", raw)
+			return "", fmt.Errorf(T("只支持 GitHub 仓库：%s"), raw)
 		}
 		s = s[i+len("github.com/"):]
 	}
 	parts := strings.Split(s, "/")
 	if len(parts) < 2 || parts[0] == "" || parts[1] == "" {
-		return "", fmt.Errorf("仓库格式应为 owner/repo：%s", raw)
+		return "", fmt.Errorf(T("仓库格式应为 owner/repo：%s"), raw)
 	}
 	return parts[0] + "/" + parts[1], nil
 }
@@ -104,7 +105,7 @@ func latestRelease(ctx context.Context, slug string) (tag, page string, err erro
 		return "", "", nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", "", fmt.Errorf("GitHub 返回 %d", resp.StatusCode)
+		return "", "", fmt.Errorf(T("GitHub 返回 %d"), resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
@@ -133,7 +134,7 @@ func (a *app) checkUpdates() {
 			a.checkUpdatesViaUpdater()
 			return
 		}
-		a.aboutStatus = "更新仓库不可用：" + err.Error() + "；在设置里填 owner/repo 后可检查。"
+		a.aboutStatus = T("更新仓库不可用：") + err.Error() + T("；在设置里填 owner/repo 后可检查。")
 		a.setStatus(a.aboutStatus, false)
 		return
 	}
@@ -141,22 +142,22 @@ func (a *app) checkUpdates() {
 	defer cancel()
 	tag, page, err := latestRelease(ctx, slug)
 	if err != nil {
-		a.aboutStatus = "检查更新失败：" + err.Error()
+		a.aboutStatus = T("检查更新失败：") + err.Error()
 		a.setStatus(a.aboutStatus, true)
 		return
 	}
 	if tag == "" {
-		a.aboutStatus = "仓库还没有发布版本。"
+		a.aboutStatus = T("仓库还没有发布版本。")
 		a.setStatus(a.aboutStatus, false)
 		return
 	}
 	if compareVersions(appVersion, tag) >= 0 {
-		a.aboutStatus = "已是最新版本（" + appVersion + "）。"
+		a.aboutStatus = T("已是最新版本（") + appVersion + "）。"
 		a.setStatus(a.aboutStatus, false)
 		return
 	}
 	a.updateURL = page
-	a.aboutStatus = "发现新版本 " + tag + "（当前 " + appVersion + "），可打开发布页。"
+	a.aboutStatus = T("发现新版本 ") + tag + T("（当前 ") + appVersion + T("），可打开发布页。")
 	a.setStatus(a.aboutStatus, false)
 }
 
@@ -167,14 +168,14 @@ func (a *app) checkUpdatesViaUpdater() {
 	defer cancel()
 	update, err := mygo.Updater.Check(ctx)
 	if err != nil {
-		a.aboutStatus = "检查更新失败：" + err.Error()
+		a.aboutStatus = T("检查更新失败：") + err.Error()
 		a.setStatus(a.aboutStatus, true)
 		return
 	}
 	if update == nil {
-		a.aboutStatus = "已是最新版本。"
+		a.aboutStatus = T("已是最新版本。")
 	} else {
-		a.aboutStatus = "发现新版本：" + update.Version
+		a.aboutStatus = T("发现新版本：") + update.Version
 		a.updateURL = a.prefs.UpdateRepo
 	}
 	a.setStatus(a.aboutStatus, false)
@@ -186,8 +187,8 @@ func (a *app) openReleasePage() {
 		return
 	}
 	if err := openExternal(a.updateURL); err != nil {
-		a.setStatus("打开失败："+err.Error(), true)
+		a.setStatus(T("打开失败：")+err.Error(), true)
 		return
 	}
-	a.setStatus("已在浏览器打开发布页", false)
+	a.setStatus(T("已在浏览器打开发布页"), false)
 }

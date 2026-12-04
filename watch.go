@@ -131,7 +131,7 @@ func (a *app) startFileWatch(col *collection) {
 			// touch UI state directly.
 			a.jobs.Go(func() {
 				a.reloadCollectionQuiet(live)
-				a.setStatus("检测到外部改动，已重新加载集合", false)
+				a.setStatus(T("检测到外部改动，已重新加载集合"), false)
 			})
 		}
 	}()

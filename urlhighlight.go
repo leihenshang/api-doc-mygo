@@ -137,9 +137,9 @@ func (h *urlHighlight) showVarHover(a *app, tab *tab, r editor.HoverRequest) {
 		return
 	}
 	if info.OK {
-		h.hoverText = fmt.Sprintf("变量 {{%s}}\n来源：%s\n值：%s", info.Name, info.Source, info.Value)
+		h.hoverText = fmt.Sprintf(T("变量 {{%s}}\n来源：%s\n值：%s"), info.Name, info.Source, info.Value)
 	} else {
-		h.hoverText = fmt.Sprintf("变量 {{%s}}\n未定义：请求变量和当前环境中都没有找到", info.Name)
+		h.hoverText = fmt.Sprintf(T("变量 {{%s}}\n未定义：请求变量和当前环境中都没有找到"), info.Name)
 	}
 	h.state.ShowHover(info.Start, info.End, h.hoverText, nil)
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -41,7 +42,7 @@ func importInsomnia(c *collection, folder string, data []byte) (importReport, er
 		} `json:"resources"`
 	}
 	if err := json.Unmarshal(data, &doc); err != nil {
-		return importReport{}, fmt.Errorf("Insomnia 文件解析失败：%w", err)
+		return importReport{}, fmt.Errorf(T("Insomnia 文件解析失败：%w"), err)
 	}
 	groups := map[string]string{}
 	for _, r := range doc.Resources {
@@ -208,7 +209,7 @@ func parseBru(data []byte) (*Request, error) {
 		}
 	}
 	if r.URL == "" {
-		return nil, fmt.Errorf("没有找到 url")
+		return nil, errors.New(T("没有找到 url"))
 	}
 	if r.Method == "" {
 		r.Method = "GET"
@@ -302,7 +303,7 @@ func importCollectionPackage(parentDir, src, name string) (string, error) {
 	}
 	if info.IsDir() {
 		if _, err := os.Stat(filepath.Join(src, "opencollection.yml")); err != nil {
-			return "", fmt.Errorf("目录里没有 opencollection.yml")
+			return "", errors.New(T("目录里没有 opencollection.yml"))
 		}
 		if err := copyTree(src, dest); err != nil {
 			return "", err
@@ -423,7 +424,7 @@ type collectionPackageJSON struct {
 func importCollectionJSON(dest, name string, data []byte) error {
 	var pkg collectionPackageJSON
 	if err := json.Unmarshal(data, &pkg); err != nil {
-		return fmt.Errorf("集合包 JSON 解析失败：%w", err)
+		return fmt.Errorf(T("集合包 JSON 解析失败：%w"), err)
 	}
 	if pkg.Info.Name != "" {
 		name = pkg.Info.Name

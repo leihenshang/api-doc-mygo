@@ -8,7 +8,7 @@ import (
 
 // errNoIndexRoot is returned for the built-in demo collection, which has no
 // directory to index.
-var errNoIndexRoot = errors.New("集合没有目录，无法建立索引")
+var errNoIndexRoot = errors.New(T("集合没有目录，无法建立索引"))
 
 // syncIndexEntry is the index row type, aliased so the call sites stay short.
 type syncIndexEntry = syncindex.Entry

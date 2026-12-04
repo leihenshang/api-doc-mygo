@@ -23,6 +23,11 @@ if matches="$(grep -rnE '(TODO|FIXME|XXX)(\(|:| )' --include='*.go' --exclude='*
   exit 1
 fi
 
+echo "==> i18n keys"
+# Every T("…") needs an English entry and every entry must still be used; a
+# missing one shows Chinese in the English interface, a stale one hides a rename.
+go test -run 'TestNoMissingEnglishEntries|TestEnglishTableHasNoStaleKeys' -count=1 .
+
 echo "==> docs consistency"
 go test -run TestDocsConsistency -count=1 .
 

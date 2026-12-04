@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -17,19 +18,19 @@ func (a *app) fieldMapDialog(c *ui.Context) {
 		t := c.Theme()
 		col := a.currentCollection()
 		if col == nil {
-			ui.Text(c, "请先打开集合。").TextColor(t.TextMuted)
+			ui.Text(c, T("请先打开集合。")).TextColor(t.TextMuted)
 			return
 		}
-		ui.Text(c, "字段映射").Bold().FontSize(16)
-		ui.Text(c, "项目级字段字典：字段路径（如 data.list[].id）→ 类型与说明，写入 field_mappings.yml 并随集合同步。").
+		ui.Text(c, T("字段映射")).Bold().FontSize(16)
+		ui.Text(c, T("项目级字段字典：字段路径（如 data.list[].id）→ 类型与说明，写入 field_mappings.yml 并随集合同步。")).
 			FontSize(11).TextColor(t.TextMuted)
 
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Textf(c, "共 %d 条", len(a.fieldMapDraft)).FontSize(11).TextColor(t.TextMuted).Grow(1)
-			if ui.Button(c, "+ 新增").Label("新增字段映射").Clicked() {
+			ui.Textf(c, T("共 %d 条"), len(a.fieldMapDraft)).FontSize(11).TextColor(t.TextMuted).Grow(1)
+			if ui.Button(c, T("+ 新增")).Label(T("新增字段映射")).Clicked() {
 				a.fieldMapDraft = append(a.fieldMapDraft, fieldMapping{UID: newPackageUID("field")})
 			}
-			if ui.Button(c, "重新读取").Label("重新读取字段映射").Clicked() {
+			if ui.Button(c, T("重新读取")).Label(T("重新读取字段映射")).Clicked() {
 				items, err := loadFieldMappings(col.Dir)
 				if err != nil {
 					a.setStatus(err.Error(), true)
@@ -40,25 +41,25 @@ func (a *app) fieldMapDialog(c *ui.Context) {
 		})
 
 		ui.Row(c).Gap(8).Padding(0, 2).Children(func() {
-			ui.Text(c, "字段路径").Width(240).FontSize(10.5).TextColor(t.TextMuted)
-			ui.Text(c, "类型").Width(100).FontSize(10.5).TextColor(t.TextMuted)
-			ui.Text(c, "说明").Grow(1).FontSize(10.5).TextColor(t.TextMuted)
+			ui.Text(c, T("字段路径")).Width(240).FontSize(10.5).TextColor(t.TextMuted)
+			ui.Text(c, T("类型")).Width(100).FontSize(10.5).TextColor(t.TextMuted)
+			ui.Text(c, T("说明")).Grow(1).FontSize(10.5).TextColor(t.TextMuted)
 		})
 		ui.Scroll(c).MinHeight(160).MaxHeight(300).Border(1, t.Border).Padding(6).Children(func() {
 			if len(a.fieldMapDraft) == 0 {
-				ui.Text(c, "还没有字段映射。点「+ 新增」添加第一条，或从请求字段一键导入。").FontSize(11).TextColor(t.TextMuted)
+				ui.Text(c, T("还没有字段映射。点「+ 新增」添加第一条，或从请求字段一键导入。")).FontSize(11).TextColor(t.TextMuted)
 			}
 			for i := range a.fieldMapDraft {
 				i := i
 				row := &a.fieldMapDraft[i]
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.TextInput(c, &row.Field).Placeholder("data.list[].id").Width(240).
-						Label(fmt.Sprintf("字段路径 %d", i+1))
+						Label(fmt.Sprintf(T("字段路径 %d"), i+1))
 					ui.TextInput(c, &row.Type).Placeholder("string").Width(100).
-						Label(fmt.Sprintf("字段类型 %d", i+1))
-					ui.TextInput(c, &row.Description).Placeholder("说明").Grow(1).
-						Label(fmt.Sprintf("字段说明 %d", i+1))
-					if iconbutton.Button(c, iconClose, fmt.Sprintf("删除字段映射 %d", i+1)).Clicked() {
+						Label(fmt.Sprintf(T("字段类型 %d"), i+1))
+					ui.TextInput(c, &row.Description).Placeholder(T("说明")).Grow(1).
+						Label(fmt.Sprintf(T("字段说明 %d"), i+1))
+					if iconbutton.Button(c, iconClose, fmt.Sprintf(T("删除字段映射 %d"), i+1)).Clicked() {
 						a.fieldMapDraft = deleteFieldMapping(a.fieldMapDraft, row.UID)
 					}
 				})
@@ -66,19 +67,19 @@ func (a *app) fieldMapDialog(c *ui.Context) {
 		})
 
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, "从当前请求导入").Label("从当前请求字段导入").Clicked() {
+			if ui.Button(c, T("从当前请求导入")).Label(T("从当前请求字段导入")).Clicked() {
 				a.importFieldMappingsFromTab()
 			}
 			ui.Spacer(c).Grow(1)
-			if ui.Button(c, "取消").Label("取消字段映射").Clicked() {
+			if ui.Button(c, T("取消")).Label(T("取消字段映射")).Clicked() {
 				a.fieldMapOpen = false
 			}
-			if ui.PrimaryButton(c, "保存").Label("保存字段映射").Clicked() {
+			if ui.PrimaryButton(c, T("保存")).Label(T("保存字段映射")).Clicked() {
 				if err := a.saveFieldMapDraft(); err != nil {
 					a.setStatus(err.Error(), true)
 				} else {
 					a.fieldMapOpen = false
-					a.setStatus(fmt.Sprintf("已保存 %d 条字段映射", len(a.fieldMapDraft)), false)
+					a.setStatus(fmt.Sprintf(T("已保存 %d 条字段映射"), len(a.fieldMapDraft)), false)
 				}
 			}
 		})
@@ -89,7 +90,7 @@ func (a *app) fieldMapDialog(c *ui.Context) {
 func (a *app) openFieldMap() {
 	col := a.currentCollection()
 	if col == nil {
-		a.setStatus("请先打开集合", true)
+		a.setStatus(T("请先打开集合"), true)
 		return
 	}
 	items, err := loadFieldMappings(col.Dir)
@@ -107,7 +108,7 @@ func (a *app) openFieldMap() {
 func (a *app) saveFieldMapDraft() error {
 	col := a.currentCollection()
 	if col == nil {
-		return fmt.Errorf("请先打开集合")
+		return errors.New(T("请先打开集合"))
 	}
 	seen := map[string]bool{}
 	clean := make([]fieldMapping, 0, len(a.fieldMapDraft))
@@ -119,10 +120,10 @@ func (a *app) saveFieldMapDraft() error {
 			continue // an untouched new row is not an error
 		}
 		if err := validateFieldMapping(fm); err != nil {
-			return fmt.Errorf("第 %d 行：%w", i+1, err)
+			return fmt.Errorf(T("第 %d 行：%w"), i+1, err)
 		}
 		if seen[fm.Field] {
-			return fmt.Errorf("字段路径重复：%s", fm.Field)
+			return fmt.Errorf(T("字段路径重复：%s"), fm.Field)
 		}
 		seen[fm.Field] = true
 		if fm.UID == "" {
@@ -143,7 +144,7 @@ func (a *app) saveFieldMapDraft() error {
 func (a *app) importFieldMappingsFromTab() {
 	tb := a.activeTab()
 	if tb == nil || tb.Req == nil {
-		a.setStatus("当前没有打开的请求", true)
+		a.setStatus(T("当前没有打开的请求"), true)
 		return
 	}
 	existing := map[string]bool{}
@@ -162,8 +163,8 @@ func (a *app) importFieldMappingsFromTab() {
 		added++
 	}
 	if added == 0 {
-		a.setStatus("请求字段已在字典中，或请求没有字段表", false)
+		a.setStatus(T("请求字段已在字典中，或请求没有字段表"), false)
 		return
 	}
-	a.setStatus(fmt.Sprintf("已导入 %d 条字段（未保存）", added), false)
+	a.setStatus(fmt.Sprintf(T("已导入 %d 条字段（未保存）"), added), false)
 }

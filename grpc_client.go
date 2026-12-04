@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"sort"
@@ -16,7 +17,7 @@ import (
 func (a *app) sendGRPC(ctx context.Context, r *Request, env *environment) *result {
 	res := &result{URL: r.Name, Method: "GRPC", At: time.Now()}
 	if r.GRPC == nil {
-		res.Err = fmt.Errorf("gRPC 配置为空")
+		res.Err = errors.New(T("gRPC 配置为空"))
 		return res
 	}
 	root := r.Root
@@ -28,7 +29,7 @@ func (a *app) sendGRPC(ctx context.Context, r *Request, env *environment) *resul
 	resolveText := func(s string) (string, error) {
 		out, missing := resolve(s, env, r.Vars)
 		if len(missing) > 0 {
-			return "", fmt.Errorf("缺少变量：%s", strings.Join(missing, ", "))
+			return "", fmt.Errorf(T("缺少变量：%s"), strings.Join(missing, ", "))
 		}
 		return out, nil
 	}
@@ -38,7 +39,7 @@ func (a *app) sendGRPC(ctx context.Context, r *Request, env *environment) *resul
 		return res
 	}
 	if strings.TrimSpace(target) == "" {
-		res.Err = fmt.Errorf("gRPC 地址为空")
+		res.Err = errors.New(T("gRPC 地址为空"))
 		return res
 	}
 	protoPath := r.GRPC.Proto
@@ -185,13 +186,13 @@ func grpcurlCommand(r *Request) string {
 // is reported where the user can fix it.
 func (a *app) loadGRPCMethods(r *Request) {
 	if r == nil || r.GRPC == nil {
-		a.setStatus("当前不是 gRPC 请求", true)
+		a.setStatus(T("当前不是 gRPC 请求"), true)
 		return
 	}
 	root := r.Root
 	protoPath := absAgainst(root, r.GRPC.Proto)
 	if protoPath == "" {
-		a.setStatus("请先填写 proto 路径", true)
+		a.setStatus(T("请先填写 proto 路径"), true)
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -199,11 +200,11 @@ func (a *app) loadGRPCMethods(r *Request) {
 	l, err := grpcx.Load(ctx, protoPath, r.GRPC.Imports)
 	if err != nil {
 		a.grpcMethods = nil
-		a.grpcSchemaMsg = "编译 proto 失败：" + err.Error()
+		a.grpcSchemaMsg = T("编译 proto 失败：") + err.Error()
 		a.setStatus(a.grpcSchemaMsg, true)
 		return
 	}
 	a.grpcMethods = l.MethodNames()
-	a.grpcSchemaMsg = fmt.Sprintf("共 %d 个方法", len(a.grpcMethods))
+	a.grpcSchemaMsg = fmt.Sprintf(T("共 %d 个方法"), len(a.grpcMethods))
 	a.setStatus(a.grpcSchemaMsg, false)
 }

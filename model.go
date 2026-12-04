@@ -121,10 +121,13 @@ type Request struct {
 	InsecureSSL     bool
 	FollowRedirects *bool
 	MaxRedirects    int
-	EncodeURL       *bool
-	Examples        []responseExample
-	Mock            *mockRule
-	Extract         []ExtractRule
+	// ReadOnly requests come from a share link: they can be sent and copied as
+	// cURL, but never edited, saved or recorded in history.
+	ReadOnly  bool
+	EncodeURL *bool
+	Examples  []responseExample
+	Mock      *mockRule
+	Extract   []ExtractRule
 	// RespDoc is the response-side documentation (type/sample/content type)
 	// stored in the file's top-level respdoc block, shared with the desktop
 	// client so both read the same bytes.
@@ -151,6 +154,9 @@ type mdDoc struct {
 	Content  string // body without frontmatter
 	Seq      int
 	DiskHash string
+	// ReadOnly documents come from a share link; the editor opens them as
+	// preview only.
+	ReadOnly bool
 }
 
 // folder holds requests, documents and subfolders of a collection.
@@ -201,6 +207,12 @@ type collection struct {
 	// VersionWarning is set when the file needs a newer build.
 	Version        string
 	VersionWarning string
+	// ReadOnly marks a collection that exists only in memory: the read-only
+	// share view. Nothing may write it to disk or push it to a sync server.
+	ReadOnly bool
+	// ShareURL is the link a read-only collection came from, shown in its badge
+	// and used by "refresh".
+	ShareURL string
 }
 
 // result is the outcome of one send, kept for the response pane and history.
@@ -371,7 +383,7 @@ func (c *environment) remove(name string) {
 
 func (r *result) summary() string {
 	if r.Err != nil {
-		return "请求失败"
+		return T("请求失败")
 	}
 	return fmt.Sprintf("%d %s · %d ms · %s", r.Status, r.StatusText, r.Duration.Milliseconds(), formatBytes(r.Size))
 }

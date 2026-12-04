@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -14,11 +15,11 @@ import (
 func formatJSON(src string) (string, error) {
 	trimmed := strings.TrimSpace(src)
 	if trimmed == "" {
-		return "", fmt.Errorf("内容为空，没有可格式化的 JSON")
+		return "", errors.New(T("内容为空，没有可格式化的 JSON"))
 	}
 	var buf bytes.Buffer
 	if err := json.Indent(&buf, []byte(trimmed), "", "  "); err != nil {
-		return "", fmt.Errorf("JSON 解析失败：%w", err)
+		return "", fmt.Errorf(T("JSON 解析失败：%w"), err)
 	}
 	return buf.String(), nil
 }
@@ -28,7 +29,7 @@ func formatJSON(src string) (string, error) {
 func formatXML(src string) (string, error) {
 	trimmed := strings.TrimSpace(src)
 	if trimmed == "" {
-		return "", fmt.Errorf("内容为空，没有可格式化的 XML")
+		return "", errors.New(T("内容为空，没有可格式化的 XML"))
 	}
 	dec := xml.NewDecoder(strings.NewReader(trimmed))
 	var buf bytes.Buffer
@@ -41,22 +42,22 @@ func formatXML(src string) (string, error) {
 			break
 		}
 		if err != nil {
-			return "", fmt.Errorf("XML 解析失败：%w", err)
+			return "", fmt.Errorf(T("XML 解析失败：%w"), err)
 		}
 		if _, ok := tok.(xml.StartElement); ok {
 			elements++
 		}
 		if err := enc.EncodeToken(tok); err != nil {
-			return "", fmt.Errorf("XML 解析失败：%w", err)
+			return "", fmt.Errorf(T("XML 解析失败：%w"), err)
 		}
 	}
 	// A document without any element is plain text, not XML; refusing it keeps
 	// the "非法内容提示" promise for arbitrary bodies.
 	if elements == 0 {
-		return "", fmt.Errorf("内容不是 XML：没有找到任何元素")
+		return "", errors.New(T("内容不是 XML：没有找到任何元素"))
 	}
 	if err := enc.Flush(); err != nil {
-		return "", fmt.Errorf("XML 解析失败：%w", err)
+		return "", fmt.Errorf(T("XML 解析失败：%w"), err)
 	}
 	return buf.String(), nil
 }
