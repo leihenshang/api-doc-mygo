@@ -23,7 +23,7 @@ func TestIconButtonsRender(t *testing.T) {
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])
 	tt := ui.NewTester(a.view, 1120, 760)
-	for _, label := range []string{"切换集合", "环境设置", "设置", "更多", "手动输入集合路径", "关闭 临时请求"} {
+	for _, label := range []string{"切换集合", "环境设置", "设置", "请求更多", "手动输入集合路径", "关闭 临时请求"} {
 		if _, ok := tt.Find(label); !ok {
 			t.Errorf("icon button %q not found: %q", label, tt.Texts())
 		}

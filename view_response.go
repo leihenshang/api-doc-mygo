@@ -195,17 +195,17 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			}
 			ui.Text(c, body).Font("monospace").FontSize(12).Selectable()
 		case 1:
-			kvTable(c, res.Headers)
+			kvReadOnlyTable(c, res.Headers)
 			// gRPC splits metadata into headers (sent before the body) and
 			// trailers (sent at the end); showing both is what makes a failed
 			// call diagnosable, since servers put the reason in trailers.
 			if len(res.RespHeaders) > 0 {
 				ui.Text(c, T("gRPC 响应头")).FontSize(11).Bold().PaddingY(4)
-				kvTable(c, res.RespHeaders)
+				kvReadOnlyTable(c, res.RespHeaders)
 			}
 			if len(res.Trailers) > 0 {
 				ui.Text(c, "gRPC Trailer").FontSize(11).Bold().PaddingY(4)
-				kvTable(c, res.Trailers)
+				kvReadOnlyTable(c, res.Trailers)
 			}
 		case 2:
 			ui.Column(c).Gap(6).Children(func() {
@@ -227,7 +227,9 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 	})
 }
 
-func kvTable(c *ui.Context, rows []KV) {
+// kvReadOnlyTable lists headers as name/value pairs. It is the read-only
+// counterpart of the request page's kvTable, which edits them.
+func kvReadOnlyTable(c *ui.Context, rows []KV) {
 	t := c.Theme()
 	ui.Column(c).Gap(2).Children(func() {
 		if len(rows) == 0 {

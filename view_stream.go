@@ -48,15 +48,15 @@ func (a *app) streamRequestPane(c *ui.Context, tab *tab) {
 	ui.Scroll(c).Grow(1).Padding(6, 2).Children(func() {
 		ui.Column(c).Gap(8).Children(func() {
 			ui.Text(c, T("URL 参数")).Bold().FontSize(12)
-			kvEditor(c, "stream-query", &tab.Req.Params, tab, true)
+			kvTable(c, tab, &tab.Req.Params, kvTableOpts{key: "stream-query", withDesc: true})
 			ui.Text(c, T("请求头")).Bold().FontSize(12)
-			kvEditor(c, "stream-header", &tab.Req.Headers, tab, true)
+			kvTable(c, tab, &tab.Req.Headers, kvTableOpts{key: "stream-header", withDesc: true})
 			if kind == "websocket" {
 				ui.Text(c, T("连接后发送的消息")).Bold().FontSize(12)
 				ui.TextArea(c, &tab.Req.BodyRaw).Placeholder("hello").Height(80).Font("monospace").Label(T("WebSocket 发送消息"))
 			}
 			ui.Text(c, T("请求变量")).Bold().FontSize(12)
-			kvEditor(c, "stream-var", &tab.Req.Vars, tab, false)
+			kvTable(c, tab, &tab.Req.Vars, kvTableOpts{key: "stream-var"})
 			if kind == "websocket" {
 				ui.Text(c, T("连接建立后自动发送上面的消息，随后显示收到的每条消息。")).FontSize(11).TextColor(t.TextMuted)
 			} else {

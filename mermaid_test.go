@@ -39,8 +39,8 @@ func TestDocTabRendersMermaid(t *testing.T) {
 	}
 }
 
-// The request editor's 文档 segment switches between source and a Markdown
-// preview backed by the same Mermaid hook.
+// The request editor's 文档 segment renders the Markdown, with 编辑 switching to
+// the source; both share the Mermaid hook a document tab uses.
 func TestRequestDocsPreviewMermaid(t *testing.T) {
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])
@@ -49,21 +49,29 @@ func TestRequestDocsPreviewMermaid(t *testing.T) {
 	tb.Req.Docs = "```mermaid\nsequenceDiagram\n A->>B: 请求\n B-->>A: 响应\n```\n"
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
-	if err := tt.Click("预览"); err != nil {
-		t.Fatalf("click docs preview: %v", err)
-	}
-	tt.Frame()
-	if tb.DocsMode != 1 {
-		t.Fatalf("docs mode = %d, want preview", tb.DocsMode)
+	// The segment renders by default: the source is the exception, not the rule.
+	if tb.DocsMode != 0 {
+		t.Fatalf("docs mode = %d, want rendered", tb.DocsMode)
 	}
 	if !tt.HasText("Mermaid 时序图（2 个参与者，2 条消息）") {
-		t.Fatalf("request docs preview has no diagram: %q", tt.Texts())
+		t.Fatalf("request docs has no diagram: %q", tt.Texts())
 	}
 	if err := tt.Click("编辑"); err != nil {
 		t.Fatalf("click docs edit: %v", err)
 	}
+	tt.Frame()
+	if tb.DocsMode != 1 {
+		t.Fatalf("docs mode = %d, want source", tb.DocsMode)
+	}
+	if err := tt.Click("完成"); err != nil {
+		t.Fatalf("click docs done: %v", err)
+	}
+	tt.Frame()
 	if tb.DocsMode != 0 {
-		t.Fatalf("docs mode = %d, want edit", tb.DocsMode)
+		t.Fatalf("docs mode = %d, want rendered", tb.DocsMode)
+	}
+	if !tt.HasText("Mermaid 时序图（2 个参与者，2 条消息）") {
+		t.Fatalf("request docs preview has no diagram after editing: %q", tt.Texts())
 	}
 }
 

@@ -312,7 +312,7 @@ func TestViewOpensDialogsAndTabs(t *testing.T) {
 	if err := tt.ChooseMenuItem("管理环境…"); err != nil {
 		t.Fatalf("choose env dialog: %v", err)
 	}
-	if !tt.HasText("环境与变量") {
+	if !tt.HasText("环境变量") {
 		t.Errorf("env dialog missing: %q", tt.Texts())
 	}
 
@@ -418,17 +418,20 @@ func TestViewSectionsAndEnvEdit(t *testing.T) {
 	if err := tt.ChooseMenuItem("管理环境…"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("新变量名"); err != nil {
+	// The table edits in place: "添加变量" appends a blank row, and its name and
+	// value cells take the typing. There is no separate name/value pair of
+	// fields any more.
+	if err := tt.Click("添加变量"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("环境变量名 3"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("baseUrl")
-	if err := tt.Click("新变量值"); err != nil {
+	if err := tt.Click("环境变量值 3"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("http://localhost")
-	if err := tt.Click("添加环境变量"); err != nil {
-		t.Fatal(err)
-	}
 	if v, ok := a.currentEnv().value("baseUrl"); !ok || v != "http://localhost" {
 		t.Errorf("env var after edit = %q %v", v, ok)
 	}

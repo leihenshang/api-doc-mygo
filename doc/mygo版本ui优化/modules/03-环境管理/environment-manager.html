@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>环境管理 · MyGo 风格布局原型</title>
+<style>
+:root{
+  /* MyGo 设计 token（与 settings-page.html 同一套，便于后续映射） */
+  --brand:#2563eb; --brand-hover:#1d4ed8; --brand-soft:#eff6ff; --brand-line:#bfdbfe;
+  --ink:#1f2329; --ink-2:#4b5563; --ink-3:#8a9099;
+  --line:#e6e8eb; --line-2:#d8dbe0;
+  --bg:#eceef2; --panel:#ffffff; --soft:#f7f8fa; --soft-2:#f2f4f7;
+  --danger:#d92d20; --ok:#0f9d6e;
+  --r:10px; --r-sm:7px;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:var(--sans);font-size:12.5px;color:var(--ink);
+  display:flex;align-items:center;justify-content:center;padding:24px;-webkit-font-smoothing:antialiased}
+button,input{font-family:inherit;font-size:inherit;color:inherit}
+button{cursor:pointer}
+
+/* 窗口：模拟 MyGo 模态框 */
+.win{width:900px;height:442px;background:var(--panel);border:1px solid var(--line-2);
+  border-radius:12px;box-shadow:0 12px 32px rgba(20,24,32,.14);display:flex;flex-direction:column;overflow:hidden}
+
+.hdr{height:48px;flex:none;display:flex;align-items:center;padding:0 18px;border-bottom:1px solid var(--line)}
+.hdr h1{margin:0;font-size:14.5px;font-weight:600}
+.hdr .x{margin-left:auto;width:26px;height:26px;border:0;background:transparent;border-radius:6px;
+  color:var(--ink-3);display:grid;place-items:center;font-size:14px;line-height:1}
+.hdr .x:hover{background:var(--soft);color:var(--ink)}
+
+.bodyd{flex:1;display:flex;min-height:0}
+
+/* 左：环境列表 */
+.envlist{width:196px;flex:none;border-right:1px solid var(--line);padding:10px 8px;
+  display:flex;flex-direction:column;gap:2px;overflow-y:auto;background:var(--panel)}
+.env{display:flex;align-items:center;gap:6px;height:34px;padding:0 8px;border:0;background:transparent;
+  border-radius:var(--r-sm);text-align:left;color:var(--ink-2);min-width:0}
+.env:hover{background:var(--soft)}
+.env.active{background:var(--brand-soft);color:var(--brand);font-weight:600}
+.env .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.env .del{width:20px;height:20px;flex:none;border:0;background:transparent;border-radius:5px;
+  color:var(--ink-3);opacity:.55;display:grid;place-items:center;font-size:12px;line-height:1}
+.env:hover .del,.env.active .del{opacity:.85}
+.env .del:hover{background:rgba(217,45,32,.1);color:var(--danger);opacity:1}
+.env-new{margin-top:6px;height:32px;border:1px dashed var(--line-2);background:transparent;
+  border-radius:var(--r-sm);color:var(--ink-2);display:flex;align-items:center;justify-content:center;gap:5px;font-size:12px}
+.env-new:hover{border-color:var(--brand);color:var(--brand);background:var(--brand-soft)}
+.env-new input{width:100%;height:26px;border:1px solid var(--brand);border-radius:5px;padding:0 6px;outline:0}
+
+/* 右：变量编辑 */
+.pane{flex:1;min-width:0;padding:14px 18px;display:flex;flex-direction:column;gap:10px;overflow-y:auto}
+.name-row{display:flex;align-items:center;gap:10px}
+.name-row label{font-size:11px;color:var(--ink-3);flex:none}
+.inp{height:30px;border:1px solid var(--line-2);border-radius:var(--r-sm);padding:0 9px;
+  background:var(--panel);outline:0;font-size:12px}
+.inp:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.name-row .inp{width:280px}
+
+.hint{margin:0;font-size:11px;color:var(--ink-3);line-height:1.5}
+.hint code{font-size:10.5px;background:var(--soft-2);padding:1px 5px;border-radius:4px;color:var(--ink-2)}
+
+/* 变量表格：外框 + 表头 + 行 */
+.vars{border:1px solid var(--line-2);border-radius:var(--r);overflow:hidden;background:var(--panel)}
+.vars .hd,.vars .tr{display:flex;align-items:center;gap:8px;padding:0 10px}
+.vars .hd{height:30px;background:var(--soft);border-bottom:1px solid var(--line);
+  font-size:11px;color:var(--ink-3)}
+.vars .tr{height:34px;border-bottom:1px solid var(--line)}
+.vars .tr:last-child{border-bottom:0}
+.vars .tr:hover{background:var(--soft)}
+.c-en{width:46px;flex:none;display:flex;justify-content:center}
+.c-nm{width:180px;flex:none}
+.c-vl{flex:1;min-width:0}
+.c-sc{width:64px;flex:none;display:flex;justify-content:center}
+.c-x{width:24px;flex:none;display:flex;justify-content:center}
+/* 表格内输入框默认带轮廓：可编辑区域要一眼看出来，不能只在 hover 时才显形 */
+.vars .inp{width:100%;height:26px;border-color:var(--line-2);background:var(--panel);padding:0 6px}
+.vars .inp:hover{border-color:#c9cdd4}
+.vars .inp:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.vars .x{border:0;background:transparent;color:var(--ink-3);border-radius:5px;width:22px;height:22px;
+  display:grid;place-items:center;font-size:12px;line-height:1;opacity:0}
+.vars .tr:hover .x{opacity:.7}
+.vars .x:hover{background:rgba(217,45,32,.1);color:var(--danger);opacity:1}
+.empty{padding:14px 10px;text-align:center;color:var(--ink-3);font-size:11px}
+
+/* 勾选框 */
+.ck{width:15px;height:15px;border:1px solid var(--line-2);border-radius:4px;background:var(--panel);
+  display:grid;place-items:center;padding:0;flex:none}
+.ck.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.ck svg{width:9px;height:9px;display:none}
+.ck.on svg{display:block}
+
+.addvar{align-self:flex-start;border:0;background:transparent;color:var(--brand);font-size:12px;
+  padding:2px 4px;border-radius:5px;font-weight:500}
+.addvar:hover{background:var(--brand-soft)}
+
+/* 全局变量：只读镜像，弱化为一行，避免抢主区视觉 */
+.globals{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ink-3);
+  border-top:1px dashed var(--line);padding-top:9px;margin-top:2px}
+.globals b{font-weight:600;color:var(--ink-2);font-size:11px}
+.globals .mini{margin-left:auto;height:24px;padding:0 8px;border:1px solid var(--line-2);
+  background:var(--panel);border-radius:5px;font-size:11px;color:var(--ink-2)}
+.globals .mini:hover{background:var(--soft)}
+
+/* 底栏按钮 */
+.foot{flex:none;display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;
+  border-top:1px solid var(--line);background:var(--panel)}
+.btn{height:30px;padding:0 16px;border:1px solid var(--line-2);background:var(--panel);
+  border-radius:var(--r-sm);color:var(--ink-2);font-size:12px}
+.btn:hover{background:var(--soft)}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+.btn.pri:hover{background:var(--brand-hover)}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(12px);
+  background:#1f2329;color:#fff;font-size:12px;padding:8px 14px;border-radius:8px;opacity:0;
+  pointer-events:none;transition:.18s}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<div class="win" id="win">
+  <header class="hdr">
+    <h1>环境变量</h1>
+    <button class="x" id="closeBtn" title="关闭">✕</button>
+  </header>
+
+  <div class="bodyd">
+    <!-- 左：环境列表 -->
+    <aside class="envlist" id="envList"></aside>
+
+    <!-- 右：变量编辑 -->
+    <main class="pane">
+      <div class="name-row">
+        <label>环境名</label>
+        <input class="inp" id="envName" aria-label="环境名">
+      </div>
+
+      <p class="hint">敏感值的明文保存在 <code>environments/&lt;环境&gt;.secrets.yml</code>（已加入 <code>.gitignore</code>）</p>
+
+      <div class="vars">
+        <div class="hd">
+          <span class="c-en">启用</span>
+          <span class="c-nm">变量名</span>
+          <span class="c-vl">值</span>
+          <span class="c-sc">敏感值</span>
+          <span class="c-x"></span>
+        </div>
+        <div id="varRows"></div>
+      </div>
+
+      <button class="addvar" id="addVar">添加变量</button>
+
+      <div class="globals">
+        <b>全局变量</b>
+        <span>只读镜像 · 来自集合根目录 globals.yml，共 0 条；优先级低于环境与请求变量</span>
+        <button class="mini" id="refreshGlobals">刷新</button>
+      </div>
+    </main>
+  </div>
+
+  <footer class="foot">
+    <button class="btn" id="cancelBtn">取消</button>
+    <button class="btn pri" id="saveBtn">保存</button>
+  </footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ---------- 原型数据（字段对应 native: col.EnvOrder / env.Vars{Enabled,Name,Value,Secret}）----------
+var envs = [
+  {name:"10.0.0.70-服务器测试环境", vars:[{en:true,name:"clxone-ipam",value:"http://10.0.0.70:28083",secret:false}]},
+  {name:"10.0.0.71-预发布环境",     vars:[{en:true,name:"clxone-ipam",value:"http://10.0.0.71:28083",secret:false}]},
+  {name:"dev",                      vars:[{en:true,name:"host",value:"http://127.0.0.1:2027",secret:false},
+                                          {en:true,name:"token",value:"",secret:true}]}
+];
+var cur = 0;
+
+var $ = function(s){ return document.querySelector(s); };
+
+function toast(msg){
+  var t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(function(){ t.classList.remove("show"); }, 1600);
+}
+
+var CHECK = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 5.2 4 7.6 8.5 2.6"/></svg>';
+
+function renderEnvs(){
+  var box = $("#envList");
+  box.innerHTML = envs.map(function(e,i){
+    return '<div class="env ' + (i===cur?'active':'') + '" data-i="' + i + '" title="' + e.name + '">' +
+             '<span class="nm">' + e.name + '</span>' +
+             '<button class="del" data-del="' + i + '" title="删除环境">🗑</button>' +
+           '</div>';
+  }).join("") +
+  '<button class="env-new" id="newEnv">+ 新建环境</button>';
+}
+
+function renderVars(){
+  var env = envs[cur];
+  $("#envName").value = env.name;
+  var rows = env.vars.map(function(v,i){
+    return '<div class="tr" data-r="' + i + '">' +
+      '<span class="c-en"><button class="ck ' + (v.en?'on':'') + '" data-en="' + i + '" aria-label="启用">' + CHECK + '</button></span>' +
+      '<span class="c-nm"><input class="inp" data-f="name" data-i="' + i + '" value="' + v.name + '" aria-label="变量名"></span>' +
+      '<span class="c-vl"><input class="inp" data-f="value" data-i="' + i + '" value="' + v.value + '" placeholder="' + (v.secret?'（敏感值已隐藏）':'') + '" aria-label="值"></span>' +
+      '<span class="c-sc"><button class="ck ' + (v.secret?'on':'') + '" data-se="' + i + '" aria-label="敏感值">' + CHECK + '</button></span>' +
+      '<span class="c-x"><button class="x" data-x="' + i + '" title="删除变量">✕</button></span>' +
+    '</div>';
+  }).join("");
+  $("#varRows").innerHTML = rows || '<div class="empty">这个环境还没有变量</div>';
+}
+
+function redraw(){ renderEnvs(); renderVars(); }
+
+// ---------- 交互 ----------
+document.addEventListener("click", function(ev){
+  var el = ev.target.closest("[data-i],[data-del],[data-x],[data-en],[data-se],#newEnv");
+  if(!el) return;
+
+  if(el.id === "newEnv"){
+    var box = $("#envList");
+    if($("#newEnvInput")) return;
+    var inp = document.createElement("input");
+    inp.id = "newEnvInput"; inp.placeholder = "环境名，回车创建";
+    box.appendChild(inp); inp.focus();
+    inp.addEventListener("keydown", function(e){
+      if(e.key === "Enter"){
+        var nm = inp.value.trim();
+        if(!nm){ toast("环境名不能为空"); return; }
+        if(envs.some(function(x){return x.name===nm;})){ toast("环境已存在"); return; }
+        envs.push({name:nm, vars:[]}); cur = envs.length-1;
+        redraw(); toast("已新建环境 " + nm);
+      }
+      if(e.key === "Escape"){ redraw(); }
+    });
+    return;
+  }
+  if(el.dataset.del !== undefined){
+    var di = +el.dataset.del;
+    if(envs.length === 1){ toast("至少保留一个环境"); return; }
+    var nm2 = envs[di].name;
+    envs.splice(di,1);
+    if(cur >= envs.length) cur = envs.length-1;
+    redraw(); toast("已删除环境 " + nm2);
+    return;
+  }
+  if(el.dataset.i !== undefined && el.classList.contains("env")){
+    cur = +el.dataset.i; redraw(); return;
+  }
+  if(el.dataset.x !== undefined){
+    envs[cur].vars.splice(+el.dataset.x,1); renderVars(); toast("已删除变量"); return;
+  }
+  if(el.dataset.en !== undefined){
+    var v1 = envs[cur].vars[+el.dataset.en]; v1.en = !v1.en; renderVars(); return;
+  }
+  if(el.dataset.se !== undefined){
+    var v2 = envs[cur].vars[+el.dataset.se]; v2.secret = !v2.secret; renderVars();
+    return;
+  }
+});
+
+// 输入同步回数据（模拟 native 双向绑定）
+document.addEventListener("input", function(ev){
+  var t = ev.target;
+  if(t.id === "envName"){ envs[cur].name = t.value; renderEnvs(); return; }
+  if(t.dataset && t.dataset.f){
+    envs[cur].vars[+t.dataset.i][t.dataset.f] = t.value;
+  }
+});
+
+$("#addVar").addEventListener("click", function(){
+  envs[cur].vars.push({en:true,name:"",value:"",secret:false});
+  renderVars();
+  var last = $("#varRows").querySelector('.tr:last-child input[data-f="name"]');
+  if(last) last.focus();
+});
+
+$("#refreshGlobals").addEventListener("click", function(){ toast("已刷新全局变量（原型）"); });
+$("#saveBtn").addEventListener("click", function(){ toast("已保存环境 " + envs[cur].name); });
+$("#cancelBtn").addEventListener("click", function(){ toast("已取消（原型不关闭窗口）"); });
+$("#closeBtn").addEventListener("click", function(){ toast("已关闭（原型）"); });
+
+redraw();
+</script>
+</body>
+</html>

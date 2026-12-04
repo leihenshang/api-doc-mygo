@@ -199,12 +199,16 @@ func TestResponseSampleShownBeforeSending(t *testing.T) {
 	if !strings.Contains(joined, "这是随请求保存的响应样例") {
 		t.Errorf("sample hint missing: %q", joined)
 	}
-	// The type dropdown and its badge are part of the response pane.
-	if _, ok := tt.Find("响应类型"); !ok {
-		t.Errorf("response type select missing: %q", joined)
-	}
+	// The response pane shows the stored type as a badge; editing it lives in
+	// the request's 响应字段 segment, so there is one editable control, not two.
 	if !tt.HasText("JSON") {
 		t.Errorf("response type badge missing: %q", tt.Texts())
+	}
+	tb := a.activeTab()
+	tb.Section = 4
+	tt.Frame()
+	if _, ok := tt.Find("响应类型"); !ok {
+		t.Errorf("the 响应字段 segment should carry the editable response type: %q", tt.Texts())
 	}
 }
 

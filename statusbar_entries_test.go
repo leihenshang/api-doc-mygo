@@ -53,4 +53,3 @@ func TestStatusBarEntriesOpenTheirPanels(t *testing.T) {
 		}
 	}
 }
-
