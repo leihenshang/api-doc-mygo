@@ -25,7 +25,10 @@ type docCounts struct {
 	total, done, partial, todo, blocked int
 }
 
-func TestDocsConsistency(t *testing.T) {
+// parseTaskListCounts reads the module table and the total row of the task
+// list. Both the consistency gate and the prose gate start from these numbers.
+func parseTaskListCounts(t *testing.T) (map[string]docCounts, docCounts) {
+	t.Helper()
 	list, err := os.ReadFile(filepath.Join(docDir, "01-任务清单.md"))
 	if err != nil {
 		t.Fatalf("read task list: %v", err)
@@ -49,6 +52,11 @@ func TestDocsConsistency(t *testing.T) {
 	if !sawTotal {
 		t.Fatal("no 合计 row parsed from 01-任务清单.md")
 	}
+	return perModule, total
+}
+
+func TestDocsConsistency(t *testing.T) {
+	perModule, total := parseTaskListCounts(t)
 
 	var sum docCounts
 	for name, want := range perModule {
@@ -77,6 +85,78 @@ func TestDocsConsistency(t *testing.T) {
 	if sum != total {
 		t.Errorf("合计 row = %+v, module rows sum to %+v", total, sum)
 	}
+}
+
+// TestSuggestionSectionMatchesCounts keeps the prose honest. The tables can be
+// perfect while "当前建议" still says a finished task is pending — and that
+// paragraph is what a reader uses to decide whether to start work. The gate
+// only checks the claims the tables can contradict, not every sentence.
+func TestSuggestionSectionMatchesCounts(t *testing.T) {
+	perModule, total := parseTaskListCounts(t)
+	for _, name := range []string{"README.md", "01-任务清单.md"} {
+		section := suggestionSection(t, filepath.Join(docDir, name))
+
+		// "待做" and "部分完成" claim work is left; the tables must agree.
+		if strings.Contains(section, "待做") || strings.Contains(section, "部分完成") {
+			if total.partial+total.todo == 0 {
+				t.Errorf("%s 当前建议 says work is pending (待做/部分完成), but the tables have 0 部分完成 and 0 未开始",
+					name)
+			}
+		}
+		// "未做" and "阻塞" can also mean a blocked item, so blocked counts here.
+		if strings.Contains(section, "未做") || strings.Contains(section, "阻塞") {
+			if total.partial+total.todo+total.blocked == 0 {
+				t.Errorf("%s 当前建议 mentions 未做/阻塞, but the tables have nothing pending or blocked", name)
+			}
+		}
+		// "A–R 全部完成" is a claim about those modules only; W is excluded on
+		// purpose, which is why the sentence spells out the range.
+		if strings.Contains(section, "A–R 全部完成") || strings.Contains(section, "A-R 全部完成") {
+			var left docCounts
+			for _, mod := range []string{"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R"} {
+				c, ok := perModule[mod]
+				if !ok {
+					t.Errorf("%s: module %s is missing from the table", name, mod)
+					continue
+				}
+				left.partial += c.partial
+				left.todo += c.todo
+				left.blocked += c.blocked
+			}
+			if left.partial+left.todo+left.blocked > 0 {
+				t.Errorf("%s 当前建议 says A–R 全部完成, but those modules still have %d 部分完成 / %d 未开始 / %d 阻塞",
+					name, left.partial, left.todo, left.blocked)
+			}
+		}
+	}
+}
+
+// suggestionSection returns the body under the "当前建议" heading.
+func suggestionSection(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	var b strings.Builder
+	in := false
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, "## 当前建议") {
+			in = true
+			continue
+		}
+		if in && strings.HasPrefix(line, "## ") {
+			break
+		}
+		if in {
+			b.WriteString(line)
+			b.WriteByte('\n')
+		}
+	}
+	if b.Len() == 0 {
+		t.Fatalf("%s: no 当前建议 section", path)
+	}
+	return b.String()
 }
 
 // countModuleTasks counts the task table rows of one module file and their

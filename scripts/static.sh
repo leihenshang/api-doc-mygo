@@ -29,6 +29,9 @@ echo "==> i18n keys"
 go test -run 'TestNoMissingEnglishEntries|TestEnglishTableHasNoStaleKeys' -count=1 .
 
 echo "==> docs consistency"
-go test -run TestDocsConsistency -count=1 .
+# Tables, module headers, the total row, and the prose: the "当前建议" section
+# can claim work is pending while every table says done, and that paragraph is
+# what a reader trusts before starting.
+go test -run 'TestDocsConsistency|TestSuggestionSectionMatchesCounts' -count=1 .
 
 echo "==> static ok"

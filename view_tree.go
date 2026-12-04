@@ -451,6 +451,7 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 	item := tree.Item(&open)
 	row := a.treeRow(c, item, 0)
 	row.Label(T("集合行 ") + col.Name)
+	nameToggled := false
 	active := a.currentCollection() == col
 	entries := a.visibleEntries(col, nil)
 	switch {
@@ -468,13 +469,21 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 			a.rootGuide(c)
 		}
 		a.branchArrow(c, key, &open)
-		name := ui.Text(c, col.Name).FontSize(12.5).SingleLine().Tooltip(col.Name)
-		switch {
-		case active:
-			name.TextColor(t.Accent)
-		case len(a.collections) > 1:
-			name.TextColor(t.TextMuted)
+		nameBtn := ui.ButtonBase(c).Label(T("集合名称 ")+col.Name).Height(20).Padding(0, 2).Radius(0).Shrink(0)
+		if nameBtn.Clicked() {
+			nameToggled = true
+			open = !open
+			a.setBranchOpen(key, open)
 		}
+		nameBtn.Children(func() {
+			name := ui.Text(c, col.Name).FontSize(12.5).SingleLine().Tooltip(col.Name)
+			switch {
+			case active:
+				name.TextColor(t.Accent)
+			case len(a.collections) > 1:
+				name.TextColor(t.TextMuted)
+			}
+		})
 		if label, ro := syncBadge(col); label != "" {
 			syncBadgeChip(c, label, ro)
 		}
@@ -484,8 +493,9 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 	if row.Clicked() {
 		a.setActiveCollection(idx)
 		// Startup folds every root, so a click on the row is the natural way
-		// back in; the chevron still collapses.
-		if !open {
+		// back in; the chevron still collapses. A name click already toggled
+		// this branch, so do not let the parent row reopen it.
+		if !nameToggled && !open {
 			open = true
 			a.setBranchOpen(key, true)
 		}
@@ -522,6 +532,7 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 	item := tree.Item(&open)
 	row := a.treeRow(c, item, depth)
 	row.Label(T("分组行 ") + f.Name)
+	nameToggled := false
 	if row.Hovered() {
 		row.Background(t.SurfaceHover)
 	}
@@ -530,7 +541,15 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 	row.Children(func() {
 		a.guides(c, depth, last, ancestry, 26)
 		a.branchArrow(c, key, &open)
-		ui.Text(c, f.Name).FontSize(12.5).SingleLine().Tooltip(f.Name)
+		nameBtn := ui.ButtonBase(c).Label(T("分组名称 ")+f.Name).Height(20).Padding(0, 2).Radius(0).Shrink(0)
+		if nameBtn.Clicked() {
+			nameToggled = true
+			open = !open
+			a.setBranchOpen(key, open)
+		}
+		nameBtn.Children(func() {
+			ui.Text(c, f.Name).FontSize(12.5).SingleLine().Tooltip(f.Name)
+		})
 		ui.Spacer(c).Grow(1)
 		if row.Hovered() {
 			rowMoreButton(c, T("分组菜单 ")+f.Name, func(m *ui.Menu) { a.folderMenu(m, col, f) })
@@ -548,7 +567,7 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 	if from, ok := ui.Drop[treeDrag](row); ok {
 		a.moveTreeEntryTo(from, col, f.Path)
 	}
-	if row.Clicked() {
+	if row.Clicked() && !nameToggled {
 		open = !open
 		a.setBranchOpen(key, open)
 	}
