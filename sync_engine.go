@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -150,6 +151,9 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 		}
 	}
 	if push {
+		// Upload local images first: the document payloads must reference
+		// /doc-assets/<hash>, not a path that only exists on this machine.
+		a.syncDocAssetsForPush(context.Background(), cl, col, &rep)
 		if err := a.pushLocal(col, cl, &b, &rep); err != nil {
 			rep.Errors = append(rep.Errors, "推送失败："+err.Error())
 		}
@@ -217,6 +221,9 @@ func (a *app) pullChanges(col *collection, cl *syncing.Client, b *syncBinding, r
 		}
 	}
 	a.reloadCollectionQuiet(col)
+	// A pulled document may reference pictures this machine never saw; fetching
+	// them here is what makes the document readable offline afterwards.
+	a.syncDocAssetsForPull(context.Background(), cl, col, rep)
 	return nil
 }
 
@@ -245,6 +252,7 @@ func (a *app) pullSnapshot(col *collection, cl *syncing.Client, b *syncBinding, 
 		}
 	}
 	a.reloadCollectionQuiet(col)
+	a.syncDocAssetsForPull(context.Background(), cl, col, rep)
 	return nil
 }
 
@@ -257,6 +265,7 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 	}
 	var ops []syncing.Op
 	hashes := map[string]string{}
+	byUID := map[string]*Request{}
 	for _, r := range allRequests(col) {
 		if r.UID == "" {
 			r.UID = newPackageUID("request")
@@ -267,6 +276,7 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 		}
 		hash := syncRequestHash(r)
 		hashes[r.UID] = hash
+		byUID[r.UID] = r
 		if b.Pushed[r.UID] == hash {
 			continue
 		}
@@ -301,7 +311,15 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 			}
 		case "conflict":
 			rep.Conflicts++
-			rep.Errors = append(rep.Errors, "冲突："+uid+" "+(res.Reason))
+			// Keep the local edit before the next pull overwrites the file; the
+			// copy is per source so two sources cannot clobber each other's.
+			if r := byUID[uid]; r != nil {
+				if path, cerr := saveConflictCopy(col, r, b.ID); cerr == nil {
+					rep.Errors = append(rep.Errors, Tf("冲突：%s %s（本地副本 %s）", uid, res.Reason, path))
+					continue
+				}
+			}
+			rep.Errors = append(rep.Errors, T("冲突：")+uid+" "+(res.Reason))
 		case "rejected":
 			rep.Rejected++
 			rep.Errors = append(rep.Errors, "拒绝："+uid+" "+(res.Reason))
@@ -497,6 +515,7 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 	}
 	var ops []syncing.Op
 	hashes := map[string]string{}
+	byUID := map[string]*mdDoc{}
 	for _, d := range allDocs(col) {
 		if d.ID == "" || strings.Contains(d.ID, "/") || strings.HasSuffix(d.ID, ".md") {
 			// No frontmatter uid: the ID is a relative path. Sync addresses
@@ -507,6 +526,7 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 		hash := syncVarHash(d.ID, d.Content, strconv.Itoa(d.Seq), d.Name)
 		key := "doc:" + d.ID
 		hashes[key] = hash
+		byUID[d.ID] = d
 		if b.Pushed[key] == hash {
 			continue
 		}
@@ -538,7 +558,13 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 			}
 		case "conflict":
 			rep.Conflicts++
-			rep.Errors = append(rep.Errors, "文档冲突："+uid+" "+(res.Reason))
+			if d := byUID[uid]; d != nil {
+				if path, cerr := saveDocConflictCopy(col, d, b.ID); cerr == nil {
+					rep.Errors = append(rep.Errors, Tf("文档冲突：%s %s（本地副本 %s）", uid, res.Reason, path))
+					continue
+				}
+			}
+			rep.Errors = append(rep.Errors, T("文档冲突：")+uid+" "+(res.Reason))
 		case "rejected":
 			rep.Rejected++
 			rep.Errors = append(rep.Errors, "文档被拒绝："+uid+" "+(res.Reason))

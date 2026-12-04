@@ -1,11 +1,12 @@
 // Package syncing is the mygo verification build's minimal, protocol-faithful
 // sync implementation: it speaks the same wire contract as the desktop client
 // and the server (share/syncapi) and applies changes to the same collection
-// layout, but leaves out the client's conflict-copy and asset pipelines.
+// layout, including conflict copies and the document-asset pipeline.
 package syncing
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -286,4 +287,54 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
+}
+
+// DownloadAsset fetches a stored file by its content hash
+// (GET /api/file/:hash) and returns the bytes plus the extension to store them
+// under. The extension is inferred from the response content type, because the
+// server answers the bytes without the original name.
+func (c *Client) DownloadAsset(ctx context.Context, hash string) ([]byte, string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/api/file/"+url.PathEscape(hash), nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	hc := c.HTTP
+	if hc == nil {
+		hc = &http.Client{Timeout: 60 * time.Second}
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, "", fmt.Errorf("下载文件失败: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("下载文件失败: HTTP %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	if err != nil {
+		return nil, "", err
+	}
+	return data, assetExtForType(resp.Header.Get("Content-Type")), nil
+}
+
+// assetExtForType maps the stored content type back to an extension. An unknown
+// type keeps no extension, which the loader also accepts.
+func assetExtForType(ct string) string {
+	ct = strings.ToLower(strings.TrimSpace(strings.SplitN(ct, ";", 2)[0]))
+	switch ct {
+	case "image/png":
+		return ".png"
+	case "image/jpeg":
+		return ".jpg"
+	case "image/gif":
+		return ".gif"
+	case "image/webp":
+		return ".webp"
+	case "image/svg+xml":
+		return ".svg"
+	case "image/bmp":
+		return ".bmp"
+	}
+	return ""
 }

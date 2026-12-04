@@ -106,6 +106,10 @@ type mdEditor struct {
 	splitPercent float32
 	onLayout     func(mode int, split float32)
 	onImage      func([]byte) (string, error)
+	// loadImage resolves a Markdown image reference to bytes for the preview.
+	// Documents keep `/doc-assets/<hash>` and relative `./assets/…` references;
+	// both must read from the collection so a preview works offline.
+	loadImage func(string) (ui.ImageSource, error)
 }
 
 // mdDefaultMode is the view a document opens in. It follows settings.json
@@ -133,9 +137,18 @@ func newMDEditor(src string) *mdEditor {
 	// falls back to the highlighted code block with an explanation. The same
 	// options serve the request-docs preview in view_request.go.
 	e.mdOpts = *mermaid.Options()
+	e.mdOpts.LoadImage = e.loadImage
 	e.reload(src)
 	e.mode, e.lastMode = mdDefaultMode, mdDefaultMode
 	return e
+}
+
+// setImageLoader points the preview at the collection's assets. It is set when
+// a document is opened, because the editor itself does not know which root the
+// document belongs to.
+func (e *mdEditor) setImageLoader(fn func(string) (ui.ImageSource, error)) {
+	e.loadImage = fn
+	e.mdOpts.LoadImage = fn
 }
 
 // reload 用一份新的 Markdown 源码重建三个视图，不保留历史。

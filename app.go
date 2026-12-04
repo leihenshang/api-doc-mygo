@@ -154,6 +154,7 @@ type app struct {
 	syncTokenDraft   string
 	syncProjectDraft string
 	syncModeDraft    string
+	syncAdding       bool // the bind form is adding a source, not rebinding the active one
 	syncBindMsg      string
 	syncPassphrase   string // in-memory passphrase for secret variables
 	syncIndexes      map[string]*syncindex.Index
@@ -366,6 +367,9 @@ func (a *app) openDoc(d *mdDoc) {
 	}
 	a.seq++
 	ed := newMDEditor(d.Content)
+	if col := a.currentCollection(); col != nil {
+		ed.setImageLoader(docImageLoader(col, d.Path))
+	}
 	var tb *tab
 	ed.onEdit = func() {
 		if tb != nil {
@@ -1927,6 +1931,9 @@ func (a *app) workspace(c *ui.Context) {
 		// Document tabs use the embedded MD editor across the whole workspace.
 		if tb.Md == nil {
 			tb.Md = newMDEditor(tb.Doc.Content)
+			if col := a.currentCollection(); col != nil {
+				tb.Md.setImageLoader(docImageLoader(col, tb.Doc.Path))
+			}
 		}
 		tb.Md.onSave = a.saveActiveDoc
 		tb.Md.onExport = a.exportDoc

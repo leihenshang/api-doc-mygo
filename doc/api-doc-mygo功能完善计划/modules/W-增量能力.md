@@ -2,7 +2,7 @@
 
 [← 任务清单](../01-任务清单.md) ｜ [文档首页](../README.md)
 
-> 共 36 项：已完成 33 ｜ 部分完成 0 ｜ 未开始 3
+> 共 36 项：已完成 35 ｜ 部分完成 0 ｜ 未开始 0 ｜ 阻塞 1
 >
 > 完成一项后，同时更新本表 `状态`/`证据`、`01-任务清单.md` 的汇总和 `08-进度记录.md`。
 
@@ -11,11 +11,11 @@
 | ID | 任务 | 状态 | 现状 | 优先级/依赖 | 实施方式 | 验收 | 证据 |
 |---|---|---|---|---|---|---|---|
 | W01 | 中英双语 i18n | 已完成 | `[已有]` 1308 条文案中英对照，中文原文即消息 id | P2 / A03/Q01 | `i18n.go` + `locale_en.go`：`T`/`Tf` 取词，缺项回退中文；设置「外观」加语言分段，写 `language`；`-lang` 覆盖；`static.sh` 跑缺 key/陈旧 key 检查 | 中英即时切换；无缺 key；弹窗/状态栏全覆盖 | `TestLanguageNormalization`/`TestTranslateSwitchesBothWays`/`TestNoMissingEnglishEntries`/`TestEnglishTableHasNoStaleKeys` |
-| W02 | 内置中文字体/子集 | 未开始 | `[缺]` 系统字体 | P2 / A07 | [MyGo] 嵌入 MyGo 可用字体/子集；`Theme.Font` 配置；安装包体积控制 | 生僻字回退；无方块；包体可接受 | — |
+| W02 | 内置中文字体/子集 | 阻塞 | `[缺]` 系统字体；**暂缓，后期填坑** | P2 / A07 | [MyGo] 嵌入 MyGo 可用字体/子集；`Theme.Font` 配置；安装包体积控制 | 生僻字回退；无方块；包体可接受 | 阻塞点：PDF 走 fpdf，只吃 TrueType `.ttf`（`.ttc`/CFF `.otf` 均不行）；内置子集需要字体裁剪工具链、字体授权确认与包体预算（子集通常 3–8 MB）。当前用 `pdfFont` 设置 + 系统字体探测（`findPDFFont`）覆盖 Linux/Windows/macOS 常见 `.ttf`，缺字体时明确报错。解除条件：选定可再分发字体、确认裁剪方案与体积上限 |
 | W03 | 索引搜索/跨根搜索 | 已完成 | `[已有]` 命令面板跨根匹配名称/URL/方法/路径 | P2 / W09 | `internal/index` 建 URL/方法/路径索引；命令面板/树搜索复用；防抖 | 跨根命中 URL；输入最新结果胜出 | `TestPaletteSearchesURLAcrossRoots`；`TestSearchAllMatchesURLAndMethod` |
 | W04 | 生成接口文档/下载 .md | 已完成 | `[已有]` 单请求与整集合生成，预览/复制/保存 | P1 / H03/E24 | 新 `view_docgen.go`：参数/体/字段/响应/示例章节；预览/编辑/复制/下载/覆盖/追加 | 生成内容与请求/响应字段一致 | `TestRequestDocMarkdown`/`TestCollectionDocGroupsByFolder`/`TestDocGenDialogWritesFile` |
 | W05 | 只读分享链接浏览 | 已完成 | `[已有]` `/api/share/:token` → 内存树，只读详情面板 | P2 / P01 | `share.go`：链接解析（`/api/share/`、`/#/share/`、`?token=`）、32 MB 上限、分组树/请求/文档映射；`view_share.go`：只读详情、复制 cURL/URL、发送不写历史、刷新/关闭；树根显示「只读分享」徽标 | 不落盘、不入同步；发送结果只读展示 | `TestParseShareLink`/`TestFetchShareAndMapTree`/`TestShareRootIsReadOnly`/`TestSendSharedSkipsHistory`/`TestCloseShareDropsRoot` |
-| W06 | 多同步源 | 未开始 | `[缺]` 单源 | P3 / P02/P03 | `.sync.json` 数组/多绑定；按源游标/冲突；UI 选择 | 两源切换不串；冲突副本独立 | — |
+| W06 | 多同步源 | 已完成 | `[已有]` 一个目录可绑多个项目，源间游标/哈希独立 | P3 / P02/P03 | `syncBinding` 增 `id`/`sources`/`activeSource`：顶层字段镜像活动源（桌面端仍可读），`sources` 存全部；`addSyncSource`/`switchSyncSource`/`removeSyncSource`；面板加源选择、添加、移除；冲突副本写 `.conflicts/<源短ID>/` | 两源切换不串；冲突副本独立 | `TestSyncBindingMultiSourceRoundTrip`/`TestSyncSwitchKeepsCursorsApart`/`TestSyncRemoveSource`/`TestSyncBindingReadsDesktopFile`/`TestConflictCopiesStayPerSource`/`TestSyncPanelShowsSources` |
 | W07 | PAT 加密 + OS keychain | 已完成 | `[已有]` `pat:v1:` 密文 + 本机 0600 密钥；旧明文自动迁移 | P2 / P04 | 新 `internal/patvault`；tokenEnc；keychain 优先、0600 回退；旧明文迁移 | 前端不回显；换机 TokenLocked | `internal/syncing/patvault.go`；`TestTokenLockedAcrossMachines`/`TestSyncBindSealsTokenAndPulls` |
 | W08 | 外部文件监听 | 已完成 | `[已有]` mygo 递归监听 + 300ms 防抖 + 内容哈希抑制自写 | P1 / A04 | [MyGo] fsnotify 递归；300ms 防抖；自写指纹 400ms 抑制 | 外部改动回填/冲突；不自写循环 | `TestWatchIgnore`/`TestExternalChangeIsNew`；`-no-watch` 可关 |
 | W09 | SQLite 索引/重建 | 已完成 | `[已有]` 索引含 path/name/url/method，事务重建 | P2 / A04 | 复用 P05 索引；增搜索字段；`RebuildIndex` | 1000 条可重建；搜索不读全树 | `TestSearchAllMatchesURLAndMethod`/`TestOldIndexMigratesSearchColumns`/`TestRebuildLookupAndSearch` |
@@ -35,7 +35,7 @@
 | W23 | 文档 seq/根 README | 已完成 | `[已有]` 根 README 为文档、子目录 README 排除、doc_seq 推送 | P2 / H01/P02 | 文档同层 seq；根 README 作为文档；子目录 README 仍排除；同步 `doc_seq` | 顺序同步；根 README 可打开 | `TestSubfolderReadmeExcludedRootReadmeKept`/`TestSyncPushesDocSeqAndDictionary` |
 | W24 | defaults/globals 同步 | 已完成 | `[已有]` defaults 只读镜像 + globals 最低优先级 | P2 / P10/P08 | 项目 defaults 只读镜像；全局变量 globals.yml；变量优先级 | 队友同步后默认头/变量生效 | `TestSyncPullsDefaultsDictionaryAndGlobals`/`TestGlobalVariableRanksBelowEnvironment` |
 | W25 | 字段字典同步 | 已完成 | `[已有]` `field_mappings.yml` 读写与推送 | P2 / P09 | 字段字典 UI；`field_mappings.yml`；同步 CRUD | 字段字典跨端一致 | `TestFieldMappingRoundTrip`/`TestSyncPullsDefaultsDictionaryAndGlobals` |
-| W26 | 文档资源离线映射 | 未开始 | `[缺]` | P3 / H06/P02 | 推送上传/拉取下载；`/doc-assets/<hash>`→本地 assets；改写引用 | 断网仍能看本地图片 | — |
+| W26 | 文档资源离线映射 | 已完成 | `[已有]` `/doc-assets/<hash>` 与相对路径都从本地 assets 解析 | P3 / H06/P02 | `doc_assets.go`：`docAssetPath`/`docImageLoader` 解析两种引用；拉取后 `downloadDocAssets` 补缺（`GET /api/file/<hash>`）；推送前 `uploadDocAssets` 上传并改写为 `/doc-assets/<hash>`，本地同步落 `assets/<hash>.<ext>`；编辑器预览接 `LoadImage` | 断网仍能看本地图片 | `TestDocAssetPathResolves`/`TestDocImageLoaderReadsLocalAssets`/`TestUploadDocAssetsRewritesAndCaches`/`TestDownloadDocAssetsFillsMissing`/`TestDocAssetHashesDeduplicates` |
 | W27 | PDF/HTML 内嵌图片导出 | 已完成 | `[已有]` HTML 单文件内联图片 + A4 PDF（嵌入中文字体） | P1 / K07/K08 | `pdf.go`：fpdf + 系统 TrueType 字体探测（可设置 `pdfFont`）、CJK 按字符折行、标题/列表/表格/代码块/引用/图片；导出面板加 PDF；`docHTMLDocument` 继续负责 HTML | PDF 可打开；HTML 离线图片在 | `TestExportPDFWritesReadableFile`/`TestWrapBreaksChineseByCharacter`/`TestWrapKeepsEnglishWords`/`TestInlinePlainDropsMarkers`；`pdftoppm` 人工复核 |
 | W28 | `clientctl init/list/send` | 已完成 | `[已有]` apidocctl 的 init/list/run/send | P2 / L07 | 新 cmd；init 初始化；list；send；退出码 | 三子命令可用；错误码正确 | `TestCmdInitAndSend`；`cmd/apidocctl` |
 | W29 | 单实例启动 | 已完成 | `[已有]` | P1 / A02 | [MyGo] `RequestSingleInstanceLock` + `OnSecondInstance`；第二次启动恢复并聚焦首实例 | 双开不产生两个实例 | Xvfb 双开：第二实例 6ms 退出，首实例存活 |

@@ -15,14 +15,14 @@ import (
 const docDir = "doc/api-doc-mygo功能完善计划"
 
 var (
-	moduleRowRE = regexp.MustCompile(`^\|\s*([A-Z]+)\s*\|.*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*[\d.]+%\s*\|\s*$`)
-	totalRowRE  = regexp.MustCompile(`^\|\s*\*\*合计\*\*\s*\|.*\|\s*\*\*(\d+)\*\*\s*\|\s*\*\*(\d+)\*\*\s*\|\s*\*\*(\d+)\*\*\s*\|\s*\*\*(\d+)\*\*\s*\|`)
+	moduleRowRE = regexp.MustCompile(`^\|\s*([A-Z]+)\s*\|.*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*[\d.]+%\s*\|\s*$`)
+	totalRowRE  = regexp.MustCompile(`^\|\s*\*\*合计\*\*\s*\|.*\|\s*\*\*(\d+)\*\*\s*\|\s*\*\*(\d+)\*\*\s*\|\s*\*\*(\d+)\*\*\s*\|\s*\*\*(\d+)\*\*\s*\|\s*\*\*(\d+)\*\*\s*\|`)
 	moduleHead  = regexp.MustCompile(`^>\s*共\s*(\d+)\s*项：已完成\s*(\d+)\s*｜\s*部分完成\s*(\d+)\s*｜\s*未开始\s*(\d+)`)
 	taskRowRE   = regexp.MustCompile(`^\|\s*([A-Z]\d+)\s*\|`)
 )
 
 type docCounts struct {
-	total, done, partial, todo int
+	total, done, partial, todo, blocked int
 }
 
 func TestDocsConsistency(t *testing.T) {
@@ -35,12 +35,12 @@ func TestDocsConsistency(t *testing.T) {
 	var sawTotal bool
 	for _, line := range strings.Split(string(list), "\n") {
 		if m := totalRowRE.FindStringSubmatch(line); m != nil {
-			total = docCounts{atoi(m[1]), atoi(m[2]), atoi(m[3]), atoi(m[4])}
+			total = docCounts{atoi(m[1]), atoi(m[2]), atoi(m[3]), atoi(m[4]), atoi(m[5])}
 			sawTotal = true
 			continue
 		}
 		if m := moduleRowRE.FindStringSubmatch(line); m != nil {
-			perModule[m[1]] = docCounts{atoi(m[2]), atoi(m[3]), atoi(m[4]), atoi(m[5])}
+			perModule[m[1]] = docCounts{atoi(m[2]), atoi(m[3]), atoi(m[4]), atoi(m[5]), atoi(m[6])}
 		}
 	}
 	if len(perModule) == 0 {
@@ -56,6 +56,7 @@ func TestDocsConsistency(t *testing.T) {
 		sum.done += want.done
 		sum.partial += want.partial
 		sum.todo += want.todo
+		sum.blocked += want.blocked
 		got := countModuleTasks(t, name)
 		if got.total != want.total {
 			t.Errorf("module %s: %d task rows, table says %d", name, got.total, want.total)
@@ -68,6 +69,9 @@ func TestDocsConsistency(t *testing.T) {
 		}
 		if got.todo != want.todo {
 			t.Errorf("module %s: %d 未开始 rows, table says %d", name, got.todo, want.todo)
+		}
+		if got.blocked != want.blocked {
+			t.Errorf("module %s: %d 阻塞 rows, table says %d", name, got.blocked, want.blocked)
 		}
 	}
 	if sum != total {
@@ -92,7 +96,7 @@ func countModuleTasks(t *testing.T, name string) docCounts {
 	headerChecked := false
 	for _, line := range strings.Split(string(data), "\n") {
 		if m := moduleHead.FindStringSubmatch(line); m != nil {
-			head := docCounts{atoi(m[1]), atoi(m[2]), atoi(m[3]), atoi(m[4])}
+			head := docCounts{total: atoi(m[1]), done: atoi(m[2]), partial: atoi(m[3]), todo: atoi(m[4])}
 			if head.total != 0 {
 				if headerChecked {
 					t.Errorf("%s: duplicate 共 N 项 header", name)
@@ -102,6 +106,11 @@ func countModuleTasks(t *testing.T, name string) docCounts {
 				// allowed, so only the total is compared here.
 				if head.total < head.done+head.partial+head.todo {
 					t.Errorf("%s: header total %d < done+partial+todo %d", name, head.total, head.done+head.partial+head.todo)
+				}
+				// 阻塞 is a real state, not an omission: it must be counted in
+				// the header too, or a blocked task would look like a missing one.
+				if got.blocked > 0 && !strings.Contains(line, "阻塞") {
+					t.Errorf("%s: %d blocked tasks but the header does not mention 阻塞", name, got.blocked)
 				}
 			}
 			continue
@@ -121,6 +130,8 @@ func countModuleTasks(t *testing.T, name string) docCounts {
 			got.partial++
 		case "未开始":
 			got.todo++
+		case "阻塞":
+			got.blocked++
 		}
 	}
 	if !headerChecked && got.total > 0 {
