@@ -14,7 +14,7 @@
 | G02 | 变量表 | 已完成 | `[已有]` 可编辑变量表 | P0 / G01 | 启用/名称/值/敏感/上下移/删除；敏感值默认打码 | 保存/重开一致 | `envDialog`；`TestEnvironmentCRUDAndSecretRoundTrip` |
 | G03 | 敏感值加密 | 已完成 | `[已有]` AES-256-GCM 敏感值 | P1 / A03 | `seal:v1:` 前缀；配置目录 0600 密钥；缺钥/错钥提示 | 密文可解；换机提示 | `internal/secretbox`；`TestSealRoundTripAndKeyMode`；`TestUnsealWithoutKey` |
 | G04 | 环境持久化/每根 | 已完成 | `[已有]` 每根环境写入 settings | P0 / A03/C17 | 每根选择写入 settings；重启恢复 | 切根/重启不丢 | `settings_test.go`；`remember` |
-| G05 | 请求级变量 | 已完成 | `[已有]` | P0 / E09 | 保留；覆盖环境 | 优先级正确 | 基线 |
+| G05 | 请求级变量 | 已完成 | `[已有]` | P0 / E09 | 保留；覆盖环境 | 优先级正确 | `TestResolveEnvAndRequestVars`/`TestSendRejectsEmptyAndMissingVars` |
 | G06 | 全局变量 | 已完成 | `[已有]` globals.yml 只读镜像 | P2 / P01 | 集合根 globals.yml 读取；底栏入口/环境弹窗只读展示 | 可查看；不可误写 | `TestGlobalsMirrorReadOnly` |
 | G07 | 变量解析 | 已完成 | `[已有]` 递归解析 + 循环检测 | P0 / A05 | 值内二次解析；缺变量点名；循环不递归 | 嵌套/循环/缺失用例 | `TestNestedVariablesAndCycle` |
 | G08 | 变量悬停 | 已完成 | `[已有]` 请求全段变量 chips | P1 / G07 | 扫描 URL/参数/头/请求体/认证/脚本/断言；值+来源+未定义 tooltip | 折行/超宽边界可用 | `TestVarChipsCollectsAllRequestSections` |

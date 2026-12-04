@@ -25,7 +25,7 @@
 | B13 | 无集合欢迎页 | 已完成 | `[已有]` `view_welcome.go` | P1 / B03 | 打开目录/使用示例/新建请求 | 无集合不闪退；可新建 | `TestWelcomeWithoutCollections` |
 | B14 | Modal 外壳 | 已完成 | `[已有]` `appModal` | P0 / — | 统一宽度/最大高度；保留 `ui.Modal` 焦点与 Esc | 800×520 下 footer 不被遮；Esc 关闭 | `TestModalFooterAndEscapeAtSmallWindow` |
 | B15 | 设置弹窗结构 | 已完成 | `[已有]` 左导航五分区 | P1 / Q01 | 左侧分区 + 右侧滚动表单；保存写 settings | 分区可切；修改持久化 | `TestSettingsSectionsSwitch` |
-| B16 | 缩放/主题 | 已完成 | `[已有]` zoom/theme | P1 / A03 | 保留 90–200；补 80/125；明暗令牌全套 | 80/100/125 下无溢出；明暗截图 | 基线 |
+| B16 | 缩放/主题 | 已完成 | `[已有]` zoom/theme | P1 / A03 | 保留 90–200；补 80/125；明暗令牌全套 | 80/100/125 下无溢出；明暗截图 | `TestToggleThemeState`/`TestSettingsZoomOption`/`TestSettingsThemeAndTitlebarMode`；`testdata/golden/*` 32 张明暗截图 |
 | B17 | 设计令牌/尺寸常量 | 已完成 | `[已有]` `ui_metrics.go` | P0 / — | 260/44/38/30/28/圆角常量 | 改一处全站生效；不再散写魔法数 | `ui_metrics.go` |
 | B18 | 空/加载/错误态 | 已完成 | `[已有]` `ui_states.go` | P1 / B17 | 统一空/加载/错误助手 | 无内容不空白；错误可复制 | `TestEmptyWorkspaceState` |
 | B19 | 焦点/键盘/无障碍 | 已完成 | `[已有]` Label、快捷键、Esc | P1 / Q09 | [MyGo] 按钮 Label；命令面板/发送快捷键；Esc 关闭 Modal | Tester 标签可点；键盘可完成主流程 | `TestKeyboardPaletteAndSendShortcuts`；`TestModalFooterAndEscapeAtSmallWindow` |

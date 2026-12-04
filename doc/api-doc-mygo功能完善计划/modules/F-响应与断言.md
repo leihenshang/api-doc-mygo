@@ -13,7 +13,7 @@
 | F01 | 状态/耗时/大小/HTTP/连接 | 已完成 | `[已有]` HTTP/TLS/host:port | P0 / A05 | 补 HTTP 版本、TLS、host:port；头部显示连接行 | HTTPS/明文显示正确 | `TestResponseConnectionAndTruncation` |
 | F02 | JSON 格式化/着色/折叠 | 已完成 | `[已有]` 格式化/着色/按层折叠 | P0 / — | 全部/1/2/3 层折叠；spans 按 body+depth 缓存 | 大 JSON 折叠不卡；明暗正确 | `internal/jsonview.ParseDepth`；`TestParseDepth` |
 | F03 | 原始视图/1MB 截断 | 已完成 | `[已有]` 原始切换 + 1MB 提示 + 复制 | P0 / — | 截断标记；复制正文；原始不格式化 | 截断文案可见；原文一致 | `TestResponseConnectionAndTruncation` |
-| F04 | 响应头/连接信息 | 已完成 | `[已有]` 头表 | P0 / F01 | 补连接信息行；长值省略+tooltip | 所有头原样显示 | 基线 |
+| F04 | 响应头/连接信息 | 已完成 | `[已有]` 头表 | P0 / F01 | 补连接信息行；长值省略+tooltip | 所有头原样显示 | `TestResponseConnectionAndTruncation` |
 | F05 | XML 着色 | 已完成 | `[已有]` XML 着色/按层折叠 | P1 / F02 | XML token 着色；按深度折叠；复用折叠选择 | XML 可折叠/复制 | `internal/xmlview.ParseDepth`；`TestParseDepthCollapses` |
 | F06 | 响应查找 | 已完成 | `[已有]` 计数/大小写/正则/上下条 | P1 / F02 | 命中计数、当前条、上下导航；纯文本高亮 | 查找结果可导航/高亮 | `TestFindMatches`；`findDialog` |
 | F07 | 选区/复制 | 已完成 | `[已有]` 可选正文 + 复制按钮 | P1 / F03 | 正文 Selectable；复制全文（截断有提示） | 中文/换行复制正确 | `view_response.go`；`TestResponseConnectionAndTruncation` |

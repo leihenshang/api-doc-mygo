@@ -11,7 +11,7 @@
 | ID | 任务 | 状态 | 现状 | 优先级/依赖 | 实施方式 | 验收 | 证据 |
 |---|---|---|---|---|---|---|---|
 | Q01 | 设置六分区 | 已完成 | `[已有]` 六分区设置 | P1 / B15 | 外观/网络/本地/同步/MCP/关于；Settings 36 字段覆盖；左导航 | 36 字段可改可存 | `TestSettingsSixSectionsAndSyncFields`；`TestSettingsHas36Fields` |
-| Q02 | 主题 | 已完成 | `[已有]` 系统/浅/深 | P0 / B16 | 保留；启动/运行切换 | 明暗全页检查 | 基线 |
+| Q02 | 主题 | 已完成 | `[已有]` 系统/浅/深 | P0 / B16 | 保留；启动/运行切换 | 明暗全页检查 | `TestToggleThemeState`/`TestSettingsThemeAndTitlebarMode`/`TestURLHighlightFollowsTheme` |
 | Q03 | 缩放 80/90/100/110/125 | 已完成 | `[已有]` 80–200 | P1 / A03 | [MyGo] 保留 80–200；持久化；重排 | 五档无溢出 | `TestSettingsZoomOption`；`go test ./...` |
 | Q04 | 分栏设置 | 已完成 | `[已有]` 左右/上下分栏与文档分屏 | P1 / B11/H10 | 左右分栏即时应用；文档分屏比例；settings + session 持久化 | 重启保持 | `TestSplitSettingsApplyImmediately`；`TestDocSplitSourceAndHTMLExport` |
 | Q05 | 状态栏入口 | 已完成 | `[已有]` 状态栏入口 | P1 / B12 | 历史/环境/Cookie/回收站/MCP/同步/行号/设置逐项可开 | 每个入口可打开 | `TestStatusBarEntriesOpenTheirPanels`；`TestStatusBarLineNumbersToggle` |
