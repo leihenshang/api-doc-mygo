@@ -24,8 +24,11 @@
 用 MyGo native UI（github.com/egoist/mygo/ui）实现，不要引入 HTML/CSS/WebView。
 视觉基准见 .doc/settings-page.html（仅作外观参考，勿移植其 CSS）。
 改动范围：api-doc-mygo/dialogs.go 的 settingsDialog 及各 settingsXxx 函数。
+**第一步必须先锁定容器外壳（§2 P0-0）：弹窗 960×760、内容 padding 16/20**——
+不要先改内部字段；容器错了，字段全对看起来也不像。
 严格遵守规格文档中的"必须保留项""禁止项""组件映射"和"验证清单"。
-实现后运行 go test ./api-doc-mygo/... 确认通过。
+实现后运行 SETTINGS_GEOMETRY_REPORT=1 go test . -run TestSettingsGeometry -v，
+确认含 [容器] 前缀的 9 项差距全部归零。
 ```
 
 **为什么这样交付**：AI 擅长读结构化规格 + 现有代码做增量修改；给它 HTML 源码反而容易诱导它写出 `div/px/style=` 这类 Web 概念的错误代码。规格文档把"意图"和"MyGo API"直接对齐，消除翻译歧义。
@@ -52,6 +55,40 @@
 ## 2. 必须落实的改动清单（相对现有 dialogs.go）
 
 按优先级排列，每条都可在现有代码上定位。
+
+### P0-0 · 容器外壳（最优先，必须先于下面所有项）
+
+> 这是上一轮「语义 13 + 几何 36 全部归零，截图却明显不像」的根因。**容器尺寸不是参考值，是硬约束**：
+> 720 宽和 960 宽都满足所有"相对关系"断言，但一个是竖长条、一个是横宽窗口。先锁容器，再谈内部。
+
+1. **设置弹窗固定 960×760 DIP（横宽，比例≈1.26）**。现有 `appModal(...).Width(720)` 是**所有弹窗共用**的公共外壳，
+   **不要改 `appModal`**（会波及其他弹窗）；给设置页单独用 `ui.Modal(c, &a.settingsOpen, ...).Width(960).Height(760)`，
+   或给 `appModal` 增加 width/height 参数后只让设置页传 960/760。
+2. **顶栏 60.8 DIP**（连加两次 15%：46×1.15×1.15）：`ui.Row(c).Height(appSettingsTitleBar).AlignItems(ui.Center)` 包住 13.5 DIP「设置」标题（原 18 的 75%）；无横线、无 ×。
+   （MyGo 的 `Align` 枚举只有 `Start/Center/End/Stretch/…`，**没有 `Middle`**，垂直居中用 `ui.Center`。）
+3. **左侧导航 148 DIP**：`ui.Column(c).Width(148).Padding(0, 8)`；与内容之间一条 `ui.Box(c).Width(1)` 竖线。
+4. **内容区 `ui.Scroll(c).Padding(16, 20)`**：MyGo 的 `Padding(v...)` 是 CSS 简写，`Padding(16,20)` = 上下 16 / 左右 20，
+   正对应设计稿 `.content{padding:16px 20px}`。**当前实现完全没有 Padding，字段 X 与 Scroll 左缘重合**。
+5. **去掉 `Scroll.Height(bodyH)` 固定高度**：当前 `bodyH = winH*0.88 - 136` 把内容撑成定高，内容不足时下半截大片空白
+   （截图里"内容堆顶部、下面空一半"的直接来源）。改用 `Grow(1).MinHeight(0).MaxHeight(...)` 让内容自然收；
+   如需防止切换分区时高度跳动，按内容测量后的高度设，而不是给一个与内容无关的公式值。
+6. **底栏 71.4 DIP**（连加两次 15%：54×1.15×1.15）：`ui.Row(c).Height(appSettingsFooter).AlignItems(ui.Center).Justify(ui.End).Padding(0, 14)`，只放「保存」「完成」。
+7. **缩放补偿只作用于容器，不作用于文字**：用 `frame(v) = v / a.zoom` 包住上面的 960 / 760 / 46 / 54 / 148 / 16 / 20 / 1 等**外壳尺寸**。
+   MyGo 的 `c.SetZoom(a.zoom)` 会把 view 里每个尺寸乘 zoom；直接写 `Width(960)` 在默认 zoom=1.1 下会画成 1056。
+   字号、`appControlHeight` 等**内容尺寸不要 frame()**——它们需要随用户 zoom 放大，才是"缩放"的意义。
+8. **小窗钳制是预期行为**：window DIP 高度不足 760 时（1080P@150% ≈1280×720、1366×768 笔电），面板高被 MyGo 压到 640–728，
+   宽仍为 960，宽高比会升到 1.33–1.50。"一屏可见"只在 ≥1120×760 的窗口保证；小窗必须**可滚动到达**，不能越界、不能丢按钮。
+   几何测试用 `TestSettingsGeometrySmallScreen`（1280×720，zoom 1.1/1.25）锁定这一档。
+9. **输入框文字 12 DIP，且 `NumberInput` 必须显式写 `.FontSize(12)`**：MyGo 的 `NumberInput` 是 `TextInput + 两个 Button`，
+   内部控件的默认 14 DIP 字号把 ± 按钮撑到约 34 DIP 最小高，`.Height(28)` 压不住；实测同排下拉框 30.8 DIP，
+   数字框 37.4 DIP（截图里"50"/"10"两个框明显高一截）。`.FontSize(12)` 会继承到内部输入框与按钮，
+   实测降到与下拉框同级（差 ≤4 DIP）。6 处 `ui.NumberInput(...)` 全部要加；建议 TextInput/Select/Segmented 也统一 `.FontSize(12)`，与设计稿 `.inp/.sel/.step input{font-size:12px}` 一致。
+
+**对应测试**：`dialogs_settings_geometry_test.go` 的 ⓪ 容器断言块，当前实测 9 项红（desktop 4 / wide 5）：
+弹窗宽 792（期望 960±34）、内容左/上 padding 0（期望 20/16）、内容距弹窗左缘 212（期望 168±10）、
+宽高比 1.02（期望 1.26）。**这 9 项必须归零，否则不算完成**——语义契约与旧几何断言全绿不代表视觉正确。
+第二轮容器改造已把这 9 项归零；第三轮新增两类断言：① 数字输入框与下拉框等高（当前 2 项红，差 6.6 DIP）；
+② 1280×720 高缩放小窗的按钮/导航/滚动可达性（当前通过）。
 
 ### P0 · 结构与显隐
 
@@ -91,6 +128,7 @@
 - 不得改动设置项的真实含义/绑定字段（字段名以 §4 与现有代码为准）。
 - 不得引入 `WebView`/HTML/CSS 渲染；全部用 `ui.*` 原生控件。
 - 不得硬编码 `#2563eb` 等 CSS 颜色——用 `c.Theme()` token（见 §3.1）。
+- 不得**只改内部字段而跳过 P0-0 容器外壳**；也不得改公共 `appModal` 的 720 宽度影响其他弹窗。
 
 ---
 
@@ -117,18 +155,23 @@ MyGo UI 是声明式 DSL：容器用 `.Children(func(){...})`，样式用链式�
 
 ### 3.2 分组标题（本次视觉核心）
 
-mock 中每组标题是「蓝竖条 + 14px 加粗字」，无底色。MyGo 用 Row 手搓竖条：
+**定稿（HTML 基准 `.group>h3`）**：每组标题是「浅灰蓝底条 + 蓝竖条 + 14px 加粗字」。**底色是必备层级信号，不能只留竖条**——第一轮实现就因"无底色"被否决。底色 `#eef2f8` 是浅色主题常量，深色主题需配一个深一档的蓝灰（如 `#242b3a`）；按 `t.Dark` 选择，不要两个主题共用硬编码 `#eef2f8`（深色下会刺眼）。MyGo 无 token 直接对应，需在设置页本地定义该 Color：
 
 ```go
-// 分组标题：蓝竖条 + 文字
-ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+// 分组标题底色：浅色主题 #eef2f8，深色主题 #242b3a（参考 HTML .group>h3）
+groupBg := ui.Hex("#eef2f8")
+if t.Dark { groupBg = ui.Hex("#242b3a") }
+
+// 分组标题：浅灰蓝底条 + 蓝竖条 + 文字（整行是一个带底色的 Row）
+ui.Row(c).Gap(8).AlignItems(ui.Center).
+    Padding(6, 10).Radius(appControlRadius).Background(groupBg).Children(func() {
     ui.Box(c).Width(3).Height(14).Radius(2).Background(t.Accent)   // 蓝竖条
     ui.Text(c, T("显示")).FontSize(14).Bold()                       // 组名
 })
 ui.Spacer(c) // 组标题与上一组的间距；或在外层 Column .Gap(14) 控制
 ```
 
-> 说明：若 `ui.Box` 不可用，用 `ui.Row(c).Width(3).Height(14).Background(t.Accent)` 亦可（Row 可作纯色块）。组间距 14、标题到内容 12，用包裹各组的 `ui.Column(c).Gap(12)` + 组间 `ui.Spacer(c)` 实现。
+> 说明：`Padding(6,10)` 与 `Radius` 让底色成为一条独立标题条（对齐 HTML 的 `padding:6px 10px` + `border-radius`）。若 `ui.Box` 不可用，用 `ui.Row(c).Width(3).Height(14).Background(t.Accent)` 亦可。组间距 14、标题到内容 12，用包裹各组的 `ui.Column(c).Gap(12)` + 组间 `ui.Spacer(c)` 实现。
 
 ### 3.3 左侧导航选中态（蓝底白字）
 
@@ -172,12 +215,34 @@ ui.Column(c).Gap(4).Children(func() {
 
 ### 3.5 控件对照表
 
+**白底只适用于「录入框」，不适用于「选择器」**：HTML 基准里 `.sel/.inp/.step` 是白底（录入/编辑值），
+但 **`.seg` 分段控件是浅灰轨道 + 白选中块**（选择状态）。MyGo 控件默认 `Background(t.Surface)`，
+浅色主题 `t.Surface = #f4f4f5`（灰）。改法**只作用于设置页、不得全局改 theme**：
+对 `Select / TextInput` 链 `.Background(t.Background)`（浅色 = `#ffffff`，深色 = `#18181b`，自动跟主题）。
+
+**⚠️ 三条实测结论（别踩坑）**：
+
+1. **Segmented 绝对不能改白底**（血泪教训）：MyGo `coreSegmented`（`ui/toggle.go:152`）的选中态是
+   「灰轨道 `t.Surface` + 白色选中块 `pressedColor()`（浅色主题 = `t.Background`）+ 阴影」。
+   一旦给容器加 `.Background(t.Background)`，轨道与选中块都变 `#ffffff`，**选中态对比度归零**。
+   实测原生横向分布：选中块 `x=4..49 #ffffff`、未选轨道 `x=52..397 #f4f4f5`；加白底后整条 `#ffffff`。
+   → **Segmented 保留框架原生灰轨道，不加任何 Background**（已实施：`dialogs.go` 两处 `ui.Segmented` 删掉 `.Background(t.Background)`）。HTML 基准 `.seg` 已同步订正为灰轨道 + 白选中块 + 蓝字。
+2. **NumberInput 白底是框架限制**：内部 `coreTextInput` 强画 `t.Surface`（`ui/number.go:coreNumberInput`），
+   外层 `.Background()` 改不动内部 TextField（实测加后仍 `#f4f4f5`）。不要反复尝试，保留框架灰底；
+   视觉契约测试**不检查数字框白底**（避免"改对了仍红"）。
+3. **NumberInput 高度不齐是结构差异，不是字号问题**：设计稿 `.step` 是**一整条 30px 单边框容器**，
+   而 MyGo `NumberInput` 是 Row 里 **3 个独立控件**（TextField + 两个 Button），各带自己的边框/内边距。
+   实测当前设置页：`Select=30.8`、内 TextField=`34.1`（高 3.3）、`±按钮=30.8/29.7`，且三者基线不齐。
+   `.Height(28)` 只压外层 Row，压不住子控件；`FontSize(10)` 能让 TextField=28，但 ± 按钮仍矮 3~4 DIP。
+   → **靠调参数无法让三者与下拉框同时等高**，需换布局策略（见 §3.6）。
+   不要为白底硬编码 `#fff` 色值——那会破坏深色主题切换。
+
 | mock 元素 | MyGo API | 备注 |
 |---|---|---|
-| 分段控件 `.seg` | `ui.Segmented(c, &idx, labels...)` | 语言/外观已用此 |
-| 下拉 `.sel` | `ui.Select(c, &val, options).Width(w)` | 界面缩放/Markdown 模式 |
-| 数字步进 `.step` | `ui.NumberInput(c, &v, lo, hi, step).Label(...)` | 内置 −/+ 与边界 |
-| 文本输入 `.inp` | `ui.TextInput(c, &s).Placeholder(...).Width(w)` | 路径类 mono 字体无法精确指定，可接受 |
+| 分段控件 `.seg` | `ui.Segmented(c, &idx, labels...).Height(appControlHeight).FontSize(12)` | **不加 Background**：保留灰轨道 + 白选中块，否则选中态消失（见上 1） |
+| 下拉 `.sel` | `ui.Select(c, &val, options).Width(w).Background(t.Background)` | 界面缩放/Markdown 模式，加后白底 |
+| 数字步进 `.step` | `ui.NumberInput(c, &v, lo, hi, step).Height(appControlHeight).FontSize(12).Label(...)` | 内置 −/+ 与边界；**不写 FontSize 会被默认 14 DIP 撑高**；白底/等高均为框架限制（见上 2/3 与 §3.6） |
+| 文本输入 `.inp` | `ui.TextInput(c, &s).Placeholder(...).FontSize(12).FillWidth().Background(t.Background)` | 设计稿 12px/30px；加后白底 |
 | 复选框 `.check` | `ui.Checkbox(c, &b, label)` | 网络 4 项、MCP 2 项 |
 | 开关 `.sw` | `ui.Switch(c, &on)` | 自动保存/Mock/启用 MCP |
 | 状态条 `.status` | `ui.Row(c).Gap(8).Children(func(){ ui.Text(...).TextColor(t.Success) ... })` | 绿点用 `t.Success` 小方块 |
@@ -185,6 +250,39 @@ ui.Column(c).Gap(4).Children(func() {
 | 主按钮 `.btn.pri` | `ui.PrimaryButton(c, label)` | 「完成」 |
 | GitHub 猫头 | `ui.Icon(c, iconGitHub).FontSize(13).TextColor(t.Text)` | 图标用 `ui.MustParseSVG([]byte(svg))` 解析一次存包级变量（见下方代码） |
 | 竖线分隔 | `ui.Box(c).Width(1).Background(t.Border)` | 导航与内容之间 |
+
+### 3.6 数字框与下拉框「高度不齐」的处置（实测数据）
+
+**先排除一个误区**：换行只改控件的**位置**，不改控件**内部结构**。数字框比下拉框高是
+`ui.NumberInput` 内部 3 个独立带边框子控件造成的（§3.5 结论 3），换行后数字框仍然会高出 3~5 DIP，
+所以**换行解决不了高度问题**——它解决的是上一轮"1 输入框对 2 勾选"的并排错觉，两者是不同问题。
+
+实测当前设置页（`SETTINGS_VISUAL` 环境，1440×900）：
+
+| 元素 | 高度 | 与 Select 差 |
+|---|---|---|
+| `Select` 界面缩放 | 30.8 DIP | — |
+| NumberInput 内 TextField | 34.1 DIP | **+3.3** |
+| `−` 按钮 / `+` 按钮 | 30.8 / 29.7 DIP | 0 / −1.1 |
+
+三者基线也不齐（TextField Y=452.7、按钮 Y=454.3/454.9）。三种处置方案：
+
+| 方案 | 做法 | 效果 | 代价 |
+|---|---|---|---|
+| **A（已落地）** | **保持两列网格不增高**，把「响应读取上限」数字框换到第二行左列（同行右侧是灰色「当前字体」说明文字），第一行左/右改为「Markdown 下拉」+「PDF 字体输入框」两个等高白底控件 | 数字框不再与白底录入框同水平带，高度差失去参照物；总高度不变，首页仍一屏可见 | 只交换字段位置，零回归风险 |
+| **A′（试过，已否决）** | 把「文档与响应」整组改成单列、每个控件独占一行 | 同样消除参照物 | ❌ 实测 1120×760 下把「PDF 导出字体」挤到窗口底部、标签裁切、输入框看不见——**几何门禁只查首末字段没抓到，靠截图才发现** |
+| **B（治本，改动大）** | 弃用 `ui.NumberInput`，用 `ui.TextInput` + 两个 `ui.Button` 在**一个带边框的 Row** 里手搓一个 30px 步进器 | 完全对齐设计稿 `.step` 单边框容器，白底、等高、基线齐 | 需自己处理数值解析/边界/± 逻辑，6 处都要改，且要补单测 |
+| **C（不推荐）** | 继续调 `.FontSize()` / `.Height()` 想压齐 | ❌ 实测无效：FontSize(10) 下 TextField=28 但 ± 按钮=25/24，仍差 3~4 DIP，且数字字比下拉框小 | 白费功夫，还可能引入"数字变小"的新不协调 |
+
+**定稿决策**：采用 **A**（已实施于 `dialogs.go` 的 `settingsAppearance`，HTML 基准 `settings-page.html` 同步为相同四格布局）。
+理由：① 不动框架控件，零回归风险；② **总高度不变**，避免了 A′ 的溢出问题；③ 视觉契约测试新增
+`[等高布局]` 断言（数字框不得与 Markdown 下拉同一水平带）防止回退。
+落地后实测：`Markdown` Y=563.6 / `PDF 字体` Y=563.6（同行等高）、`响应读取上限` Y=628.5（下一行），
+1120×760 与 1440×900 下底部状态行与保存/完成按钮均完整可见。
+若将来确实追求像素级等高，再单独排期做 B（届时须同时补语义/几何/视觉三层断言）。
+
+> **教训**：改布局不能只信断言——几何门禁只校验首末字段在窗口内，中间字段被挤出视口时不会报红。
+> 任何改变纵向排布的改动，都必须导出 native 渲染截图人工确认一屏可见。
 
 **GitHub 猫头图标的正确写法**（mygo 无 `ui.SVG(c,...)` 构造函数；图标是预解析的 `*ui.SVG`，用 `ui.Icon` 渲染）：
 
@@ -286,20 +384,20 @@ ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 
 ```go
 func (a *app) settingsDialog(c *ui.Context) {
-    appModal(c, &a.settingsOpen, func() {
+    // P0-0：设置页专用外壳 960×760 横宽，不动公共 appModal(720)
+    ui.Modal(c, &a.settingsOpen, func() {
         t := c.Theme()
-        ui.Text(c, T("设置")).Bold().FontSize(18) // P1: 顶栏标题放大，无横线/无×
-        _, winH := c.Size()
-        bodyH := float32(0)
-        if winH > 0 { bodyH = winH*0.88 - 120 }
-
-        ui.Row(c).Grow(1).MinHeight(0).Gap(12).Children(func() {
-            // 左导航：无底色，选中态蓝底白字；与内容间靠竖线
-            ui.Column(c).Width(148).Gap(2).Children(func() {
+        // 顶栏 60.8 DIP："设置" 13.5 DIP 垂直居中，无横线、无 ×
+        ui.Row(c).Height(46).AlignItems(ui.Center).Children(func() {
+            ui.Text(c, T("设置")).Bold().FontSize(18)
+        })
+        ui.Row(c).Grow(1).MinHeight(0).Children(func() {
+            // 左导航 148 DIP：无底色，选中态蓝底白字
+            ui.Column(c).Width(148).Padding(0, 8).Gap(2).Children(func() {
                 for i, label := range []string{T("外观"), T("网络"), T("本地"), T("同步"), "MCP", T("关于")} {
                     i, label := i, label
                     b := ui.ButtonBase(c).Label(T("设置分区：")+label).Height(appControlHeight).
-                        Padding(0, 10).Radius(appControlRadius).Gap(8)
+                        Padding(0, 8).Radius(appControlRadius).Gap(8)
                     sel := a.settingsSection == i
                     if sel { b.Background(t.Accent) }
                     b.Children(func() {
@@ -311,9 +409,8 @@ func (a *app) settingsDialog(c *ui.Context) {
                 }
             })
             ui.Box(c).Width(1).Background(t.Border) // 竖线分隔左右
-            scroll := ui.Scroll(c).Grow(1).MinWidth(0).MinHeight(0)
-            if bodyH > 0 { scroll = scroll.MaxHeight(bodyH) }
-            scroll.Children(func() {
+            // 内容区 padding 16/20；不设固定 Height，让内容自然收（避免下半截空白）
+            ui.Scroll(c).Grow(1).MinWidth(0).MinHeight(0).Padding(16, 20).Children(func() {
                 switch a.settingsSection {
                 case 0: a.settingsAppearance(c)
                 case 1: a.settingsNetwork(c)
@@ -324,18 +421,21 @@ func (a *app) settingsDialog(c *ui.Context) {
                 }
             })
         })
-        ui.Row(c).Gap(8).Justify(ui.End).Children(func() { // 底栏：无横线、去掉状态文字
+        // 底栏 71.4 DIP：无横线、去掉状态文字
+        ui.Row(c).Height(54).AlignItems(ui.Center).Justify(ui.End).Padding(0, 14).Gap(8).Children(func() {
             if ui.Button(c, T("保存")).Label(T("保存设置")).Clicked() { /* 原逻辑 */ }
             if ui.PrimaryButton(c, T("完成")).Label(T("关闭设置")).Clicked() { a.settingsOpen = false }
         })
-    })
+    }).Width(960).Height(760)
 }
 
 // 分组标题 helper（建议抽取，避免 6 处重复）
 func settingsGroup(c *ui.Context, title string, body func()) {
     t := c.Theme()
+    groupBg := ui.Hex("#eef2f8")       // 浅色主题底色（见 §3.2）
+    if t.Dark { groupBg = ui.Hex("#242b3a") }
     ui.Column(c).Gap(12).Children(func() {
-        ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+        ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(6, 10).Radius(appControlRadius).Background(groupBg).Children(func() {
             ui.Box(c).Width(3).Height(14).Radius(2).Background(t.Accent)
             ui.Text(c, T(title)).FontSize(14).Bold()
         })
@@ -355,7 +455,15 @@ func (a *app) settingsAppearance(c *ui.Context) {
     })
     ui.Spacer(c)
     settingsGroup(c, "分栏与窗口", func() {
-        // 文档分屏比例、启动时窗口化、关闭到托盘、编辑器行号
+        // 文档分屏比例独占一整行（FillWidth，不要让输入框只占左半列）
+        settingsField(c, T("文档分屏比例"), func() { /* NumberInput 白底 */ })
+        // 三个勾选另起一行、两列排布；勾选区本身无底色/无边框
+        settingsCheckRow(c,
+            func() { ui.Checkbox(c, &a.prefs.StartWindowed, T("启动时窗口化")) },
+            func() { ui.Checkbox(c, &a.prefs.CloseToTray, T("关闭到托盘")) })
+        ui.Checkbox(c, &a.lineNumbers, T("编辑器行号"))
+        // ⚠️ 禁止把输入框与勾选放进同一个 settingsGrid 左右两列——
+        //    会造成"1 个输入框对着 2 个勾选"的错觉，这是本轮要修的 bug。
         // 已删除：左右分栏、地址栏变量高亮
     })
     ui.Spacer(c)
@@ -372,9 +480,16 @@ func (a *app) settingsAppearance(c *ui.Context) {
 
 ## 6. 验证清单（实现后逐条确认）
 
+- [ ] **【P0-0】弹窗 960×760 横宽**（不是 720 竖长条）；顶栏 60.8 / 导航 148 / 底栏 71.4 DIP；内容区 `Padding(16,20)` 且无固定 Height
+- [ ] **【P0-0】`SETTINGS_GEOMETRY_REPORT=1` 报告中 9 项 `[容器]` 差距全部归零**
+- [ ] **【P0-0】缩放补偿只包容器尺寸（frame），字号/控件高不包**；1280×720 下按钮导航不越界、末尾字段可滚动到
+- [ ] **【P0-0】6 个 `NumberInput` 均带 `.FontSize(12)`**，几何报告中"数字输入框高…同排下拉框…"归零
 - [ ] 六个分区可切换；左导航选中态为蓝底白字，导航与内容间有竖线，导航无灰底色块
-- [ ] 顶栏只有 `设置`（18 DIP），无横线、无 ×；底栏只有「保存」「完成」，无横线、无状态文字
-- [ ] 每分区顶部有标题 + 副标题；内部分组标题为「蓝竖条 + 14 DIP 加粗字」，无底色、无分隔线
+- [ ] 顶栏只有 `设置`（13.5 DIP），无横线、无 ×；底栏只有「保存」「完成」，无横线、无状态文字
+- [ ] 每分区顶部有标题 + 副标题；内部分组标题为「浅灰蓝底条 + 蓝竖条 + 14 DIP 加粗字」（底色 `#eef2f8` / 深色 `#242b3a`），无分隔线
+- [ ] **【P3 视觉】`SETTINGS_VISUAL_REPORT=1` 报告中 14 项视觉差距全部归零**（底色 6 + 换行 6 + 白底 2，desktop/wide 各半）
+- [ ] **录入控件白底**：`Segmented/Select/TextInput` 为白底（浅色 `#ffffff`），不是 `t.Surface` 灰；**NumberInput 例外——内部 TextField 强画 `t.Surface`，`.Background()` 无效，保留框架灰底即可**（见 §3.5）
+- [ ] **「分栏与窗口」输入框与三个勾选垂直分行**；勾选区无底色无边框；不存在"1 输入框对 2 勾选"的左右并排
 - [ ] 分组标题与上一组、与下方控件分别约 14 / 12 DIP 留白
 - [ ] **无顶栏模式**；外观**无左右分栏、无地址栏变量高亮**；其余设置项一项不少
 - [ ] 关于页：描述无「原生验证/集合格式」；仓库带猫头图标 + git 地址；配置为 `~/.config/api-doc-mygo/settings.json`；只有「检查更新」按钮
@@ -391,18 +506,74 @@ func (a *app) settingsAppearance(c *ui.Context) {
 --brand:#2563eb;  --ink:#1f2329; --ink-2:#4b5563; --ink-3:#8a9099;
 --line:#e6e8eb;   --line-2:#d8dbe0; --panel:#fff; --soft:#f7f8fa; --soft-2:#f2f4f7;
 --ok:#0f9d6e;     --r:10px; --r-sm:7px;
-窗口 960×760；标题栏 46px / 18px 字；导航 148px；内容 padding 16/20px；
+窗口 960×760；标题栏 60.8px / 13.5px 字；导航 148px；内容 padding 16/20px；
 分组标题 14px 加粗 + 3×14px 蓝竖条，组间距 14px，标题到内容 12px；
 字段网格两列 gap 10px×18px；控件高 30px（native 统一 28）。
 ```
+
+> ⚠️ 上面第一行（弹窗 960×760 / 顶栏 46 / 导航 148 / 内容 padding 16/20）是**硬约束**，
+> 不是"供参考的视觉值"，详见 §2 P0-0，且必须由几何测试的 ⓪ 容器断言锁定。
+> **只在附录出现等于没写**：上一轮正是漏了这一层，导致语义 13 + 几何 36 全绿，
+> 弹窗却只有 792 DIP 宽、内容 padding 为 0。
 
 ## 附录 B · 本次相对最初的改动编年（便于 AI 理解"为什么这样"）
 
 1. 初版评审 12 项 UI 问题（P0–P3）→ `settings-ui-redesign.html`。
 2. 按 6 张截图重做成纯设置页，移除顶栏模式，从源码核对每项真实标签。
 3. 顶栏去三点/版本/加×→随后去掉×；外观移除左右分栏、地址栏变量高亮。
-4. 分组样式多轮迭代：卡片框→分隔线→灰底标题条→**最终无底色 + 放大标题 + 蓝竖条**（即定稿）。
+4. 分组样式多轮迭代：卡片框→分隔线→灰底标题条→一度定为"无底色 + 放大标题 + 蓝竖条"→**最终定稿恢复浅灰蓝底条 `#eef2f8` + 蓝竖条 + 14px 标题**。native 曾按"无底色"实现被否决；底色是层级信号，不能省。
 5. 背景色逐步去除：左导航、顶栏、底栏均白底，仅保留导航竖线。
 6. 顶栏去掉横线、标题放大 1.5×；底栏去横线、删状态文字。
 7. 关于页按 §2.5 调整。
 8. 最终视觉以 `settings-page.html` 为准，本文是把该视觉翻译成 MyGo native UI 的规格。
+9. **实施方按 P0–P2 改完后，语义 13 + 几何 36 全部归零，但截图仍是竖长条 + 内容贴边**：
+   根因是容器外壳（`appModal` 720 宽、`Scroll` 无 padding、固定 `bodyH`）只写在附录 A，
+   既没进执行清单也没进测试断言。**教训：容器级尺寸必须同时进执行清单 + 绝对断言，
+   不能只靠相对关系**——相对断言下 720 宽和 960 宽一样通过。由此新增 §2 P0-0
+   与几何测试的 9 条 `[容器]` 断言。
+10. 第二轮把容器 9 项归零（用 `frame(v)=v/zoom` 只补偿外壳），并补了导航图标、Stretch、MaxHeight。
+    截图里仍能看到"50/10 两个数字框高一截"：MyGo 的 `NumberInput` 由内部默认 14 DIP 字号撑高，
+    `.Height(28)` 压不住。**教训：native 控件的内在最小高不受父级 Height 约束时，要改字号而不是加 Height。**
+    由此新增 P0-0 第 9 条与几何测试的数字框等高断言；同时补 1280×720 高缩放小窗场景。
+11. 第四轮视觉比对发现 3 处 native 与 HTML 基准不符：①分组标题底色被实现成"无底色"（规格旧稿也写错为无底色，已订正）；
+    ②录入控件是灰底（MyGo 默认 `t.Surface`=#f4f4f5），需改白底（`t.Background`）；
+    ③「分栏与窗口」把输入框与 3 个勾选塞进左右两列，形成"1 输入框对 2 勾选"错觉，须让输入框独占一行、勾选另起一行。
+    **教训：①交付文档里被"一度否决后又恢复"的样式，必须在规格里留最终定稿，不能只记中间态；
+    ②native 框架默认色（如 t.Surface 灰）与视觉基准的白底冲突时，要显式覆盖，不能假设默认即设计；
+    ③勾选区本身不加底色——底色只属于分组标题（原型曾误加浅底块被否决）。**
+12. 这 3 处视觉差异原先"只能截图肉眼核对"，本轮补了 `dialogs_settings_visual_test.go`（P3 视觉契约）：
+    `AccessInfo` 无颜色字段，改由 `tt.Image()` 像素采样（Image 与 `Access().Bounds` 同处 window DIP 坐标系）；
+    底色用区域 `#eef2f8` 占比（阈值 0.4，实测改后 0.73/当前 0.01）、白底用控件内部白色占比（阈值 0.5）、
+    换行用"输入框与勾选垂直带不重叠"。反向验证：当前实现报 14 项、模拟改后全绿。
+    **教训：①颜色断言要采样真控件节点**——每个控件有两个可访问节点（RoleText 标签 H≈18.7 与控件本体
+    H≈30.8），按名字 `Access()` 会命中标签导致假阳性，必须用 `(role, name)` 定位本体；
+    **②不要为框架改不动的属性写死断言**——实测 `NumberInput` 内部强画 `t.Surface`，外层 `.Background()`
+    无效，把它纳入白底门禁会造成"改对了仍红"，故只测可改的 Select；
+    **③断言要落在语义本质**（换行=垂直不重叠），不锁"输入框宽≥200"这类依赖外层 Grow 的实现细节。
+13. 3 处视觉差异实施后，第五轮真机截图又暴露 2 个新问题：
+    ①**「语言/外观」分段控件看不出选中项**——上一轮把"录入控件白底"扩大化，给 `ui.Segmented` 也加了
+      `.Background(t.Background)`。MyGo `coreSegmented` 的选中态是「灰轨道 `t.Surface` + 白色选中块 +
+      阴影」，轨道变白后选中块与轨道都是 `#ffffff`，对比度归零。实测原生分布：选中块 `#ffffff` /
+      未选轨道 `#f4f4f5`；加白底后整条 `#ffffff`。**修复：Segmented 撤回白底，保留框架原生灰轨道**；
+      HTML 基准 `.seg` 已同步订正，视觉测试新增 `[选中态]` 断言（灰轨道占比 ≥0.15，当前 0.01、
+      撤回后全绿）。**教训：「录入框白底」不能一刀切套到「选择器」上——先读框架控件源码，
+      确认底色是否承担状态语义，再决定要不要覆盖。**
+    ②**数字框与下拉框高度不齐**（`Select` 30.8 / 数字框内 TextField 34.1 / ± 按钮 30.8、29.7，
+      基线也不齐）。结构性根因：设计稿 `.step` 是单边框 30px 容器，MyGo `NumberInput` 是
+      Row 里 3 个独立带边框子控件，`.Height()` 只压外层。实测 `FontSize(10/11/12/13)` 均无法让
+      三者同时等高。**换行解决不了高度问题**（换行只改位置，不改控件内部结构）。
+      定稿采用 §3.6 方案 A：数字框独占一行、不与其它录入控件并排，消除"矮一截的参照物"。
+      若日后追求像素级等高，走方案 B（手搓单边框步进器），须同时补三层断言。
+14. 第七轮设计方要求：**顶栏「设置」标题缩小 25%（18 → 13.5 DIP）、上下栏各增高 15%（46 → 52.9、54 → 62.1 DIP）**。
+   目的是让标题退为"标签"、两条栏读起来更像独立的栏而非贴着内容。三个值已抽到 `ui_metrics.go`
+   的 `appSettingsTitleSize / appSettingsTitleBar / appSettingsFooter`，`bodyH` 公式改为引用常量，
+   不再硬编码 46/54（此前这几处一旦漂移，内容区高度会算错）。
+   几何测试的标题层级门槛随之从 1.35 降到 1.15（13.5/11≈1.23），仍能抓"标题退化成字段同字号"。
+   **注意：13.5 是有意为之，不是字号退化，后续不要按旧规格改回 18。**
+15. 第八轮再追加一次：设计方要求**上下栏各自再加高 15%**。顶栏 52.9 → **60.8**、底栏 62.1 → **71.4**
+    （即相对原始 46/54 各 +32.25%）。栏高合计多占约 17 DIP，直接把 1120×760 下的
+    「响应读取上限」数字框挤成半截（实测 H 从 34.1 被裁到 24.95，滚动后才完整）——
+    **几何门禁只查首末字段，这次没报红，又是靠截图发现的**。
+    补偿方式：收紧内容区间距（`settingsStack` 14→10、`settingsGroup` 12→10 且标题 padding 6→5、
+    `settingsField` 4→3），共让出约 25 DIP；实测六分区 × 两种尺寸零裁切。
+    **教训：改外壳尺寸必须同时核对内容区是否还放得下，只改栏高不看内容会静默裁切。**
