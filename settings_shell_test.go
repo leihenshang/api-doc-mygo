@@ -54,8 +54,8 @@ func TestSettingsSixSectionsAndSyncFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("左右分栏") || !tt.HasText("文档分屏比例") {
-		t.Errorf("split fields missing: %q", tt.Texts())
+	if !tt.HasText("编辑器行号") || !tt.HasText("文档分屏比例") {
+		t.Errorf("appearance fields missing: %q", tt.Texts())
 	}
 }
 
