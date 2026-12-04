@@ -22,8 +22,9 @@ import (
 
 // settingsSpecFields 是设计稿每个分区必须出现的字段标签（逐字取自 settings-page.html）。
 // 只列「静态可见」的标签，两类内容故意不列入，避免误报：
-//   1. Select 的未选中项（如 rich/source/preview/split 中只显示当前值）
-//   2. 状态依赖文案（如「停止 Mock」仅在 Mock 运行时显示、「打开同步面板」需当前集合有 Dir）
+//  1. Select 的未选中项（如 rich/source/preview/split 中只显示当前值）
+//  2. 状态依赖文案（如「停止 Mock」仅在 Mock 运行时显示、「打开同步面板」需当前集合有 Dir）
+//
 // 值用「包含」匹配：「响应读取上限」可匹配 native 的「响应读取上限（MB）」。
 var settingsSpecFields = map[string][]string{
 	"外观": {

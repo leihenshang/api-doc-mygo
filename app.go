@@ -60,11 +60,8 @@ type app struct {
 	historySelected int
 	historyAllRoots bool // show rows from every root instead of the active one
 	envOpen         bool
-	envKey          string // collection name of the env being edited
-	envDraftName    string
-	envDraftVal     string
+	envNewOpen      bool // the left column's inline "new environment" field
 	envNewName      string
-	envRenameName   string
 	envShowSecret   bool
 	historyOpen     bool
 	trashOpen       bool
@@ -179,7 +176,10 @@ type app struct {
 	codeText         string
 	curlOpen         bool
 	curlText         string
-	reqSettingsOpen  bool
+	bulkOpen         bool   // the key/value batch editor
+	bulkKey          string // which table it writes back: query / header
+	bulkTitle        string
+	bulkText         string
 	paletteOpen      bool
 	paletteQuery     string
 	paletteSelected  int

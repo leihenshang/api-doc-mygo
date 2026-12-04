@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"api-doc-mygo/internal/explorer"
 )
@@ -107,13 +106,4 @@ func (a *app) globalValue(col *collection, name string) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-// globalDisplayValue hides a secret value from the UI while keeping the real
-// value available to the sender.
-func globalDisplayValue(v KV) string {
-	if v.Secret && strings.TrimSpace(v.Value) != "" {
-		return "••••••"
-	}
-	return v.Value
 }

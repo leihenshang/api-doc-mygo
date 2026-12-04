@@ -12,37 +12,16 @@ import (
 // and every sync payload built from it.
 const maxSampleBytes = 64 << 10
 
-// responseTypeBar is the row next to the "响应" title: the documented content
-// type, the badge for what the last response actually was, and the sample size.
-// The type lives in the request's respdoc block, so editing it marks the tab
-// dirty and saves with the rest of the request.
+// responseTypeBar is what the response panel shows about the documented type:
+// the badge for what the last response actually was and the sample size. It is
+// read-only on purpose — the editable 响应类型 lives in the request's 响应字段
+// segment, so there is one place to change it, not two.
 func (a *app) responseTypeBar(c *ui.Context, tab *tab) {
 	if tab == nil || tab.Req == nil {
 		return
 	}
 	t := c.Theme()
 	doc := tab.Req.RespDoc
-	current := T("未设置")
-	if doc != nil && doc.ContentType != "" {
-		current = respTypeName(doc.ContentType)
-	}
-	options := append([]string{T("未设置")}, respTypeLabels()...)
-	selected := current
-	ui.Select(c, &selected, options).Width(96).Label(T("响应类型"))
-	if selected != current && tab.Req.Kind != "grpc" {
-		d := tab.Req.ensureRespDoc()
-		if selected == "未设置" {
-			d.ContentType = ""
-		} else {
-			d.ContentType = respTypeFromName(selected)
-		}
-		tab.Dirty = true
-		if selected == "未设置" {
-			a.setStatus(T("已清除响应类型，保存请求后生效"), false)
-		} else {
-			a.setStatus(T("响应类型：")+selected+T("，保存请求后落盘"), false)
-		}
-	}
 	if hint := contentTypeHint(tab.Res, doc); hint != "" {
 		ui.Badge(c, hint).TextColor(t.Accent)
 	}
@@ -62,8 +41,8 @@ func (a *app) responseSampleView(c *ui.Context, tab *tab) {
 		if doc.Status != 0 {
 			meta += fmt.Sprintf(T(" · 记录状态 %d"), doc.Status)
 		}
-		ui.Text(c, meta).FontSize(11).TextColor(t.TextMuted).Grow(1)
-		if ui.Button(c, T("清除样例")).Width(64).Label(T("清除响应样例")).Clicked() {
+		ui.Text(c, meta).FontSize(11).TextColor(t.TextMuted).Grow(1).MinWidth(0)
+		if ui.Button(c, T("清除样例")).Label(T("清除响应样例")).Shrink(0).Clicked() {
 			doc.Sample = ""
 			doc.Status = 0
 			doc.Headers = nil

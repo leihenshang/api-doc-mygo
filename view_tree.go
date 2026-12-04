@@ -755,6 +755,16 @@ func (a *app) requestMenu(m *ui.Menu, r *Request) {
 	if m.Item(T("重命名…")).Chosen() {
 		a.openRenameRequest(r)
 	}
+	// Save As used to sit in the request's URL row; the design keeps only the
+	// save icon there, so the copy-with-another-name lives here, where a
+	// request is managed.
+	if m.Item(T("另存为…")).Chosen() {
+		if tb := a.activeTab(); tb == nil || tb.Req != r {
+			a.openRequest(r)
+		}
+		a.saveAsName = r.Name
+		a.saveAsOpen = true
+	}
 	if m.Item(T("删除…")).Chosen() {
 		a.confirmDeleteRequest(r)
 	}

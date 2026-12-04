@@ -23,6 +23,16 @@ func TestRequestTitleAndKVReorder(t *testing.T) {
 	if !tt.HasText("请求名称") || !tt.HasText("请求概述") {
 		t.Fatalf("request title fields missing: %q", tt.Texts())
 	}
+	// The reorder arrows show while the pointer is on the row, so the row is
+	// hovered first, as a user's pointer does before the click.
+	var row ui.Rect
+	for _, ai := range tt.AccessAll() {
+		if ai.Name == "query 名称 1" {
+			row = ai.Bounds
+		}
+	}
+	tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	tt.Frame()
 	if err := tt.Click("下移query1"); err != nil {
 		t.Fatal(err)
 	}

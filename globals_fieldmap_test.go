@@ -85,17 +85,19 @@ func TestReloadGlobalsPicksUpExternalEdit(t *testing.T) {
 	}
 }
 
-// A secret global is masked in the dialog but still resolvable for sending.
+// A secret global never reaches the dialog, while the sender still resolves it.
+// The mirror is one line now — a count and a refresh button, as the design has
+// it — so there is no value to mask: nothing of it may show at all.
 func TestSecretGlobalMaskedInUI(t *testing.T) {
 	c := testDiskCollection(t)
 	c.Globals = []KV{{Name: "apiKey", Value: "real-secret", Enabled: true, Secret: true}}
 	a := newApp([]*collection{c})
 	a.envOpen = true
 	tt := ui.NewTester(a.view, 1120, 760)
-	if !tt.HasText("••••••") {
-		t.Errorf("secret global should be masked: %q", tt.Texts())
+	if !tt.HasText("来自集合根目录 globals.yml，共 1 条；优先级低于环境与请求变量，界面不会写回。") {
+		t.Errorf("globals mirror missing: %q", tt.Texts())
 	}
-	if tt.HasText("real-secret") {
+	if tt.HasText("real-secret") || tt.HasText("••••••") {
 		t.Error("secret global leaked into the UI")
 	}
 	if v, _ := a.globalValue(c, "apiKey"); v != "real-secret" {

@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<!--
+  请求详情页 · MyGo 风格可交互原型（视觉基准，禁止直接移植 CSS）
+
+  与 native 的对照（view_request.go）：
+    requestSectionLabels() = [参数, 请求体, 请求头部, 认证, 响应字段, 变量, 脚本, 断言, 文档]
+    本原型 .sec 顺序与之一一对应（Section 0..8）
+    0 参数    → a.urlParamTools + kvEditor("query", &tab.Req.Params,   withDescription=true)
+    1 请求体  → a.bodyEditor（Req.BodyType / tab.Req.Body）
+    2 请求头部→ kvEditor("header", &tab.Req.Headers, withDescription=true)
+    3 认证    → a.authEditor（Req.AuthType / Req.Auth）
+    4 响应字段→ fieldTable(&tab.Req.Fields)
+    5 变量    → kvEditor("var", &tab.Req.Vars, withDescription=false)
+    6 脚本    → Req.ScriptPre / Req.ScriptPost
+    7 断言    → assertEditor（Req.Assertions）
+    8 文档    → requestDocs（DocsMode: 编辑/预览）
+
+  顶部标签页前缀 GET/MD 对应 tab 的请求/文档类型；URL 行对应
+  methodPicker + urlInput + 发送（ui.PrimaryButton）；右侧为响应面板（未发送态）。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>请求详情 · MyGo 风格可交互原型</title>
+<style>
+:root{
+  /* MyGo 设计 token（与 settings-page / environment-manager 同一套） */
+  --brand:#2563eb; --brand-hover:#1d4ed8; --brand-soft:#eff6ff; --brand-line:#bfdbfe;
+  --ink:#1f2329; --ink-2:#4b5563; --ink-3:#8a9099;
+  --line:#e6e8eb; --line-2:#d8dbe0;
+  --bg:#eceef2; --panel:#ffffff; --soft:#f7f8fa; --soft-2:#f2f4f7;
+  --danger:#d92d20; --ok:#0f9d6e;
+  --r:10px; --r-sm:7px;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:var(--sans);font-size:12.5px;color:var(--ink);
+  display:flex;justify-content:center;padding:18px;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
+button{cursor:pointer}
+
+.win{width:1120px;height:740px;background:var(--panel);border:1px solid var(--line-2);
+  border-radius:12px;box-shadow:0 12px 32px rgba(20,24,32,.14);display:flex;flex-direction:column;overflow:hidden}
+
+/* ---- 顶部标签页 ---- */
+.tabbar{height:38px;flex:none;display:flex;align-items:stretch;gap:1px;padding:0 8px;
+  background:var(--soft);border-bottom:1px solid var(--line);overflow:hidden}
+.tab{display:flex;align-items:center;gap:6px;padding:0 10px;border:0;background:transparent;
+  color:var(--ink-2);font-size:12px;border-bottom:2px solid transparent;max-width:200px;white-space:nowrap}
+.tab:hover{background:rgba(0,0,0,.03)}
+.tab.active{background:var(--panel);color:var(--ink);border-bottom-color:var(--brand);font-weight:600}
+.tab .m{font-size:10px;font-weight:700;color:var(--ink-3);flex:none}
+.tab.active .m{color:var(--brand)}
+.tab .nm{overflow:hidden;text-overflow:ellipsis}
+.tab .x{border:0;background:transparent;color:var(--ink-3);width:16px;height:16px;border-radius:4px;
+  display:grid;place-items:center;font-size:11px;flex:none}
+.tab .x:hover{background:rgba(0,0,0,.08);color:var(--ink)}
+.tab-add{align-self:center;width:26px;height:26px;border:0;background:transparent;border-radius:6px;
+  color:var(--ink-3);display:grid;place-items:center;font-size:15px;margin-left:4px}
+.tab-add:hover{background:rgba(0,0,0,.05);color:var(--ink)}
+
+/* ---- 概要行 ---- */
+.summary{height:26px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;
+  font-size:11px;color:var(--ink-3);border-bottom:1px solid var(--line)}
+.summary .ph{color:var(--ink-3)}
+.summary .edit{margin-left:auto;color:var(--ink-3)}
+
+/* ---- URL 行 ---- */
+.urlbar{flex:none;display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.method{height:32px;min-width:76px;padding:0 8px;border:1px solid var(--line-2);border-radius:var(--r-sm);
+  background:var(--soft-2);font-weight:700;font-size:11.5px;color:var(--ink);display:flex;align-items:center;gap:6px}
+.method:hover{background:var(--soft)}
+.url{flex:1;min-width:0;height:32px;display:flex;align-items:center;padding:0 10px;
+  border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--panel);
+  font-family:var(--mono);font-size:11.5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.url .var{color:var(--brand);background:var(--brand-soft);border-radius:3px;padding:0 2px}
+.url .scheme{color:var(--ink-3)}
+.url .q{color:var(--ink-2)}
+.iconbtn{width:32px;height:32px;flex:none;border:1px solid var(--line-2);border-radius:var(--r-sm);
+  background:var(--panel);color:var(--ink-2);display:grid;place-items:center;font-size:14px}
+.iconbtn:hover{background:var(--soft)}
+/* URL 行右侧「⋯」下拉：导入/导出 cURL、代码生成、格式化 URL */
+.morewrap{position:relative;flex:none}
+.menu{position:absolute;top:calc(100% + 5px);right:0;min-width:170px;padding:4px;z-index:20;
+  background:var(--panel);border:1px solid var(--line-2);border-radius:8px;
+  box-shadow:0 8px 24px rgba(20,24,32,.14);display:none}
+.menu.show{display:block}
+.mi{display:flex;align-items:center;gap:8px;width:100%;height:30px;padding:0 8px;border:0;
+  background:transparent;border-radius:6px;font-size:12px;color:var(--ink-2);text-align:left}
+.mi:hover{background:var(--soft);color:var(--ink)}
+.mi svg{flex:none;color:var(--ink-3)}
+.mi:hover svg{color:var(--ink-2)}
+.pri{height:32px;padding:0 12px;border:1px solid var(--brand);background:var(--brand);color:#fff;
+  border-radius:var(--r-sm);font-weight:600;display:flex;align-items:center;gap:6px}
+.pri:hover{background:var(--brand-hover)}
+
+/* ---- 主体：左请求 / 右响应 ---- */
+.main{flex:1;display:flex;min-height:0}
+.left{flex:1;min-width:0;display:flex;flex-direction:column;border-right:1px solid var(--line)}
+.right{width:380px;flex:none;display:flex;flex-direction:column;min-height:0}
+
+/* 分段 tabs */
+.secs{flex:none;display:flex;align-items:stretch;gap:2px;padding:0 12px;border-bottom:1px solid var(--line);
+  overflow-x:auto;background:var(--panel)}
+.sec{position:relative;padding:0 10px;height:34px;border:0;background:transparent;color:var(--ink-2);
+  font-size:12px;border-bottom:2px solid transparent;white-space:nowrap;display:flex;align-items:center;gap:4px}
+.sec:hover{color:var(--ink)}
+.sec.active{color:var(--brand);border-bottom-color:var(--brand);font-weight:600}
+.sec .dot{width:5px;height:5px;border-radius:50%;background:var(--brand);flex:none;opacity:.85}
+.sec .dot.off{display:none}
+
+/* 内容区 */
+.pane{flex:1;min-height:0;overflow-y:auto;padding:12px 14px}
+
+/* 通用控件 */
+.inp{height:30px;border:1px solid var(--line-2);border-radius:var(--r-sm);padding:0 9px;background:var(--panel);outline:0;font-size:12px}
+.inp:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.inp::placeholder{color:#adb2ba}
+.sel{height:30px;border:1px solid var(--line-2);border-radius:var(--r-sm);padding:0 26px 0 9px;background:var(--panel);
+  outline:0;font-size:12px;appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a9099' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 8px center}
+.sel:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.btn{height:30px;padding:0 12px;border:1px solid var(--line-2);background:var(--panel);color:var(--ink-2);
+  border-radius:var(--r-sm);font-size:12px}
+.btn:hover{background:var(--soft)}
+.btn:disabled{color:#c3c7cd;cursor:not-allowed}
+.btn.sm{height:26px;padding:0 9px;font-size:11.5px}
+.link{border:0;background:transparent;color:var(--brand);font-size:12px;padding:2px 3px;border-radius:4px}
+.link:hover{background:var(--brand-soft)}
+
+/* 表头带标题行 */
+.head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.head h3{margin:0;font-size:12.5px;font-weight:600}
+.head .r{margin-left:auto;display:flex;align-items:center;gap:6px}
+
+/* 表格 */
+.tbl{border:1px solid var(--line-2);border-radius:var(--r);overflow:hidden;background:var(--panel)}
+.tbl .hd,.tbl .tr{display:flex;align-items:center;gap:8px;padding:0 10px}
+.tbl .hd{height:30px;background:var(--soft);border-bottom:1px solid var(--line);font-size:11px;color:var(--ink-3)}
+.tbl .tr{height:34px;border-bottom:1px solid var(--line)}
+.tbl .tr:last-child{border-bottom:0}
+.tbl .tr:hover{background:var(--soft)}
+.c-en{width:26px;flex:none;display:flex;justify-content:center}
+.c-nm{width:150px;flex:none}
+.c-vl{flex:1;min-width:0}
+.c-ds{width:130px;flex:none}
+.c-x{width:20px;flex:none;display:flex;justify-content:center}
+/* 表格内输入框默认带轮廓：可编辑区域要一眼看出来，不能只在 hover 时才显形 */
+.tbl .inp{width:100%;height:26px;border-color:var(--line-2);background:var(--panel)}
+.tbl .inp:hover{border-color:#c9cdd4}
+.tbl .inp:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.tbl .x{border:0;background:transparent;color:var(--ink-3);width:20px;height:20px;border-radius:4px;
+  display:grid;place-items:center;font-size:12px;line-height:1;opacity:.45}
+.tbl .tr:hover .x{opacity:.9}
+.tbl .x:hover{background:rgba(217,45,32,.1);color:var(--danger);opacity:1}
+
+/* 勾选框 */
+.ck{width:15px;height:15px;border:1px solid var(--line-2);border-radius:4px;background:var(--panel);
+  display:grid;place-items:center;padding:0;flex:none}
+.ck.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.ck svg{width:9px;height:9px;display:none}
+.ck.on svg{display:block}
+
+/* 大文本域 */
+.area{width:100%;border:1px solid var(--line-2);border-radius:var(--r-sm);padding:9px 10px;
+  font-family:var(--mono);font-size:11.5px;line-height:1.6;resize:vertical;outline:0;background:var(--panel)}
+.area:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.area::placeholder{color:#adb2ba}
+
+/* 分段控件（原文/字段表格） */
+.seg{display:inline-flex;background:var(--soft-2);border:1px solid var(--line-2);padding:2px;border-radius:8px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--ink-2);font-size:11.5px;padding:4px 11px;border-radius:6px}
+.seg button:hover{color:var(--ink);background:var(--soft)}
+.seg button.on{background:#fff;color:var(--brand);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+
+/* 设置分段的表单行 */
+.formrow{display:flex;align-items:center;gap:12px;margin-bottom:11px}
+.formrow > label{width:104px;flex:none;font-size:11.5px;color:var(--ink-3)}
+.formrow .unit{font-size:11px;color:var(--ink-3)}
+.formrow .grow{flex:1;min-width:0}
+.roline{font-size:11px;color:var(--ink-3);margin:2px 0 12px;line-height:1.6}
+.roline b{font-weight:600;color:var(--ink-2)}
+
+/* 说明文字 */
+.hint{font-size:11px;color:var(--ink-3);line-height:1.55;margin:0 0 8px}
+.hint code{font-family:var(--mono);font-size:10.5px;background:var(--soft-2);padding:1px 5px;border-radius:4px;color:var(--ink-2)}
+
+.tag{display:inline-flex;align-items:center;padding:1px 7px;border-radius:10px;font-size:10px;
+  background:var(--brand-soft);color:var(--brand);border:1px solid var(--brand-line)}
+
+/* 响应面板 */
+.rhead{height:38px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--line)}
+.rhead h3{margin:0;font-size:12.5px;font-weight:600}
+.rhead .r{margin-left:auto;display:flex;gap:6px;align-items:center}
+.rbody{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:6px;padding:20px;color:var(--ink-3);text-align:center}
+.rbody .plane{opacity:.35}
+.rbody .t1{font-size:12px;color:var(--ink-3)}
+.keys{display:flex;flex-direction:column;gap:6px;margin-top:8px;font-size:11px;color:var(--ink-3)}
+.keys .k{display:flex;align-items:center;gap:6px;justify-content:flex-start;white-space:nowrap}
+.keys .kk{display:inline-flex;gap:3px}
+kbd{font-family:var(--sans);font-size:10px;padding:1px 6px;border:1px solid var(--line-2);border-radius:4px;
+  background:var(--panel);color:var(--ink-2)}
+.keys .kk i{font-style:normal;color:var(--ink-3);font-size:10px}
+
+/* Markdown 文档预览 */
+.doc h1{font-size:17px;margin:0 0 8px}
+.doc h2{font-size:14px;margin:12px 0 6px}
+.doc h3{font-size:13px;margin:14px 0 6px}
+.doc p{margin:0 0 8px;line-height:1.7;color:var(--ink-2)}
+.doc table{border-collapse:collapse;width:100%;font-size:11.5px;margin:5px 0 9px}
+.doc th,.doc td{border:1px solid var(--line-2);padding:5px 9px;text-align:left}
+.doc th{background:var(--soft);font-weight:600;color:var(--ink-2)}
+.doc code{font-family:var(--mono);font-size:10.5px;background:var(--soft-2);padding:1px 5px;border-radius:4px}
+.doc pre{background:var(--soft-2);border:1px solid var(--line);border-radius:var(--r-sm);padding:8px 10px;
+  font-family:var(--mono);font-size:11px;overflow-x:auto;margin:5px 0 9px}
+
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(12px);
+  background:#1f2329;color:#fff;font-size:12px;padding:8px 14px;border-radius:8px;opacity:0;
+  pointer-events:none;transition:.18s;z-index:9}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<div class="win">
+  <!-- 顶部标签页：与 native 的 tab 栏一致（GET/MD 前缀表示类型） -->
+  <div class="tabbar" id="tabbar">
+    <button class="tab" data-t="0"><span class="m">GET</span><span class="nm">列表查询</span><span class="x">✕</span></button>
+    <button class="tab" data-t="1"><span class="m">MD</span><span class="nm">RSA 密钥更新说明</span><span class="x">✕</span></button>
+    <button class="tab active" data-t="2"><span class="m">GET</span><span class="nm">上级分配 · 列表查询</span><span class="x">✕</span></button>
+    <button class="tab" data-t="3"><span class="m">MD</span><span class="nm">前端对接说明</span><span class="x">✕</span></button>
+    <button class="tab" data-t="4"><span class="m">MD</span><span class="nm">对接约定 · 错误码</span><span class="x">✕</span></button>
+    <button class="tab-add" id="tabAdd" title="新建请求">+</button>
+  </div>
+
+  <div class="summary">
+    <span class="ph">添加概要…</span>
+    <span class="edit">编辑</span>
+  </div>
+
+  <!-- URL 行 -->
+  <div class="urlbar">
+    <button class="method" title="请求方法">GET <span style="color:var(--ink-3)">▾</span></button>
+    <div class="url" id="urlText"></div>
+    <button class="iconbtn" id="saveBtn" style="width:30px" title="保存（Ctrl+S）" aria-label="保存">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v6h8V4"/><path d="M8 20v-5h8v5"/></svg>
+    </button>
+    <div class="morewrap">
+      <button class="iconbtn" id="moreBtn" title="更多操作">⋯</button>
+      <div class="menu" id="moreMenu">
+        <button class="mi" data-mi="import">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M4 19h16"/></svg>
+          导入 CURL
+        </button>
+        <button class="mi" data-mi="export">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5m0 0-4 4m4-4 4 4M4 19h16"/></svg>
+          导出 CURL
+        </button>
+        <button class="mi" data-mi="codegen">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m8 8-4 4 4 4m8-8 4 4-4 4"/></svg>
+          代码生成
+        </button>
+        <button class="mi" data-mi="format">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l4-1 9-9-3-3-9 9-1 4z"/><path d="M14 5l3 3"/></svg>
+          格式化 URL
+        </button>
+      </div>
+    </div>
+    <button class="pri" id="sendBtn">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 20 16-8L4 4l3 8-3 8Z"/></svg>
+      发送
+    </button>
+  </div>
+
+  <div class="main">
+    <!-- 左：请求分段 -->
+    <div class="left">
+      <div class="secs" id="secs"></div>
+      <div class="pane" id="pane"></div>
+    </div>
+
+    <!-- 右：响应 -->
+    <div class="right">
+      <div class="rhead">
+        <h3>响应</h3>
+        <div class="r">
+          <select class="sel" style="height:26px;font-size:11.5px" id="respMode">
+            <option>当前响应</option><option>历史响应</option>
+          </select>
+        </div>
+      </div>
+      <div class="rbody" id="rbody"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+var CHECK = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 5.2 4 7.6 8.5 2.6"/></svg>';
+var $ = function(s){ return document.querySelector(s); };
+
+function toast(m){
+  var t=$("#toast"); t.textContent=m; t.classList.add("show");
+  clearTimeout(t._h); t._h=setTimeout(function(){t.classList.remove("show")},1500);
+}
+
+// ---------- 数据（字段名对照 native：Req.Params/Headers/Vars/Assertions/ScriptPre/ScriptPost/AuthType/Fields）----------
+var SECTIONS = [
+  {name:"参数",     dot:false},
+  {name:"请求体",   dot:true},
+  {name:"请求头部", dot:true},
+  {name:"认证",     dot:false},
+  {name:"响应字段", dot:true},
+  {name:"变量",     dot:false},
+  {name:"脚本",     dot:false},
+  {name:"断言",     dot:false},
+  {name:"文档",     dot:true},
+  {name:"设置",     dot:false}
+];
+var cur = 0;
+
+var params = [
+  {en:1,name:"province", value:"110000", desc:"可选"},
+  {en:1,name:"page_num", value:"1",      desc:"可选"},
+  {en:1,name:"page_size",value:"20",     desc:"可选"},
+  {en:1,name:"",         value:"",       desc:"可选"}
+];
+var headers = [
+  {en:1,name:"Authorization", value:"<TOKEN>",            desc:"可选"},
+  {en:1,name:"Content-Type",  value:"application/json",   desc:"可选"},
+  {en:1,name:"",              value:"",                   desc:"可选"}
+];
+var vars = [{en:1,name:"",value:""}];
+var asserts = [{name:"",expr:""}];
+
+var URL_RAW = "{{clxone-ipam}}/apis/linkingthing.com/ipam/ipv6-filing/v1/superiorallocationaddrs?province=110000&page_num=1&page_size=20";
+
+// ---------- 渲染 ----------
+function renderSecs(){
+  $("#secs").innerHTML = SECTIONS.map(function(s,i){
+    return '<button class="sec '+(i===cur?'active':'')+'" data-s="'+i+'">'+
+      (s.dot?'<span class="dot"></span>':'')+s.name+'</button>';
+  }).join("");
+}
+
+function renderUrl(){
+  var html = URL_RAW.replace(/\{\{([^}]+)\}\}/g, function(_,v){ return '<span class="var">{{'+v+'}}</span>'; });
+  var qi = html.indexOf("?");
+  if(qi >= 0) html = html.slice(0,qi) + '<span class="q">' + html.slice(qi) + '</span>';
+  $("#urlText").innerHTML = html;
+}
+
+function ck(on, attr){
+  return '<button class="ck '+(on?'on':'')+'" '+attr+'>'+CHECK+'</button>';
+}
+
+// kv 表格：withDesc 决定是否有「说明」列
+function kvTable(rows, kind, withDesc){
+  var hd = '<div class="hd"><span class="c-en"></span><span class="c-nm">名称</span>'+
+           '<span class="c-vl">值</span>'+(withDesc?'<span class="c-ds">说明</span>':'')+'<span class="c-x"></span></div>';
+  var body = rows.map(function(r,i){
+    return '<div class="tr">'+
+      '<span class="c-en">'+ck(r.en,'data-en="'+kind+'" data-i="'+i+'"')+'</span>'+
+      '<span class="c-nm"><input class="inp" data-f="name" data-k="'+kind+'" data-i="'+i+'" value="'+(r.name||'')+'" placeholder="name"></span>'+
+      '<span class="c-vl"><input class="inp" data-f="value" data-k="'+kind+'" data-i="'+i+'" value="'+(r.value||'')+'" placeholder="value"></span>'+
+      (withDesc?'<span class="c-ds"><input class="inp" data-f="desc" data-k="'+kind+'" data-i="'+i+'" value="'+(r.desc||'')+'" placeholder="可选"></span>':'')+
+      '<span class="c-x"><button class="x" data-x="'+kind+'" data-i="'+i+'" title="删除">✕</button></span>'+
+    '</div>';
+  }).join("");
+  return '<div class="tbl">'+hd+body+'</div>';
+}
+
+function paneParams(){
+  return '<div class="head"><h3>Query 参数</h3><div class="r"><button class="link" data-bulk="1">批量编辑</button></div></div>'+
+         kvTable(params,'params',true)+
+         '<div style="margin-top:8px"><button class="link" data-add="params">添加一行</button></div>';
+}
+function paneHeaders(){
+  return '<div class="head"><h3>请求头部</h3><div class="r"><button class="link" data-bulk="1">批量编辑</button></div></div>'+
+         kvTable(headers,'headers',true)+
+         '<div style="margin-top:8px"><button class="link" data-add="headers">添加一行</button></div>';
+}
+function paneVars(){
+  return '<p class="hint">发送前赋值的变量（value 支持双花括号变量）；同名覆盖环境变量</p>'+
+         kvTable(vars,'vars',false)+
+         '<div style="margin-top:8px"><button class="link" data-add="vars">添加一行</button></div>';
+}
+function paneAssert(){
+  var hd='<div class="hd"><span class="c-ds" style="width:180px">说明</span><span class="c-vl">表达式</span><span class="c-x"></span></div>';
+  var body=asserts.map(function(a,i){
+    return '<div class="tr">'+
+      '<span class="c-ds" style="width:180px"><input class="inp" data-f="name" data-k="asserts" data-i="'+i+'" value="'+a.name+'" placeholder="说明"></span>'+
+      '<span class="c-vl"><input class="inp" data-f="expr" data-k="asserts" data-i="'+i+'" value="'+a.expr+'" placeholder="如: res.status === 200"></span>'+
+      '<span class="c-x"><button class="x" data-x="asserts" data-i="'+i+'">✕</button></span>'+
+    '</div>';
+  }).join("");
+  return '<p class="hint">断言在 post-response 后求值，表达式为 JS 布尔；可引用 <code>res</code> 与 <code>bru</code> 变量</p>'+
+         '<div class="tbl">'+hd+body+'</div>'+
+         '<div style="margin-top:8px"><button class="link" data-add="asserts">添加一行</button></div>';
+}
+function paneBody(){
+  return '<div class="head">'+
+      '<select class="sel" style="width:150px"><option>JSON</option><option>Form</option><option>Text</option><option>XML</option><option>Binary</option></select>'+
+      '<button class="btn sm">格式化</button><button class="btn sm">复制</button>'+
+    '</div>'+
+    '<div style="display:flex;align-items:center;gap:8px;margin:2px 0 8px">'+
+      '<div class="seg" data-seg="body"><button class="on">原文</button><button>字段表格</button></div>'+
+      '<button class="btn sm" style="margin-left:auto">生成数据表格</button>'+
+    '</div>'+
+    '<textarea class="area" style="height:390px" placeholder="请求体内容（支持 {变量}）"></textarea>';
+}
+function paneAuth(){
+  return '<div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">'+
+      '<span style="font-size:11.5px;color:var(--ink-3);width:64px">认证方式</span>'+
+      '<select class="sel" style="width:200px"><option>Bearer Token</option><option>Basic Auth</option><option>API Key</option><option>无</option></select>'+
+    '</div>'+
+    '<div style="display:flex;align-items:center;gap:12px">'+
+      '<span style="font-size:11.5px;color:var(--ink-3);width:64px">Token</span>'+
+      '<input class="inp" style="flex:1" placeholder="请输入">'+
+    '</div>';
+}
+function paneFields(){
+  return '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">'+
+      '<div class="seg" data-seg="fields"><button class="on">响应数据</button><button>响应头</button><button>字段表格</button></div>'+
+      '<span style="margin-left:auto;font-size:11.5px;color:var(--ink-3)">响应类型</span>'+
+      '<select class="sel" style="width:110px"><option>JSON</option><option>XML</option></select>'+
+      '<span class="tag">JSON</span>'+
+    '</div>'+
+    '<div style="display:flex;gap:8px;margin-bottom:8px">'+
+      '<button class="btn sm">生成数据表格</button><button class="btn sm">从当前响应生成</button>'+
+      '<button class="btn sm" style="margin-left:auto">格式化</button>'+
+    '</div>'+
+    '<p class="hint">响应数据只作用于本页；字段表格需点「生成数据表格」手工派生。JSON/XML 可一键格式化</p>'+
+    '<textarea class="area" style="height:340px" placeholder="粘贴或编写响应 JSON（合法时自动生成下方字段表格，字段只写含义）；JSON/XML 可一键格式化"></textarea>';
+}
+function paneScript(){
+  return '<p class="hint">goja 脚本：<code>bru.setVar / getVar</code>；<code>post-response</code> 可读 <code>res.status / res.body / res.headers</code></p>'+
+    '<div style="font-size:12px;font-weight:600;margin:2px 0 5px">Pre-request</div>'+
+    '<textarea class="area" style="height:120px" placeholder="bru.setVar(&#39;ts&#39;, Date.now())"></textarea>'+
+    '<div style="font-size:12px;font-weight:600;margin:12px 0 5px">Post-response</div>'+
+    '<textarea class="area" style="height:120px" placeholder="bru.setVar(&#39;id&#39;, res.body.id)"></textarea>';
+}
+function paneDocs(){
+  return '<div class="head" style="justify-content:flex-end">'+
+      '<button class="btn sm">编辑</button><button class="btn sm">生成接口文档</button><button class="btn sm">下载</button>'+
+    '</div>'+
+    '<div class="doc">'+
+      '<h1>上级分配 · 列表查询</h1>'+
+      '<p>上级单位再分配给下级单位的 IP 地址段展示。</p>'+
+      '<h2>筛选条件</h2>'+
+      '<table><thead><tr><th>参数</th><th>说明</th></tr></thead><tbody>'+
+        '<tr><td>organization_id</td><td>备案单位（模糊匹配）</td></tr>'+
+        '<tr><td>province</td><td>省份</td></tr>'+
+        '<tr><td>source_organization_id</td><td>来源单位</td></tr>'+
+        '<tr><td>start_ip / end_ip</td><td>起止地址精确匹配</td></tr>'+
+        '<tr><td>filing_id</td><td>部侧备案ID（模糊匹配）</td></tr>'+
+        '<tr><td>address_prefix</td><td>地址前缀（模糊匹配）</td></tr>'+
+        '<tr><td>allocation_time_start / end</td><td>分配日期范围</td></tr>'+
+      '</tbody></table>'+
+      '<h2>响应体</h2>'+
+      '<pre>{"pagination": {...}, "data": [SuperiorAllocationAddr]}</pre>'+
+      '<h2>SuperiorAllocationAddr 字段</h2>'+
+      '<table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody>'+
+        '<tr><td>id</td><td>string</td><td>记录 ID</td></tr>'+
+        '<tr><td>address_prefix</td><td>string</td><td>地址前缀</td></tr>'+
+        '<tr><td>organization_id</td><td>string</td><td>备案单位 ID</td></tr>'+
+      '</tbody></table>'+
+    '</div>';
+}
+
+function paneSettings(){
+  function sel(opts, cur){
+    return '<select class="sel" style="width:150px">'+opts.map(function(o){
+      return '<option'+(o===cur?' selected':'')+'>'+o+'</option>';
+    }).join("")+'</select>';
+  }
+  return '<p class="hint">未显式设置时跟随全局设置；保存后写入请求文件</p>'+
+    '<div style="max-width:520px">'+
+      '<div class="formrow"><label>超时</label>'+
+        '<input class="inp" style="width:100px" value="0" aria-label="超时">'+
+        '<span class="unit">秒（0 = 跟随全局）</span></div>'+
+      '<div class="formrow"><label>跟随重定向</label>'+sel(["跟随全局","跟随","不跟随"],"跟随全局")+'</div>'+
+      '<div class="formrow"><label>最大重定向次数</label>'+
+        '<input class="inp" style="width:100px" value="10" aria-label="最大重定向次数"></div>'+
+      '<div class="formrow"><label>URL 编码</label>'+sel(["跟随全局","编码","不编码"],"跟随全局")+'</div>'+
+      '<div class="formrow"><label>证书校验</label>'+
+        ck(false,'data-ssl="1"')+'<span class="unit">忽略校验（仅调试自签证书时使用）</span></div>'+
+    '</div>'+
+    '<div class="roline"><b>生命周期</b> · 未标记（由服务端维护，只读）</div>'+
+    '<div class="roline"><b>响应文档</b> · JSON · 样例 0 字节 · 字段 0 个</div>';
+}
+
+function renderPane(){
+  var fns = [paneParams,paneBody,paneHeaders,paneAuth,paneFields,paneVars,paneScript,paneAssert,paneDocs,paneSettings];
+  $("#pane").innerHTML = fns[cur]();
+}
+function renderResp(){
+  $("#rbody").innerHTML =
+    '<svg class="plane" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"><path d="m4 20 16-8L4 4l3 8-3 8Z"/></svg>'+
+    '<div class="t1">尚未发送请求</div>'+
+    '<div class="keys">'+
+      '<div class="k"><span class="kk"><kbd>Ctrl</kbd><i>+</i><kbd>Enter</kbd></span>发送请求</div>'+
+      '<div class="k"><span class="kk"><kbd>Ctrl</kbd><i>+</i><kbd>N</kbd></span>新建请求</div>'+
+      '<div class="k"><span class="kk"><kbd>Ctrl</kbd><i>+</i><kbd>E</kbd></span>编辑环境</div>'+
+      '<div class="k"><span class="kk"><kbd>Ctrl</kbd><i>+</i><kbd>W</kbd></span>关闭当前页面</div>'+
+      '<div class="k"><span class="kk"><kbd>Ctrl</kbd><i>+</i><kbd>S</kbd></span>立即保存</div>'+
+    '</div>';
+}
+
+// ---------- 交互 ----------
+document.addEventListener("click", function(e){
+  var sec = e.target.closest("[data-s]");
+  if(sec){ cur = +sec.dataset.s; renderSecs(); renderPane(); return; }
+
+  var add = e.target.closest("[data-add]");
+  if(add){
+    var k = add.dataset.add;
+    if(k==='params') params.push({en:1,name:"",value:"",desc:"可选"});
+    if(k==='headers') headers.push({en:1,name:"",value:"",desc:"可选"});
+    if(k==='vars') vars.push({en:1,name:"",value:""});
+    if(k==='asserts') asserts.push({name:"",expr:""});
+    renderPane(); toast("已添加一行"); return;
+  }
+
+  var del = e.target.closest("[data-x]");
+  if(del){
+    var kind = del.dataset.x, i = +del.dataset.i;
+    var list = kind==='params'?params : kind==='headers'?headers : kind==='vars'?vars : asserts;
+    if(list.length<=1){ toast("至少保留一行"); return; }
+    list.splice(i,1); renderPane(); toast("已删除一行"); return;
+  }
+
+  var en = e.target.closest("[data-en]");
+  if(en){
+    var k2=en.dataset.en, i2=+en.dataset.i;
+    var l2 = k2==='params'?params : k2==='headers'?headers : vars;
+    l2[i2].en = l2[i2].en ? 0 : 1; renderPane(); return;
+  }
+
+  var sg = e.target.closest(".seg button");
+  if(sg){
+    var box = sg.parentElement;
+    [].forEach.call(box.querySelectorAll("button"), function(b){ b.classList.remove("on"); });
+    sg.classList.add("on"); return;
+  }
+
+  var tb = e.target.closest(".tab");
+  if(tb){
+    [].forEach.call(document.querySelectorAll(".tab"), function(b){ b.classList.remove("active"); });
+    tb.classList.add("active"); toast("切换标签（原型）"); return;
+  }
+
+  if(e.target.closest("[data-bulk]")){ toast("批量编辑（原型）"); return; }
+});
+
+document.addEventListener("input", function(e){
+  var t=e.target;
+  if(!t.dataset || !t.dataset.k) return;
+  var k=t.dataset.k, i=+t.dataset.i, f=t.dataset.f;
+  var list = k==='params'?params : k==='headers'?headers : k==='vars'?vars : asserts;
+  list[i][f] = t.value;
+});
+
+// ⋯ 菜单：点开/点外关闭；点项给反馈
+var moreMenu = $("#moreMenu");
+$("#moreBtn").addEventListener("click", function(e){
+  e.stopPropagation();
+  moreMenu.classList.toggle("show");
+});
+document.addEventListener("click", function(e){
+  if(!e.target.closest("#moreMenu") && !e.target.closest("#moreBtn")){
+    moreMenu.classList.remove("show");
+  }
+});
+moreMenu.addEventListener("click", function(e){
+  var b = e.target.closest("[data-mi]"); if(!b) return;
+  var labels = {import:"导入 CURL", export:"导出 CURL", codegen:"代码生成", format:"格式化 URL"};
+  moreMenu.classList.remove("show");
+  toast(labels[b.dataset.mi] + "（原型）");
+});
+
+$("#sendBtn").addEventListener("click", function(){ toast("已发送（原型不真实请求）"); });
+$("#saveBtn").addEventListener("click", function(){ toast("已保存（原型）"); });
+$("#tabAdd").addEventListener("click", function(){ toast("新建请求（原型）"); });
+
+renderSecs(); renderUrl(); renderPane(); renderResp();
+</script>
+</body>
+</html>

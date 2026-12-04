@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# 请求详情页 native 实现验收脚本：改完 view_request.go 后跑这一个。
+# 用法：bash verify-request.sh
+set -euo pipefail
+
+. ~/.vfox-env.sh
+export TMPDIR=/home/zq-deepin/.cache/pwtmp
+export GOTMPDIR="$TMPDIR"
+mkdir -p "$TMPDIR"
+
+cd "$(dirname "$0")/../../../.."
+echo "== 工作目录: $(pwd) =="
+
+echo "== [1/5] 编译 =="
+GOWORK=off go build ./...
+
+echo "== [2/5] 基础测试（不回归） =="
+# -short 跳过 PNG 基线比对：那批 golden 仍是改造前的布局，设计方未授权重生成前本就会红。
+GOWORK=off go test -short ./... -count=1
+
+echo "== [3/5] P0 语义契约（分段 10 个 / ⋯ 菜单 4 项 / 表格文案） =="
+GOWORK=off REQ_SPEC_ENFORCE=1 go test . -run '^TestReqSpec$' -count=1
+
+echo "== [4/5] P1 几何契约（分段高度 / 表头底带 / URL 行按钮顺序 / 不溢出） =="
+GOWORK=off REQ_GEOM_ENFORCE=1 go test . -run '^TestReqGeometry$' -count=1
+
+echo "== [5/5] P2 视觉契约（表头浅灰底 / 选中分段指示线） =="
+GOWORK=off REQ_VISUAL_ENFORCE=1 go test . -run '^TestReqVisual$' -count=1
+
+echo "== 全部通过 =="
+echo "提示：断言只覆盖结构/容器/颜色，改完务必导出 1180×800 与 1440×900 截图人工确认。"
