@@ -260,31 +260,51 @@ mygo，否则图标、清单和版本资源会缺失。
 
 ## 项目结构
 
+按功能域分组，命名与拆分规则见 [`doc/代码结构规范.md`](doc/代码结构规范.md)。
+
 ```text
 main.go                 入口：参数、窗口选项、菜单、Mock 与托盘
-app.go                  应用状态、合并顶栏、底部状态栏与主视图
-model.go                请求/文档/集合/结果/页签模型（Field 别名自 internal/fields）
-icons.go                SVG 图标兼容别名；资源在 internal/iconbutton
-mermaid_options.go      请求文档预览复用的 Mermaid Markdown Options
-jsonview.go             响应 tab 的 JSON 缓存；解析/着色在 internal/jsonview
 
-# 数据与请求
-collection.go           集合 YAML 读取与写回
-session.go              上次集合 / 活动根 / 环境的记忆与恢复
+# 应用外壳
+app.go                  app 状态、根视图、状态栏、分栏
+app_tabs.go             页签栏与页签动作（打开/关闭/拖拽/批量）
+app_topbar.go           合并顶栏：品牌、集合/环境/搜索胶囊、主题与缩放
+app_files.go            保存、另存为、重命名、删除、新建分组
+app_palette.go          命令面板与命令表
+app_actions.go          发送、Mock 开关等动作
+
+# 模型与集合
+model.go                请求/文档/集合/结果/页签模型
+collection.go           集合加载、保存与查询（落盘唯一入口）
+collection_request.go   请求的创建/重命名/删除/移动
+collection_folder.go    分组的创建/克隆/移动/删除
+collection_trash.go     回收站
+
+# 请求与发送
 client.go               变量替换、HTTP 发送、认证、断言
-docs.go                 Markdown 文档（frontmatter）读写
-mock.go                 内置示例集合 + 本地 Mock
+httpclient.go / grpc_client.go / stream_client.go
+url.go / urlhighlight.go / urlsync.go
+runner.go               批量运行
+format.go / fieldmap.go / images.go / cookies.go
 
-# 视图与交互
-view_tree.go            集合树与菜单
-view_request.go         九分段请求编辑器；请求文档编辑/Markdown 预览
-view_response.go        响应查看
-dialogs.go              各类弹窗
-mdeditor.go             富文本 / 源码 / 预览编辑器（使用 internal/mermaid）
-urlhighlight.go         地址栏 {{var}} 高亮
-native_experiment.go    SVG→PNG 图标、托盘、窗口图标
+# 文档与导出
+docs.go / doc_assets.go / docgen.go / respdoc*.go
+mdeditor.go             富文本 / 源码 / 预览（internal/mermaid）
+markdown_html.go / pdf.go / export*.go
+importexport.go / import_extra.go / share.go
 
-# 无 UI 状态的内部模块
+# 同步
+sync_binding.go / sync_engine.go / sync_payload.go
+sync_conflict.go / sync_index.go / watch.go
+
+# MCP
+mcp_server.go / mcp_tools.go / mcp_tools_args.go
+
+# 视图与弹窗
+view_*.go               一个文件画一块（树/请求/响应/概览/同步/MCP/…）
+dialogs_*.go            一个弹窗族一个文件
+
+# 无 UI 状态的内部模块（不得反向 import 根包）
 internal/mermaid/       Mermaid 解析、布局、Code hook、Painter 绘制
 internal/jsonview/      JSON 格式化、tokenize、明暗主题 span
 internal/fields/        JSON → 字段表；Field 类型
@@ -292,14 +312,18 @@ internal/iconbutton/    紧凑 SVG 图标按钮 + 图标资源
 internal/explorer/      共享集合格式、旧 enabled 默认值与未知字段保留
 internal/scripts/       goja 脚本与 JS 断言
 internal/xmlview/       XML 响应着色
+internal/settings/      设置结构与校验
+internal/syncing/       同步线协议、口令/PAT 密文
+internal/syncindex/     uid↔path 索引（sqlite）
+internal/jobs/          后台任务队列
+internal/mcp/           MCP 服务端实现
+internal/secretbox/     本地密文
+internal/grpcx/         gRPC 传输
 
 # 构建
-scripts/build-windows.sh   Linux/macOS/WSL 交叉编译 Windows 版
-scripts/build-linux.sh     Linux tar.gz/deb/rpm/PKGBUILD
+scripts/build-linux.sh     Linux tar.gz/deb/rpm
 scripts/build-windows.sh   Linux/macOS/WSL 交叉编译 Windows 版
 scripts/build-windows.ps1  Windows 原生 PowerShell 构建
-scripts/check.sh           本地/CI 统一门禁
-THIRD_PARTY_NOTICES.md    第三方依赖、资源与发布许可清单
 ```
 
 ## 相关资源
