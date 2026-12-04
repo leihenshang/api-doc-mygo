@@ -90,37 +90,28 @@ bash scripts/build-windows.sh --arch arm64
 
 ## 文件地图
 
-| 文件 | 职责 |
-|---|---|
-| `main.go` | 命令行参数、窗口选项（含 `-titlebar hidden` 的顶栏融合）、菜单、启动 Mock 与托盘 |
-| `app.go` | `app` 状态；合并顶栏（品牌 / 集合 / 环境 / 搜索 / 主题 / 设置 / 更多）、底部状态栏、请求页签栏（色标/关闭/右键/拖拽）、命令面板命令表、页签与发送保存、主题、分栏；根视图 `view` |
-| `model.go` | `KV` / `Field`（别名自 `internal/fields`）/ `Assertion` / `Request` / `mdDoc` / `folder` / `collection` / `result` / `tab` |
-| `collection.go` | 集合 YAML 的读取与写回（**请求落盘的唯一入口**） |
-| `session.go` | 上次集合 / 活动根 / 环境 / 界面缩放的记忆（用户配置目录 `session.json`）与恢复 |
-| `client.go` | `{{var}}` 替换、真实 HTTP 发送、认证、断言求值（不碰 UI，可跑在 goroutine） |
-| `docs.go` | `.md` frontmatter 解析、新建、保存、挂到内存树 |
-| `mock.go` | 内置示例集合 `demoCollection()` + `127.0.0.1:2027` 的本地 Mock 服务 |
-| `view_tree.go` | 集合树：方法色标 / MD 徽标、连接线、选中与悬停、行级菜单、排序过滤、系统目录选择 |
-| `view_request.go` | 九分段请求编辑器、变量 chips、URL 高亮入口、请求文档编辑/预览（共用 Mermaid Markdown 配置） |
-| `view_response.go` | 响应三段（正文/响应头/断言）、JSON 高亮展示 |
-| `dialogs.go` | 命令面板、设置、环境、历史、打开集合、另存为、新建文档、新建分组、重命名、删除确认、查找、关于、快捷键弹窗 |
-| `mdeditor.go` | 富文本 / 源码 / 预览三模式（独立实验窗口 + 文档页签内嵌）；注册 `mermaid` 代码块钩子 |
-| `mermaid_options.go` | 请求文档预览复用 `internal/mermaid` 的 Markdown Options |
-| `internal/mermaid/` | Mermaid 子集解析、布局、边路由、`markdown.Options.Code` 钩子与 Painter 绘制 |
-| `urlhighlight.go` | 用 `ui/editor` 实现 `{{var}}` 行内高亮、hover 显示值与来源 |
-| `jsonview.go` | 响应 tab 的 JSON 缓存；格式化/着色在 `internal/jsonview` |
-| `internal/jsonview/` | JSON 缩进、tokenize、明暗主题 span |
-| `internal/fields/` | 请求体 JSON → 字段表（`a.b`、`a[].b`）；`Field` 类型来源 |
-| `icons.go` | SVG 图标兼容别名；资源在 `internal/iconbutton` |
-| `internal/iconbutton/` | 紧凑 SVG 图标按钮与图标资源（不依赖系统字体里的符号） |
-| `internal/scripts/` | goja 前置/后置脚本与 JS 断言，5 秒中断 |
-| `internal/xmlview/` | XML 响应着色 spans |
-| `native_experiment.go` | SVG→PNG 栅格化、窗口/托盘图标、退出清理 |
-| `*_test.go` | 行为测试 + `ui.NewTester` 界面测试 + 磁盘 round-trip |
+按域分组；完整的命名、拆分阈值与依赖方向见 [`doc/代码结构规范.md`](doc/代码结构规范.md)。
+加文件前先在这里找到它的域，找不到就是新域，先登记再写。
 
-数据流：`main` → `app`（唯一状态容器）→ 各 `view_*` 绘制；`collection.go` 只负责磁盘 ↔ 模型；
+| 域 | 文件 | 职责 |
+|---|---|---|
+| 入口与外壳 | `main.go`、`app.go`、`app_tabs.go`、`app_topbar.go`、`app_files.go`、`app_palette.go`、`app_actions.go` | 参数与窗口、`app` 状态、根视图、页签栏、合并顶栏、命令面板、保存与发送动作 |
+| 模型与集合 | `model.go`、`collection.go`、`collection_request.go`、`collection_folder.go`、`collection_trash.go`、`environment.go`、`globals.go`、`lifecycle.go`、`drafts.go`、`history.go`、`undo.go`、`find.go` | 请求/文档/集合模型；集合 YAML 读写（**落盘唯一入口**）、请求与分组的增删改、回收站 |
+| 请求与发送 | `client.go`、`httpclient.go`、`grpc_client.go`、`stream_client.go`、`cookies.go`、`url.go`、`urlsync.go`、`urlhighlight.go`、`runner.go`、`format.go`、`images.go`、`fieldmap.go` | `{{var}}` 替换、HTTP/gRPC/SSE 发送、认证与断言、URL 处理与高亮、批量运行、格式化、字段字典 |
+| 文档与导出 | `docs.go`、`doc_assets.go`、`docgen.go`、`respdoc.go`、`respdoc_view.go`、`mdeditor.go`、`markdown_html.go`、`pdf.go`、`export.go`、`export_scope.go`、`importexport.go`、`import_extra.go`、`share.go` | Markdown 文档与资源、接口文档生成、响应字段、富文本编辑器、HTML/PDF 导出、导入导出、只读分享 |
+| 同步 | `sync_binding.go`、`sync_engine.go`、`sync_payload.go`、`sync_conflict.go`、`sync_index.go`、`watch.go`、`view_sync.go` | 多源绑定、拉取/推送、负载落地、冲突副本、索引缓存、外部改动监听、同步面板 |
+| MCP | `mcp_server.go`、`mcp_tools.go`、`mcp_tools_args.go`、`view_mcp.go` | 服务开关与鉴权、工具注册、参数解析、MCP 设置页 |
+| 视图 | `view_tree*.go`、`view_request*.go`、`view_response.go`、`view_overview.go`、`view_mock.go`、`view_runner.go`、`view_transfer.go`、`view_trash.go`、`view_welcome.go`、`view_codegen.go`、`view_cookies.go`、`view_fieldmap.go`、`view_grpc.go`、`view_stream.go`、`view_share.go` | 每个文件只画一块；容器在 `view_x.go`，子块在 `view_x_子域.go` |
+| 弹窗 | `dialogs.go`、`dialogs_settings.go`、`dialogs_env.go`、`dialogs_history.go`、`dialogs_palette.go`、`dialogs_collection.go` | 一个弹窗族一个文件；`dialogs.go` 只留通用外壳与分发 |
+| 平台与外观 | `icons.go`、`native_experiment.go`、`i18n.go`、`locale_en.go`、`ui_metrics.go`、`ui_states.go` | 图标、托盘与窗口图标、中英文案、控件高度/圆角与共享 UI 状态 |
+| 设置与记忆 | `settings.go`、`session.go`、`root_state.go` | 设置读写、上次集合/根/环境/缩放、根状态 |
+| 示例与工具 | `mock.go`、`examples.go`、`codegen.go`、`update.go` | 内置示例集合与本地 Mock、示例数据、代码生成、更新检查 |
+
+数据流：`main` → `app`（唯一状态容器）→ 各 `view_*` 绘制；`collection_*` 只负责磁盘 ↔ 模型；
 `client.go` 只负责请求与断言。UI 状态仍留在单包 `main`；**只有无 UI 状态的纯工具**才放
-`internal/`（当前为 `mermaid`、`jsonview`、`fields`、`iconbutton`），`internal/` 不能反向 import `main`。
+`internal/`（`mermaid`、`jsonview`、`fields`、`iconbutton`、`explorer`、`scripts`、`xmlview`、
+`settings`、`syncing`、`syncindex`、`jobs`、`mcp`、`secretbox`、`grpcx`），
+`internal/` 不能反向 import `main`（由 `structure_test.go` 守住）。
 
 ## 硬规则（违反会 panic、丢数据或返工）
 
@@ -222,4 +213,6 @@ bash scripts/build-windows.sh --arch arm64
 3. `go tool mygo vet .` 无告警；
 4. 新增交互有 `Label` 与至少一条测试；
 5. 没有提交 `.mygo/`、`build/`、`api-doc-mygo` 二进制、临时集合或截图；
-6. 只改了 README/AGENTS 之外的代码时，确认没有顺手改 `.agents/skills`（上游只读拷贝）。
+6. 只改了 README/AGENTS 之外的代码时，确认没有顺手改 `.agents/skills`（上游只读拷贝）；
+7. 新增/拆分文件符合 [`doc/代码结构规范.md`](doc/代码结构规范.md)：有域前缀、单文件 ≤ 900 行、
+   `internal/` 不反向 import 根包（`go test -run 'TestSourceFileSize|TestInternalDoesNotImportRoot'`）。
