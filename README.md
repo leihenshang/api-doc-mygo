@@ -281,7 +281,9 @@ collection_folder.go    分组的创建/克隆/移动/删除
 collection_trash.go     回收站
 
 # 请求与发送
-client.go               变量替换、HTTP 发送、认证、断言
+client.go               变量替换与解析
+client_send.go          HTTP/流式发送、响应读取、认证注入
+client_assert.go        断言求值
 httpclient.go / grpc_client.go / stream_client.go
 url.go / urlhighlight.go / urlsync.go
 runner.go               批量运行
@@ -294,7 +296,8 @@ markdown_html.go / pdf.go / export*.go
 importexport.go / import_extra.go / share.go
 
 # 同步
-sync_binding.go / sync_engine.go / sync_payload.go
+sync_binding.go / sync_engine.go
+sync_payload.go / sync_payload_apply.go / sync_payload_find.go
 sync_conflict.go / sync_index.go / watch.go
 
 # MCP
@@ -302,7 +305,7 @@ mcp_server.go / mcp_tools.go / mcp_tools_args.go
 
 # 视图与弹窗
 view_*.go               一个文件画一块（树/请求/响应/概览/同步/MCP/…）
-dialogs_*.go            一个弹窗族一个文件
+dialogs_*.go            一个弹窗族一个文件（设置的外壳与六个分区分开）
 
 # 无 UI 状态的内部模块（不得反向 import 根包）
 internal/mermaid/       Mermaid 解析、布局、Code hook、Painter 绘制

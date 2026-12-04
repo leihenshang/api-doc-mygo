@@ -94,40 +94,133 @@ func requestSectionHasContent(tab *tab, i int) bool {
 // requestSectionTabs draws the segments itself: ui.Tabs brings its own height
 // and no underline, and the design asks for a 34 DIP tab with a 2 DIP accent
 // rule under the chosen one.
-func requestSectionTabs(c *ui.Context, tab *tab) {
+//
+// The rows are split by hand rather than with ui.Row.Wrap: a vertical parent
+// measures a wrapping row's height before it knows the row's width, so the row
+// is measured as one line and its second line is drawn outside the height the
+// parent reserved — the 800x520 screenshot showed the last two segments cut in
+// half. Measuring the labels here keeps the height honest at every pane width.
+func requestSectionTabs(c *ui.Context, tab *tab, paneW float32) {
 	t := c.Theme()
-	ui.Row(c).Gap(2).Padding(0, 12).Wrap().
-		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-		for i, label := range requestSectionLabels() {
-			i, label := i, label
-			sel := tab.Section == i
-			// 6 DIP of side padding: ten segments at 1440 leave the pane about
-			// 605 DIP, and the bold label of the chosen tab is a couple of DIP
-			// wider than the regular one, which is enough to push the last
-			// segment onto a second row at 8.
-			b := ui.ButtonBase(c).Label(T("请求分段：")+label).
-				Height(34).Padding(0, 6).Gap(4).Shrink(0)
-			if sel {
-				b.BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
+	rows := requestSectionRows(c, tab, paneW)
+	// Shrink(0): when the pane is short the scroll below must give up its room
+	// first, not the tab row — a squeezed tab row cuts its second line in half,
+	// which is what 800x520 showed. The rule under the segments belongs to the
+	// last row, as it did to the single row before.
+	ui.Column(c).Shrink(0).Children(func() {
+		for ri, row := range rows {
+			r := ui.Row(c).Gap(2).Padding(0, 12).Height(34)
+			if ri == len(rows)-1 {
+				r = r.BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
 			}
-			b.Children(func() {
-				if requestSectionHasContent(tab, i) {
-					ui.Box(c).Width(5).Height(5).Radius(2.5).Background(t.Accent.Alpha(0.85))
-				}
-				col := t.TextMuted
-				if sel {
-					col = t.Accent
-				}
-				txt := ui.Text(c, label).FontSize(12).TextColor(col)
-				if sel {
-					txt.Bold()
+			r.Children(func() {
+				for _, i := range row {
+					requestSectionTab(c, tab, i)
 				}
 			})
-			if b.Clicked() {
-				tab.Section = i
-			}
 		}
 	})
+}
+
+// requestSectionTab draws one segment of the tab row.
+func requestSectionTab(c *ui.Context, tab *tab, i int) {
+	t := c.Theme()
+	label := requestSectionLabels()[i]
+	sel := tab.Section == i
+	// 6 DIP of side padding keeps ten segments on one line at 1440, where the
+	// pane is about 605 DIP wide.
+	b := ui.ButtonBase(c).Label(T("请求分段：")+label).
+		Height(34).Padding(0, 6).Gap(4).Shrink(0)
+	if sel {
+		b.BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
+	}
+	b.Children(func() {
+		if requestSectionHasContent(tab, i) {
+			ui.Box(c).Width(5).Height(5).Radius(2.5).Background(t.Accent.Alpha(0.85))
+		}
+		col := t.TextMuted
+		if sel {
+			col = t.Accent
+		}
+		txt := ui.Text(c, label).FontSize(12).TextColor(col)
+		if sel {
+			txt.Bold()
+		}
+	})
+	if b.Clicked() {
+		tab.Section = i
+	}
+}
+
+// requestSectionRows packs the segments into as many rows as the pane holds.
+// A pane width of 0 means "not known yet" (the first frame, or a test without a
+// window): everything goes on one row, which is what the old Wrap did.
+func requestSectionRows(c *ui.Context, tab *tab, paneW float32) [][]int {
+	labels := requestSectionLabels()
+	all := make([]int, len(labels))
+	for i := range labels {
+		all[i] = i
+	}
+	if paneW <= 0 {
+		return [][]int{all}
+	}
+	// The pane column pads 14 DIP a side, this row 12.
+	avail := paneW - 28 - 24
+	if avail < 120 {
+		return [][]int{all}
+	}
+	var rows [][]int
+	var cur []int
+	used := float32(0)
+	for _, i := range all {
+		w := requestSectionTabWidth(c, tab, i)
+		if len(cur) > 0 && used+w > avail {
+			rows = append(rows, cur)
+			cur, used = nil, 0
+		}
+		cur = append(cur, i)
+		used += w
+	}
+	return append(rows, cur)
+}
+
+// requestSectionTabWidth is the DIP width one segment takes: its label in the
+// bold face the chosen one uses (the wider of the two), the 5 DIP dot with its
+// 4 DIP gap when the segment has one, 6 DIP of padding a side, and the 2 DIP
+// gap to the next.
+func requestSectionTabWidth(c *ui.Context, tab *tab, i int) float32 {
+	w, _ := c.MeasureText(0, ui.Span{Text: requestSectionLabels()[i], Size: 12, Weight: 700})
+	w += 12 + 2
+	if requestSectionHasContent(tab, i) {
+		w += 5 + 4
+	}
+	// MeasureText comes out about 6% narrower than the labels draw (the bold
+	// face and the CJK fallback), and a row that overflows is clipped rather
+	// than wrapped: 10% of headroom keeps the last segment on the line it fits.
+	return w * 1.1
+}
+
+// requestPaneWidth is the width the request pane gets, so the segment row knows
+// where to break. It mirrors workspace: the tree and its rule come off the
+// window, then the split ratio — and the panes stack, giving the request the
+// whole width, both when the window is narrow and when the split is vertical.
+func (a *app) requestPaneWidth(c *ui.Context, tb *tab) float32 {
+	winW, _ := c.Size()
+	if winW <= 0 {
+		return 0
+	}
+	body := winW - appSidebarWidth - 1
+	if winW < appNarrowWidth || tb.splitVertical {
+		return body
+	}
+	pct := tb.panePercent
+	if !tb.splitSet || pct <= 0 {
+		pct = a.panePercent
+	}
+	if pct <= 0 {
+		pct = 54
+	}
+	return body * pct / 100
 }
 
 func (a *app) requestPane(c *ui.Context, tab *tab) {
@@ -191,7 +284,7 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 	})
 	// Variable chips: highlight {{var}} and show its resolved value.
 	a.varChips(c, tab)
-	requestSectionTabs(c, tab)
+	requestSectionTabs(c, tab, a.requestPaneWidth(c, tab))
 	ui.Scroll(c).Grow(1).MinHeight(0).Padding(8, 2).Children(func() {
 		switch tab.Section {
 		case 0:

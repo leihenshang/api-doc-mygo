@@ -97,12 +97,12 @@ bash scripts/build-windows.sh --arch arm64
 |---|---|---|
 | 入口与外壳 | `main.go`、`app.go`、`app_tabs.go`、`app_topbar.go`、`app_files.go`、`app_palette.go`、`app_actions.go` | 参数与窗口、`app` 状态、根视图、页签栏、合并顶栏、命令面板、保存与发送动作 |
 | 模型与集合 | `model.go`、`collection.go`、`collection_request.go`、`collection_folder.go`、`collection_trash.go`、`environment.go`、`globals.go`、`lifecycle.go`、`drafts.go`、`history.go`、`undo.go`、`find.go` | 请求/文档/集合模型；集合 YAML 读写（**落盘唯一入口**）、请求与分组的增删改、回收站 |
-| 请求与发送 | `client.go`、`httpclient.go`、`grpc_client.go`、`stream_client.go`、`cookies.go`、`url.go`、`urlsync.go`、`urlhighlight.go`、`runner.go`、`format.go`、`images.go`、`fieldmap.go` | `{{var}}` 替换、HTTP/gRPC/SSE 发送、认证与断言、URL 处理与高亮、批量运行、格式化、字段字典 |
+| 请求与发送 | `client.go`、`client_send.go`、`client_assert.go`、`httpclient.go`、`grpc_client.go`、`stream_client.go`、`cookies.go`、`url.go`、`urlsync.go`、`urlhighlight.go`、`runner.go`、`format.go`、`images.go`、`fieldmap.go` | `{{var}}` 替换、HTTP/gRPC/SSE 发送、认证与断言、URL 处理与高亮、批量运行、格式化、字段字典 |
 | 文档与导出 | `docs.go`、`doc_assets.go`、`docgen.go`、`respdoc.go`、`respdoc_view.go`、`mdeditor.go`、`markdown_html.go`、`pdf.go`、`export.go`、`export_scope.go`、`importexport.go`、`import_extra.go`、`share.go` | Markdown 文档与资源、接口文档生成、响应字段、富文本编辑器、HTML/PDF 导出、导入导出、只读分享 |
-| 同步 | `sync_binding.go`、`sync_engine.go`、`sync_payload.go`、`sync_conflict.go`、`sync_index.go`、`watch.go`、`view_sync.go` | 多源绑定、拉取/推送、负载落地、冲突副本、索引缓存、外部改动监听、同步面板 |
+| 同步 | `sync_binding.go`、`sync_engine.go`、`sync_payload.go`、`sync_payload_apply.go`、`sync_payload_find.go`、`sync_conflict.go`、`sync_index.go`、`watch.go`、`view_sync.go` | 多源绑定、拉取/推送、负载落地、冲突副本、索引缓存、外部改动监听、同步面板 |
 | MCP | `mcp_server.go`、`mcp_tools.go`、`mcp_tools_args.go`、`view_mcp.go` | 服务开关与鉴权、工具注册、参数解析、MCP 设置页 |
 | 视图 | `view_tree*.go`、`view_request*.go`、`view_response.go`、`view_overview.go`、`view_mock.go`、`view_runner.go`、`view_transfer.go`、`view_trash.go`、`view_welcome.go`、`view_codegen.go`、`view_cookies.go`、`view_fieldmap.go`、`view_grpc.go`、`view_stream.go`、`view_share.go` | 每个文件只画一块；容器在 `view_x.go`，子块在 `view_x_子域.go` |
-| 弹窗 | `dialogs.go`、`dialogs_settings.go`、`dialogs_env.go`、`dialogs_history.go`、`dialogs_palette.go`、`dialogs_collection.go` | 一个弹窗族一个文件；`dialogs.go` 只留通用外壳与分发 |
+| 弹窗 | `dialogs.go`、`dialogs_settings.go`、`dialogs_settings_panes.go`、`dialogs_env.go`、`dialogs_history.go`、`dialogs_palette.go`、`dialogs_collection.go` | 一个弹窗族一个文件；`dialogs.go` 只留通用外壳与分发 |
 | 平台与外观 | `icons.go`、`native_experiment.go`、`i18n.go`、`locale_en.go`、`ui_metrics.go`、`ui_states.go` | 图标、托盘与窗口图标、中英文案、控件高度/圆角与共享 UI 状态 |
 | 设置与记忆 | `settings.go`、`session.go`、`root_state.go` | 设置读写、上次集合/根/环境/缩放、根状态 |
 | 示例与工具 | `mock.go`、`examples.go`、`codegen.go`、`update.go` | 内置示例集合与本地 Mock、示例数据、代码生成、更新检查 |
@@ -166,6 +166,10 @@ bash scripts/build-windows.sh --arch arm64
     统一用 `newMermaidMarkdownOptions()` → `parseMermaid` → layout → `ui.Painter`。解析失败必须回退到
     `markdown.DefaultCodeBlock` 并显示原因，不能吞错或画半张图；扩展语法先补 `mermaid_test.go`。
     解析结果按源码存在 `mermaidCache`，源码编辑时不要绕开它逐帧重解析。
+20. **纵向流里的 `Wrap()` 高度不可信**：父容器测量高度时还不知道宽度，`Wrap` 行按单行计算，
+    真正换行的那部分会画在父容器预留的高度之外被裁（800×520 的分段标签就是这样切掉第二行）。
+    需要换行时自己量：`c.MeasureText` 算宽 → 按可用宽分行 → 每行一个固定高度的 `Row`，
+    并给容器 `Shrink(0)`，让下方可滚动区先让出空间。测量值比实际绘制窄约 6%，留 10% 余量。
 
 ## 集合目录格式（外部契约，改动要同步文档）
 
