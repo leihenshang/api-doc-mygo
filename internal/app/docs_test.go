@@ -107,9 +107,12 @@ func TestDocNewEditSaveFlow(t *testing.T) {
 		t.Fatalf("expected an open document tab, got %+v", a.tabs)
 	}
 
-	// Edit the document through the embedded editor, then save.
+	// Edit the document through the embedded editor, then save. A document now
+	// opens in 分屏, so the edit goes through the source buffer — the text the
+	// view writes to, and the one currentSource() reads back.
 	tab := a.activeTab()
-	tab.Md.source = "# 接口约定\n\n## 鉴权\n\n使用 Bearer Token。\n"
+	tab.Md.code.Buffer.Reset("# 接口约定\n\n## 鉴权\n\n使用 Bearer Token。\n")
+	tab.Md.source = tab.Md.code.Buffer.String()
 	tab.Md.dirty = true
 	a.saveActive()
 	if tab.Md.dirty || tab.Dirty {

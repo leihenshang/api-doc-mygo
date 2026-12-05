@@ -1,15 +1,10 @@
-// MD 富文本编辑器可行性实验。
+// MD 文档编辑器：源码、预览、分屏三种视图，共用一份 Markdown 源码。
 //
-// 这是 mygo 原生 UI 能力的一个验证窗口，与 api-doc-go client 的请求功能无关，
-// 通过 `go run . -md-editor` 单独启动。它把 mygo 自带的三套组件串起来：
+// 它既用于 `go run . -md-editor` 的独立实验窗口，也内嵌在集合的文档页签里。
 //
-//  1. 富文本（所见即所得）：ui/richtext 的 Editor + Document
-//  2. Markdown 源码：ui/editor 的 View（Markdown 语法高亮）
-//  3. 渲染预览：ui/markdown 的 View（CommonMark + GFM）
-//
-// 三者以一份 Markdown 源码为唯一真相源，用 richtext.ParseMarkdown 与
-// Text.Markdown() 做双向转换。切换模式时把当前模式的编辑结果收进 source，
-// 再让目标模式从 source 重新加载，以此验证「富文本 ⇄ 源码 ⇄ 预览」能否一致。
+// 富文本（WYSIWYG）视图已经移除：mygo 的 richtext 不保存围栏代码块的语言，
+// 「富文本 → Markdown」的往返会把 ```mermaid 洗成 ```，一次误编辑就足以让
+// 文档里的图退化成代码块。源码 + 预览 + 分屏不经过这层转换，源码即真相。
 package app
 
 import (
@@ -19,8 +14,6 @@ import (
 
 	"api-doc-mygo/internal/mermaid"
 
-	"github.com/egoist/mygo/transfer"
-
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -29,30 +22,29 @@ import (
 )
 
 const (
-	modeRich    = iota // 富文本所见即所得
-	modeSource         // Markdown 源码
+	modeSource  = iota // Markdown 源码
 	modePreview        // 渲染预览
 	modeSplit          // 左源码右预览
 )
 
 // modeLabels is a function, not a package-level slice: T reads the current
 // language, and a slice built at init would freeze the startup language.
-func modeLabels() []string { return []string{T("富文本"), T("源码"), T("预览"), T("分屏")} }
+func modeLabels() []string { return []string{T("源码"), T("预览"), T("分屏")} }
 
-// mdDemoSource 是一份覆盖常见语法的示例文档，用于直观看到三种模式的效果。
+// mdDemoSource 是一份覆盖常见语法的示例文档，用于直观看到三种视图的效果。
 // 用双引号拼接以便直接写出反引号。
 const mdDemoSource = "# MyGo MD 编辑器 · 可行性实验\n\n" +
-	"这是一个**富文本编辑器**：既能像 Word 一样*所见即所得*地编辑，也能切换到 ~~Markdown 源码~~ 和渲染预览。" +
-	"底层用的是 mygo 原生的 `ui/richtext` 与 `ui/markdown`，不依赖浏览器内核。\n\n" +
+	"这是一份 Markdown **源码**：左边写，右边 *实时预览*，也可以在 ~~源码~~ 与预览之间切换。" +
+	"底层用的是 mygo 原生的 `ui/editor` 与 `ui/markdown`，不依赖浏览器内核。\n\n" +
 	"## 支持的能力\n\n" +
 	"- **文本格式**：粗体、*斜体*、~~删除线~~、`行内代码`、[链接](https://github.com/egoist/mygo)\n" +
 	"- 列表、任务列表、引用和代码块\n" +
 	"- GFM 表格、脚注与数学公式\n\n" +
 	"### 待办清单\n\n" +
-	"- [x] 富文本编辑（工具栏 + 快捷键）\n" +
-	"- [x] Markdown 双向转换\n" +
+	"- [x] 源码编辑（语法高亮 + 工具栏）\n" +
+	"- [x] 原生渲染预览\n" +
 	"- [ ] 换成你自己的文档试试\n\n" +
-	"> 小技巧：在富文本模式下输入 `# `、`- `、`**bold**`，会自动变成标题、列表和粗体。\n\n" +
+	"> 小技巧：分屏模式下改左边，右边同一帧就会重排。\n\n" +
 	"```go\n" +
 	"func main() {\n" +
 	"\tfmt.Println(\"hello, mygo\")\n" +
@@ -60,9 +52,9 @@ const mdDemoSource = "# MyGo MD 编辑器 · 可行性实验\n\n" +
 	"```\n\n" +
 	"| 模式 | 组件 | 说明 |\n" +
 	"|---|---|---|\n" +
-	"| 富文本 | `richtext.Editor` | 所见即所得，Markdown 快捷输入 |\n" +
 	"| 源码 | `editor.View` | Markdown 语法高亮 |\n" +
 	"| 预览 | `markdown.View` | CommonMark + GFM 渲染 |\n" +
+	"| 分屏 | `ui.SplitPercent` | 左源码右预览，同帧重排 |\n" +
 	"\n## Mermaid 图表\n\n" +
 	"预览用 mygo 原生绘制，不加载 JS；不支持的语法会回退成代码块并说明原因。\n\n" +
 	"```mermaid\nflowchart TD\n" +
@@ -91,21 +83,16 @@ type mdEditor struct {
 	mode         int
 	lastMode     int
 	source       string
-	doc          *richtext.Document // 富文本模式编辑的文档
-	code         *editor.State      // 源码模式编辑的 buffer
+	code         *editor.State // 源码视图编辑的 buffer
 	mdOpts       markdown.Options
 	status       string
-	linkOpen     bool
-	linkURL      string
 	showHints    bool
-	richDirty    bool   // 富文本内容被改动、尚未导出到 source
 	onSave       func() // 文档页签的保存回调；nil 表示实验窗口
 	onExport     func() // 文档导出回调
 	onEdit       func() // 文档内容变化回调
 	dirty        bool   // 自上次保存以来有改动
 	splitPercent float32
 	onLayout     func(mode int, split float32)
-	onImage      func([]byte) (string, error)
 	// loadImage resolves a Markdown image reference to bytes for the preview.
 	// Documents keep `/doc-assets/<hash>` and relative `./assets/…` references;
 	// both must read from the collection so a preview works offline.
@@ -114,8 +101,9 @@ type mdEditor struct {
 
 // mdDefaultMode is the view a document opens in. It follows settings.json
 // (mdEditorMode) and only affects newly opened editors, so a temporary switch
-// inside a tab is never written back to disk.
-var mdDefaultMode = modeRich
+// inside a tab is never written back to disk. Split is the default because it
+// is the one view that both shows the document and lets it be edited.
+var mdDefaultMode = modeSplit
 
 // mdModeFromName maps the settings value to the internal mode constant.
 func mdModeFromName(name string) int {
@@ -127,7 +115,7 @@ func mdModeFromName(name string) int {
 	case "split":
 		return modeSplit
 	default:
-		return modeRich
+		return modeSplit
 	}
 }
 
@@ -151,26 +139,21 @@ func (e *mdEditor) setImageLoader(fn func(string) (ui.ImageSource, error)) {
 	e.mdOpts.LoadImage = fn
 }
 
-// reload 用一份新的 Markdown 源码重建三个视图，不保留历史。
+// reload 用一份新的 Markdown 源码重建视图，不保留历史。
 func (e *mdEditor) reload(src string) {
 	e.source = src
-	e.doc = richtext.NewDocument(richtext.ParseMarkdown(src))
 	buf := editor.NewBuffer(src)
 	buf.SetLanguage(editor.LanguageFor("doc.md"))
 	e.code = &editor.State{Buffer: buf, SoftWrap: true}
-	e.richDirty = false
 	e.dirty = false
-	e.mode, e.lastMode = modeRich, modeRich
+	e.mode, e.lastMode = mdDefaultMode, mdDefaultMode
 }
 
-// currentSource 返回当前视图里的 Markdown 真相源：切模式前先把正在编辑的
-// 视图内容收进 source，避免保存时漏掉源码模式或富文本模式的未同步改动。
+// currentSource 返回当前视图里的 Markdown 真相源：源码与分屏都从 buffer 取，
+// 预览模式没有编辑，返回 source。
 func (e *mdEditor) currentSource() string {
 	if e.mode == modeSource || e.mode == modeSplit {
 		return e.code.Buffer.String()
-	}
-	if e.mode == modeRich && e.richDirty {
-		return e.doc.Text().Markdown()
 	}
 	return e.source
 }
@@ -216,36 +199,24 @@ func (e *mdEditor) body(c *ui.Context, standalone bool) {
 		if standalone {
 			// One compact heading line instead of three stacked paragraphs: the old
 			// title + two description lines left a wide empty band above the editor.
-			line := T("MD 富文本编辑器 · 可行性实验 — 富文本 / 源码 / 预览共用一份 Markdown")
+			line := T("MD 编辑器 · 可行性实验 — 源码 / 预览 / 分屏共用一份 Markdown")
 			if e.showHints {
-				line += T("（输入 # 、- 、**粗体** 可即时格式化）")
+				line += T("（改左边，右边同帧重排）")
 			}
 			ui.Text(c, line).Bold().FontSize(14).SingleLine()
 		}
 
-		if e.mode == modeRich {
-			e.toolbar(c)
-		} else if e.mode == modeSource || e.mode == modeSplit {
+		if e.mode == modeSource || e.mode == modeSplit {
 			e.sourceToolbar(c)
 		}
 
 		switch e.mode {
-		case modeRich:
-			e.richView(c)
 		case modeSource:
 			e.sourceView(c)
 		case modePreview:
 			e.previewView(c)
 		case modeSplit:
 			e.splitView(c)
-		}
-
-		// 只有富文本真的被改动才重新序列化；单纯切换模式不破坏原 Markdown
-		// 源码（richtext 的往返不保留代码块语言等信息）。
-		if e.mode == modeRich && e.richDirty {
-			e.source = e.doc.Text().Markdown()
-			e.richDirty = false
-			e.status = T("格式已修改，Markdown 已同步")
 		}
 
 		if standalone {
@@ -265,46 +236,15 @@ func (e *mdEditor) modeSelector(c *ui.Context) {
 	})
 }
 
-// switchMode 把 from 模式的编辑结果收进 source，再让 to 模式从 source 加载。
+// switchMode 把源码视图的编辑结果收进 source；预览与分屏读的都是它。
 func (e *mdEditor) switchMode(from, to int) {
-	switch from {
-	case modeRich:
-		// 富文本的改动已在发生时导出；这里兜底处理尚未导出的改动。
-		if e.richDirty {
-			e.source = e.doc.Text().Markdown()
-			e.richDirty = false
-		}
-	case modeSource:
+	if from == modeSource || from == modeSplit {
 		e.source = e.code.Buffer.String()
 	}
-	switch to {
-	case modeRich:
-		e.doc.SetText(richtext.ParseMarkdown(e.source))
-	case modeSource:
+	if to == modeSource {
 		e.code.Buffer.Reset(e.source)
 	}
 	e.status = T("已切换到「") + modeLabels()[to] + T("」并同步")
-}
-
-// richView 是所见即所得编辑区。用户的编辑实时回写 source，保证另两种模式立即跟上。
-func (e *mdEditor) richView(c *ui.Context) {
-	changed := richtext.Editor(c, e.doc, richtext.EditorOptions{
-		Label:         T("MD 富文本编辑器"),
-		Placeholder:   T("开始写作…"),
-		OnLinkCommand: func() { e.openLink() },
-		OnCommand: func(name string) bool {
-			if name == "paste" {
-				return e.pasteImage(c)
-			}
-			return false
-		},
-	}).Grow(1).FillWidth().Changed()
-	if changed {
-		e.source = e.doc.Text().Markdown()
-		e.richDirty = false
-		e.status = T("富文本已编辑，Markdown 已同步")
-		e.markEdited()
-	}
 }
 
 // sourceToolbar inserts Markdown around the source selection. Every command
@@ -401,7 +341,7 @@ func (e *mdEditor) sourceView(c *ui.Context) {
 	})
 	if v1 := e.code.Buffer.Version(); v1 != v0 {
 		e.source = e.code.Buffer.String()
-		e.status = T("源码已编辑，切回富文本将重新解析")
+		e.status = T("源码已编辑，预览已同步")
 		e.markEdited()
 	}
 }
@@ -443,74 +383,6 @@ func (e *mdEditor) previewView(c *ui.Context) {
 			markdown.View(c, e.source, &e.mdOpts)
 		})
 	})
-}
-
-// toolbar 用 Document.Formatting() 反映选区格式，命令直接作用于选区。
-// KeepFocus 让点击工具栏后键盘焦点仍留在编辑器，选中文字后可直接改格式。
-func (e *mdEditor) toolbar(c *ui.Context) {
-	t := c.Theme()
-	doc := e.doc
-	f := doc.Formatting()
-
-	button := func(text, label, tip string, on bool, run func()) ui.Element {
-		b := ui.Button(c, text).KeepFocus().Padding(4, 9).MinWidth(30).Label(label).Tooltip(tip)
-		if on {
-			b.Background(t.Accent.Alpha(0.18))
-		}
-		if b.Clicked() {
-			run()
-			e.richDirty = true
-		}
-		return b
-	}
-	divider := func() { ui.Box(c).Width(1).Height(20).Background(t.Border) }
-
-	ui.Row(c).Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
-		style := map[int]string{0: T("正文"), 1: T("标题 1"), 2: T("标题 2"), 3: T("标题 3"), 4: T("标题 4")}[f.Paragraph.Heading]
-		if f.ParagraphsMixed {
-			style = ""
-		}
-		if ui.Select(c, &style, []string{T("标题 1"), T("标题 2"), T("标题 3"), T("标题 4"), T("正文")}).Height(appControlHeight).KeepFocus().Width(110).Label(T("段落样式")).Changed() {
-			doc.SetHeading(map[string]int{T("标题 1"): 1, T("标题 2"): 2, T("标题 3"): 3, T("标题 4"): 4, T("正文"): 0}[style])
-			e.richDirty = true
-		}
-		divider()
-		button("B", T("加粗"), T("加粗 (Ctrl/Cmd+B)"), f.Bold == richtext.FormatOn, doc.ToggleBold).Bold()
-		button("I", T("斜体"), T("斜体 (Ctrl/Cmd+I)"), f.Italic == richtext.FormatOn, doc.ToggleItalic).Italic()
-		button("U", T("下划线"), T("下划线 (Ctrl/Cmd+U)"), f.Underline == richtext.FormatOn, doc.ToggleUnderline).Underline()
-		button("S", T("删除线"), T("删除线 (Ctrl+Shift+X)"), f.Strikethrough == richtext.FormatOn, doc.ToggleStrikethrough).Strikethrough()
-		button("</>", T("行内代码"), T("行内代码 (Ctrl+Shift+E)"), f.Code == richtext.FormatOn, doc.ToggleCode)
-		link := button(T("链接"), T("链接"), T("插入链接 (Ctrl/Cmd+K)"), f.Link != "", func() { e.openLink() })
-		ui.Popover(c, link, &e.linkOpen, func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				input := singleLineInput(c, &e.linkURL).Placeholder("https://").Width(260).AutoFocus().Label(T("链接地址"))
-				if input.Submitted() || controlButton(c, T("插入链接"), T("插入链接")).Clicked() {
-					doc.SetLink(strings.TrimSpace(e.linkURL))
-					e.linkOpen = false
-					e.richDirty = true
-				}
-				if f.Link != "" && controlButton(c, T("移除链接"), T("移除链接")).Clicked() {
-					doc.SetLink("")
-					e.linkOpen = false
-					e.richDirty = true
-				}
-			})
-		})
-		divider()
-		button("•", T("无序列表"), T("无序列表 (Ctrl+Shift+8)"), f.Paragraph.List == richtext.Bullets, func() { doc.ToggleList(richtext.Bullets) })
-		button("1.", T("有序列表"), T("有序列表 (Ctrl+Shift+7)"), f.Paragraph.List == richtext.Numbers, func() { doc.ToggleList(richtext.Numbers) })
-		button("☑", T("任务列表"), T("任务列表 (Ctrl+Shift+L)"), f.Paragraph.List == richtext.Tasks, func() { doc.ToggleList(richtext.Tasks) })
-		button("❝", T("引用"), T("引用"), f.Paragraph.Quote, doc.ToggleQuote)
-		button("{}", T("代码块"), T("代码块"), f.Paragraph.CodeBlock, doc.ToggleCodeBlock)
-		divider()
-		button("←", T("撤销"), T("撤销 (Ctrl/Cmd+Z)"), false, doc.Undo)
-		button("→", T("重做"), T("重做 (Ctrl/Cmd+Shift+Z)"), false, doc.Redo)
-	})
-}
-
-func (e *mdEditor) openLink() {
-	e.linkURL = e.doc.Formatting().Link
-	e.linkOpen = true
 }
 
 // statusBar 展示实时统计与全局操作。统计基于 source，保证与当前模式无关。
@@ -562,9 +434,7 @@ func (e *mdEditor) docStatusBar(c *ui.Context) {
 
 func (e *mdEditor) reset() {
 	e.source = mdDemoSource
-	e.doc.SetText(richtext.ParseMarkdown(e.source))
 	e.code.Buffer.Reset(e.source)
-	e.richDirty = false
 	e.status = T("已载入示例文档")
 }
 
@@ -582,7 +452,7 @@ func runMDEditor(mode int) {
 			{Role: mygo.RoleWindowMenu},
 		}))
 		mygo.NewWindow(mygo.WindowOptions{
-			Title:     T("MD 富文本编辑器 · 可行性实验"),
+			Title:     T("MD 编辑器 · 可行性实验"),
 			Width:     1200,
 			Height:    820,
 			MinWidth:  820,
@@ -594,35 +464,4 @@ func runMDEditor(mode int) {
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
-}
-
-// pasteImage takes a bitmap paste, stores it through the collection callback
-// and inserts a Markdown image link. Text pastes return false so the editor's
-// normal paste still runs.
-func (e *mdEditor) pasteImage(c *ui.Context) bool {
-	if e.onImage == nil {
-		return false
-	}
-	data := c.Services().ReadClipboardData(transfer.PNG)
-	png, err := data.Read(transfer.PNG)
-	if err != nil || len(png) == 0 {
-		return false
-	}
-	link, err := e.onImage(png)
-	if err != nil {
-		e.status = T("插入图片失败：") + err.Error()
-		return true
-	}
-	start, caret := e.doc.Selection()
-	if caret < start {
-		start, caret = caret, start
-	}
-	e.doc.Edit(func(ed *richtext.Edit) {
-		ed.ReplaceString(start, caret, link, richtext.Attributes{})
-	})
-	e.source = e.doc.Text().Markdown()
-	e.richDirty = false
-	e.markEdited()
-	e.status = T("已插入图片")
-	return true
 }

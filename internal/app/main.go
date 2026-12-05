@@ -43,8 +43,8 @@ func Main() {
 	envFlag := flag.String("env", "", "启动时选中的环境名")
 	noMockFlag := flag.Bool("no-mock", false, "不自动启动内置 Mock 服务")
 	noWatchFlag := flag.Bool("no-watch", false, "不监听集合目录的外部改动")
-	mdEditorFlag := flag.Bool("md-editor", false, "启动 MD 富文本编辑器可行性实验窗口（富文本/源码/预览三模式）")
-	mdModeFlag := flag.String("md-mode", "rich", "实验窗口初始模式：rich / source / preview（preview 含 Mermaid 图表）")
+	mdEditorFlag := flag.Bool("md-editor", false, "启动 MD 编辑器可行性实验窗口（源码/预览/分屏）")
+	mdModeFlag := flag.String("md-mode", "split", "实验窗口初始模式：source / preview / split（preview 含 Mermaid 图表）")
 	urlHighlightFlag := flag.Bool("url-highlight", true, "请求地址栏使用可编辑的 {{var}} 行内高亮实验组件")
 	themeFlag := flag.String("theme", "", "外观：dark / light / system（留空跟随系统）")
 	trayFlag := flag.Bool("tray", true, "启动时添加系统托盘图标")
@@ -58,7 +58,7 @@ func Main() {
 
 	// MD 编辑器实验是独立窗口，不加载集合、不启动 Mock 服务。
 	if *mdEditorFlag {
-		mode := map[string]int{"rich": modeRich, "source": modeSource, "preview": modePreview}[*mdModeFlag]
+		mode := map[string]int{"source": modeSource, "preview": modePreview, "split": modeSplit}[*mdModeFlag]
 		runMDEditor(mode)
 		return
 	}
