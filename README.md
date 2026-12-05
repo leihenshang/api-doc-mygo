@@ -263,71 +263,55 @@ mygo，否则图标、清单和版本资源会缺失。
 按功能域分组，命名与拆分规则见 [`doc/代码结构规范.md`](doc/代码结构规范.md)。
 
 ```text
-main.go                 入口：参数、窗口选项、菜单、Mock 与托盘
+main.go                    入口：只调用 internal/app.Main
 
-# 应用外壳
-app.go                  app 状态、根视图、状态栏、分栏
-app_tabs.go             页签栏与页签动作（打开/关闭/拖拽/批量）
-app_topbar.go           合并顶栏：品牌、集合/环境/搜索胶囊、主题与缩放
-app_files.go            保存、另存为、重命名、删除、新建分组
-app_palette.go          命令面板与命令表
-app_actions.go          发送、Mock 开关等动作
+internal/app/              app 状态、窗口、顶栏、页签、视图、弹窗、动作
+  app*.go                 应用外壳与页面动作
+  view_*.go               一个文件画一块
+  dialogs_*.go            一个弹窗族一个文件
+  runner.go / grpc_client.go  批量运行与 gRPC 编排
+  sync_*.go / mcp_*.go    同步与 MCP
+  testdata 仍指向上级 testdata
 
-# 模型与集合
-model.go                请求/文档/集合/结果/页签模型
-collection.go           集合加载、保存与查询（落盘唯一入口）
-collection_request.go   请求的创建/重命名/删除/移动
-collection_folder.go    分组的创建/克隆/移动/删除
-collection_trash.go     回收站
+internal/model/            无 UI 领域值：Request/Result/环境/文档/集合
+internal/store/            集合读写、文档、导入导出、环境/全局变量、示例
+internal/send/             HTTP/SSE/WebSocket、断言、变量替换、Cookie、URL
+internal/i18n/             中英词条与语言切换
 
-# 请求与发送
-client.go               变量替换与解析
-client_send.go          HTTP/流式发送、响应读取、认证注入
-client_assert.go        断言求值
-httpclient.go / grpc_client.go / stream_client.go
-url.go / urlhighlight.go / urlsync.go
-runner.go               批量运行
-format.go / fieldmap.go / images.go / cookies.go
+internal/explorer/         集合格式、未知字段保留
+internal/settings/         设置结构、路径、原子写
+internal/mermaid/          Mermaid 解析与绘制
+internal/jsonview/         JSON 格式化与着色
+internal/xmlview/          XML 着色
+internal/fields/           JSON → 字段表
+internal/iconbutton/       紧凑图标按钮
+internal/scripts/          goja 脚本与断言
+internal/syncing/          同步线协议
+internal/syncindex/        同步索引
+internal/jobs/             后台任务
+internal/secretbox/        本地密文
+internal/grpcx/            gRPC 传输
+internal/mcp/              MCP 服务端
 
-# 文档与导出
-docs.go / doc_assets.go / docgen.go / respdoc*.go
-mdeditor.go             富文本 / 源码 / 预览（internal/mermaid）
-markdown_html.go / pdf.go / export*.go
-importexport.go / import_extra.go / share.go
-
-# 同步
-sync_binding.go / sync_engine.go
-sync_payload.go / sync_payload_apply.go / sync_payload_find.go
-sync_conflict.go / sync_index.go / watch.go
-
-# MCP
-mcp_server.go / mcp_tools.go / mcp_tools_args.go
-
-# 视图与弹窗
-view_*.go               一个文件画一块（树/请求/响应/概览/同步/MCP/…）
-dialogs_*.go            一个弹窗族一个文件（设置的外壳与六个分区分开）
-
-# 无 UI 状态的内部模块（不得反向 import 根包）
-internal/mermaid/       Mermaid 解析、布局、Code hook、Painter 绘制
-internal/jsonview/      JSON 格式化、tokenize、明暗主题 span
-internal/fields/        JSON → 字段表；Field 类型
-internal/iconbutton/    紧凑 SVG 图标按钮 + 图标资源
-internal/explorer/      共享集合格式、旧 enabled 默认值与未知字段保留
-internal/scripts/       goja 脚本与 JS 断言
-internal/xmlview/       XML 响应着色
-internal/settings/      设置结构与校验
-internal/syncing/       同步线协议、口令/PAT 密文
-internal/syncindex/     uid↔path 索引（sqlite）
-internal/jobs/          后台任务队列
-internal/mcp/           MCP 服务端实现
-internal/secretbox/     本地密文
-internal/grpcx/         gRPC 传输
-
-# 构建
-scripts/build-linux.sh     Linux tar.gz/deb/rpm
-scripts/build-windows.sh   Linux/macOS/WSL 交叉编译 Windows 版
-scripts/build-windows.ps1  Windows 原生 PowerShell 构建
+cmd/apidocctl/             CLI
+cmd/mcpserver/             只读 stdio MCP
+testdata/golden/           截图基线
+resources/                 发布图标
+scripts/                   构建、检查脚本
 ```
+
+### 数据流
+
+```text
+main.go
+  → internal/app.Main
+  → app（唯一状态容器）
+  → view_* / dialogs_* 绘制
+  → internal/store 落盘、internal/send 发送
+  → sync_* / mcp_* 协议与工具
+```
+
+`internal/app` 仍是单包，因为视图共享 `*app`；`internal/model`、`internal/store`、`internal/send`、`internal/i18n` 不反向 import app。
 
 ## 相关资源
 

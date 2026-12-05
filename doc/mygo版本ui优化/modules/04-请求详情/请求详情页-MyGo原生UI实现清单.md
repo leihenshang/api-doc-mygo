@@ -336,7 +336,7 @@ func kvField(c *ui.Context, v *string, row ui.Element, w float32, label string) 
 
 ## 8. 契约测试（已建，默认 skip）
 
-三层测试在源码根目录，`*_ENFORCE=1` 才作为门禁：
+三层测试在 `internal/app/`，`*_ENFORCE=1` 才作为门禁：
 
 | 层 | 文件 | 当前基线 | 测什么 |
 |---|---|---|---|

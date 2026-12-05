@@ -1,0 +1,126 @@
+package model
+
+// Request is one HTTP/gRPC request, with the same sections the checklist
+// lists for a request file: params, body, headers, auth, vars, scripts, docs.
+type Request struct {
+	ID string
+	// UID is the file's meta.uid. Sync addresses entries by it, while the tree
+	// addresses requests by their relative path (ID); both must survive a save.
+	UID             string
+	Name            string
+	Folder          string
+	Seq             int
+	Kind            string // http | grpc | sse | websocket
+	GRPC            *GRPCConfig
+	Root            string // collection directory, runtime only
+	Method          string
+	URL             string
+	Summary         string
+	Params          []KV
+	Headers         []KV
+	BodyType        string // none / json / text / form
+	BodyRaw         string
+	BodyForm        []KV
+	Fields          []Field
+	AuthType        string // none / basic / bearer / apikey
+	AuthUser        string
+	AuthPass        string
+	AuthToken       string
+	AuthKey         string
+	AuthValue       string
+	AuthIn          string // header / query
+	Vars            []KV
+	ScriptPre       string
+	ScriptPost      string
+	Assertions      []Assertion
+	Docs            string
+	TimeoutSec      int
+	InsecureSSL     bool
+	FollowRedirects *bool
+	MaxRedirects    int
+	// ReadOnly requests come from a share link: they can be sent and copied as
+	// cURL, but never edited, saved or recorded in history.
+	ReadOnly  bool
+	EncodeURL *bool
+	Examples  []ResponseExample
+	Mock      *MockRule
+	Extract   []ExtractRule
+	// RespDoc is the response-side documentation stored in the file's
+	// top-level respdoc block, shared with the desktop client.
+	RespDoc *RespDoc
+	// Lifecycle metadata is owned by the server: mygo shows it and never
+	// pushes it back.
+	LifecycleStatus int
+	Version         string
+	DeprecatedAt    string
+	DefaultHeaders  []KV
+	DefaultAuth     *AuthDefaults
+	DiskHash        string
+}
+
+// Folder holds requests, documents and subfolders of a collection.
+type Folder struct {
+	UID      string // folder.yml meta.uid; sync addresses folders by it
+	Name     string
+	Path     string
+	Seq      int
+	Requests []*Request
+	Docs     []*MDDoc
+	Children []*Folder
+	Open     bool
+}
+
+// Clone makes an independent draft so the on-disk request is not edited
+// until the user saves.
+func (r *Request) Clone() *Request {
+	c := *r
+	c.Params = cloneKVs(r.Params)
+	c.Headers = cloneKVs(r.Headers)
+	c.BodyForm = cloneKVs(r.BodyForm)
+	c.Vars = cloneKVs(r.Vars)
+	c.Fields = append([]Field(nil), r.Fields...)
+	c.Assertions = append([]Assertion(nil), r.Assertions...)
+	c.RespDoc = r.RespDoc.Clone()
+	if r.GRPC != nil {
+		g := *r.GRPC
+		g.Imports = append([]string(nil), r.GRPC.Imports...)
+		g.Metadata = cloneKVs(r.GRPC.Metadata)
+		if r.GRPC.TLS != nil {
+			t := *r.GRPC.TLS
+			g.TLS = &t
+		}
+		c.GRPC = &g
+	}
+	return &c
+}
+
+// EnsureRespDoc returns the request's block, creating it on first edit.
+func (r *Request) EnsureRespDoc() *RespDoc {
+	if r.RespDoc == nil {
+		r.RespDoc = &RespDoc{}
+	}
+	return r.RespDoc
+}
+
+func cloneKVs(in []KV) []KV { return append([]KV(nil), in...) }
+
+// Collection is one root opened in the tree.
+type Collection struct {
+	Name           string
+	DefaultHeaders []KV
+	DefaultAuth    *AuthDefaults
+	Dir            string
+	Folders        []*Folder
+	Requests       []*Request
+	Docs           []*MDDoc
+	Envs           map[string]*Environment
+	Globals        []KV
+	EnvOrder       []string
+	SortMode       int
+	Filter         string
+	Binding        SyncBinding
+	Version        string
+	VersionWarning string
+	ReadOnly       bool
+	ShareURL       string
+}

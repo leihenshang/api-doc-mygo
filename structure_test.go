@@ -22,27 +22,48 @@ const sourceLineLimit = 900
 var sourceLineLimitExempt = map[string]bool{"locale_en.go": true}
 
 func TestSourceFileSize(t *testing.T) {
+	for _, dir := range []string{"internal/app", "internal/model", "internal/store", "internal/send", "internal/i18n"} {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			name := e.Name()
+			if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			if sourceLineLimitExempt[name] {
+				continue
+			}
+			data, err := os.ReadFile(filepath.Join(dir, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := strings.Count(string(data), "\n")
+			if lines > sourceLineLimit {
+				t.Errorf("%s/%s: %d lines, over the %d-line cap — split it by responsibility "+
+					"(see doc/代码结构规范.md §3)", dir, name, lines, sourceLineLimit)
+			}
+		}
+	}
+}
+
+// TestRootIsEntryOnly keeps top-level Go code small: implementation lives in
+// internal/<domain>, while the root package only wires the executable.
+func TestRootIsEntryOnly(t *testing.T) {
 	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
 		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+		if e.IsDir() || !strings.HasSuffix(name, ".go") {
 			continue
 		}
-		if sourceLineLimitExempt[name] {
+		if name == "main.go" || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		data, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		lines := strings.Count(string(data), "\n")
-		if lines > sourceLineLimit {
-			t.Errorf("%s: %d lines, over the %d-line cap — split it by responsibility "+
-				"(see doc/代码结构规范.md §3)", name, lines, sourceLineLimit)
-		}
+		t.Errorf("root implementation file %s; move it under internal/<domain>", name)
 	}
 }
 
@@ -68,6 +89,12 @@ func TestInternalDoesNotImportRoot(t *testing.T) {
 			}
 			if p == "api-doc-mygo" {
 				t.Errorf("%s imports the main package; move the shared code into internal instead", path)
+			}
+			if strings.HasPrefix(path, "internal/model/") || strings.HasPrefix(path, "internal/store/") ||
+				strings.HasPrefix(path, "internal/send/") || strings.HasPrefix(path, "internal/i18n/") {
+				if p == "api-doc-mygo/internal/app" {
+					t.Errorf("%s imports internal/app; the domain layer must stay UI-free", path)
+				}
 			}
 		}
 		return nil

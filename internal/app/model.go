@@ -1,0 +1,76 @@
+package app
+
+import (
+	"context"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// tab is one open item: either a request (Req) or a markdown document (Doc).
+// Req is nil for document tabs; the MD editor state lives in Md.
+type tab struct {
+	Req            *Request
+	Doc            *mdDoc
+	Md             *mdEditor
+	URLHL          *urlHighlight // experimental inline URL variable editor
+	jsonDoc        *jsonDoc      // formatted response body and its colored spans
+	jsonDepth      int           // 0 all, 1-3 collapse deeper containers
+	xmlDoc         *xmlDoc       // colored XML response body
+	Res            *result
+	exampleName    string
+	formattedBody  string // response body formatted in place; "" means original
+	formattedSrc   string // body the formatting was derived from (auto-invalidates)
+	formattedKind  string // json | xml, for the toggle label
+	Dirty          bool
+	undo           []*Request
+	redo           []*Request
+	undoBase       *Request
+	undoAt         time.Time
+	lastEdit       time.Time
+	lastDraft      time.Time
+	Sending        bool
+	sendCancel     context.CancelFunc
+	StreamEvents   []StreamEvent
+	Section        int
+	DocsMode       int // request docs segment: 0 rendered, 1 Markdown source
+	BodyMode       int // request body segment: 0 source, 1 field table
+	RespFieldsMode int // response fields segment: 0 sample, 1 headers, 2 field table
+	RespSection    int
+	Raw            bool
+	Seq            int
+	splitSet       bool
+	splitVertical  bool
+	panePercent    float32
+	paneVertical   float32
+}
+
+func (t *tab) isDoc() bool { return t != nil && t.Doc != nil }
+
+// title is the label shown in the tab bar and used in status messages.
+func (t *tab) title() string {
+	if t.isDoc() {
+		return t.Doc.Name
+	}
+	if t.Req != nil {
+		return t.Req.Name
+	}
+	return ""
+}
+
+func statusColor(status int, failed bool, danger, success, text ui.Color) ui.Color {
+	if failed || status >= 400 {
+		return danger
+	}
+	if status >= 200 && status < 300 {
+		return success
+	}
+	return text
+}
+
+func displayName(r *Request) string {
+	if r.Folder == "" {
+		return r.Name
+	}
+	return r.Folder + "/" + r.Name
+}
