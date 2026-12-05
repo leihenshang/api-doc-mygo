@@ -23,10 +23,11 @@ type tab struct {
 	formattedSrc  string // body the formatting was derived from (auto-invalidates)
 	formattedKind string // json | xml, for the toggle label
 	Dirty         bool
-	// paramSig 是上一次画帧时参数表的指纹。参数表单改动后靠它发现差异，
-	// 从而把参数同步进 URL（见 syncParamsToURLIfChanged）。
-	paramSig       string
-	paramSeeded    bool // 是否已经为 paramSig 播过基线（首次画帧不改 URL）
+	// 地址栏与参数表互相跟随：两个指纹记录上一次画帧看到的样子，
+	// 谁的指纹变了就朝另一侧同步（见 syncURLAndParams）。
+	paramsSig      string
+	urlSig         string
+	syncSeeded     bool // 是否已经为 paramSig 播过基线（首次画帧不改 URL）
 	undo           []*Request
 	redo           []*Request
 	undoBase       *Request

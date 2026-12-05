@@ -1,6 +1,7 @@
 package app
 
 import (
+	"net/url"
 	"strings"
 
 	"api-doc-mygo/internal/iconbutton"
@@ -211,29 +212,77 @@ func (a *app) requestPaneWidth(c *ui.Context, tb *tab) float32 {
 	return body * pct / 100
 }
 
-// syncParamsToURLIfChanged 把参数表单的改动写回 URL。
+// syncURLAndParams 让地址栏与参数表互相跟随。
 //
-// 参数表是主输入口：在表格里加一行就希望地址栏跟着变（Postman 的手感）。
-// 反向不自动 —— 改 URL 不该把参数表冲掉，那一路仍由「URL → 参数」按钮显式触发。
-// 首次绘制只记基线、不改 URL（否则打开旧请求就会按参数表重写地址）。
-func (a *app) syncParamsToURLIfChanged(tab *tab) {
+// 方向由「谁最后改的」决定：参数指纹变了就是参数表在动，写回 URL；否则 URL 的
+// query 变了就是地址栏在动，重算参数表。两边的指纹都在同步后重算，所以不会来回触发。
+//
+// 「地址栏本来就没有 query」是一个要保护的情况：文件里参数表与 URL 分开保存，
+// 打开一个 URL 无 query 的旧请求、再去改它的路径时，不能把参数表清空 ——
+// 只有「上一次 URL 有 query、这一次没有」才当成用户删掉了参数。
+func (a *app) syncURLAndParams(tab *tab) {
 	if tab == nil || tab.Req == nil {
 		return
 	}
-	sig := paramsSignature(tab.Req.Params)
-	if !tab.paramSeeded {
-		tab.paramSeeded, tab.paramSig = true, sig
+	urlSig := urlQuerySignature(tab.Req.URL)
+	paramsSig := paramsSignature(tab.Req.Params)
+	if !tab.syncSeeded {
+		tab.syncSeeded = true
+		tab.urlSig, tab.paramsSig = urlSig, paramsSig
+		// 参数表为空而 URL 带 query：先把 URL 的 query 导进来，让参数表成为
+		// 完整镜像。否则之后往空表里加一行，参数→URL 会只写这一行，
+		// 把原有的 query 冲掉。URL 不动，所以这一步没有副作用。
+		if len(tab.Req.Params) == 0 && urlSig != "" {
+			if err := syncURLToParams(tab.Req); err == nil {
+				tab.paramsSig = paramsSignature(tab.Req.Params)
+			}
+		}
 		return
 	}
-	if sig == tab.paramSig {
-		return
+	switch {
+	case paramsSig != tab.paramsSig:
+		tab.paramsSig = paramsSig
+		if err := syncParamsToURL(tab.Req); err != nil {
+			a.setStatus(err.Error(), true)
+			tab.urlSig = urlQuerySignature(tab.Req.URL)
+			return
+		}
+		tab.urlSig = urlQuerySignature(tab.Req.URL)
+		tab.Dirty = true
+	case urlSig != tab.urlSig:
+		had := tab.urlSig != ""
+		tab.urlSig = urlSig
+		if urlSig == "" && !had {
+			// 地址栏一直都没有 query：说明参数表另有来源，别动它。
+			return
+		}
+		descs := map[string]string{}
+		for _, row := range tab.Req.Params {
+			if row.Description != "" {
+				descs[row.Name] = row.Description
+			}
+		}
+		if err := syncURLToParams(tab.Req); err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
+		for i := range tab.Req.Params {
+			if d, ok := descs[tab.Req.Params[i].Name]; ok {
+				tab.Req.Params[i].Description = d
+			}
+		}
+		tab.paramsSig = paramsSignature(tab.Req.Params)
+		tab.Dirty = true
 	}
-	tab.paramSig = sig
-	if err := syncParamsToURL(tab.Req); err != nil {
-		a.setStatus(err.Error(), true)
-		return
+}
+
+// urlQuerySignature 是 URL 里 query 部分（已排序）的指纹；没有 query 时为空串。
+func urlQuerySignature(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.RawQuery == "" {
+		return ""
 	}
-	tab.Dirty = true
+	return u.Query().Encode()
 }
 
 // paramsSignature 只包含「会进 URL」的部分（启用的、有名字的行），
@@ -253,7 +302,7 @@ func paramsSignature(rows []KV) string {
 }
 
 func (a *app) requestPane(c *ui.Context, tab *tab) {
-	a.syncParamsToURLIfChanged(tab)
+	a.syncURLAndParams(tab)
 	t := c.Theme()
 	a.requestTitle(c, tab)
 	if tab.Req.Kind == "grpc" {
