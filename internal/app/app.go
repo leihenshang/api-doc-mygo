@@ -435,9 +435,19 @@ func (a *app) workspace(c *ui.Context) {
 	width, _ := c.Size()
 	narrow := width > 0 && width < appNarrowWidth
 	if tb.splitVertical || narrow {
-		tb.paneVertical = verticalPct
+		v := tb.paneVertical
+		if v <= 0 {
+			v = verticalPct
+		}
+		// Stacked panes start at 45/55 rather than an even split: at 520 DIP tall
+		// the response body was left about one table row. A value the user moved
+		// away from the 50 default is left alone.
+		if narrow && v == 50 {
+			v = 45
+		}
+		tb.paneVertical = v
 		ui.SplitVerticalPercent(c, &tb.paneVertical, request, response).
-			Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 120, SecondMin: 120})
+			Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 120, SecondMin: 160})
 		return
 	}
 	tb.panePercent = pct
@@ -497,7 +507,16 @@ func (a *app) statusBar(c *ui.Context) {
 		statusAction(c, iconLayers, "MCP", a.mcpOn, func() {
 			a.panel, a.panelOpen = "mcp", true
 		})
-		statusAction(c, iconSearch, "Cookie", false, func() { a.cookieOpen = true })
+		// One place for cookies: when a response is on screen the tab is the
+		// better surface (same table, in context); the jar dialog stays for the
+		// case where there is nothing to switch to.
+		statusAction(c, iconSearch, "Cookie", false, func() {
+			if tb := a.activeTab(); tb != nil && tb.Res != nil {
+				tb.RespSection = 2
+				return
+			}
+			a.cookieOpen = true
+		})
 		statusAction(c, iconClose, T("回收站"), false, func() { a.trashOpen = true })
 
 		if !a.lastSaved.IsZero() {

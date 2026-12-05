@@ -217,6 +217,7 @@ func (a *app) historyDetail(c *ui.Context, t *ui.Theme, rows []*result) {
 			a.historyDetailHead(c, t, h)
 			a.historyDetailInfo(c, t, h)
 			a.historyDetailBody(c, t, h)
+			a.historyDetailAssertions(c, t, h)
 			a.historyDetailHeaders(c, t, h)
 			ui.Spacer(c).Grow(1)
 			a.historyDetailActions(c, t, h)
@@ -298,6 +299,40 @@ func historyInfoRow(c *ui.Context, t *ui.Theme, label, value string, mono bool) 
 				Grow(1).MinWidth(0).SingleLine()
 		} else {
 			ui.Text(c, value).FontSize(12).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()
+		}
+	})
+}
+
+// historyDetailAssertions shows the assertion list of a recorded run. Rows
+// written before Assertions existed only have the tally, so they get one note
+// instead of an empty table.
+func (a *app) historyDetailAssertions(c *ui.Context, t *ui.Theme, h *result) {
+	total := h.Passed + h.Failed
+	if total == 0 {
+		return
+	}
+	ui.Column(c).Gap(8).FillWidth().Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, T("断言")).FontSize(11.5).Bold().TextColor(t.TextMuted)
+			label := fmt.Sprintf(T("%d / %d 通过"), h.Passed, total)
+			note := ""
+			col := t.Success
+			if h.Failed > 0 {
+				col = t.Danger
+			}
+			if len(h.Assertions) == 0 {
+				note = T("这条记录来自旧版本，只保留了通过数；重新发送后可看到逐条结果。")
+			}
+			ui.Text(c, label).FontSize(11).TextColor(col)
+			if note != "" {
+				ui.Text(c, note).FontSize(10.5).TextColor(t.TextMuted).Grow(1).MinWidth(0)
+			}
+		})
+		// Only draw the table when the per-assertion list was recorded: with
+		// just the tally, a row saying "没有断言失败" contradicts a non-zero
+		// failure count.
+		if len(h.Assertions) > 0 {
+			assertTableRows(c, t, h.Assertions, nil, "")
 		}
 	})
 }

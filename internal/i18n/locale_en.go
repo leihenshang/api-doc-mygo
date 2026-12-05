@@ -2,6 +2,8 @@
 package i18n
 
 var enText = map[string]string{
+	"这条记录来自旧版本，只保留了通过数；重新发送后可看到逐条结果。":  "This row predates per-assertion records, so only the tally was kept; send again to see them.",
+	"token: {{token}}  ·  以 # 开头的行不启用": "token: {{token}}  ·  lines starting with # stay disabled",
 	"通过":     "Passed",
 	"%d 条失败": "%d failed",
 	"Cookie": "Cookie",
@@ -1022,7 +1024,6 @@ var enText = map[string]string{
 	"没有打开的集合":  "No collection open",
 	"没有找到 url": "No URL found",
 	"没有找到可用的中文字体（TrueType .ttf）。请在设置里指定字体路径。": "No usable Chinese TrueType (.ttf) font was found. Set the font path in settings.",
-	"没有断言失败。":         "No assertions failed.",
 	"没有环境":            "No environments",
 	"没有草稿路径":          "No draft path",
 	"没有选中的请求":         "No request selected",

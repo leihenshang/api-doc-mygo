@@ -55,7 +55,10 @@ func (a *app) paletteDialog(c *ui.Context) {
 			}
 			return false
 		})
-		ui.Scroll(c).MinHeight(120).MaxHeight(360).Children(func() {
+		// 460 rather than 360: the command list is about 440 DIP tall, so the
+		// old viewport cut the last row in half (measured 8.8 DIP visible) even
+		// at 1440 where there was room for the whole list.
+		ui.Scroll(c).MinHeight(120).MaxHeight(460).Children(func() {
 			if len(actions) == 0 {
 				ui.Text(c, T("没有匹配项")).FontSize(12).TextColor(t.TextMuted).Padding(8)
 				return
@@ -82,6 +85,7 @@ func (a *app) paletteDialog(c *ui.Context) {
 					a.runCommand(cmd)
 				}
 			}
+			ui.Box(c).Height(6)
 		})
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, T("↑↓ 选择 · Enter 执行 · Esc 关闭")).FontSize(11).TextColor(t.TextMuted).Grow(1)

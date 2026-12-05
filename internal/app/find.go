@@ -102,3 +102,56 @@ func highlightRanges(text string, ranges [][2]int, current int, accent, base ui.
 	}
 	return out
 }
+
+// lineRangeAt returns the byte range of the line that holds off. Both ends are
+// exclusive of the newline, so a tint covers the line's text and not the break.
+func lineRangeAt(text string, off int) (int, int) {
+	if off < 0 || off > len(text) {
+		return 0, 0
+	}
+	start := strings.LastIndexByte(text[:off], '\n') + 1
+	end := strings.IndexByte(text[off:], '\n')
+	if end < 0 {
+		end = len(text)
+	} else {
+		end += off
+	}
+	return start, end
+}
+
+// tintLine paints the background of one line over an existing span list,
+// splitting spans at the line's edges. The response body renders as syntax
+// spans, so a match's line had no mark of its own — only the glyphs could be
+// highlighted, and in syntax mode they were not.
+func tintLine(spans []ui.Span, start, end int, bg ui.Color) []ui.Span {
+	if start >= end {
+		return spans
+	}
+	out := make([]ui.Span, 0, len(spans)+2)
+	pos := 0
+	for _, sp := range spans {
+		s0, s1 := pos, pos+len(sp.Text)
+		pos = s1
+		if s1 <= start || s0 >= end {
+			out = append(out, sp)
+			continue
+		}
+		if s0 < start {
+			head := sp
+			head.Text = sp.Text[:start-s0]
+			out = append(out, head)
+		}
+		a, b := max(s0, start), min(s1, end)
+		mid := sp
+		mid.Text = sp.Text[a-s0 : b-s0]
+		mid.Background = bg
+		out = append(out, mid)
+		if b < s1 {
+			tail := sp
+			tail.Text = sp.Text[b-s0:]
+			tail.Background = ui.Transparent
+			out = append(out, tail)
+		}
+	}
+	return out
+}
