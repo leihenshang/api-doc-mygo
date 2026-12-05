@@ -35,13 +35,14 @@ func TestIconButtonsRender(t *testing.T) {
 func TestMDCompactHeader(t *testing.T) {
 	e := newMDEditor(mdDemoSource)
 	tt := ui.NewTester(e.view, 1200, 820)
-	if !tt.HasText("MD 富文本编辑器 · 可行性实验") {
+	if !tt.HasText("MD 编辑器 · 可行性实验") {
 		t.Error("compact heading missing")
 	}
 	// The old long descriptions must not reappear as separate lines.
 	for _, old := range []string{
 		"三种视图共用一份 Markdown 源码：富文本编辑",
 		"试试：工具栏改格式，或在富文本里输入",
+		"富文本 / 源码 / 预览共用一份 Markdown",
 	} {
 		if tt.HasText(old) {
 			t.Errorf("verbose header line still present: %q", old)

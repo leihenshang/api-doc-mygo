@@ -17,6 +17,30 @@ type sessionState struct {
 	Zoom        float32                `json:"zoom,omitempty"`
 	DocModes    map[string]int         `json:"docModes,omitempty"`
 	DocSplits   map[string]float32     `json:"docSplits,omitempty"`
+	// DocModeV2 marks DocModes as the numbering that starts at 源码: 0 source,
+	// 1 preview, 2 split. Files written while the rich-text view existed hold
+	// 0 rich, 1 source, 2 preview, 3 split, and are remapped on load.
+	DocModeV2 bool `json:"docModeV2,omitempty"`
+}
+
+// docModeV2 maps the old view numbers onto the current ones: the rich view is
+// gone, so its slot goes to 源码 — the editing view that replaced it.
+func docModeV2(m map[string]int) map[string]int {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]int, len(m))
+	for id, old := range m {
+		switch old {
+		case 0, 1:
+			out[id] = modeSource
+		case 2:
+			out[id] = modePreview
+		case 3:
+			out[id] = modeSplit
+		}
+	}
+	return out
 }
 
 type rememberedCollection struct {
@@ -49,6 +73,10 @@ func loadSession() (sessionState, bool) {
 	if err := json.Unmarshal(b, &st); err != nil || st.Version != sessionVersion {
 		return sessionState{}, false
 	}
+	if !st.DocModeV2 {
+		st.DocModes = docModeV2(st.DocModes)
+		st.DocModeV2 = true
+	}
 	return st, true
 }
 
@@ -75,7 +103,7 @@ func (a *app) remember() {
 	if !a.persist {
 		return
 	}
-	st := sessionState{Version: sessionVersion, Zoom: a.zoom, DocModes: a.docModes, DocSplits: a.docSplits}
+	st := sessionState{Version: sessionVersion, Zoom: a.zoom, DocModes: a.docModes, DocSplits: a.docSplits, DocModeV2: true}
 	for i, col := range a.collections {
 		if col.Dir == "" {
 			continue
