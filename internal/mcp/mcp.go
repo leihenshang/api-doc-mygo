@@ -455,6 +455,9 @@ func ReadAuditFile(path string, limit int) ([]AuditEntry, error) {
 type Config struct {
 	Roots    []string `json:"roots"`
 	Writable bool     `json:"writable"`
+	// ReadOnly lists collections that stay read-only even when Writable is on.
+	// Empty means every accessible collection may be written.
+	ReadOnly []string `json:"readOnly,omitempty"`
 }
 
 func LoadConfig(path string) (Config, error) {

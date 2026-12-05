@@ -188,3 +188,32 @@ func TestStdioTransport(t *testing.T) {
 		t.Errorf("坏 JSON 没有返回 -32700：%+v", replies)
 	}
 }
+
+// TestConfigRoundTrip 保证新加的 ReadOnly 列表能存能读，旧文件（没有该字段）也能读。
+func TestConfigRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	want := Config{Roots: []string{"集合甲"}, Writable: true, ReadOnly: []string{"集合乙"}}
+	if err := SaveConfig(path, want); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Writable || len(got.Roots) != 1 || len(got.ReadOnly) != 1 || got.ReadOnly[0] != "集合乙" {
+		t.Fatalf("读回来的配置不对：%+v", got)
+	}
+
+	// 旧版本写的配置没有 readOnly 字段：应读成空列表，而不是报错。
+	old := filepath.Join(t.TempDir(), "old.json")
+	if err := os.WriteFile(old, []byte(`{"roots":["a"],"writable":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err = LoadConfig(old)
+	if err != nil {
+		t.Fatalf("旧配置读失败：%v", err)
+	}
+	if got.Writable || len(got.ReadOnly) != 0 {
+		t.Errorf("旧配置解析不对：%+v", got)
+	}
+}

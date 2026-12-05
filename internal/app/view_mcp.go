@@ -343,11 +343,42 @@ func (a *app) mcpAllowGroup(c *ui.Context) {
 					a.mcpSetRootAllowed(col, on)
 				}
 				ui.Textf(c, "%d. %s", i+1, col.Name).FontSize(12).Grow(1).SingleLine().Tooltip(col.Dir)
+				// 只读开关只在「可以写」的前提下有意义：全局写入关掉时整列都不可写，
+				// 再给每行一个开关只会让人以为还有别的路。
+				if on && a.mcpWritable {
+					ro := a.mcpCollectionReadOnly(col)
+					if ui.Checkbox(c, &ro, T("只读")).Label(T("只读集合 ") + col.Name).Changed() {
+						a.mcpSetRootReadOnly(col, ro)
+					}
+				}
 				ui.Textf(c, T("%d 请求"), len(allRequests(col))).FontSize(11).TextColor(t.TextMuted).Shrink(0)
 			})
 		}
 	})
 	mcpHint(c, T("只勾选需要的集合；未勾选的集合对 MCP 不可见。"))
+}
+
+// mcpSetRootReadOnly marks one collection read-only for MCP. The list is stored
+// in the config, so the rule survives a restart and applies to every client.
+func (a *app) mcpSetRootReadOnly(col *collection, readOnly bool) {
+	if col == nil {
+		return
+	}
+	remove := func(values []string) []string {
+		out := values[:0]
+		for _, v := range values {
+			if v == col.Name || (col.Dir != "" && v == col.Dir) {
+				continue
+			}
+			out = append(out, v)
+		}
+		return out
+	}
+	a.mcpReadOnly = remove(a.mcpReadOnly)
+	if readOnly {
+		a.mcpReadOnly = append(a.mcpReadOnly, col.Name)
+	}
+	a.mcpSave()
 }
 
 // mcpNoRoots stands for "no collection at all". mcpRoots reads an empty list as
