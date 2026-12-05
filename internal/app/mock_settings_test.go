@@ -298,3 +298,137 @@ func TestSaveRequestClearsMockBlock(t *testing.T) {
 		t.Errorf("重载后规则又回来了：%+v", got.Mock)
 	}
 }
+
+// mockPanelTwoCollections 造两个集合：甲有 2 个请求并启用，乙有 1 个请求且停用。
+func mockPanelTwoCollections(t *testing.T) (*app, *ui.Tester, *collection, *collection) {
+	t.Helper()
+	mk := func(name string, reqs ...string) *collection {
+		dir := t.TempDir()
+		yml := "info:\n  name: " + name + "\nopencollection: 1.0.0\n"
+		if err := os.WriteFile(filepath.Join(dir, "opencollection.yml"), []byte(yml), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		c, err := loadCollection(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, rn := range reqs {
+			if _, err := createRequest(c, "", rn); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out, err := loadCollection(c.Dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	a1 := mk("甲集合", "a1", "a2")
+	b1 := mk("乙集合", "b1")
+	a := newApp([]*collection{a1, b1})
+	a.mockRoots[mockRootKey(b1)] = false // 乙默认停用，覆盖「默认启用」
+	a.mockPanelOpen = true
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.Frame()
+	return a, tt, a.collections[0], a.collections[1]
+}
+
+// TestMockPanelListsEveryCollection 总览要把启用与未启用的集合都列出来，
+// 每行只有开关与请求数。
+func TestMockPanelListsEveryCollection(t *testing.T) {
+	a, tt, on, off := mockPanelTwoCollections(t)
+
+	// 两个分组标题 + 名称都在
+	for _, want := range []string{"已启用", "未启用", on.Name, off.Name} {
+		if !tt.HasText(want) {
+			t.Errorf("总览缺少 %q：%q", want, tt.Texts())
+		}
+	}
+	// 请求数量统计
+	if !tt.HasText("2 个请求") {
+		t.Errorf("甲集合的请求数没显示：%q", tt.Texts())
+	}
+	if !tt.HasText("1 个请求") {
+		t.Errorf("乙集合的请求数没显示：%q", tt.Texts())
+	}
+	// 每行不再显示路由数（那属于集合详情）
+	if tt.HasText("2 条路由") || tt.HasText("条路由") {
+		t.Errorf("总览不该出现路由数：%q", tt.Texts())
+	}
+	// 开关状态与模型一致
+	if !a.mockRootEnabled(on) || a.mockRootEnabled(off) {
+		t.Errorf("开关状态不对：on=%v off=%v", a.mockRootEnabled(on), a.mockRootEnabled(off))
+	}
+}
+
+// TestMockPanelToggleMovesGroup 在总览里拨开关：状态写回模型、汇总数字跟着变，
+// 且行会换到另一组。
+func TestMockPanelToggleMovesGroup(t *testing.T) {
+	a, tt, on, off := mockPanelTwoCollections(t)
+	if len(a.mockEnabledCollections()) != 1 {
+		t.Fatalf("初始应只有 1 个集合启用，实际 %d", len(a.mockEnabledCollections()))
+	}
+
+	// 停用甲
+	clickRole(t, tt, "Mock 启用 "+on.Name, ui.RoleCheckBox)
+	tt.Frame()
+	if a.mockRootEnabled(on) {
+		t.Error("关掉甲的开关没生效")
+	}
+	if len(a.mockEnabledCollections()) != 0 {
+		t.Errorf("关掉后应没有集合在服务，实际 %d", len(a.mockEnabledCollections()))
+	}
+
+	// 启用乙
+	clickRole(t, tt, "Mock 启用 "+off.Name, ui.RoleCheckBox)
+	tt.Frame()
+	if !a.mockRootEnabled(off) {
+		t.Error("打开乙的开关没生效")
+	}
+	if got := a.mockEnabledCollections(); len(got) != 1 || got[0] != off {
+		t.Errorf("服务路由应只来自乙：%+v", got)
+	}
+	// 汇总句里的集合数与路由数要重算
+	if !tt.HasText("当前启用 1 个集合，共 1 条动态路由") {
+		t.Errorf("汇总数字没更新：%q", tt.Texts())
+	}
+}
+
+// TestMockPanelDisambiguatesSameName 同名集合在总览里必须能区分，
+// 否则用户（和测试）分不清自己拨的是哪一个。
+func TestMockPanelDisambiguatesSameName(t *testing.T) {
+	mk := func() *collection {
+		dir := t.TempDir()
+		yml := "info:\n  name: 同名集合\nopencollection: 1.0.0\n"
+		if err := os.WriteFile(filepath.Join(dir, "opencollection.yml"), []byte(yml), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		c, err := loadCollection(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	x, y := mk(), mk()
+	a := newApp([]*collection{x, y})
+	a.mockPanelOpen = true
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.Frame()
+
+	lx, ly := a.mockPanelLabel(a.collections[0]), a.mockPanelLabel(a.collections[1])
+	if lx == ly {
+		t.Fatalf("同名集合的标签相同：%q", lx)
+	}
+	if !strings.Contains(lx, "同名集合") || !strings.Contains(lx, "·") {
+		t.Errorf("标签应带名称与目录提示：%q", lx)
+	}
+	// 两个开关都能被单独点到：只关掉第一个。
+	clickRole(t, tt, "Mock 启用 "+lx, ui.RoleCheckBox)
+	tt.Frame()
+	if a.mockRootEnabled(a.collections[0]) {
+		t.Error("第一个集合没被关掉")
+	}
+	if !a.mockRootEnabled(a.collections[1]) {
+		t.Error("第二个集合被误关了")
+	}
+}
