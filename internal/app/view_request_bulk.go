@@ -78,10 +78,10 @@ func (a *app) bulkEditDialog(c *ui.Context) {
 			FontSize(11).TextColor(t.TextMuted)
 		ui.TextArea(c, &a.bulkText).Fill().MinHeight(260).Font("monospace").Label(T("批量编辑内容"))
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, T("取消")).Label(T("取消批量编辑")).Clicked() {
+			if controlButton(c, T("取消"), T("取消批量编辑")).Clicked() {
 				a.bulkOpen = false
 			}
-			if ui.PrimaryButton(c, T("应用")).Label(T("应用批量编辑")).Clicked() {
+			if controlPrimaryButton(c, T("应用"), T("应用批量编辑")).Clicked() {
 				a.applyBulkEdit()
 			}
 		})

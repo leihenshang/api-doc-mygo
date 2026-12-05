@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -285,12 +286,43 @@ func TestMockServerRoutes(t *testing.T) {
 	}
 }
 
+// Empty states must keep a way out. These three dialogs used to return before
+// drawing their footer when the demo collection has no directory or no request
+// is open, so the accessibility tree had no button at all and the only exit was
+// Escape or clicking the backdrop.
+func TestEmptyDialogsKeepCloseButton(t *testing.T) {
+	cases := []struct {
+		name string
+		open func(a *app)
+	}{
+		{"同步", func(a *app) { a.syncOpen = true }},
+		{"回收站", func(a *app) { a.trashOpen = true }},
+		{"接口文档", func(a *app) { a.docGenOpen = true }},
+	}
+	for _, c := range cases {
+		a := testApp()
+		c.open(a)
+		tt := ui.NewTester(a.view, 1180, 800)
+		tt.Frame()
+		found := false
+		for _, ai := range tt.AccessAll() {
+			if ai.Role == ui.RoleButton && strings.Contains(ai.Name, "关闭") {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("%s 的空态没有关闭按钮：%q", c.name, tt.Texts())
+		}
+	}
+}
+
 func TestViewOpensDialogsAndTabs(t *testing.T) {
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])
 	tt := ui.NewTester(a.view, 1120, 760)
 	closeDialogs := func() {
-		a.envOpen, a.historyOpen, a.newColOpen, a.shortcutsOpen = false, false, false, false
+		a.envOpen, a.historyOpen, a.shortcutsOpen = false, false, false
 		tt.Frame()
 	}
 	// The three-dot menu is gone; the command palette is the one list of
@@ -322,12 +354,21 @@ func TestViewOpensDialogsAndTabs(t *testing.T) {
 		t.Errorf("history dialog missing: %q", tt.Texts())
 	}
 
+	// The folder button goes straight to the system picker: no dialog in
+	// between, and cancelling leaves the collections untouched.
 	closeDialogs()
-	if err := tt.Click("手动输入集合路径"); err != nil {
-		t.Fatalf("click manual path: %v", err)
+	orig := pickDirectory
+	pickDirectory = func(*mygo.Window, string) ([]string, error) { return nil, nil }
+	if err := tt.Click("打开集合目录"); err != nil {
+		t.Fatalf("click folder button: %v", err)
 	}
-	if !tt.HasText("打开集合目录") {
-		t.Errorf("open-collection dialog missing: %q", tt.Texts())
+	tt.Frame()
+	pickDirectory = orig
+	if len(a.collections) != 1 {
+		t.Errorf("cancelled picker added a collection: %d", len(a.collections))
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "集合目录"); ok {
+		t.Errorf("a directory dialog still opens: %q", tt.Texts())
 	}
 
 	closeDialogs()

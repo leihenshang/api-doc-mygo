@@ -161,7 +161,7 @@ func (a *app) dropTabs(keep func(*tab) bool) {
 // and is the only way back to the aggregate view after opening a request.
 func (a *app) overviewTab(c *ui.Context) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(T("标签：概览")).Height(appTabBarHeight).Padding(0, 10).Gap(4).Radius(0).Shrink(0)
+	b := ui.ButtonBase(c).Label(T("标签：概览")).Height(appTabHeight).Padding(0, 10).Gap(4).Radius(0).Shrink(0)
 	if a.overview {
 		b.BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
 	} else if b.Hovered() {
@@ -178,7 +178,7 @@ func (a *app) overviewTab(c *ui.Context) {
 
 func (a *app) tabBar(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Height(appTabBarHeight).Padding(0, 8).Gap(2).AlignItems(ui.Center).
+	ui.Row(c).Height(appTabFrame).Padding(0, 8).Gap(2).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Background(t.Surface).Children(func() {
 		a.overviewTab(c)
 		if len(a.tabs) == 0 {
@@ -215,15 +215,18 @@ func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
 	t := c.Theme()
 	title := a.tabDisplayTitle(tb, i)
 	active := i == a.active
-	wrap := ui.Row(c).Height(appTabBarHeight).Shrink(0).AlignItems(ui.Center)
-	if active {
-		wrap.BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
-	}
+	wrap := ui.Row(c).Height(appTabFrame).Shrink(0).AlignItems(ui.Center)
 	wrap.Drag(tb.Seq)
 	wrap.ContextMenu(func(m *ui.Menu) { a.tabMenu(m, i) })
 	wrap.Children(func() {
 		body := ui.ButtonBase(c).Label(T("标签：")+title).
-			Height(appTabBarHeight).Padding(0, 8).Gap(4).Radius(0).Shrink(1).MaxWidth(230)
+			Height(appTabHeight).Padding(0, 8).Gap(4).Radius(0).Shrink(1).MaxWidth(230)
+		// The active underline belongs to the tab, not to the row around it:
+		// a border on the row shrank its content box, so the tab body stuck 1.1
+		// DIP out at the top while the row stayed put.
+		if active {
+			body.BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
+		}
 		if body.Hovered() && !active {
 			body.Background(t.SurfaceHover)
 		}
@@ -300,7 +303,7 @@ func (a *app) tabStepButton(c *ui.Context, delta int) {
 		label = T("上一个标签")
 		icon = iconChevron
 	}
-	b := ui.ButtonBase(c).Label(label).Width(20).Height(appTabBarHeight).Padding(0).Radius(0).Shrink(0)
+	b := ui.ButtonBase(c).Label(label).Width(20).Height(appTabHeight).Padding(0).Radius(0).Shrink(0)
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
@@ -328,7 +331,7 @@ func (a *app) tabStepButton(c *ui.Context, delta int) {
 
 func (a *app) tabListButton(c *ui.Context) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(T("标签列表")).Width(24).Height(appTabBarHeight).Padding(0).Radius(0).Shrink(0)
+	b := ui.ButtonBase(c).Label(T("标签列表")).Width(24).Height(appTabHeight).Padding(0).Radius(0).Shrink(0)
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
@@ -359,7 +362,7 @@ func (a *app) tabListButton(c *ui.Context) {
 
 func (a *app) tabAddButton(c *ui.Context) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(T("新建请求")).Width(30).Height(appTabBarHeight).Padding(0).Radius(0).Shrink(0)
+	b := ui.ButtonBase(c).Label(T("新建请求")).Width(30).Height(appTabHeight).Padding(0).Radius(0).Shrink(0)
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}

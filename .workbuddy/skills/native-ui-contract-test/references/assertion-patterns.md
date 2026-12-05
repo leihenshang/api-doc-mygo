@@ -183,6 +183,17 @@ type scene struct{ anchor string; above, below float32 }
 // 运行时先找锚点的 Y，再解算 [y-above, y+below]
 ```
 
+### 三类控件之外的三个坑（实测，会让人以为"改对了"）
+
+1. **`ButtonBase` 的 `Height()` 是内容高**：传 34 画出来 37.4，传 28 画出来 30.8。写死 34 的行高会溢出 3.4，
+   而且溢出部分还会盖住下一行。**断言比实测外框，代码传请求值**，并像 `appControlHeight/appControlFrame`
+   那样把两个数都命名为常量。
+2. **同一种视觉别用两个控件**：本项目请求页的分段（自绘 `ButtonBase`，37.4）与响应面板（`ui.Tabs`，41.8）
+   画的是同一种下划线标签，高度却差 4.4，且 `ui.Tabs` 无法压缩（设 `Height` 只压外框，标签画到框外）。
+   断言要跨组件统一，先统一实现。
+3. **给自绘 tab 加状态会破坏它**：`.Selected(true)` 让选中项变成实心 accent 块（文字被盖住）；
+   `.Selectable()` 让 MyGo 当成列表项，点击报 `is not the input target`、永不触发。选中态只靠下划线。
+
 **例外要显式豁免**：表格内紧凑单元格（`Height(26)` + `FontSize(11.5)`）、轻量文本行、
 多行 `TextArea`、代码高亮编辑器（其 a11y bounds 是**内部文本区**，不是外框，不能拿统一高度要求它）。
 豁免写在场景定义的 `skip` 列表里，别用"高度小于某值就跳过"这种隐式规则。

@@ -117,7 +117,7 @@ func requestSectionTabs(c *ui.Context, tab *tab, paneW float32) {
 	// last row, as it did to the single row before.
 	ui.Column(c).Shrink(0).Children(func() {
 		for ri, row := range rows {
-			r := ui.Row(c).Gap(2).Padding(0, 12).Height(34)
+			r := ui.Row(c).Gap(2).Padding(0, 12).Height(appTabHeight)
 			if ri == len(rows)-1 {
 				r = r.BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
 			}
@@ -132,32 +132,10 @@ func requestSectionTabs(c *ui.Context, tab *tab, paneW float32) {
 
 // requestSectionTab draws one segment of the tab row.
 func requestSectionTab(c *ui.Context, tab *tab, i int) {
-	t := c.Theme()
 	label := requestSectionLabels()[i]
-	sel := tab.Section == i
-	// 6 DIP of side padding keeps ten segments on one line at 1440, where the
-	// pane is about 605 DIP wide.
-	b := ui.ButtonBase(c).Label(T("请求分段：")+label).
-		Height(34).Padding(0, 6).Gap(4).Shrink(0)
-	if sel {
-		b.BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
-	}
-	b.Children(func() {
-		if requestSectionHasContent(tab, i) {
-			ui.Box(c).Width(5).Height(5).Radius(2.5).Background(t.Accent.Alpha(0.85))
-		}
-		col := t.TextMuted
-		if sel {
-			col = t.Accent
-		}
-		txt := ui.Text(c, label).FontSize(12).TextColor(col)
-		if sel {
-			txt.Bold()
-		}
-	})
-	if b.Clicked() {
+	sectionTab(c, label, T("请求分段：")+label, tab.Section == i, requestSectionHasContent(tab, i), func() {
 		tab.Section = i
-	}
+	})
 }
 
 // requestSectionRows packs the segments into as many rows as the pane holds.

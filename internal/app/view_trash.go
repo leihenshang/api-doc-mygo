@@ -15,8 +15,31 @@ func (a *app) trashDialog(c *ui.Context) {
 		t := c.Theme()
 		col := a.currentCollection()
 		ui.Text(c, T("回收站")).Bold().FontSize(16)
+		// Same as the sync panel: the empty state used to return before the
+		// footer, so there was nothing to click to close it.
+		closeRow := func(clearable bool, entries []string) {
+			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+				if clearable && controlButton(c, T("清空回收站"), T("清空回收站")).Clicked() {
+					a.confirmTitle = T("清空回收站")
+					a.confirmText = fmt.Sprintf(T("将彻底删除 %d 个回收站条目，无法恢复。"), len(entries))
+					a.confirmOK = T("清空")
+					a.confirmRun = func() {
+						if err := emptyTrash(col); err != nil {
+							a.setStatus(err.Error(), true)
+						} else {
+							a.setStatus(T("已清空回收站"), false)
+						}
+					}
+					a.confirmOpen = true
+				}
+				if controlButton(c, T("关闭"), T("关闭回收站")).Clicked() {
+					a.trashOpen = false
+				}
+			})
+		}
 		if col == nil || col.Dir == "" {
 			ui.Text(c, T("内置示例集合没有回收站。")).TextColor(t.TextMuted)
+			closeRow(false, nil)
 			return
 		}
 		entries := trashEntries(col)
@@ -31,7 +54,7 @@ func (a *app) trashDialog(c *ui.Context) {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).PaddingY(3).Children(func() {
 					ui.Text(c, filepath.Base(rel)).Grow(1).FontSize(11).SingleLine().Tooltip(rel)
 					ui.Text(c, origin).Width(260).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(origin)
-					if ui.Button(c, T("恢复")).Label(T("恢复 ") + origin).Clicked() {
+					if controlButton(c, T("恢复"), T("恢复 ")+origin).Clicked() {
 						if err := restoreTrashEntry(col, rel); err != nil {
 							a.setStatus(err.Error(), true)
 						} else {
@@ -39,7 +62,7 @@ func (a *app) trashDialog(c *ui.Context) {
 							a.setStatus(T("已恢复 ")+origin, false)
 						}
 					}
-					if ui.Button(c, T("彻底删除")).Label(T("彻底删除 ") + origin).Clicked() {
+					if controlButton(c, T("彻底删除"), T("彻底删除 ")+origin).Clicked() {
 						if err := deleteTrashEntry(col, rel); err != nil {
 							a.setStatus(err.Error(), true)
 						} else {
@@ -49,23 +72,6 @@ func (a *app) trashDialog(c *ui.Context) {
 				})
 			}
 		})
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if len(entries) > 0 && ui.Button(c, T("清空回收站")).Label(T("清空回收站")).Clicked() {
-				a.confirmTitle = T("清空回收站")
-				a.confirmText = fmt.Sprintf(T("将彻底删除 %d 个回收站条目，无法恢复。"), len(entries))
-				a.confirmOK = T("清空")
-				a.confirmRun = func() {
-					if err := emptyTrash(col); err != nil {
-						a.setStatus(err.Error(), true)
-					} else {
-						a.setStatus(T("已清空回收站"), false)
-					}
-				}
-				a.confirmOpen = true
-			}
-			if ui.Button(c, T("关闭")).Label(T("关闭回收站")).Clicked() {
-				a.trashOpen = false
-			}
-		})
+		closeRow(len(entries) > 0, entries)
 	})
 }

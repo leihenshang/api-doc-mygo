@@ -27,10 +27,10 @@ func (a *app) fieldMapDialog(c *ui.Context) {
 
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Textf(c, T("共 %d 条"), len(a.fieldMapDraft)).FontSize(11).TextColor(t.TextMuted).Grow(1)
-			if ui.Button(c, T("+ 新增")).Label(T("新增字段映射")).Clicked() {
+			if controlButton(c, T("+ 新增"), T("新增字段映射")).Clicked() {
 				a.fieldMapDraft = append(a.fieldMapDraft, fieldMapping{UID: newPackageUID("field")})
 			}
-			if ui.Button(c, T("重新读取")).Label(T("重新读取字段映射")).Clicked() {
+			if controlButton(c, T("重新读取"), T("重新读取字段映射")).Clicked() {
 				items, err := loadFieldMappings(col.Dir)
 				if err != nil {
 					a.setStatus(err.Error(), true)
@@ -67,14 +67,14 @@ func (a *app) fieldMapDialog(c *ui.Context) {
 		})
 
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, T("从当前请求导入")).Label(T("从当前请求字段导入")).Clicked() {
+			if controlButton(c, T("从当前请求导入"), T("从当前请求字段导入")).Clicked() {
 				a.importFieldMappingsFromTab()
 			}
 			ui.Spacer(c).Grow(1)
-			if ui.Button(c, T("取消")).Label(T("取消字段映射")).Clicked() {
+			if controlButton(c, T("取消"), T("取消字段映射")).Clicked() {
 				a.fieldMapOpen = false
 			}
-			if ui.PrimaryButton(c, T("保存")).Label(T("保存字段映射")).Clicked() {
+			if controlPrimaryButton(c, T("保存"), T("保存字段映射")).Clicked() {
 				if err := a.saveFieldMapDraft(); err != nil {
 					a.setStatus(err.Error(), true)
 				} else {

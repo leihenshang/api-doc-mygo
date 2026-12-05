@@ -133,14 +133,14 @@ func (a *app) settingsDialog(c *ui.Context) {
 		})
 		// 54 DIP footer: no rule, no status line, just the two actions.
 		ui.Row(c).Height(frame(appSettingsFooter)).AlignItems(ui.Center).Justify(ui.End).Padding(0, frame(14)).Gap(8).Children(func() {
-			if ui.Button(c, T("保存")).Label(T("保存设置")).Clicked() {
+			if controlButton(c, T("保存"), T("保存设置")).Clicked() {
 				a.saveSettings()
 				if client, err := newHTTPClient(a.prefs); err == nil {
 					a.client = client
 				}
 				a.setStatus(T("设置已保存"), false)
 			}
-			if ui.PrimaryButton(c, T("完成")).Label(T("关闭设置")).Clicked() {
+			if controlPrimaryButton(c, T("完成"), T("关闭设置")).Clicked() {
 				a.settingsOpen = false
 			}
 		})

@@ -40,7 +40,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			} else {
 				ui.Text(c, tab.Res.Summary()).FontSize(12).TextColor(color)
 			}
-			if ui.Button(c, T("复制")).MinWidth(64).Shrink(0).Label(T("复制响应正文")).Clicked() {
+			if controlButton(c, T("复制"), T("复制响应正文")).MinWidth(64).Shrink(0).Clicked() {
 				if tab.Res.Binary {
 					mygo.Clipboard.WriteText(tab.Res.Body)
 					a.setStatus(T("已复制二进制正文（base64）"), false)
@@ -53,7 +53,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 					}
 				}
 			}
-			if ui.Button(c, T("查找")).MinWidth(64).Shrink(0).Label(T("查找响应")).Clicked() {
+			if controlButton(c, T("查找"), T("查找响应")).MinWidth(64).Shrink(0).Clicked() {
 				a.findOpen = true
 			}
 			if !tab.Res.Binary && strings.TrimSpace(tab.Res.Body) != "" {
@@ -61,7 +61,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 				if tab.formattedBody != "" && tab.formattedSrc == tab.Res.Body {
 					label = T("还原")
 				}
-				if ui.Button(c, label).MinWidth(64).Shrink(0).Label(T("格式化响应正文")).Clicked() {
+				if controlButton(c, label, T("格式化响应正文")).MinWidth(64).Shrink(0).Clicked() {
 					a.toggleResponseFormat(tab)
 				}
 			}
@@ -71,7 +71,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Spinner(c)
 			ui.Text(c, T("请求中…")).TextColor(t.TextMuted)
-			if ui.Button(c, T("停止")).Label(T("停止请求")).Clicked() && tab.sendCancel != nil {
+			if controlButton(c, T("停止"), T("停止请求")).Clicked() && tab.sendCancel != nil {
 				tab.sendCancel()
 				a.setStatus(T("已停止请求"), false)
 			}
@@ -92,7 +92,18 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 		return
 	}
 	res := tab.Res
-	ui.Tabs(c, &tab.RespSection, respSectionLabels()...).Label(T("响应分段"))
+	// Same underline row as the request page, at the same height: ui.Tabs drew
+	// these three 41.8 DIP tall with no way to shrink them.
+	tabs := respSectionLabels()
+	ui.Row(c).Gap(2).Padding(0, 12).Height(appTabHeight).
+		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+		for i, label := range tabs {
+			i, label := i, label
+			sectionTab(c, label, T("响应分段：")+label, tab.RespSection == i, false, func() {
+				tab.RespSection = i
+			})
+		}
+	})
 	ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).PaddingY(4).Children(func() {
 		ui.Checkbox(c, &tab.Raw, T("原始正文")).Label(T("原始正文"))
 		if !tab.Raw {
@@ -125,10 +136,10 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 	if a.findText != "" {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Textf(c, T("查找 %q：%d / %d"), a.findText, map[bool]int{true: current + 1, false: 0}[len(matches) > 0], len(matches)).FontSize(11).TextColor(t.TextMuted)
-			if ui.Button(c, T("上一处")).Label(T("查找上一处")).Clicked() {
+			if controlButton(c, T("上一处"), T("查找上一处")).Clicked() {
 				a.findStep(-1, len(matches))
 			}
-			if ui.Button(c, T("下一处")).Label(T("查找下一处")).Clicked() {
+			if controlButton(c, T("下一处"), T("查找下一处")).Clicked() {
 				a.findStep(1, len(matches))
 			}
 		})
@@ -150,7 +161,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 					}
 					ui.Text(c, T("以 base64 预览前 4 KB：")).FontSize(11).TextColor(t.TextMuted)
 					ui.Text(c, base64Preview(res.Body, 4096)).Font("monospace").FontSize(11).Selectable()
-					if ui.Button(c, T("保存响应…")).Label(T("保存响应文件")).Clicked() {
+					if controlButton(c, T("保存响应…"), T("保存响应文件")).Clicked() {
 						a.saveResponse(res)
 					}
 				})
@@ -382,7 +393,7 @@ func (a *app) responseExamplesTools(c *ui.Context, tab *tab) {
 					}
 				}
 			}
-			if ui.Button(c, T("删除示例")).Label(T("删除当前响应示例")).Clicked() {
+			if controlButton(c, T("删除示例"), T("删除当前响应示例")).Clicked() {
 				if err := deleteResponseExample(a.currentCollection(), tab.Req, tab.exampleName); err != nil {
 					a.setStatus(err.Error(), true)
 				} else {
@@ -393,7 +404,7 @@ func (a *app) responseExamplesTools(c *ui.Context, tab *tab) {
 			}
 		}
 		if tab.Res != nil {
-			if ui.Button(c, T("存为示例")).Label(T("保存当前响应为示例")).Clicked() {
+			if controlButton(c, T("存为示例"), T("保存当前响应为示例")).Clicked() {
 				ex, err := saveResponseExample(a.currentCollection(), tab.Req, "", tab.Res)
 				if err != nil {
 					a.setStatus(err.Error(), true)
@@ -403,10 +414,10 @@ func (a *app) responseExamplesTools(c *ui.Context, tab *tab) {
 					a.setStatus(T("已保存响应示例 ")+ex.Name, false)
 				}
 			}
-			if ui.Button(c, T("生成字段")).Label(T("从响应生成字段")).Clicked() {
+			if controlButton(c, T("生成字段"), T("从响应生成字段")).Clicked() {
 				a.deriveFieldsFromResponse(tab)
 			}
-			if ui.Button(c, T("存为文档样例")).Label(T("存为文档样例")).Clicked() {
+			if controlButton(c, T("存为文档样例"), T("存为文档样例")).Clicked() {
 				a.saveResponseSample(tab)
 			}
 		}

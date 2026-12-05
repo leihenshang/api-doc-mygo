@@ -19,3 +19,65 @@ func singleLineInput(c *ui.Context, value *string) ui.Element {
 		Padding(appControlPadY, appControlPadX).
 		FontSize(12)
 }
+
+// controlButton and controlPrimaryButton are the two button flavours at the
+// shared control height.
+//
+// Both carry Height(appControlHeight) on purpose. Left alone, ui.Button lands on
+// 39.6 and ui.PrimaryButton on 37.4, so a footer pair came out 2.2 DIP apart and
+// the primary — the action that should read as the heavier one — sat 1.1 DIP
+// lower than the cancel beside it. Routing the footers and the response toolbar
+// through these two keeps them on appControlFrame and stops a new dialog from
+// silently taking the framework default.
+func controlButton(c *ui.Context, label, a11y string) ui.Element {
+	return ui.Button(c, label).Label(a11y).Height(appControlHeight)
+}
+
+func controlPrimaryButton(c *ui.Context, label, a11y string) ui.Element {
+	return ui.PrimaryButton(c, label).Label(a11y).Height(appControlHeight)
+}
+
+// sectionTab draws one underline tab, the shape both the request page's ten
+// segments and the response panel's three share.
+//
+// They used to be two different widgets: the request page had a ButtonBase row
+// asking for Height(34), which the base's own padding overrode to 37.4 and
+// spilled 3.4 DIP past the band it sits in; the response panel used ui.Tabs,
+// whose internal padding pins every tab at 41.8 with no height knob (setting
+// Height on it only shrank the box, so the tabs drew above it). One shape, two
+// heights, next to each other. This draws the design's shape at the height the
+// base actually reaches.
+//
+// Role keeps the tab semantics for assistive tech. Selectable and Selected are
+// deliberately left off, and both for the same reason: MyGo's base paints a
+// chosen tab as a solid accent block (the label disappears under it) and marks a
+// Selectable node as a list item, after which a click reports "is not the input
+// target" and never fires. The underline border is what shows the choice, as it
+// did before. Arrow-key navigation between tabs is not implemented (ui.Tabs had
+// it), so each tab is a normal focus stop instead.
+func sectionTab(c *ui.Context, label, a11y string, selected, dotted bool, onPick func()) {
+	t := c.Theme()
+	// 6 DIP of side padding keeps ten segments on one line at 1440, where the
+	// pane is about 605 DIP wide.
+	b := ui.ButtonBase(c).Label(a11y).Height(appTabHeight).Padding(0, 6).Gap(4).Shrink(0).
+		Role(ui.RoleTab)
+	if selected {
+		b = b.BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
+	}
+	b.Children(func() {
+		if dotted {
+			ui.Box(c).Width(5).Height(5).Radius(2.5).Background(t.Accent.Alpha(0.85))
+		}
+		col := t.TextMuted
+		if selected {
+			col = t.Accent
+		}
+		txt := ui.Text(c, label).FontSize(12).TextColor(col)
+		if selected {
+			txt.Bold()
+		}
+	})
+	if b.Clicked() && onPick != nil {
+		onPick()
+	}
+}

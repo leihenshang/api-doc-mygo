@@ -78,7 +78,7 @@ func (a *app) historyHeader(c *ui.Context, t *ui.Theme, n int) {
 			ui.Text(c, fmt.Sprintf(T("%d 条"), n)).FontSize(11).TextColor(t.TextMuted)
 		})
 		ui.Spacer(c).Grow(1)
-		if ui.Button(c, T("清空历史")).Label(T("清空请求历史")).TextColor(t.Danger).Clicked() {
+		if controlButton(c, T("清空历史"), T("清空请求历史")).TextColor(t.Danger).Clicked() {
 			a.clearHistory()
 		}
 		if iconbutton.Button(c, iconClose, T("关闭")).Width(30).Height(30).Clicked() {
@@ -173,7 +173,11 @@ func (a *app) historyList(c *ui.Context, t *ui.Theme, rows []*result, bodyH floa
 					// 主行：方法徽标 + 路径 + 状态码
 					ui.Row(c).Height(18).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 						bg, fg := historyMethodColors(h.Method, selected, t)
-						ui.Box(c).Width(40).Height(18).Radius(4).Background(bg).Children(func() {
+						// Centre the label in the badge: a Box places its child at the
+						// top-left, so "GET" sat against the corner and looked one
+						// pixel high-next to the path on the same line.
+						ui.Box(c).Width(40).Height(18).Radius(4).Background(bg).
+							Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, historyMethodShort(h.Method)).FontSize(10).Bold().
 								TextColor(fg).Font("monospace").SingleLine()
 						})
@@ -224,7 +228,10 @@ func (a *app) historyDetailHead(c *ui.Context, t *ui.Theme, h *result) {
 	ui.Column(c).Gap(8).FillWidth().Children(func() {
 		ui.Row(c).Height(20).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			bg, fg := historyMethodColors(h.Method, true, t)
-			ui.Box(c).Height(20).Padding(0, 8).Radius(4).Background(bg).Children(func() {
+			// Row, not Box: a Box places the label at its top-left and ignores the
+			// alignment props, so the method sat against the top edge of its chip.
+			ui.Row(c).Height(20).Padding(0, 8).Radius(4).Background(bg).
+				Justify(ui.Center).AlignItems(ui.Center).Shrink(0).Children(func() {
 				ui.Text(c, historyMethodShort(h.Method)).Font("monospace").FontSize(11).Bold().TextColor(fg)
 			})
 			ok := h.Err == nil && h.Status > 0 && h.Status < 400
@@ -351,13 +358,13 @@ func (a *app) historyDetailHeaders(c *ui.Context, t *ui.Theme, h *result) {
 func (a *app) historyDetailActions(c *ui.Context, t *ui.Theme, h *result) {
 	ui.Row(c).FillWidth().Height(32).Gap(8).Justify(ui.End).AlignItems(ui.Center).Children(func() {
 		if h.ReqID != "" {
-			if ui.Button(c, T("定位原请求")).Height(32).Label(T("定位原请求")).Clicked() {
+			if controlButton(c, T("定位原请求"), T("定位原请求")).Clicked() {
 				if !a.locateHistoryRequest(h) {
 					a.setStatus(T("原请求已不存在，可改为从历史新建"), true)
 				}
 			}
 		}
-		if ui.PrimaryButton(c, T("回到请求")).Height(32).Label(T("从历史回到请求")).Clicked() {
+		if controlPrimaryButton(c, T("回到请求"), T("从历史回到请求")).Clicked() {
 			a.reopenHistory(h)
 		}
 	})

@@ -22,7 +22,7 @@ func (a *app) shareDialog(c *ui.Context) {
 	if !a.shareOpen {
 		return
 	}
-	appModal(c, &a.shareOpen, func() {
+	appModalAt(c, &a.shareOpen, appDialogMedium, func() {
 		t := c.Theme()
 		ui.Text(c, T("打开只读分享")).Bold().FontSize(16)
 		ui.Text(c, T("粘贴服务端生成的分享链接（/api/share/<token> 或 /#/share/<token>）。分享内容只在内存里浏览：不落盘、不入同步、发送不写历史。")).
@@ -35,10 +35,10 @@ func (a *app) shareDialog(c *ui.Context) {
 			ui.Text(c, a.shareErr).FontSize(11).TextColor(t.Danger).Selectable()
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, T("取消")).Label(T("关闭分享链接")).Clicked() {
+			if controlButton(c, T("取消"), T("关闭分享链接")).Clicked() {
 				a.shareOpen = false
 			}
-			if ui.PrimaryButton(c, T("打开")).Label(T("打开分享")).Clicked() {
+			if controlPrimaryButton(c, T("打开"), T("打开分享")).Clicked() {
 				a.openShare()
 			}
 		})
@@ -171,10 +171,10 @@ func (a *app) sharePane(c *ui.Context) {
 				ui.Text(c, v).FontSize(11).TextColor(t.TextMuted)
 			}
 			ui.Spacer(c).Grow(1)
-			if ui.Button(c, T("刷新")).Label(T("刷新分享内容")).Clicked() {
+			if controlButton(c, T("刷新"), T("刷新分享内容")).Clicked() {
 				a.refreshShare()
 			}
-			if ui.Button(c, T("关闭分享")).Label(T("关闭分享")).Clicked() {
+			if controlButton(c, T("关闭分享"), T("关闭分享")).Clicked() {
 				a.closeShare()
 			}
 		})
@@ -203,15 +203,15 @@ func (a *app) shareHeader(c *ui.Context, r *Request) {
 		ui.Badge(c, r.Method).TextColor(methodColor(r.Method, t.Dark))
 		ui.Text(c, r.Name).Bold().FontSize(14).SingleLine()
 		ui.Spacer(c).Grow(1)
-		if ui.Button(c, T("复制 cURL")).Label(T("复制分享接口的 cURL")).Clicked() {
+		if controlButton(c, T("复制 cURL"), T("复制分享接口的 cURL")).Clicked() {
 			mygo.Clipboard.WriteText(cURLCommand(r))
 			a.setStatus(T("已复制 cURL"), false)
 		}
-		if ui.Button(c, T("复制 URL")).Label(T("复制分享接口的 URL")).Clicked() {
+		if controlButton(c, T("复制 URL"), T("复制分享接口的 URL")).Clicked() {
 			mygo.Clipboard.WriteText(r.URL)
 			a.setStatus(T("已复制 URL"), false)
 		}
-		if ui.PrimaryButton(c, T("发送")).Label(T("发送分享接口")).Clicked() {
+		if controlPrimaryButton(c, T("发送"), T("发送分享接口")).Clicked() {
 			a.sendShared(r)
 		}
 	})
@@ -453,14 +453,14 @@ func (a *app) shareDocPane(c *ui.Context, sess *shareSession) {
 			ui.Badge(c, T("只读分享")).TextColor(t.Accent)
 			ui.Text(c, sess.Col.Name).Bold().FontSize(15)
 			ui.Spacer(c).Grow(1)
-			if ui.Button(c, T("复制 Markdown")).Label(T("复制分享文档")).Clicked() {
+			if controlButton(c, T("复制 Markdown"), T("复制分享文档")).Clicked() {
 				mygo.Clipboard.WriteText(doc.Content)
 				a.setStatus(T("已复制 Markdown 到剪贴板"), false)
 			}
-			if ui.Button(c, T("刷新")).Label(T("刷新分享内容")).Clicked() {
+			if controlButton(c, T("刷新"), T("刷新分享内容")).Clicked() {
 				a.refreshShare()
 			}
-			if ui.Button(c, T("关闭分享")).Label(T("关闭分享")).Clicked() {
+			if controlButton(c, T("关闭分享"), T("关闭分享")).Clicked() {
 				a.closeShare()
 			}
 		})

@@ -17,10 +17,10 @@ func (a *app) grpcRequestPane(c *ui.Context, tab *tab) {
 	g := tab.Req.GRPC
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Badge(c, "gRPC").TextColor(ui.RGB(0x7c, 0x3a, 0xed))
-		if ui.PrimaryButton(c, T("发送")).Label(T("发送 gRPC")).Disabled(tab.Sending).Clicked() {
+		if controlPrimaryButton(c, T("发送"), T("发送 gRPC")).Disabled(tab.Sending).Clicked() {
 			a.send()
 		}
-		if ui.Button(c, T("保存")).Label(T("保存 gRPC 请求")).Clicked() {
+		if controlButton(c, T("保存"), T("保存 gRPC 请求")).Clicked() {
 			a.saveActive()
 		}
 	})
@@ -52,10 +52,10 @@ func (a *app) grpcRequestPane(c *ui.Context, tab *tab) {
 				}
 			})
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				if ui.Button(c, T("方法清单")).Label(T("读取 gRPC 方法清单")).Clicked() {
+				if controlButton(c, T("方法清单"), T("读取 gRPC 方法清单")).Clicked() {
 					a.loadGRPCMethods(tab.Req)
 				}
-				if ui.Button(c, T("复制 grpcurl")).Label(T("复制 grpcurl 命令")).Clicked() {
+				if controlButton(c, T("复制 grpcurl"), T("复制 grpcurl 命令")).Clicked() {
 					cmd := grpcurlCommand(tab.Req)
 					if cmd == "" {
 						a.setStatus(T("需要先填写服务与方法"), true)

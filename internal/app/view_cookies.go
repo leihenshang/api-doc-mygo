@@ -30,7 +30,7 @@ func (a *app) cookieDialog(c *ui.Context) {
 					ui.Text(c, ck.Name).Width(150).FontSize(11).Bold().SingleLine()
 					ui.Text(c, ck.Value).Grow(1).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(ck.Value)
 					ui.Text(c, ck.Path).Width(70).FontSize(10.5).TextColor(t.TextMuted)
-					if ui.Button(c, T("删除")).Label(T("删除 Cookie ") + ck.Name).Clicked() {
+					if controlButton(c, T("删除"), T("删除 Cookie ")+ck.Name).Clicked() {
 						a.cookies.Delete(ck.Domain, ck.Path, ck.Name)
 						a.setStatus(T("已删除 Cookie ")+ck.Name, false)
 					}
@@ -38,7 +38,7 @@ func (a *app) cookieDialog(c *ui.Context) {
 			}
 		})
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if len(cookies) > 0 && ui.Button(c, T("清空 Cookie")).Label(T("清空 Cookie Jar")).Clicked() {
+			if len(cookies) > 0 && controlButton(c, T("清空 Cookie"), T("清空 Cookie Jar")).Clicked() {
 				a.confirmTitle = T("清空 Cookie Jar")
 				a.confirmText = fmt.Sprintf(T("将删除 %d 个 Cookie，下一次请求不再携带。"), len(cookies))
 				a.confirmOK = T("清空")
@@ -48,7 +48,7 @@ func (a *app) cookieDialog(c *ui.Context) {
 				}
 				a.confirmOpen = true
 			}
-			if ui.Button(c, T("关闭")).Label(T("关闭 Cookie 面板")).Clicked() {
+			if controlButton(c, T("关闭"), T("关闭 Cookie 面板")).Clicked() {
 				a.cookieOpen = false
 			}
 		})

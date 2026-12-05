@@ -237,17 +237,17 @@ func (a *app) settingsLocal(c *ui.Context) {
 				if a.mockOn {
 					mock = T("停止 Mock")
 				}
-				if ui.Button(c, mock).Label(mock).Clicked() {
+				if controlButton(c, mock, mock).Clicked() {
 					a.toggleMock()
 				}
 				tray := T("托盘：关")
 				if a.tray != nil {
 					tray = T("托盘：开")
 				}
-				if ui.Button(c, tray).Label(T("切换托盘")).Clicked() {
+				if controlButton(c, tray, T("切换托盘")).Clicked() {
 					a.toggleTray()
 				}
-				if ui.Button(c, T("快捷键")).Label(T("快捷键")).Clicked() {
+				if controlButton(c, T("快捷键"), T("快捷键")).Clicked() {
 					a.settingsOpen = false
 					a.shortcutsOpen = true
 				}
@@ -298,11 +298,11 @@ func (a *app) settingsSync(c *ui.Context) {
 					ui.Text(c, T("当前根未绑定同步项目。")).FontSize(11).TextColor(t.TextMuted)
 				}
 				ui.Row(c).Gap(8).Children(func() {
-					if ui.Button(c, T("打开同步面板")).Label(T("打开同步面板")).Clicked() {
+					if controlButton(c, T("打开同步面板"), T("打开同步面板")).Clicked() {
 						a.settingsOpen = false
 						a.syncOpen = true
 					}
-					if ui.Button(c, T("重建索引")).Label(T("重建索引")).Clicked() {
+					if controlButton(c, T("重建索引"), T("重建索引")).Clicked() {
 						a.rebuildIndex(col)
 					}
 				})
@@ -342,7 +342,7 @@ func (a *app) settingsAbout(c *ui.Context) {
 				ui.Text(c, "~/.config/api-doc-mygo/settings.json").FontSize(11).TextColor(t.TextMuted).Selectable()
 			})
 			ui.Row(c).Gap(8).Children(func() {
-				if ui.Button(c, T("检查更新")).Label(T("检查更新")).Clicked() {
+				if controlButton(c, T("检查更新"), T("检查更新")).Clicked() {
 					a.checkUpdates()
 				}
 			})

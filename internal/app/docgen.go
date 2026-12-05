@@ -215,28 +215,34 @@ func (a *app) openDocGen() {
 func (a *app) docGenDialog(c *ui.Context) {
 	appModal(c, &a.docGenOpen, func() {
 		t := c.Theme()
+		ui.Text(c, T("接口文档")).Bold().FontSize(16)
 		if a.docGenReq == nil {
 			ui.Text(c, T("请先打开一个请求")).TextColor(t.TextMuted)
+			// Keep a way out: this branch used to return before the footer.
+			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+				if controlButton(c, T("关闭"), T("关闭接口文档")).Clicked() {
+					a.docGenOpen = false
+				}
+			})
 			return
 		}
-		ui.Text(c, T("生成接口文档")).Bold().FontSize(16)
 		ui.Text(c, T("内容来自当前请求的参数、请求体、字段表与响应文档；修改请求后重新生成即可。")).FontSize(11).TextColor(t.TextMuted)
 		ui.Scroll(c).MinHeight(220).MaxHeight(420).Border(1, t.Border).Padding(8).Children(func() {
 			ui.Text(c, a.docGenText).Font("monospace").FontSize(11).Selectable()
 		})
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, T("重新生成")).Label(T("重新生成接口文档")).Clicked() {
+			if controlButton(c, T("重新生成"), T("重新生成接口文档")).Clicked() {
 				a.docGenText = requestDocMarkdown(a.docGenReq)
 			}
-			if ui.Button(c, T("复制")).Label(T("复制接口文档")).Clicked() {
+			if controlButton(c, T("复制"), T("复制接口文档")).Clicked() {
 				mygo.Clipboard.WriteText(a.docGenText)
 				a.setStatus(T("已复制接口文档"), false)
 			}
-			if ui.Button(c, T("下载 .md")).Label(T("下载接口文档")).Clicked() {
+			if controlButton(c, T("下载 .md"), T("下载接口文档")).Clicked() {
 				a.saveDocGen()
 			}
 			ui.Spacer(c).Grow(1)
-			if ui.Button(c, T("关闭")).Label(T("关闭接口文档")).Clicked() {
+			if controlButton(c, T("关闭"), T("关闭接口文档")).Clicked() {
 				a.docGenOpen = false
 			}
 		})

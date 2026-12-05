@@ -60,7 +60,8 @@ func (a *app) scriptPane(c *ui.Context, tab *tab) {
 		ui.Text(c, T("前置脚本（发送前）")).FontSize(12).Bold()
 		ui.TextArea(c, &tab.Req.ScriptPre).Placeholder("bru.setVar('ts', Date.now())").Height(96).Font("monospace").Label(T("前置脚本"))
 		ui.Text(c, T("后置脚本（收到响应后）")).FontSize(12).Bold()
-		ui.TextArea(c, &tab.Req.ScriptPost).Height(96).Font("monospace").Label(T("后置脚本"))
+		ui.TextArea(c, &tab.Req.ScriptPost).Height(96).Font("monospace").Label(T("后置脚本")).
+			Placeholder(T("响应回来后执行，例如把字段写入变量"))
 		ui.Text(c, T("验证版展示分段与草稿；断言在下方「断言」页即时判定。")).FontSize(11).TextColor(t.TextMuted)
 	})
 }
@@ -115,6 +116,7 @@ func (a *app) bodyEditor(c *ui.Context, tab *tab) {
 			return
 		}
 		ui.TextArea(c, &tab.Req.BodyRaw).Fill().MinHeight(160).Font("monospace").
+			Placeholder(T("输入 JSON / XML / 表单内容，可用 {{变量}}")).
 			Label(T("请求体内容")).OnChange(func() { tab.Dirty = true })
 	})
 }

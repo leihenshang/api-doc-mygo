@@ -102,7 +102,7 @@ func (a *app) mcpPanel(c *ui.Context) {
 				// asked for; with it off the whole block would be a lie.
 				if !a.prefs.MCPConsentDisabled {
 					mcpGroupWith(c, T("永久信任的工具组"), func() {
-						if ui.Button(c, T("清空全部")).Label(T("清空全部")).
+						if controlButton(c, T("清空全部"), T("清空全部")).
 							Disabled(len(a.prefs.MCPAlwaysGroups) == 0).Clicked() {
 							a.prefs.MCPAlwaysGroups = nil
 							a.mcpSave()
@@ -637,16 +637,16 @@ func (a *app) mcpConfirmDialog(c *ui.Context) {
 		ui.Textf(c, T("工具组：%s · %d 秒内未确认将自动拒绝。"), group, left).FontSize(11).TextColor(t.TextMuted)
 		ui.Text(c, T("「15 分钟」只在本会话有效；「始终允许」写入设置，可在上方移除。")).FontSize(10.5).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, T("拒绝")).Label(T("拒绝 MCP 写操作")).Clicked() {
+			if controlButton(c, T("拒绝"), T("拒绝 MCP 写操作")).Clicked() {
 				a.answerMCPConfirmWithScope(false, "")
 			}
-			if ui.Button(c, T("允许一次")).Label(T("仅本次允许 MCP 写操作")).Clicked() {
+			if controlButton(c, T("允许一次"), T("仅本次允许 MCP 写操作")).Clicked() {
 				a.answerMCPConfirmWithScope(true, "once")
 			}
-			if ui.Button(c, T("15 分钟")).Label(T("15 分钟内允许该工具组")).Clicked() {
+			if controlButton(c, T("15 分钟"), T("15 分钟内允许该工具组")).Clicked() {
 				a.answerMCPConfirmWithScope(true, "15m")
 			}
-			if ui.PrimaryButton(c, T("始终允许")).Label(T("始终允许该工具组")).Clicked() {
+			if controlPrimaryButton(c, T("始终允许"), T("始终允许该工具组")).Clicked() {
 				a.answerMCPConfirmWithScope(true, "always")
 			}
 		})

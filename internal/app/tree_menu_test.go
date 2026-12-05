@@ -81,6 +81,52 @@ func TestOpenCollectionUsesDirectoryPicker(t *testing.T) {
 	}
 }
 
+// A picker failure reports itself and opens nothing: the button leads straight
+// to the system dialog now, so this is the only place an error can surface.
+func TestOpenCollectionPickerError(t *testing.T) {
+	orig := pickDirectory
+	pickDirectory = func(*mygo.Window, string) ([]string, error) { return nil, os.ErrPermission }
+	t.Cleanup(func() { pickDirectory = orig })
+
+	a := testApp()
+	tt := ui.NewTester(a.view, 1120, 760)
+	if err := tt.Click("切换集合"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("打开集合…"); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.collections) != 1 {
+		t.Errorf("collections = %d, want 1", len(a.collections))
+	}
+	if !strings.Contains(a.status, "选择目录失败") || !a.statusErr {
+		t.Errorf("status = %q (err=%v), want a 选择目录失败 error", a.status, a.statusErr)
+	}
+}
+
+// Picking a folder that is not a collection says so, and adds nothing.
+func TestOpenCollectionRejectsPlainFolder(t *testing.T) {
+	dir := t.TempDir()
+	orig := pickDirectory
+	pickDirectory = func(*mygo.Window, string) ([]string, error) { return []string{dir}, nil }
+	t.Cleanup(func() { pickDirectory = orig })
+
+	a := testApp()
+	tt := ui.NewTester(a.view, 1120, 760)
+	if err := tt.Click("切换集合"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("打开集合…"); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.collections) != 1 {
+		t.Errorf("collections = %d, want 1: a plain folder must not open", len(a.collections))
+	}
+	if !strings.Contains(a.status, "打开集合失败") || !a.statusErr {
+		t.Errorf("status = %q (err=%v), want a 打开集合失败 error", a.status, a.statusErr)
+	}
+}
+
 // Folders, requests and documents sort together by info.seq, and filtering
 // keeps a folder whose descendant matches (documents included).
 func TestTreeEntriesOrderAndFilter(t *testing.T) {

@@ -312,6 +312,8 @@ func (e *mdEditor) richView(c *ui.Context) {
 func (e *mdEditor) sourceToolbar(c *ui.Context) {
 	t := c.Theme()
 	button := func(text, label, tip string, run func()) {
+		// Deliberately compact: the markdown toolbar is a strip of icon-sized
+		// buttons inside a 30 DIP band, not a form row.
 		if ui.Button(c, text).Padding(4, 9).MinWidth(30).Label(label).Tooltip(tip).Clicked() {
 			run()
 		}
@@ -482,12 +484,12 @@ func (e *mdEditor) toolbar(c *ui.Context) {
 		ui.Popover(c, link, &e.linkOpen, func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				input := singleLineInput(c, &e.linkURL).Placeholder("https://").Width(260).AutoFocus().Label(T("链接地址"))
-				if input.Submitted() || ui.Button(c, T("插入链接")).Clicked() {
+				if input.Submitted() || controlButton(c, T("插入链接"), T("插入链接")).Clicked() {
 					doc.SetLink(strings.TrimSpace(e.linkURL))
 					e.linkOpen = false
 					e.richDirty = true
 				}
-				if f.Link != "" && ui.Button(c, T("移除链接")).Clicked() {
+				if f.Link != "" && controlButton(c, T("移除链接"), T("移除链接")).Clicked() {
 					doc.SetLink("")
 					e.linkOpen = false
 					e.richDirty = true
@@ -521,10 +523,10 @@ func (e *mdEditor) statusBar(c *ui.Context) {
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Textf(c, T("%s · %d 字 · %d 字符 · Markdown %d 字符 · %s"), modeLabels()[e.mode], words, chars, len([]rune(e.source)), e.status).FontSize(12).TextColor(t.TextMuted).Grow(1)
 		ui.Checkbox(c, &e.showHints, T("显示提示")).Label(T("显示提示"))
-		if ui.Button(c, T("载入示例")).Clicked() {
+		if controlButton(c, T("载入示例"), T("载入示例")).Clicked() {
 			e.reset()
 		}
-		if ui.Button(c, T("复制 Markdown")).Clicked() {
+		if controlButton(c, T("复制 Markdown"), T("复制 Markdown")).Clicked() {
 			c.Services().WriteClipboard(e.source)
 			e.status = T("已复制 Markdown 到剪贴板")
 		}
@@ -545,14 +547,14 @@ func (e *mdEditor) docStatusBar(c *ui.Context) {
 		}
 		lines := len(strings.Split(e.currentSource(), "\n"))
 		ui.Textf(c, T("%d 行 · %d 字%s · %s"), lines, words, mark, modeLabels()[e.mode]).FontSize(11).TextColor(t.TextMuted).Grow(1)
-		if ui.Button(c, T("复制预览")).Label(T("复制预览文本")).Clicked() {
+		if controlButton(c, T("复制预览"), T("复制预览文本")).Clicked() {
 			c.Services().WriteClipboard(richtext.ParseMarkdown(e.currentSource()).PlainText())
 			e.status = T("已复制预览文本")
 		}
-		if e.onExport != nil && ui.Button(c, T("导出")).Label(T("导出文档")).Clicked() {
+		if e.onExport != nil && controlButton(c, T("导出"), T("导出文档")).Clicked() {
 			e.onExport()
 		}
-		if e.onSave != nil && ui.PrimaryButton(c, T("保存文档")).Label(T("保存文档")).Clicked() {
+		if e.onSave != nil && controlPrimaryButton(c, T("保存文档"), T("保存文档")).Clicked() {
 			e.onSave()
 		}
 	})
