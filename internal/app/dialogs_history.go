@@ -595,7 +595,8 @@ func (a *app) historyDiffDialog(c *ui.Context) {
 			})
 			return
 		}
-		ui.Scroll(c).Fill().MinHeight(240).MaxHeight(420).Border(1, t.Border).
+		// Hug short diffs: a five-line comparison used to sit in a 240 DIP box.
+		ui.Scroll(c).Fill().MinHeight(96).MaxHeight(420).Border(1, t.Border).
 			Radius(appControlRadius).Padding(8).Children(func() {
 			spans := make([]ui.Span, 0, len(a.diffRows))
 			for _, row := range a.diffRows {

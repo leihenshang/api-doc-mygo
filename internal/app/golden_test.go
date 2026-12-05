@@ -100,7 +100,19 @@ func goldenCases() []goldenCase {
 					ReqID: reqs[2].ID, Name: reqs[2].Name, Method: reqs[2].Method,
 					Status: 422, Passed: 1, Failed: 1, Duration: 8 * time.Millisecond,
 					Failures: []string{"断言 状态 201 失败：实际 422"},
+					// 断言明细也放进来，基线才覆盖「断言汇总」那一行。
+					Assertions: []AssertionOutcome{
+						{Name: "状态 201", Expr: "response.status === 201", Detail: "实际 422", Pass: false},
+						{Name: "正文包含 id", Expr: `response.body contains "id"`, Pass: true},
+					},
 				})
+			}
+			for i := range a.runnerRecords[:2] {
+				r := &a.runnerRecords[i]
+				r.Assertions = []AssertionOutcome{
+					{Name: "状态码 200", Expr: "response.status === 200", Pass: true},
+					{Name: "响应耗时", Expr: "response.status < 800", Pass: true},
+				}
 			}
 		}},
 		// Trash in its empty state: what the demo collection shows, and the
