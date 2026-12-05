@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -269,15 +270,25 @@ func (a *app) saveResponse(r *result) {
 	if path == "" {
 		return
 	}
-	data := r.Raw
-	if data == nil {
-		data = []byte(r.Body)
-	}
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	if err := saveResponseTo(r, path); err != nil {
 		a.setStatus(err.Error(), true)
 		return
 	}
 	a.setStatus(T("已保存响应 ")+filepath.Base(path), false)
+}
+
+// saveResponseTo writes the response bytes as received. Split from saveResponse
+// so a test can cover the bytes and the file name without the save dialog
+// (mygo.Dialog.Save cannot be driven headlessly).
+func saveResponseTo(r *result, path string) error {
+	if r == nil {
+		return errors.New(T("没有可保存的响应"))
+	}
+	data := r.Raw
+	if data == nil {
+		data = []byte(r.Body)
+	}
+	return os.WriteFile(path, data, 0o644)
 }
 
 func responseFilename(r *result) string {

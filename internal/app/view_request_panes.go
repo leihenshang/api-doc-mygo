@@ -21,6 +21,7 @@ func (a *app) paramsPane(c *ui.Context, tab *tab) {
 				a.setStatus(err.Error(), true)
 			} else {
 				tab.Dirty = true
+				tab.paramSig, tab.paramSeeded = paramsSignature(tab.Req.Params), true
 				a.setStatus(T("已从 URL 同步参数"), false)
 			}
 		}

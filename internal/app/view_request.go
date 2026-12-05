@@ -211,7 +211,49 @@ func (a *app) requestPaneWidth(c *ui.Context, tb *tab) float32 {
 	return body * pct / 100
 }
 
+// syncParamsToURLIfChanged 把参数表单的改动写回 URL。
+//
+// 参数表是主输入口：在表格里加一行就希望地址栏跟着变（Postman 的手感）。
+// 反向不自动 —— 改 URL 不该把参数表冲掉，那一路仍由「URL → 参数」按钮显式触发。
+// 首次绘制只记基线、不改 URL（否则打开旧请求就会按参数表重写地址）。
+func (a *app) syncParamsToURLIfChanged(tab *tab) {
+	if tab == nil || tab.Req == nil {
+		return
+	}
+	sig := paramsSignature(tab.Req.Params)
+	if !tab.paramSeeded {
+		tab.paramSeeded, tab.paramSig = true, sig
+		return
+	}
+	if sig == tab.paramSig {
+		return
+	}
+	tab.paramSig = sig
+	if err := syncParamsToURL(tab.Req); err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
+	tab.Dirty = true
+}
+
+// paramsSignature 只包含「会进 URL」的部分（启用的、有名字的行），
+// 所以改说明文字或停用某行不会白白重写地址。
+func paramsSignature(rows []KV) string {
+	var b strings.Builder
+	for _, row := range rows {
+		if !row.Enabled || row.Name == "" {
+			continue
+		}
+		b.WriteString(row.Name)
+		b.WriteByte('=')
+		b.WriteString(row.Value)
+		b.WriteByte('&')
+	}
+	return b.String()
+}
+
 func (a *app) requestPane(c *ui.Context, tab *tab) {
+	a.syncParamsToURLIfChanged(tab)
 	t := c.Theme()
 	a.requestTitle(c, tab)
 	if tab.Req.Kind == "grpc" {

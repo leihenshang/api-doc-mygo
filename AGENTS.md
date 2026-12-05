@@ -235,6 +235,11 @@ bash scripts/build-windows.sh --arch arm64
     run_collection）必须调 `requireWritable()`** —— 少了这一步，关掉「集合写入」的 MCP 仍能发请求。
     新增工具同时要改 `mcpToolCount` 与面板文案，计数由测试守着。
 
+28. **参数表单是 URL 的主输入口**：改参数表会自动写回地址栏（`syncParamsToURLIfChanged` +
+    `paramsSignature`，用「启用且有名字」的行做指纹）。反向不自动 —— 改地址不该冲掉参数表，
+    那一路仍由「URL → 参数」按钮触发，按钮里要顺手重置指纹与 `paramSeeded`。
+    首次画帧只播基线不改 URL，否则打开旧请求就会按参数表重写已经保存的地址。
+
 ## 集合目录格式（外部契约，改动要同步文档）
 
 ```text
