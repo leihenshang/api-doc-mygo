@@ -272,6 +272,14 @@ bash scripts/build-windows.sh --arch arm64
     所以写断言不要凭直觉用裸名字。语法表见 `internal/send/api_basic_test.go` 的 `TestAssertionSyntax`。
     界面上的提示文案必须与引擎一致（曾写「可引用 res 与 bru」，而求值时只绑定 response）。
 
+34. **集合树的三条口径**：
+    - 启动时全部分支折叠（`collapseAtStartup`，展开状态只在本会话有效，不写入磁盘）
+    - **搜索时命中的分支自动展开**，但只在当帧生效、不改 `treeOpen` —— 清空搜索必须回到
+      用户原来的折叠状态。早先搜索不展开，折叠状态下的命中全藏在文件夹里，树看起来是空的
+    - 重命名撞上已有名字要报错并保留两份（`RenameRequestFile` 的 `已存在` 分支），不能覆盖
+    测试在 `internal/app/tree_func_test.go`；界面点菜单项要用 `tt.ChooseMenuItem`（菜单不在
+    无障碍树里），弹窗确认按钮的可访问名是「确认+动作」，与工具栏同名按钮区分。
+
 ## 集合目录格式（外部契约，改动要同步文档）
 
 ```text
