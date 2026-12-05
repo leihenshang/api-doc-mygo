@@ -503,6 +503,10 @@ func SaveRequest(c *collection, r *Request) error {
 	rf.Extra["assert"] = asserts
 	if r.Mock != nil {
 		rf.Extra["mock"] = r.Mock
+	} else {
+		// 规则被清空时必须把旧键删掉：Extra 是从磁盘上的旧文件继承来的，
+		// 只写不删会让「清除规则」在重载后又冒出来（respdoc 一直是这么做的）。
+		delete(rf.Extra, "mock")
 	}
 	// Write the respdoc block the desktop client also reads. An empty doc is
 	// removed instead of written as {}, so clearing the type cleans the file.

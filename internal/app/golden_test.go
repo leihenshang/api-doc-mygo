@@ -156,7 +156,12 @@ func goldenCases() []goldenCase {
 		// Import/export (transfer) dialog.
 		{name: "transfer", setup: func(a *app) { a.transferOpen = true }},
 		// Mock panel with its routes.
+		// 底栏面板：只剩服务启停与每集合开关（细节在集合概览的 Mock 设置里）
 		{name: "mock", setup: func(a *app) { a.mockPanelOpen = true }},
+		// 集合级 Mock 设置：开关、路由预览与规则编辑器
+		{name: "mock-settings", setup: func(a *app) {
+			a.openMockSettings(a.collections[0])
+		}},
 		// Cookie Jar, the surface the response tab now shares its table with.
 		{name: "cookiejar", setup: func(a *app) { a.cookieOpen = true }},
 	}

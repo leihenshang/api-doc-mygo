@@ -338,7 +338,9 @@ func (a *app) overviewActions(c *ui.Context) {
 		// Switching collections is the top bar chip's job, so this page no
 		// longer offers a second, smaller way to open one (P1-9).
 		if controlButton(c, T("Mock 设置"), T("概览 Mock 设置")).Clicked() {
-			a.mockPanelOpen = true
+			// 概览是「这个集合」的页面，点进去就该是它的 Mock 设置，
+			// 而不是全局服务面板（那在底栏）。
+			a.openMockSettings(a.currentCollection())
 		}
 		if controlButton(c, T("同步设置"), T("概览同步设置")).Clicked() {
 			a.syncOpen = true
