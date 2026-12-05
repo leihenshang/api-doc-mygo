@@ -10,6 +10,7 @@ type (
 	AssertionOutcome = model.AssertionOutcome
 	environment      = model.Environment
 	result           = model.Result
+	authDefaults     = model.AuthDefaults
 	grpcConfig       = model.GRPCConfig
 	grpcTLS          = model.GRPCTLS
 )

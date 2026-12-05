@@ -261,6 +261,11 @@ bash scripts/build-windows.sh --arch arm64
     `mcpReadOnly`（逐集合只读，存进 config 的 `readOnly`）。两层写校验都在 `write(...)` 包装器里做，
     新工具自动带上，别在 handler 里再漏一次。`list_collections` 每条带 `writable` 告诉 agent 能不能写。
 
+32. **断言表达式只有四种写法**：`response.status === 200`（也接受 `==`/`>=`/`!=`）、
+    `response.body contains "x"`（`response.text` 同义）、`response.json.a.b == 1`。
+    其余一律丢给脚本引擎（bare 标识符如 `status == 200` 会报 ReferenceError 而不是通过），
+    所以写断言不要凭直觉用裸名字。语法表见 `internal/send/api_basic_test.go` 的 `TestAssertionSyntax`。
+
 ## 集合目录格式（外部契约，改动要同步文档）
 
 ```text
