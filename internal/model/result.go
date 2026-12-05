@@ -8,6 +8,15 @@ import (
 	"api-doc-mygo/internal/i18n"
 )
 
+// AssertionOutcome is one evaluated assertion: what it was called, the
+// expression that ran, and the reason when it did not pass.
+type AssertionOutcome struct {
+	Name   string
+	Expr   string
+	Detail string
+	Pass   bool
+}
+
 // Result is the outcome of one send, kept for the response pane and history.
 type Result struct {
 	Status      int
@@ -30,6 +39,10 @@ type Result struct {
 	Passed      int
 	Failed      int
 	Failures    []string
+	// Assertions keeps one row per assertion, pass or fail, so the response
+	// pane can show the whole list instead of only what failed. Failures stays
+	// for the runner and history, which only summarize.
+	Assertions  []AssertionOutcome
 	ScriptErr   string
 	Code        string
 	Messages    []string

@@ -212,6 +212,13 @@ bash scripts/build-windows.sh --arch arm64
     `上一处 下一处 … 关闭`。
     空编辑器要给 `.Placeholder(...)`，否则灰块看起来像坏控件。
 
+24. **响应区是四个分页、三张表**：`正文 / 响应头 / Cookie / 断言`，顺序与计数由
+    `respSectionLabels` + `respSectionCount` 决定。响应头、Cookie、断言共用一套表格口径
+    （表头 28 高、`Surface` 底、行间 1px `Border.Alpha(.45)`、奇偶行斑马、首列固定宽）。
+    状态行只放结果（状态 pill + 类型 chip + 耗时），动作一律 `iconbuttonGhost` 28×28，
+    a11y 名（复制响应正文 / 查找响应 / 格式化响应正文）不能跟着可见文案改。
+    逐条断言读 `Result.Assertions`，`Failures` 只留给 Runner 与历史摘要。
+
 ## 集合目录格式（外部契约，改动要同步文档）
 
 ```text

@@ -133,8 +133,10 @@ func requestSectionTabs(c *ui.Context, tab *tab, paneW float32) {
 // requestSectionTab draws one segment of the tab row.
 func requestSectionTab(c *ui.Context, tab *tab, i int) {
 	label := requestSectionLabels()[i]
-	sectionTab(c, label, T("请求分段：")+label, tab.Section == i, requestSectionHasContent(tab, i), func() {
-		tab.Section = i
+	sectionTab(c, sectionTabOpts{
+		label: label, a11y: T("请求分段：") + label,
+		selected: tab.Section == i, dotted: requestSectionHasContent(tab, i),
+		onPick: func() { tab.Section = i },
 	})
 }
 

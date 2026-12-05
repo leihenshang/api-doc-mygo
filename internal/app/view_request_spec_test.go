@@ -296,7 +296,7 @@ func collectReqSpecDiffs(t *testing.T, tt *ui.Tester) []string {
 			}
 			if found && typeX >= panelX {
 				add("[响应字段] 「响应类型」控件仍在右侧响应面板（X=%.1f ≥ 面板 X=%.1f）—— "+
-					"contentType 编辑应只留在分段内，响应面板的 responseTypeBar 降级为只读", typeX, panelX)
+					"contentType 编辑应只留在分段内，响应面板只读显示内容类型 chip", typeX, panelX)
 			}
 		}
 	}

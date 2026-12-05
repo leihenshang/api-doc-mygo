@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>响应区重排 · 方案原型</title>
+<style>
+:root{
+  --accent:#2563eb; --accent-soft:rgba(37,99,235,.10);
+  --text:#1c1c1e; --text-2:#3f3f46; --muted:#6b7280; --muted-2:#9ca3af;
+  --line:#e4e4e7; --line-2:#d4d4d8;
+  --bg:#f4f4f5; --panel:#ffffff; --surface:#fafafa; --hover:#f4f4f5;
+  --ok:#16a34a; --ok-soft:rgba(22,163,74,.12);
+  --danger:#dc2626; --danger-soft:rgba(220,38,38,.10);
+  --warn:#d97706;
+  --k-key:#2563eb; --k-str:#16a34a; --k-num:#d97706; --k-punct:#9ca3af;
+  --shadow:0 1px 2px rgba(16,24,40,.06), 0 8px 24px rgba(16,24,40,.10);
+  --ctl-h:28px; --r-card:10px; --r-ctl:6px;
+}
+[data-theme="dark"]{
+  --accent:#4f8cf7; --accent-soft:rgba(79,140,247,.16);
+  --text:#ededf0; --text-2:#d4d4d8; --muted:#a1a1aa; --muted-2:#71717a;
+  --line:#303035; --line-2:#3f3f46;
+  --bg:#151517; --panel:#1c1c1f; --surface:#232326; --hover:#26262a;
+  --ok:#4ade80; --ok-soft:rgba(74,222,128,.14);
+  --danger:#f87171; --danger-soft:rgba(248,113,113,.14);
+  --warn:#fbbf24;
+  --k-key:#7aa2f7; --k-str:#9ece6a; --k-num:#e0af68; --k-punct:#6b7280;
+  --shadow:0 1px 2px rgba(0,0,0,.4), 0 12px 32px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--text);
+  font:13px/1.5 -apple-system,"Segoe UI","Noto Sans SC","PingFang SC",system-ui,sans-serif;
+  padding:28px 28px 64px;
+}
+code,.mono{font-family:"JetBrains Mono","SFMono-Regular",Consolas,"Noto Sans Mono",monospace}
+
+.page-head{max-width:1180px;margin:0 auto 20px}
+.page-head h1{margin:0 0 6px;font-size:19px;font-weight:650;letter-spacing:.2px}
+.page-head p{margin:0;color:var(--muted);font-size:12.5px;max-width:760px}
+.controls{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+
+.seg{display:inline-flex;padding:2px;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.seg button{
+  appearance:none;border:0;background:transparent;color:var(--muted);
+  font:inherit;font-size:12px;height:26px;padding:0 11px;border-radius:6px;cursor:pointer;
+}
+.seg button.on{background:var(--panel);color:var(--text);box-shadow:0 1px 2px rgba(16,24,40,.08)}
+[data-theme="dark"] .seg button.on{background:#2e2e33;box-shadow:none}
+
+.ghost{
+  appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--text-2);
+  font:inherit;font-size:12px;height:30px;padding:0 12px;border-radius:6px;cursor:pointer;
+}
+.ghost:hover{border-color:var(--line-2)}
+
+.stage{max-width:1180px;margin:0 auto;display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+
+/* ---------- 应用窗口里的响应区 ---------- */
+.pane{
+  width:560px;flex:0 0 560px;background:var(--panel);border:1px solid var(--line);
+  border-radius:var(--r-card);box-shadow:var(--shadow);overflow:hidden;
+  display:flex;flex-direction:column;min-height:640px;
+}
+.pane-head{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border-bottom:1px solid var(--line)}
+.pane-head .label{font-size:11px;color:var(--muted)}
+.pill{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:100px;font-size:10.5px;font-weight:700;font-family:var(--mono,monospace)}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}
+.pill.bad{background:var(--danger-soft);color:var(--danger)}
+.chip{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:4px;background:var(--surface);border:1px solid var(--line);font-size:10px;color:var(--muted)}
+.meta{font-size:11px;color:var(--muted);font-family:"JetBrains Mono",monospace}
+.spacer{flex:1}
+.iconbtn{
+  appearance:none;border:0;background:transparent;color:var(--muted);
+  width:var(--ctl-h);height:var(--ctl-h);border-radius:6px;display:grid;place-items:center;cursor:pointer;
+}
+.iconbtn:hover{background:var(--hover);color:var(--text)}
+.iconbtn svg{width:15px;height:15px}
+
+.tabs{display:flex;gap:2px;padding:0 12px;height:37px;border-bottom:1px solid var(--line);flex:0 0 auto}
+.tab{
+  appearance:none;border:0;background:transparent;font:inherit;font-size:12px;color:var(--muted);
+  height:37px;padding:0 8px;display:inline-flex;align-items:center;gap:5px;cursor:pointer;
+  border-bottom:2px solid transparent;
+}
+.tab:hover{color:var(--text)}
+.tab.on{color:var(--accent);font-weight:600;border-bottom-color:var(--accent)}
+.tab .count{font-size:10px;color:var(--muted-2);font-family:"JetBrains Mono",monospace}
+
+.pane-body{flex:1;min-height:0;display:flex;flex-direction:column}
+
+/* 正文工具行：3 个控件，替代原来的 7 个 */
+.toolrow{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-bottom:1px solid var(--line);flex:0 0 auto}
+.switch{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;color:var(--text-2);cursor:pointer;user-select:none}
+.switch .track{width:28px;height:16px;border-radius:100px;background:var(--line-2);position:relative;transition:background .15s}
+.switch .track::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.switch input{display:none}
+.switch input:checked + .track{background:var(--accent)}
+.switch input:checked + .track::after{left:14px}
+
+.chipbtn{
+  appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--text-2);
+  font:inherit;font-size:11.5px;height:var(--ctl-h);padding:0 9px;border-radius:var(--r-ctl);
+  display:inline-flex;align-items:center;gap:5px;cursor:pointer;
+}
+.chipbtn:hover{border-color:var(--line-2);background:var(--hover)}
+.chipbtn svg{width:11px;height:11px;color:var(--muted)}
+
+/* 正文 */
+.code-wrap{flex:1;min-height:0;display:flex;overflow:auto;padding:10px 0 14px}
+.gutter{
+  flex:0 0 38px;text-align:right;padding-right:10px;color:var(--muted-2);
+  font-size:11px;line-height:19px;user-select:none;font-family:"JetBrains Mono",monospace;
+}
+.code{margin:0;font-size:11.5px;line-height:19px;padding-right:12px;white-space:pre;color:var(--text-2);font-family:"JetBrains Mono",monospace}
+.code .k{color:var(--k-key)} .code .s{color:var(--k-str)} .code .n{color:var(--k-num)} .code .p{color:var(--k-punct)}
+.code .fold{color:var(--muted-2);margin-right:2px}
+.code .rowline{display:inline-block;border-radius:2px}
+.code .rowline.hl{background:var(--accent-soft)}
+
+/* 表格：响应头 / Cookie / 断言共用 */
+.table{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
+.thead{
+  display:flex;align-items:center;gap:12px;height:30px;padding:0 12px;flex:0 0 auto;
+  background:var(--surface);border-bottom:1px solid var(--line);
+  font-size:11px;color:var(--muted);position:sticky;top:0;z-index:1;
+}
+.thead .grow{flex:1}
+.trow{display:flex;align-items:flex-start;gap:12px;padding:6px 12px;min-height:24px;border-bottom:1px solid color-mix(in srgb, var(--line) 55%, transparent)}
+.trow:nth-child(even){background:var(--surface)}
+.trow:hover{background:var(--hover)}
+.trow .k{flex:0 0 168px;font-size:11px;color:var(--muted);font-family:"JetBrains Mono",monospace;word-break:break-all}
+.trow .v{flex:1;min-width:0;font-size:11px;color:var(--text-2);font-family:"JetBrains Mono",monospace;word-break:break-all}
+.trow .v.wrap{white-space:pre-wrap}
+.cn{flex:0 0 120px;font-size:11px;font-weight:600;font-family:"JetBrains Mono",monospace;word-break:break-all}
+.cv{flex:1;min-width:0;font-size:11px;color:var(--muted);font-family:"JetBrains Mono",monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cd{flex:0 0 110px;font-size:10.5px;color:var(--muted);font-family:"JetBrains Mono",monospace}
+.cp{flex:0 0 50px;font-size:10.5px;color:var(--muted);font-family:"JetBrains Mono",monospace}
+.x{
+  appearance:none;border:0;background:transparent;color:var(--muted-2);cursor:pointer;
+  width:20px;height:20px;border-radius:4px;display:grid;place-items:center;flex:0 0 20px;
+}
+.x:hover{background:var(--danger-soft);color:var(--danger)}
+
+.link{appearance:none;border:0;background:transparent;color:var(--accent);font:inherit;font-size:11px;cursor:pointer;padding:0}
+.link:hover{text-decoration:underline}
+
+.foot-note{padding:8px 12px;border-top:1px solid var(--line);font-size:10.5px;color:var(--muted-2);flex:0 0 auto}
+
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--muted)}
+.empty .t{font-size:15px;font-weight:600;color:var(--text-2)}
+.empty kbd{border:1px solid var(--line-2);border-radius:4px;padding:1px 5px;font-size:10.5px;font-family:"JetBrains Mono",monospace;color:var(--muted)}
+
+/* 旧版对照 */
+.pane.old .pane-head{height:auto;padding:10px 12px;gap:6px;flex-wrap:wrap}
+.pane.old .oldbtn{
+  appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--text-2);
+  font:inherit;font-size:11.5px;height:34px;padding:0 10px;border-radius:6px;cursor:default;white-space:nowrap;
+}
+.pane.old .oldbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 12px;border-bottom:1px solid var(--line);font-size:11px;color:var(--muted)}
+.pane.old .oldbar label{display:inline-flex;align-items:center;gap:5px}
+.pane.old .box{width:14px;height:14px;border:1px solid var(--line-2);border-radius:3px;display:inline-block}
+.pane.old .box.on{background:var(--accent);border-color:var(--accent);position:relative}
+.pane.old .box.on::after{content:"";position:absolute;left:3px;top:1px;width:6px;height:9px;border:2px solid #fff;border-top:0;border-left:0;transform:rotate(40deg)}
+.pane.old .hrow{display:flex;gap:8px;padding:3px 12px;font-size:11px}
+.pane.old .hrow .k{flex:0 0 160px;font-weight:700}
+
+.notes{max-width:1180px;margin:26px auto 0}
+.notes h2{font-size:13px;font-weight:650;margin:0 0 10px}
+.notes ol{margin:0;padding-left:22px;color:var(--text-2);font-size:12.5px;line-height:1.85}
+.notes li{margin-bottom:2px}
+.notes li b{color:var(--text);font-weight:600}
+.notes .tag{display:inline-block;min-width:18px;height:18px;line-height:18px;text-align:center;border-radius:50%;background:var(--accent);color:#fff;font-size:10.5px;font-weight:700;margin-right:6px}
+.badge{display:inline-block;padding:0 6px;border-radius:4px;background:var(--accent-soft);color:var(--accent);font-size:10.5px;font-family:"JetBrains Mono",monospace}
+@media (max-width:1250px){.stage{justify-content:center}}
+</style>
+</head>
+<body>
+
+<header class="page-head">
+  <h1>响应区重排 · 方案原型</h1>
+  <p>同一屏响应区，左右两个版本可切换对照：<b>新方案</b>把状态行、工具行、分页与表格重新分层；
+    <b>当前实现</b>按现状还原（7 个控件挤一行、响应头无表头无分隔、Cookie 是独立浮层）。
+    这里只画响应区，其余界面不动。</p>
+  <div class="controls">
+    <div class="seg" id="verSeg">
+      <button data-ver="new" class="on">新方案</button>
+      <button data-ver="old">当前实现</button>
+    </div>
+    <div class="seg" id="tabSeg">
+      <button data-tab="body" class="on">正文</button>
+      <button data-tab="headers">响应头</button>
+      <button data-tab="cookie">Cookie</button>
+      <button data-tab="assert">断言</button>
+    </div>
+    <button class="ghost" id="themeBtn">切到深色</button>
+  </div>
+</header>
+
+<main class="stage">
+  <!-- ============ 新方案 ============ -->
+  <section class="pane" id="paneNew">
+    <div class="pane-head">
+      <span class="label">响应</span>
+      <span class="pill ok">200 OK</span>
+      <span class="chip">JSON</span>
+      <span class="meta">0 ms · 203 B</span>
+      <span class="spacer"></span>
+      <button class="iconbtn" title="复制正文">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>
+      </button>
+      <button class="iconbtn" title="查找">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+      </button>
+      <button class="iconbtn" title="格式化 / 还原">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h16M4 12h10M4 18h13"/></svg>
+      </button>
+      <button class="iconbtn" title="更多：保存响应…">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></svg>
+      </button>
+    </div>
+
+    <div class="tabs" id="newTabs">
+      <button class="tab on" data-tab="body">正文</button>
+      <button class="tab" data-tab="headers">响应头 <span class="count">5</span></button>
+      <button class="tab" data-tab="cookie">Cookie <span class="count">3</span></button>
+      <button class="tab" data-tab="assert">断言 <span class="count">3/4</span></button>
+    </div>
+
+    <!-- 正文 -->
+    <div class="pane-body" data-pane="body">
+      <div class="toolrow">
+        <label class="switch">
+          <input type="checkbox">
+          <span class="track"></span>
+          原文
+        </label>
+        <button class="chipbtn">折叠 1 层
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <span class="spacer"></span>
+        <button class="chipbtn">示例
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      </div>
+      <div class="code-wrap">
+        <div class="gutter">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12<br>13<br>14<br>15</div>
+        <pre class="code"><span class="p">{</span>
+  <span class="k">"code"</span><span class="p">:</span> <span class="n">0</span><span class="p">,</span>
+  <span class="k">"msg"</span><span class="p">:</span> <span class="s">"ok"</span><span class="p">,</span>
+  <span class="k">"data"</span><span class="p">:</span> <span class="p">{</span>
+    <span class="k">"total"</span><span class="p">:</span> <span class="n">128</span><span class="p">,</span>
+    <span class="k">"page"</span><span class="p">:</span> <span class="n">1</span><span class="p">,</span>
+    <span class="k">"size"</span><span class="p">:</span> <span class="n">20</span><span class="p">,</span>
+    <span class="k">"list"</span><span class="p">:</span> <span class="p">[</span>
+      <span class="p">{</span>
+        <span class="k">"id"</span><span class="p">:</span> <span class="n">1</span><span class="p">,</span>
+        <span class="k">"name"</span><span class="p">:</span> <span class="s">"张三"</span><span class="p">,</span>
+        <span class="k">"email"</span><span class="p">:</span> <span class="s">"zhang@example.com"</span><span class="p">,</span>
+        <span class="k">"active"</span><span class="p">:</span> <span class="n">true</span>
+      <span class="p">}</span>
+    <span class="p">]</span>
+  <span class="p">}</span>
+<span class="p">}</span></pre>
+      </div>
+    </div>
+
+    <!-- 响应头 -->
+    <div class="pane-body" data-pane="headers" hidden>
+      <div class="table">
+        <div class="thead">
+          <span style="flex:0 0 168px">名称</span>
+          <span style="flex:1">值</span>
+          <button class="link" style="flex:0 0 auto">复制全部</button>
+        </div>
+        <div class="trow"><span class="k">Content-Type</span><span class="v">application/json; charset=utf-8</span></div>
+        <div class="trow"><span class="k">Content-Length</span><span class="v">203</span></div>
+        <div class="trow"><span class="k">Cache-Control</span><span class="v">no-store</span></div>
+        <div class="trow"><span class="k">X-Request-Id</span><span class="v">6f1c2a90-4f7b-4d1e-9a2b-3c8d5e7f1a20</span></div>
+        <div class="trow">
+          <span class="k">Set-Cookie</span>
+          <span class="v wrap">session=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0; Path=/; HttpOnly; SameSite=Lax
+Expires=Fri, 04 Dec 2026 15:16:08 GMT</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cookie -->
+    <div class="pane-body" data-pane="cookie" hidden>
+      <div class="table">
+        <div class="thead">
+          <span class="cn">名称</span>
+          <span class="grow">值</span>
+          <span class="cd">域</span>
+          <span class="cp">路径</span>
+          <span style="flex:0 0 20px"></span>
+        </div>
+        <div class="trow">
+          <span class="cn">session</span>
+          <span class="cv">eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…</span>
+          <span class="cd">127.0.0.1</span><span class="cp">/</span>
+          <button class="x" title="删除">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div class="trow">
+          <span class="cn">csrf_token</span>
+          <span class="cv">9c1f4a7e2b8d</span>
+          <span class="cd">127.0.0.1</span><span class="cp">/api</span>
+          <button class="x" title="删除">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div class="trow">
+          <span class="cn">theme</span>
+          <span class="cv">dark</span>
+          <span class="cd">.example.com</span><span class="cp">/</span>
+          <button class="x" title="删除">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="foot-note">持久化到 cookies.json（0600）· 所有发送共用 · 删除后下一次请求不再携带</div>
+    </div>
+
+    <!-- 断言 -->
+    <div class="pane-body" data-pane="assert" hidden>
+      <div class="table">
+        <div class="thead">
+          <span style="flex:0 0 44px">结果</span>
+          <span style="flex:0 0 120px">断言</span>
+          <span class="grow">详情</span>
+        </div>
+        <div class="trow"><span style="flex:0 0 44px"><span class="pill ok">通过</span></span><span style="flex:0 0 120px;font-size:11px">状态码</span><span class="v">200 = 200</span></div>
+        <div class="trow"><span style="flex:0 0 44px"><span class="pill ok">通过</span></span><span style="flex:0 0 120px;font-size:11px">响应耗时</span><span class="v">0 ms &lt; 800 ms</span></div>
+        <div class="trow"><span style="flex:0 0 44px"><span class="pill ok">通过</span></span><span style="flex:0 0 120px;font-size:11px">正文包含</span><span class="v">"code": 0</span></div>
+        <div class="trow"><span style="flex:0 0 44px"><span class="pill bad">失败</span></span><span style="flex:0 0 120px;font-size:11px">JSON 路径</span><span class="v" style="color:var(--danger)">data.list[0].id 期望 2，实际 1</span></div>
+      </div>
+      <div class="foot-note">断言在收到响应后即时判定；改请求后重新发送即可复跑。</div>
+    </div>
+  </section>
+
+  <!-- ============ 当前实现 ============ -->
+  <section class="pane old" id="paneOld" hidden>
+    <div class="pane-head">
+      <span style="font-size:11px;color:var(--muted)">响应</span>
+      <span class="chip">JSON</span>
+      <span class="pill ok">200 OK</span>
+      <span class="meta">0 ms · 203 B</span>
+      <button class="oldbtn">复制</button>
+      <button class="oldbtn">查找</button>
+      <button class="oldbtn">格式化</button>
+    </div>
+    <div class="tabs" style="border-bottom:0">
+      <button class="tab on" style="pointer-events:none">正文</button>
+      <button class="tab" style="pointer-events:none">响应头</button>
+      <button class="tab" style="pointer-events:none">断言</button>
+    </div>
+    <div class="oldbar">
+      <label><span class="box on"></span>原始正文</label>
+      <label><span class="box"></span>全部展开</label>
+      <span style="flex:1">GET http://127.0.0.1:2027/api/v1/users?page=1&amp;size=20</span>
+      <span>HTTP/1.1</span>
+      <button class="oldbtn" style="height:26px">存为示例</button>
+      <button class="oldbtn" style="height:26px">生成字段</button>
+      <button class="oldbtn" style="height:26px">存为文档样例</button>
+    </div>
+    <div class="code-wrap">
+      <pre class="code" style="padding-left:12px"><span class="p">{</span>
+  <span class="k">"code"</span><span class="p">:</span> <span class="n">0</span><span class="p">,</span>
+  <span class="k">"msg"</span><span class="p">:</span> <span class="s">"ok"</span><span class="p">,</span>
+  <span class="k">"data"</span><span class="p">:</span> <span class="p">{</span>
+    <span class="k">"total"</span><span class="p">:</span> <span class="n">128</span><span class="p">,</span>
+    <span class="k">"page"</span><span class="p">:</span> <span class="n">1</span><span class="p">,</span>
+    <span class="k">"size"</span><span class="p">:</span> <span class="n">20</span>
+  <span class="p">}</span>
+<span class="p">}</span></pre>
+    </div>
+    <div style="padding:10px 12px;border-top:1px solid var(--line);color:var(--muted-2);font-size:10.5px">
+      切换「响应头」后：没有表头、没有行分隔，键列 160、值列直接顶到右边；
+      点右上「Cookie」会弹出一个独立浮层，和这里的正文互斥。
+    </div>
+  </section>
+</main>
+
+<section class="notes">
+  <h2>改动点（编号对应新方案）</h2>
+  <ol>
+    <li><span class="tag">1</span><b>状态行只放结果</b>：状态码做成 pill、类型做成 chip，耗时与大小用 <span class="badge">·</span> 分隔；
+      右侧的复制 / 查找 / 格式化从 39.6 高的文字按钮改成 28×28 图标按钮，多出来的「保存响应…」收进 <span class="badge">⋯</span>。</li>
+    <li><span class="tag">2</span><b>工具行从 7 个控件降到 3 个</b>：「原始正文」复选框改开关，「全部展开」与折叠层数合并成一个下拉，
+      存为示例 / 生成字段 / 存为文档样例收进「示例」菜单。原来那一行还有 URL 与协议文本，现在移到状态行的 title 提示里。</li>
+    <li><span class="tag">3</span><b>正文加行号与折叠</b>：行号在左侧独立列（受全局「编辑器行号」开关控制），
+      折叠三角贴合缩进；当前命中行给一条极淡的底色（搜索时定位更直观）。</li>
+    <li><span class="tag">4</span><b>响应头变成真表格</b>：加表头（名称 / 值）、行高 24、奇偶行斑马纹、hover 高亮；
+      键列 168 等宽字体浅色，值列等宽可换行（长 header 不再被截断），右上给「复制全部」。</li>
+    <li><span class="tag">5</span><b>Cookie 从独立浮层变成第四个分页</b>：与响应头同一套表格样式（名称 / 值 / 域 / 路径 / 删除），
+      底部一行说明持久化位置；不再和正文互斥，也不用跳出去再回来。</li>
+    <li><span class="tag">6</span><b>断言也用同一张表</b>：结果列（通过 / 失败 pill）+ 断言名 + 详情，失败行详情用红色，扫一眼就知道哪条红了。</li>
+  </ol>
+  <h2 style="margin-top:18px">不改的部分</h2>
+  <ol style="padding-left:22px">
+    <li>JSON 语法配色、等宽字体与 2 空格缩进保持现状。</li>
+    <li>分页名称与顺序沿用「正文 / 响应头 / 断言」，Cookie 插在响应头之后。</li>
+    <li>响应区的宽度、与请求参数区的分栏比例不变。</li>
+  </ol>
+</section>
+
+<script>
+(function () {
+  var ver = "new";
+  var tab = "body";
+
+  var paneNew = document.getElementById("paneNew");
+  var paneOld = document.getElementById("paneOld");
+  var newTabs = document.getElementById("newTabs");
+
+  document.querySelectorAll("#verSeg button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      ver = b.dataset.ver;
+      document.querySelectorAll("#verSeg button").forEach(function (x) {
+        x.classList.toggle("on", x === b);
+      });
+      paneNew.hidden = ver !== "new";
+      paneOld.hidden = ver !== "old";
+    });
+  });
+
+  document.querySelectorAll("#tabSeg button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      tab = b.dataset.tab;
+      document.querySelectorAll("#tabSeg button").forEach(function (x) {
+        x.classList.toggle("on", x === b);
+      });
+      if (ver === "new") {
+        newTabs.querySelectorAll(".tab").forEach(function (x) {
+          x.classList.toggle("on", x.dataset.tab === tab);
+        });
+        document.querySelectorAll("#paneNew .pane-body").forEach(function (p) {
+          p.hidden = p.dataset.pane !== tab;
+        });
+      }
+    });
+  });
+
+  newTabs.querySelectorAll(".tab").forEach(function (b) {
+    b.addEventListener("click", function () {
+      tab = b.dataset.tab;
+      newTabs.querySelectorAll(".tab").forEach(function (x) {
+        x.classList.toggle("on", x === b);
+      });
+      document.querySelectorAll("#paneNew .pane-body").forEach(function (p) {
+        p.hidden = p.dataset.pane !== tab;
+      });
+      document.querySelectorAll("#tabSeg button").forEach(function (x) {
+        x.classList.toggle("on", x.dataset.tab === tab);
+      });
+    });
+  });
+
+  var themeBtn = document.getElementById("themeBtn");
+  themeBtn.addEventListener("click", function () {
+    var dark = document.documentElement.getAttribute("data-theme") === "dark";
+    document.documentElement.setAttribute("data-theme", dark ? "light" : "dark");
+    themeBtn.textContent = dark ? "切到深色" : "切到浅色";
+  });
+})();
+</script>
+</body>
+</html>

@@ -26,6 +26,8 @@ var (
 	iconSearch  = iconbutton.Search
 	iconSort    = iconbutton.Sort
 	iconSun     = iconbutton.Sun
+	iconCopy    = iconbutton.Copy
+	iconFormat  = iconbutton.Format
 )
 
 // appIcon is the mark the task bar and the tray show, drawn in the top bar in
