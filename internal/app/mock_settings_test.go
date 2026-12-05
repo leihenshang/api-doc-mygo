@@ -432,3 +432,44 @@ func TestMockPanelDisambiguatesSameName(t *testing.T) {
 		t.Error("第二个集合被误关了")
 	}
 }
+
+// TestMockStatusBarOpensOverview 底栏的 Mock 项要打开总览，而不是顺手启停服务。
+// 早先它绑的是 toggleMock：「点一下以为自己要看设置，结果把服务关了」。
+func TestMockStatusBarOpensOverview(t *testing.T) {
+	a, tt, _, _ := mockPanelTwoCollections(t)
+	a.mockPanelOpen = false
+	// 让「没有顺手启停」这条断言有意义：服务标记为运行中，若按钮还是 toggle
+	// 逻辑就会被切成 false。
+	a.mockOn = true
+	tt.Frame()
+	if a.mockPanelOpen {
+		t.Fatal("前提：面板应先关着")
+	}
+	wasOn := a.mockOn
+
+	if err := tt.Click("Mock"); err != nil {
+		t.Fatalf("点底栏 Mock：%v", err)
+	}
+	tt.Frame()
+	if !a.mockPanelOpen {
+		t.Fatal("点底栏 Mock 没有打开总览")
+	}
+	if a.mockOn != wasOn {
+		t.Errorf("点击把服务状态改了：%v → %v", wasOn, a.mockOn)
+	}
+	if !tt.HasText("本地 Mock") || !tt.HasText("已启用") {
+		t.Errorf("总览内容没出现：%q", tt.Texts())
+	}
+
+	// 关掉之后服务状态依旧不变。
+	if err := tt.Click("关闭 Mock 面板"); err != nil {
+		t.Fatalf("关闭面板：%v", err)
+	}
+	tt.Frame()
+	if a.mockPanelOpen {
+		t.Error("面板没关掉")
+	}
+	if a.mockOn != wasOn {
+		t.Errorf("关闭面板改了服务状态：%v", a.mockOn)
+	}
+}
