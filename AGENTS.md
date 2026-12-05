@@ -235,10 +235,14 @@ bash scripts/build-windows.sh --arch arm64
     run_collection）必须调 `requireWritable()`** —— 少了这一步，关掉「集合写入」的 MCP 仍能发请求。
     新增工具同时要改 `mcpToolCount` 与面板文案，计数由测试守着。
 
-28. **参数表单是 URL 的主输入口**：改参数表会自动写回地址栏（`syncParamsToURLIfChanged` +
-    `paramsSignature`，用「启用且有名字」的行做指纹）。反向不自动 —— 改地址不该冲掉参数表，
-    那一路仍由「URL → 参数」按钮触发，按钮里要顺手重置指纹与 `paramSeeded`。
-    首次画帧只播基线不改 URL，否则打开旧请求就会按参数表重写已经保存的地址。
+28. **地址栏与参数表双向跟随（`syncURLAndParams`）**：两个指纹 `paramsSig`（启用的行）与
+    `urlSig`（query 编码结果），谁变了就朝另一侧同步，同步后各自重算，所以不会来回触发。
+    - 参数表变了 → `syncParamsToURL`；地址栏变了 → `syncURLToParams`（按名字保留说明文字）
+    - 边界：上一帧 URL 有 query、这一帧没有 → 视为用户删掉参数（清表）；两帧都没有 query →
+      不动参数表（文件里参数表与 URL 是分开保存的，改路径不该清空它）
+    - 首次画帧只播种；若此时参数表为空而 URL 带 query，则把 query 导入参数表 —— 否则之后
+      加一行会把原有 query 冲掉
+    - 因此**没有**「URL → 参数 / 参数 → URL」按钮，别再往回加
 
 29. **历史记录必须答得出「谁 / 什么时候 / 通过什么方式 / 做了什么 / 报错 / 汇总」**：
     `Result` 的 `Actor`（用户 / MCP 客户端）、`Channel`（界面 / MCP / 批量）、`Action`（发送请求 /

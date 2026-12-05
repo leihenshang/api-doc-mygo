@@ -15,24 +15,9 @@ import (
 // tab.Section indexes them. 设置 is last: it used to be a dialog behind the ⋯
 // menu, and the design makes it a segment of its own.
 func (a *app) paramsPane(c *ui.Context, tab *tab) {
+	// 地址栏与参数表互相跟随（见 syncURLAndParams），所以不再需要
+	// 「URL → 参数 / 参数 → URL」两个按钮。
 	tableHead(c, T("Query 参数"), func() {
-		if ui.Button(c, T("URL → 参数")).Label(T("从 URL 同步参数")).Height(26).Clicked() {
-			if err := syncURLToParams(tab.Req); err != nil {
-				a.setStatus(err.Error(), true)
-			} else {
-				tab.Dirty = true
-				tab.paramSig, tab.paramSeeded = paramsSignature(tab.Req.Params), true
-				a.setStatus(T("已从 URL 同步参数"), false)
-			}
-		}
-		if ui.Button(c, T("参数 → URL")).Label(T("写入 URL 参数")).Height(26).Clicked() {
-			if err := syncParamsToURL(tab.Req); err != nil {
-				a.setStatus(err.Error(), true)
-			} else {
-				tab.Dirty = true
-				a.setStatus(T("已写入 URL 参数"), false)
-			}
-		}
 		if linkButton(c, T("批量编辑")).Clicked() {
 			a.openBulkEdit("query", &tab.Req.Params, T("批量编辑参数"))
 		}

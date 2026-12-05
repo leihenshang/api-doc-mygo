@@ -65,39 +65,78 @@ func TestParamFormWritesURL(t *testing.T) {
 	}
 }
 
-// TestURLImportDoesNotGetOverwritten 保证「URL → 参数」不会被自动同步立刻反写回去。
-func TestURLImportDoesNotGetOverwritten(t *testing.T) {
-	a, tt := urlSyncApp(t, "http://127.0.0.1:2027/api/users?page=7&size=20", nil)
-	if err := tt.Click("从 URL 同步参数"); err != nil {
-		t.Fatalf("URL → 参数：%v", err)
-	}
-	tt.Frame()
-	tb := a.activeTab()
-	if len(tb.Req.Params) != 2 {
-		t.Fatalf("导入后参数 %d 行，应为 2：%+v", len(tb.Req.Params), tb.Req.Params)
-	}
-	if got := tb.Req.URL; got != "http://127.0.0.1:2027/api/users?page=7&size=20" {
-		t.Errorf("导入参数把 URL 改成了 %q", got)
-	}
-}
-
-// TestTypingURLKeepsParams 反向：只改地址不该清空参数表。
-func TestTypingURLKeepsParams(t *testing.T) {
+// TestTypingURLUpdatesParams 反向也自动：在地址栏里改 query，参数表跟着变，
+// 且按名字保留原来的说明文字。
+func TestTypingURLUpdatesParams(t *testing.T) {
 	a, tt := urlSyncApp(t, "http://127.0.0.1:2027/api/users?page=2", []KV{
 		{Name: "page", Value: "2", Enabled: true, Description: "页码"},
 	})
-	// 真的往地址栏里打字：可访问名是「请求地址」。
 	if err := tt.Click("请求地址"); err != nil {
 		t.Fatalf("点地址栏：%v", err)
 	}
-	tt.Type("http://127.0.0.1:2027/api/v2/users?page=2&size=50")
+	// Type 是「插入到光标处」，所以先全选再输入，等价于把旧地址整段替换。
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("http://127.0.0.1:2027/api/users?page=3&size=50")
 	tt.Frame()
-	tt.Frame()
+
 	tb := a.activeTab()
-	if len(tb.Req.Params) != 1 || tb.Req.Params[0].Description != "页码" {
-		t.Fatalf("改地址后参数表被冲掉：%+v", tb.Req.Params)
+	if got := tb.Req.URL; !strings.Contains(got, "page=3") || !strings.Contains(got, "size=50") {
+		t.Fatalf("地址栏输入没生效：%q", got)
 	}
-	if got := tb.Req.URL; !strings.Contains(got, "/api/v2/users") || !strings.Contains(got, "size=50") {
-		t.Errorf("地址栏输入被参数表改写：%q", got)
+	if len(tb.Req.Params) != 2 {
+		t.Fatalf("参数表应变成 2 行，实际 %d：%+v", len(tb.Req.Params), tb.Req.Params)
+	}
+	byName := map[string]KV{}
+	for _, p := range tb.Req.Params {
+		byName[p.Name] = p
+	}
+	if p, ok := byName["page"]; !ok || p.Value != "3" {
+		t.Errorf("page 行没跟着变成 3：%+v", byName)
+	} else if p.Description != "页码" {
+		t.Errorf("page 的说明被 URL 同步冲掉：%q", p.Description)
+	}
+	if p, ok := byName["size"]; !ok || p.Value != "50" {
+		t.Errorf("新增的 size 行不对：%+v", byName)
+	}
+	// 关键：URL 不能被参数表再写回去（那样会把用户刚输入的格式改掉）。
+	if got := tb.Req.URL; got != "http://127.0.0.1:2027/api/users?page=3&size=50" {
+		t.Errorf("URL 被反写：%q", got)
+	}
+}
+
+// TestTypingPathKeepsSeparateParams 文件里的参数表与 URL 是分开保存的：
+// 地址栏本来没有 query 时，改路径不能清空参数表。
+func TestTypingPathKeepsSeparateParams(t *testing.T) {
+	a, tt := urlSyncApp(t, "http://127.0.0.1:2027/api/users", []KV{
+		{Name: "page", Value: "2", Enabled: true, Description: "页码"},
+	})
+	if err := tt.Click("请求地址"); err != nil {
+		t.Fatalf("点地址栏：%v", err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("http://127.0.0.1:2027/api/v2/users")
+	tt.Frame()
+
+	tb := a.activeTab()
+	if len(tb.Req.Params) != 1 || tb.Req.Params[0].Name != "page" {
+		t.Fatalf("改路径把参数表动了：%+v", tb.Req.Params)
+	}
+	if got := tb.Req.URL; !strings.Contains(got, "/api/v2/users") {
+		t.Errorf("路径没改成功：%q", got)
+	}
+}
+
+// TestOpeningURLWithQueryFillsParams 打开一个 URL 带 query、参数表为空的请求时，
+// 首帧把 query 导入参数表 —— 否则之后加参数会把原有 query 冲掉。
+func TestOpeningURLWithQueryFillsParams(t *testing.T) {
+	a, _ := urlSyncApp(t, "http://127.0.0.1:2027/api/users?page=7&q=a+b", nil)
+	tb := a.activeTab()
+	if len(tb.Req.Params) != 2 {
+		t.Fatalf("应导入 2 个参数，实际 %+v", tb.Req.Params)
+	}
+	for _, p := range tb.Req.Params {
+		if p.Name == "q" && p.Value != "a b" {
+			t.Errorf("query 解码不对：%q", p.Value)
+		}
 	}
 }
