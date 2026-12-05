@@ -160,11 +160,19 @@ func TestMCPEndToEndCreateSendSave(t *testing.T) {
 		t.Errorf("响应体没带回来：%q", got)
 	}
 
-	// 批量与 Agent 发送不进请求历史（UI 的 Runner 同样不写），留痕只在审计里。
-	// 这里把现状钉住：两边任一改动都会让这条断言失败，届时需要明确是有意为之。
-	hist := e.ok(t, "list_history", map[string]any{})
-	if strings.Contains(hist, "mcpe2e") {
-		t.Errorf("MCP 发送进了历史 —— 与 Runner 的口径不一致，需确认是否有意：%s", hist)
+	// 单发要进历史，并且记清「谁 / 方式 / 操作 / 汇总」。
+	if len(e.app.history) != 1 {
+		t.Fatalf("单发后历史 %d 条，应为 1", len(e.app.history))
+	}
+	h := e.app.history[0]
+	if h.Actor != "MCP 客户端" || h.Channel != "MCP" || h.Action != "发送请求" {
+		t.Errorf("来源没记全：谁=%q 方式=%q 操作=%q", h.Actor, h.Channel, h.Action)
+	}
+	if h.Digest == "" || !strings.Contains(h.Digest, "200") {
+		t.Errorf("汇总不对：%q", h.Digest)
+	}
+	if h.ReqID != createdObj.ID || h.ReqName != "mcpe2e" {
+		t.Errorf("历史没有挂到请求上：reqID=%q name=%q", h.ReqID, h.ReqName)
 	}
 	audit := e.ok(t, "get_audit", map[string]any{})
 	if !strings.Contains(audit, "send_request") {
@@ -246,5 +254,48 @@ func TestMCPCreateRequestWithParams(t *testing.T) {
 	e.ok(t, "send_request", map[string]any{"collection": e.name, "id": obj.ID})
 	if !strings.Contains(gotQuery, "page=2") {
 		t.Errorf("发送时 URL 没带上参数：query = %q", gotQuery)
+	}
+}
+
+// TestMCPBatchRecordsOneSummary 验证批量只写一条汇总记录，明细进 Body。
+func TestMCPBatchRecordsOneSummary(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer target.Close()
+
+	e := newMCPE2E(t)
+	for _, name := range []string{"batch-a", "batch-b"} {
+		e.ok(t, "create_request", map[string]any{
+			"collection": e.name, "name": name, "method": "GET", "url": target.URL + "/" + name,
+		})
+	}
+	run := e.ok(t, "run_collection", map[string]any{"collection": e.name})
+	if !strings.Contains(run, "batch-a") {
+		t.Errorf("run_collection 的逐项结果不完整：%s", run)
+	}
+
+	if len(e.app.history) != 1 {
+		t.Fatalf("批量后历史 %d 条，应只写 1 条汇总：%+v", len(e.app.history), e.app.history)
+	}
+	h := e.app.history[0]
+	if !h.Batch() {
+		t.Errorf("批量记录没有被识别（Method=%q）", h.Method)
+	}
+	if h.Channel != "MCP" || h.Actor != "MCP 客户端" {
+		t.Errorf("来源不对：%q / %q", h.Actor, h.Channel)
+	}
+	if h.Passed != 2 || h.Failed != 0 {
+		t.Errorf("通过/失败 = %d/%d，应为 2/0", h.Passed, h.Failed)
+	}
+	if !strings.Contains(h.Digest, "2 个请求") || !strings.Contains(h.Digest, "通过 2") {
+		t.Errorf("汇总文案不对：%q", h.Digest)
+	}
+	if !strings.Contains(h.Body, "batch-a") || !strings.Contains(h.Body, "batch-b") {
+		t.Errorf("明细没进 Body：%q", h.Body)
+	}
+	if len(h.Body) > 32<<10+200 {
+		t.Errorf("明细没有被截断保护，长度 %d", len(h.Body))
 	}
 }

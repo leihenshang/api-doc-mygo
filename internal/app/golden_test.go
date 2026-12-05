@@ -70,10 +70,20 @@ func goldenCases() []goldenCase {
 		{name: "settings", setup: func(a *app) { a.settingsOpen = true }},
 		// Sync panel in its unbound state (the form).
 		{name: "sync", setup: func(a *app) { a.syncOpen = true }},
-		// History with a few rows so the table has real content.
+		// History with the three shapes a row can take: 界面手动、MCP 单发、批量汇总。
 		{name: "history", setup: func(a *app) {
-			a.history = []*result{goldenResult(), goldenResult(), goldenResult()}
+			manual := goldenResult()
+			manual.Actor, manual.Channel, manual.Action = T("用户"), T("界面"), T("发送请求")
+			manual.Digest = manual.Summary()
+			viaMCP := goldenResult()
+			viaMCP.At = manual.At.Add(-30 * time.Minute)
+			viaMCP.Actor, viaMCP.Channel, viaMCP.Action = T("MCP 客户端"), "MCP", T("发送请求")
+			viaMCP.Digest = viaMCP.Summary()
+			batch := batchResult([]*result{goldenResult(), goldenResult()},
+				T("用户"), T("批量"), manual.At.Add(-time.Hour), 640*time.Millisecond)
+			a.history = []*result{batch, viaMCP, manual}
 			a.historyOpen = true
+			a.historySelected = 1
 		}},
 		// The MCP panel, which lists tools and the audit log.
 		{name: "mcp", setup: func(a *app) {

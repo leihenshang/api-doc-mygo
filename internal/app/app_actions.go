@@ -78,6 +78,7 @@ func (a *app) send() {
 			if res != nil {
 				res.Root, res.RootName = root, rootName
 				res.ReqID, res.ReqName = r.ID, r.Name
+				a.stampHistory(res, T("用户"), T("界面"), T("发送请求"))
 			}
 			target.Sending = false
 			target.sendCancel = nil

@@ -48,6 +48,13 @@ type historyEntry struct {
 	// before this field only carry the Passed/Failed tally, so the detail pane
 	// falls back to the failures it can reconstruct (none) and shows the count.
 	Assertions []AssertionOutcome `json:"assertions,omitempty"`
+
+	// Provenance: 谁 / 方式 / 操作 / 汇总。Old files lack them and fall back to
+	// "未记录来源" rather than pretending they came from the UI.
+	Actor   string `json:"actor,omitempty"`
+	Channel string `json:"channel,omitempty"`
+	Action  string `json:"action,omitempty"`
+	Digest  string `json:"digest,omitempty"`
 }
 
 func historyFile() (string, error) {
@@ -84,6 +91,7 @@ func loadHistoryFile() []*result {
 			Root:     e.Root, RootName: e.RootName, ReqID: e.ReqID, ReqName: e.ReqName,
 			Headers: e.Headers, Proto: e.Proto, TLS: e.TLS,
 			Truncated: e.Truncated, Binary: e.Binary, Assertions: e.Assertions,
+			Actor: e.Actor, Channel: e.Channel, Action: e.Action, Digest: e.Digest,
 		}
 		if e.Error != "" {
 			r.Err = errors.New(e.Error)
@@ -116,6 +124,7 @@ func saveHistoryFile(rows []*result) error {
 			Root: r.Root, RootName: r.RootName, ReqID: r.ReqID, ReqName: r.ReqName,
 			Headers: r.Headers, Proto: r.Proto, TLS: r.TLS,
 			Truncated: r.Truncated, Binary: r.Binary, Assertions: r.Assertions,
+			Actor: r.Actor, Channel: r.Channel, Action: r.Action, Digest: r.Digest,
 		}
 		if r.Err != nil {
 			e.Error = r.Err.Error()
@@ -304,4 +313,101 @@ func (a *app) locateHistoryRequest(h *result) bool {
 	a.openRequest(r)
 	a.setStatus(T("已定位到 ")+col.Name+" · "+displayName(r), false)
 	return true
+}
+
+// stampHistory fills the provenance of one record: who, how, what, and a
+// one-line outcome. Digest is set from the result unless the caller already
+// provided one (a batch record summarizes several sends and has no single code).
+func (a *app) stampHistory(r *result, actor, channel, action string) {
+	if r == nil {
+		return
+	}
+	if r.Actor == "" {
+		r.Actor = actor
+	}
+	if r.Channel == "" {
+		r.Channel = channel
+	}
+	if r.Action == "" {
+		r.Action = action
+	}
+	if r.Digest == "" {
+		if r.Err != nil {
+			r.Digest = r.Err.Error()
+		} else {
+			r.Digest = r.Summary()
+		}
+	}
+}
+
+// batchResult folds one batch run into a single history record. History is a
+// list of "what happened", and a 50-request run is one event with a digest,
+// not 50 rows that bury everything else.
+func batchResult(rows []*result, actor, channel string, started time.Time, total time.Duration) *result {
+	ok, failed := 0, 0
+	var slowest time.Duration
+	status := 0
+	var errs []string
+	for _, r := range rows {
+		if r == nil {
+			continue
+		}
+		if r.Err != nil || r.Status >= 400 || r.Failed > 0 {
+			failed++
+			if r.Err != nil {
+				errs = append(errs, r.ReqName+": "+r.Err.Error())
+			}
+		} else {
+			ok++
+		}
+		if r.Duration > slowest {
+			slowest = r.Duration
+		}
+		if status == 0 {
+			status = r.Status
+		}
+	}
+	out := &result{
+		Method:   "RUN",
+		At:       started,
+		Duration: total,
+		Passed:   ok,
+		Failed:   failed,
+		Status:   status,
+		Actor:    actor,
+		Channel:  channel,
+		Action:   fmt.Sprintf(T("批量运行 %d 个请求"), len(rows)),
+	}
+	digest := fmt.Sprintf(T("%d 个请求 · 通过 %d · 失败 %d · 总耗时 %s"),
+		len(rows), ok, failed, historyDuration(total))
+	if slowest > 0 {
+		digest += fmt.Sprintf(T(" · 最慢 %s"), historyDuration(slowest))
+	}
+	if len(errs) > 0 {
+		digest += " · " + strings.Join(errs[:min(len(errs), 2)], "；")
+	}
+	out.Digest = digest
+	// Body keeps the per-request detail, capped so one run cannot bloat the
+	// history file past its scanner limit.
+	var b strings.Builder
+	for _, r := range rows {
+		if r == nil {
+			continue
+		}
+		line := fmt.Sprintf("%s %s \u2192 ", r.Method, r.ReqName)
+		if r.Err != nil {
+			line += T("失败：") + r.Err.Error()
+		} else {
+			line += fmt.Sprintf("%d %s · %d ms · %d/%d 通过", r.Status, r.StatusText, r.Duration.Milliseconds(), r.Passed, r.Passed+r.Failed)
+		}
+		b.WriteString(line)
+		b.WriteByte('\n')
+		if b.Len() > 32<<10 {
+			b.WriteString(T("…（明细已截断）"))
+			break
+		}
+	}
+	out.Body = b.String()
+	out.Size = len(out.Body)
+	return out
 }

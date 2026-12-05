@@ -54,6 +54,21 @@ type Result struct {
 	RootName string
 	ReqID    string
 	ReqName  string
+
+	// Where the record came from, so history can answer 谁 / 什么时候 / 通过什么方式 /
+	// 做了什么. At already answers 什么时候; these四个 cover the rest.
+	// Actor is who asked for it (用户 / MCP 客户端), Channel how it was sent
+	// (界面 / MCP / 批量), Action what was done (发送请求 / 批量运行 5 个请求),
+	// Digest a one-line outcome for rows that have no single status code.
+	Actor   string
+	Channel string
+	Action  string
+	Digest  string
+}
+
+// Batch reports whether this record is a folded batch run rather than one send.
+func (r *Result) Batch() bool {
+	return r != nil && r.Method == "RUN"
 }
 
 // Summary is the one-line response summary.
