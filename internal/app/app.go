@@ -123,7 +123,14 @@ type app struct {
 	mcpRoots        []string
 	mcpWritable     bool
 	// mcpReadOnly 是「开了写入也不许写」的集合（名字或目录）。空 = 全部可写。
-	mcpReadOnly        []string
+	mcpReadOnly []string
+	// 集合级 Mock 设置弹窗：底栏只做开关，细节都在这里（概览「Mock 设置」进入）。
+	mockColOpen        bool
+	mockCol            *collection
+	mockSelID          string // 正在编辑的请求
+	mockEditCode       string
+	mockEditDelay      string
+	mockEditBody       string
 	mcpConfirmOpen     bool
 	mcpConfirmTool     string
 	mcpConfirmArgs     string

@@ -2,6 +2,8 @@ package app
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -46,17 +48,9 @@ func (a *app) mockPanel(c *ui.Context) {
 				}
 			})
 		}
-		ui.Text(c, T("固定端点")).Bold().FontSize(12).PaddingY(4)
-		for _, line := range []string{
-			"GET /__mock/routes — 路由清单",
-			"POST /echo — 回显请求",
-			"GET /api/users — 演示用户列表",
-			"GET /slow?ms=500 — 延迟响应",
-			"GET /__mock/sse — SSE 事件流",
-			"GET /__mock/ws — WebSocket 回显",
-		} {
-			ui.Text(c, line).FontSize(11).Font("monospace").TextColor(t.TextMuted)
-		}
+		// 这个面板只做「哪个集合开着」；规则、延迟、响应体都在集合概览的
+		// 「Mock 设置」里，因为那些设置属于那个集合。
+		ui.Text(c, T("每个集合的规则与路由在概览页的「Mock 设置」里编辑。")).FontSize(11).TextColor(t.TextMuted)
 		ui.Text(c, fmt.Sprintf(T("当前启用 %d 个集合，共 %d 条动态路由"), len(a.mockEnabledCollections()), len(mockRoutesFromCollections(a.mockEnabledCollections())))).FontSize(11).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if controlButton(c, T("完成"), T("关闭 Mock 面板")).Clicked() {
@@ -64,4 +58,229 @@ func (a *app) mockPanel(c *ui.Context) {
 			}
 		})
 	})
+}
+
+// openMockSettings opens the per-collection Mock dialog for col.
+func (a *app) openMockSettings(col *collection) {
+	if col == nil {
+		return
+	}
+	a.mockCol = col
+	a.mockSelID = ""
+	a.mockEditCode, a.mockEditDelay, a.mockEditBody = "", "", ""
+	a.mockColOpen = true
+}
+
+// mockRouteSource says where a route's response comes from, in the order the
+// mock server resolves it: request rule, then response example, then fields.
+func mockRouteSource(r mockRoute) string {
+	switch {
+	case r.Rule != nil:
+		return T("请求规则")
+	case r.Example != nil:
+		return T("响应示例")
+	case len(r.Fields) > 0:
+		return T("字段表")
+	}
+	return T("默认 200")
+}
+
+// mockCollectionDialog is one collection's Mock settings: its own on/off
+// switch, the routes it would serve, and an editor for the selected request's
+// mock rule.
+//
+// 底栏的 Mock 面板只负责「哪个集合开着」这个开关；细节（规则、延迟、响应体、
+// 从哪来的响应）都放在这里，因为它属于这个集合，而不是全局服务。
+func (a *app) mockCollectionDialog(c *ui.Context) {
+	if !a.mockColOpen || a.mockCol == nil {
+		return
+	}
+	col := a.mockCol
+	appModalAt(c, &a.mockColOpen, appDialogWide, func() {
+		t := c.Theme()
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, T("Mock · ")+col.Name).Bold().FontSize(16)
+			ui.Spacer(c).Grow(1)
+			if a.mockOn {
+				ui.Badge(c, T("服务运行中")).TextColor(t.Success)
+			} else {
+				ui.Badge(c, T("服务已停止")).TextColor(t.TextMuted)
+			}
+		})
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			on := a.mockRootEnabled(col)
+			if ui.Checkbox(c, &on, T("为这个集合启用 Mock")).Label(T("集合 Mock 开关")).Changed() {
+				a.mockRoots[mockRootKey(col)] = on
+				a.syncMockRoutes()
+			}
+			ui.Text(c, T("关掉后这个集合的请求不会生成任何路由；别的集合不受影响。")).FontSize(11).TextColor(t.TextMuted)
+		})
+
+		routes := mockRoutesFromCollections([]*collection{col})
+		ui.Text(c, fmt.Sprintf(T("路由预览（%d 条）"), len(routes))).Bold().FontSize(12)
+		ui.Text(c, T("响应来源优先级：请求 YAML 的 mock 规则 → 响应示例 → 字段表 → 默认 200。")).FontSize(11).TextColor(t.TextMuted)
+		if len(routes) == 0 {
+			ui.Text(c, T("这个集合还没有可用的路由：请求地址需要是绝对路径，且不能含 {{变量}}。")).FontSize(11).TextColor(t.TextMuted)
+		} else {
+			ui.Column(c).Border(1, t.Border).Radius(appControlRadius).Children(func() {
+				ui.Row(c).Height(28).FillWidth().Padding(0, 10).Gap(10).AlignItems(ui.Center).
+					Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+					ui.Text(c, T("方法")).Width(60).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(c, T("路径")).Grow(1).MinWidth(0).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(c, T("来源")).Width(96).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(c, T("状态 / 延迟")).Width(110).FontSize(11).TextColor(t.TextMuted)
+				})
+				ui.Scroll(c).MinHeight(120).MaxHeight(220).Children(func() {
+					for _, r := range routes {
+						r := r
+						row := ui.ButtonBase(c).Label(T("Mock 路由 ")+r.Method+" "+r.Path).
+							FillWidth().Height(28).Padding(0, 10).Radius(0)
+						selected := a.mockSelID == r.Path+r.Method
+						if selected {
+							row = row.Background(t.Accent.Alpha(0.14))
+						}
+						row.Children(func() {
+							ui.Row(c).FillWidth().Height(28).Gap(10).AlignItems(ui.Center).Children(func() {
+								ui.Text(c, r.Method).Width(60).Font("monospace").FontSize(11.5).Bold().TextColor(t.Text)
+								ui.Text(c, r.Path).Grow(1).MinWidth(0).Font("monospace").FontSize(11.5).
+									TextColor(t.Text).SingleLine().Tooltip(r.Path)
+								ui.Text(c, mockRouteSource(r)).Width(96).FontSize(11).TextColor(t.TextMuted).SingleLine()
+								detail := T("默认")
+								if r.Rule != nil {
+									detail = fmt.Sprintf("%d", r.Rule.Status)
+									if r.Rule.DelayMs > 0 {
+										detail += fmt.Sprintf(" · %d ms", r.Rule.DelayMs)
+									}
+								}
+								ui.Text(c, detail).Width(110).Font("monospace").FontSize(11).TextColor(t.TextMuted).SingleLine()
+							})
+						})
+						if row.Clicked() {
+							a.selectMockRoute(col, r)
+						}
+					}
+				})
+			})
+		}
+
+		a.mockRuleEditor(c, t, col, routes)
+		ui.Text(c, T("服务本身（监听地址、启停、固定端点）在底栏的 Mock 面板。")).FontSize(11).TextColor(t.TextMuted)
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if controlButton(c, T("打开服务面板"), T("打开 Mock 服务面板")).Clicked() {
+				a.mockColOpen = false
+				a.mockPanelOpen = true
+			}
+			if controlButton(c, T("关闭"), T("关闭集合 Mock 设置")).Clicked() {
+				a.mockColOpen = false
+			}
+		})
+	})
+}
+
+// selectMockRoute loads the chosen route's request into the editor buffers.
+func (a *app) selectMockRoute(col *collection, r mockRoute) {
+	a.mockSelID = r.Path + r.Method
+	var req *Request
+	for _, x := range allRequests(col) {
+		if strings.EqualFold(x.Method, r.Method) && mockPath(x.URL) == r.Path {
+			req = x
+			break
+		}
+	}
+	if req == nil {
+		return
+	}
+	a.mockEditCode, a.mockEditDelay, a.mockEditBody = "", "", ""
+	if req.Mock != nil {
+		if req.Mock.Status > 0 {
+			a.mockEditCode = fmt.Sprint(req.Mock.Status)
+		}
+		if req.Mock.DelayMs > 0 {
+			a.mockEditDelay = fmt.Sprint(req.Mock.DelayMs)
+		}
+		a.mockEditBody = req.Mock.Body
+	}
+}
+
+// mockRuleEditor edits the selected route's mock rule and writes it back to the
+// request YAML, then refreshes the served routes.
+func (a *app) mockRuleEditor(c *ui.Context, t *ui.Theme, col *collection, routes []mockRoute) {
+	if a.mockSelID == "" {
+		return
+	}
+	var req *Request
+	for _, r := range allRequests(col) {
+		if strings.EqualFold(r.Method, "") {
+			continue
+		}
+		if mockPath(r.URL)+strings.ToUpper(r.Method) == a.mockSelID {
+			req = r
+			break
+		}
+	}
+	if req == nil {
+		return
+	}
+	ui.Column(c).Gap(8).FillWidth().Children(func() {
+		ui.Text(c, T("Mock 规则 · ")+req.Name).Bold().FontSize(12)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, T("状态码")).FontSize(11.5).TextColor(t.TextMuted)
+			singleLineInput(c, &a.mockEditCode).Width(80).Label(T("Mock 状态码")).Placeholder("200")
+			ui.Text(c, T("延迟（毫秒）")).FontSize(11.5).TextColor(t.TextMuted)
+			singleLineInput(c, &a.mockEditDelay).Width(90).Label(T("Mock 延迟")).Placeholder("0")
+			ui.Spacer(c).Grow(1)
+			if controlButton(c, T("清除规则"), T("清除 Mock 规则")).Clicked() {
+				req.Mock = nil
+				if err := saveRequest(col, req); err != nil {
+					a.setStatus(err.Error(), true)
+					return
+				}
+				a.syncMockRoutes()
+				a.selectMockRoute(col, mockRoute{Method: strings.ToUpper(req.Method), Path: mockPath(req.URL)})
+				a.setStatus(T("已清除该请求的 Mock 规则"), false)
+			}
+			if controlPrimaryButton(c, T("保存规则"), T("保存 Mock 规则")).Clicked() {
+				a.applyMockRule(col, req)
+			}
+		})
+		ui.TextArea(c, &a.mockEditBody).Height(90).Font("monospace").
+			Label(T("Mock 响应体")).Placeholder(T("留空则用响应示例或字段表；支持静态 JSON"))
+	})
+}
+
+// applyMockRule validates the buffers and writes them onto the request.
+func (a *app) applyMockRule(col *collection, req *Request) {
+	code := 0
+	if s := strings.TrimSpace(a.mockEditCode); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 100 || n > 599 {
+			a.setStatus(T("状态码必须是 100–599 的整数"), true)
+			return
+		}
+		code = n
+	}
+	delay := 0
+	if s := strings.TrimSpace(a.mockEditDelay); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 0 || n > 60000 {
+			a.setStatus(T("延迟必须是 0–60000 的整数毫秒"), true)
+			return
+		}
+		delay = n
+	}
+	body := a.mockEditBody
+	if code == 0 && delay == 0 && strings.TrimSpace(body) == "" {
+		a.setStatus(T("状态码、延迟、响应体都为空；如要移除规则请用「清除规则」"), true)
+		return
+	}
+	if code == 0 {
+		code = 200
+	}
+	req.Mock = &mockRule{Status: code, DelayMs: delay, Body: body}
+	if err := saveRequest(col, req); err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
+	a.syncMockRoutes()
+	a.setStatus(T("已保存 Mock 规则"), false)
 }
