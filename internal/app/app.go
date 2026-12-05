@@ -194,7 +194,16 @@ type app struct {
 	client        *http.Client      // shared cookie jar, proxy and mTLS settings
 	cookies       *cookieJar
 	cookieOpen    bool
-	jobs          *jobs.Queue // background send/import/runner work
+	// 历史响应对比：两条记录与算好的行级差异。差异在打开时算一次，
+	// 不在每帧重算 —— 大响应体上的 LCS 不适合放进渲染循环。
+	// 搜索范围：0 正文、1 响应头、2 全部。搜索文本随之拼接，正文高亮只在
+	// 范围含正文时启用（否则偏移对不上渲染出来的字符串）。
+	findScope int
+	diffOpen  bool
+	diffFrom  *result
+	diffTo    *result
+	diffRows  []diffLine
+	jobs      *jobs.Queue // background send/import/runner work
 }
 
 func newApp(collections []*collection) *app {

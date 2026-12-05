@@ -3,6 +3,8 @@ package app
 import (
 	"fmt"
 	"os"
+	"sort"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -36,6 +38,7 @@ func (a *app) runnerDialog(c *ui.Context) {
 				}
 			}
 		})
+		a.runnerAssertSummary(c, t)
 		a.runnerTable(c, t)
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if a.runnerStopped {
@@ -179,4 +182,65 @@ func (a *app) runnerSelectAll(on bool) {
 	for _, r := range a.runnerRequests() {
 		a.runnerSelected[r.ID] = on
 	}
+}
+
+// runnerAssertSummary is the run's assertion verdict in two lines: the tally,
+// then the assertions that failed most often. The table answers "which request
+// failed"; this answers "which assertion keeps failing", which is the question
+// a batch run is actually for.
+func (a *app) runnerAssertSummary(c *ui.Context, t *ui.Theme) {
+	type row struct {
+		name  string
+		count int
+	}
+	counts := map[string]int{}
+	total, passed := 0, 0
+	for _, rec := range a.runnerRecords {
+		for _, o := range rec.Assertions {
+			total++
+			if o.Pass {
+				passed++
+				continue
+			}
+			name := o.Name
+			if name == "" {
+				name = o.Expr
+			}
+			counts[name]++
+		}
+	}
+	if total == 0 {
+		return
+	}
+	var top []row
+	for name, n := range counts {
+		top = append(top, row{name, n})
+	}
+	sort.Slice(top, func(i, j int) bool {
+		if top[i].count != top[j].count {
+			return top[i].count > top[j].count
+		}
+		return top[i].name < top[j].name
+	})
+	if len(top) > 3 {
+		top = top[:3]
+	}
+
+	ui.Row(c).Gap(10).AlignItems(ui.Center).PaddingY(4).Children(func() {
+		ui.Text(c, T("断言汇总")).FontSize(11.5).Bold().TextColor(t.TextMuted)
+		statusPill(c, t, fmt.Sprintf(T("%d / %d 通过"), passed, total), map[bool]ui.Color{
+			true: t.Success, false: t.Danger,
+		}[passed == total])
+		if len(top) == 0 {
+			ui.Text(c, T("所有断言都通过。")).FontSize(11).TextColor(t.TextMuted).Grow(1)
+			return
+		}
+		parts := make([]string, 0, len(top))
+		for _, r := range top {
+			parts = append(parts, fmt.Sprintf("%s ×%d", r.name, r.count))
+		}
+		ui.Text(c, T("失败最多：")+strings.Join(parts, " · ")).FontSize(11).
+			TextColor(t.Danger).Grow(1).MinWidth(0).SingleLine().
+			Tooltip(strings.Join(parts, "\n"))
+	})
 }

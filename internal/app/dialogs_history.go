@@ -399,6 +399,10 @@ func (a *app) historyDetailActions(c *ui.Context, t *ui.Theme, h *result) {
 				}
 			}
 		}
+		prev := a.historyPrevious(h)
+		if controlButton(c, T("对比上一条"), T("对比上一条响应")).Disabled(prev == nil).Clicked() {
+			a.openHistoryDiff(h)
+		}
 		if controlPrimaryButton(c, T("回到请求"), T("从历史回到请求")).Clicked() {
 			a.reopenHistory(h)
 		}
@@ -515,4 +519,111 @@ func historyPrettyJSON(raw string) string {
 		return raw
 	}
 	return string(out)
+}
+
+// historyPrevious finds the newest earlier record of the same URL: the pair a
+// reader actually wants to compare (two sends of one request).
+func (a *app) historyPrevious(h *result) *result {
+	var best *result
+	for _, r := range a.history {
+		if r == h || r.URL == "" || r.URL != h.URL {
+			continue
+		}
+		if !r.At.Before(h.At) {
+			continue
+		}
+		if best == nil || r.At.After(best.At) {
+			best = r
+		}
+	}
+	return best
+}
+
+// diffBody is what gets compared: the body, or the error when the call never
+// produced one.
+func diffBody(r *result) string {
+	if r == nil {
+		return ""
+	}
+	if strings.TrimSpace(r.Body) == "" && r.Err != nil {
+		return r.Err.Error()
+	}
+	return r.Body
+}
+
+func (a *app) openHistoryDiff(h *result) {
+	prev := a.historyPrevious(h)
+	if prev == nil {
+		a.setStatus(T("没有可对比的更早记录（需要同一 URL 的前一次发送）"), true)
+		return
+	}
+	a.diffFrom, a.diffTo = prev, h
+	a.diffRows = lineDiff(diffBody(prev), diffBody(h))
+	a.diffOpen = true
+}
+
+// historyDiffDialog shows the line diff between two recorded responses.
+func (a *app) historyDiffDialog(c *ui.Context) {
+	if !a.diffOpen {
+		return
+	}
+	appModalAt(c, &a.diffOpen, appDialogWide, func() {
+		t := c.Theme()
+		ui.Text(c, T("对比响应")).Bold().FontSize(16)
+		from, to := a.diffFrom, a.diffTo
+		if from == nil || to == nil {
+			ui.Text(c, T("没有可对比的记录。")).TextColor(t.TextMuted)
+			return
+		}
+		added, removed := diffStats(a.diffRows)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, fmt.Sprintf("%s %s", to.Method, to.URL)).FontSize(11).
+				Font("monospace").TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine()
+			statusPill(c, t, fmt.Sprintf("+%d", added), t.Success)
+			statusPill(c, t, fmt.Sprintf("−%d", removed), t.Danger)
+		})
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, T("上一条 ")+from.At.Format("01-02 15:04:05")+"  →  "+T("这一条 ")+to.At.Format("01-02 15:04:05")).
+				FontSize(10.5).Font("monospace").TextColor(t.TextMuted)
+		})
+		if added == 0 && removed == 0 {
+			ui.Text(c, T("两次响应的正文完全相同。")).FontSize(11).TextColor(t.Success)
+			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+				if controlButton(c, T("关闭"), T("关闭对比")).Clicked() {
+					a.diffOpen = false
+				}
+			})
+			return
+		}
+		ui.Scroll(c).Fill().MinHeight(240).MaxHeight(420).Border(1, t.Border).
+			Radius(appControlRadius).Padding(8).Children(func() {
+			spans := make([]ui.Span, 0, len(a.diffRows))
+			for _, row := range a.diffRows {
+				sp := ui.Span{Font: "monospace", Size: 11}
+				switch row.Kind {
+				case diffDel:
+					sp.Text = "− " + row.Text + "\n"
+					sp.Color = t.Danger
+					sp.Background = t.Danger.Alpha(0.08)
+				case diffAdd:
+					sp.Text = "+ " + row.Text + "\n"
+					sp.Color = t.Success
+					sp.Background = t.Success.Alpha(0.08)
+				default:
+					sp.Text = "  " + row.Text + "\n"
+					sp.Color = t.TextMuted
+					// A zero Span.Background is not "no background": it lets the
+					// previous span's tint run on, so unchanged lines turned pink.
+					sp.Background = ui.Transparent
+				}
+				spans = append(spans, sp)
+			}
+			ui.RichText(c, spans...).Font("monospace").FontSize(11).Selectable()
+		})
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if controlButton(c, T("关闭"), T("关闭对比")).Clicked() {
+				a.diffOpen = false
+			}
+		})
+	})
 }

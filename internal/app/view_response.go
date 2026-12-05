@@ -135,7 +135,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			}
 			if highlighted {
 				spans := doc.Spans(c.Theme().Dark)
-				if a.findOpen && a.findText != "" && len(matches) > 0 && current < len(matches) {
+				if a.findScope == 0 && a.findOpen && a.findText != "" && len(matches) > 0 && current < len(matches) {
 					ls, le := lineRangeAt(text, matches[current][0])
 					spans = tintLine(spans, ls, le, t.Accent.Alpha(0.10))
 				}
@@ -150,7 +150,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 						ui.Text(c, T("命中 ")+"1"+T(" 处")).FontSize(11).TextColor(t.Warning)
 					}
 					xspans := xdoc.Spans(c.Theme().Dark)
-					if a.findOpen && a.findText != "" && len(matches) > 0 && current < len(matches) {
+					if a.findScope == 0 && a.findOpen && a.findText != "" && len(matches) > 0 && current < len(matches) {
 						ls, le := lineRangeAt(xdoc.Text, matches[current][0])
 						xspans = tintLine(xspans, ls, le, t.Accent.Alpha(0.10))
 					}

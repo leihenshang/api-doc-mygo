@@ -49,11 +49,41 @@ func findMatches(text, query string, caseSensitive, regex bool) [][2]int {
 	return out
 }
 
+// responseSearchText is what the find box searches: the body by default, the
+// response headers, or both. The header part is flattened to "Name: Value"
+// lines so a header name and its value are both findable.
 func (a *app) responseSearchText() string {
 	t := a.activeTab()
 	if t == nil || t.Res == nil {
 		return ""
 	}
+	if a.findScope == 1 {
+		return respHeaderText(t.Res)
+	}
+	body := a.responseBodyText(t)
+	if a.findScope == 2 {
+		return body + "\n" + respHeaderText(t.Res)
+	}
+	return body
+}
+
+// respHeaderText flattens the headers (and gRPC trailers) into text.
+func respHeaderText(res *result) string {
+	var b strings.Builder
+	for _, group := range [][]KV{res.Headers, res.RespHeaders, res.Trailers} {
+		for _, kv := range group {
+			b.WriteString(kv.Name)
+			b.WriteString(": ")
+			b.WriteString(kv.Value)
+			b.WriteString("\n")
+		}
+	}
+	return b.String()
+}
+
+// responseBodyText is the body as it is rendered: pretty-printed JSON or XML
+// when parsed, raw otherwise.
+func (a *app) responseBodyText(t *tab) string {
 	body := t.Res.Body
 	if t.Raw {
 		return body

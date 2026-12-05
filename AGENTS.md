@@ -219,6 +219,11 @@ bash scripts/build-windows.sh --arch arm64
     a11y 名（复制响应正文 / 查找响应 / 格式化响应正文）不能跟着可见文案改。
     逐条断言读 `Result.Assertions`，`Failures` 只留给 Runner 与历史摘要。
 
+25. **改界面就要过视觉基线**：`testdata/golden/` 覆盖 22 个界面 × 4 张（800×520 / 1440×900 × 明暗），
+    判据是 2% 像素容差。改完先 `UPDATE_GOLDEN=1 go test ./internal/app -run TestGoldenScreens`，
+    **再逐张打开看**（拍下坏布局的基线比没有基线更糟）。新增界面的写法与两个取数陷阱
+    （Width/Height 都 ×1.1；被裁节点是 Offscreen、查越界不能跳过）见 `doc/mygo版本ui优化/视觉基线清单.md`。
+
 ## 集合目录格式（外部契约，改动要同步文档）
 
 ```text
