@@ -133,8 +133,8 @@ bash scripts/build-windows.sh --arch arm64
 5. **落盘格式只有一个真源**：`internal/store/collection.go` 的 `requestFile`（`http` / `body.fields` / `auth` /
    `vars.pre` / `script` / `assert` / `docs` / `settings`）与 `docs.go` 的 frontmatter
    （固定 `uid` / `name` / `seq`）。**改字段必须同时改读与写**，并补 round-trip 测试。
-6. **文档保存前先同步当前模式**：`Md.currentSource()`（源码模式取 buffer、富文本脏时取
-   `Markdown()`）；文件名过 `safeFileName`，并拒绝 `/ \ : * ? " < > |`。保存位置默认 `docs/`，
+6. **文档保存前先同步当前模式**：`Md.currentSource()`（源码与分屏取 `code.Buffer`，预览取
+   `source`）；文件名过 `safeFileName`，并拒绝 `/ \ : * ? " < > |`。保存位置默认 `docs/`，
    `"."` 表示集合根。`docs/` 在树里是**普通分组**（新建时 `docFolder="docs"`，先 `ensureFolder`
    再 `attachDoc`），不要再把 `docs/*.md` 摊到集合根。
 7. **环境变量编辑只在内存**：`environment.set/remove` 没有写盘，「刷新集合」会重新加载并丢弃。
@@ -286,6 +286,12 @@ bash scripts/build-windows.sh --arch arm64
     要用 `mockPanelLabel` 补目录名区分，否则开关与可访问名都指不清是哪一个。规则、延迟、响应体与路由预览在集合概览页的「Mock 设置」（`mockCollectionDialog`）里编辑，
     因为那些属于该集合。**清空 `Request.Mock` 保存时必须 `delete(rf.Extra, "mock")`** ——
     `SaveRequest` 的 Extra 继承自磁盘旧文件，只写不删会让「清除规则」重载后复活（respdoc 一直是这么做的）。
+
+36. **同步与 Mock 同构的两层分工**：底栏「同步」打开**总览**（`syncPanel`），只列每个集合的
+    开关 + 绑定状态（分组同 Mock：已启用 / 未启用）；服务器、项目、模式、令牌与执行按钮在
+    集合概览的「同步设置」（`syncDialog`）里。关掉开关是真停：`autoSyncTick` 先看
+    `syncRootEnabled`，详情页的执行按钮同时禁用，树徽标改为「同步已暂停」。
+    **全局设置里没有同步页**（`settingsSectionLabels` 只有 外观/网络/本地/关于）——同步属于集合。
 
 ## 集合目录格式（外部契约，改动要同步文档）
 

@@ -48,6 +48,7 @@ func (a *app) dialogs(c *ui.Context) {
 	a.docGenDialog(c)
 	a.mockPanel(c)
 	a.mockCollectionDialog(c)
+	a.syncPanel(c)
 	a.historyDialog(c)
 	a.trashDialog(c)
 	a.historyDiffDialog(c)

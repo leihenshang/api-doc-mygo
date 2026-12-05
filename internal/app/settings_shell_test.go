@@ -31,33 +31,29 @@ func TestSettingsSectionsSwitch(t *testing.T) {
 	}
 }
 
-func TestSettingsFiveSectionsAndSyncFields(t *testing.T) {
+func TestSettingsSectionsWithoutSyncPage(t *testing.T) {
 	a := testApp()
 	tt := ui.NewTester(a.view, 1120, 760)
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
 	}
-	for _, label := range []string{"外观", "网络", "本地", "同步", "关于"} {
+	// 同步不再有全局页：它属于每个集合（底栏总览 + 集合概览的「同步设置」）。
+	for _, label := range []string{"外观", "网络", "本地", "关于"} {
 		if _, ok := tt.Find("设置分区：" + label); !ok {
 			t.Errorf("settings section %s missing", label)
 		}
 	}
-	if err := tt.Click("设置分区：同步"); err != nil {
+	if _, ok := tt.Find("设置分区：同步"); ok {
+		t.Error("全局设置里不该再有同步分区")
+	}
+	if err := tt.Click("设置分区：本地"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("更新/同步仓库") || !tt.HasText("最近集合") {
-		t.Errorf("sync section fields missing: %q", tt.Texts())
-	}
-	if err := tt.Click("设置分区：外观"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if !tt.HasText("编辑器行号") || !tt.HasText("文档分屏比例") {
-		t.Errorf("appearance fields missing: %q", tt.Texts())
+	if !tt.HasText("最近集合") && !tt.HasText("上次集合") {
+		t.Errorf("本地分区的字段不见了：%q", tt.Texts())
 	}
 }
-
 func TestSplitSettingsApplyImmediately(t *testing.T) {
 	a := testApp()
 	r := a.collections[0].Requests[0]

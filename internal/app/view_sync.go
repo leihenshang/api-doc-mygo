@@ -166,18 +166,23 @@ func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
 	default:
 		ui.Text(c, T("令牌已加密保存在 .sync.json（pat:v1:），界面不回显。")).FontSize(11).TextColor(t.TextMuted)
 	}
+	paused := !a.syncRootEnabled(col)
+	if paused {
+		ui.Text(c, T("这个集合的同步已暂停（在底栏「同步」总览里重新开启后才能执行）。")).
+			FontSize(11).TextColor(t.Warning)
+	}
 	ui.Row(c).Gap(8).Children(func() {
 		if a.syncBusy {
 			ui.Spinner(c)
 			ui.Text(c, T("同步中…")).FontSize(11).TextColor(t.TextMuted)
 		}
-		if controlPrimaryButton(c, T("同步"), T("立即同步")).Disabled(a.syncBusy).Clicked() {
+		if controlPrimaryButton(c, T("同步"), T("立即同步")).Disabled(a.syncBusy || paused).Clicked() {
 			a.startSync(col, true, b.Mode != syncModeMirror)
 		}
-		if controlButton(c, T("仅拉取"), T("仅拉取")).Disabled(a.syncBusy).Clicked() {
+		if controlButton(c, T("仅拉取"), T("仅拉取")).Disabled(a.syncBusy || paused).Clicked() {
 			a.startSync(col, true, false)
 		}
-		if b.Mode != syncModeMirror && controlButton(c, T("仅推送"), T("仅推送")).Disabled(a.syncBusy).Clicked() {
+		if b.Mode != syncModeMirror && controlButton(c, T("仅推送"), T("仅推送")).Disabled(a.syncBusy || paused).Clicked() {
 			a.startSync(col, false, true)
 		}
 		if controlButton(c, T("重建索引"), T("重建索引")).Clicked() {
@@ -437,4 +442,95 @@ func formatSyncTime(t time.Time) string {
 		return T("从未")
 	}
 	return t.Format("2006-01-02 15:04:05")
+}
+
+// syncPanel is the bottom-bar overview: every open collection with just its
+// sync switch and binding state. Detailed settings (server, project, mode,
+// passphrase, run buttons) live in the collection's own 同步设置 dialog.
+func (a *app) syncPanel(c *ui.Context) {
+	if !a.syncPanelOpen {
+		return
+	}
+	appModal(c, &a.syncPanelOpen, func() {
+		t := c.Theme()
+		ui.Text(c, T("同步总览")).Bold().FontSize(16)
+		ui.Text(c, T("这里只管每个集合是否参与同步；服务器、项目、模式与令牌在集合概览的「同步设置」里。")).FontSize(11).TextColor(t.TextMuted)
+
+		if len(a.collections) == 0 {
+			ui.Text(c, T("还没有打开的集合。")).FontSize(12).TextColor(t.TextMuted)
+		} else {
+			on, off := a.syncRootsByState()
+			a.syncPanelGroup(c, t, T("已启用"), on)
+			a.syncPanelGroup(c, t, T("未启用"), off)
+		}
+
+		bound := 0
+		for _, col := range a.collections {
+			if a.syncRootEnabled(col) && col.Binding.IsBound() {
+				bound++
+			}
+		}
+		ui.Text(c, fmt.Sprintf(T("参与同步 %d 个集合 · 其中已绑定 %d 个"), len(a.collections)-len(mustOff(a)), bound)).
+			FontSize(11).TextColor(t.TextMuted)
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if controlButton(c, T("关闭"), T("关闭同步总览")).Clicked() {
+				a.syncPanelOpen = false
+			}
+		})
+	})
+}
+
+// mustOff returns the disabled collections; a tiny helper so the summary line
+// can be written in one expression.
+func mustOff(a *app) []*collection {
+	off, _ := a.syncRootsByState()
+	return off
+}
+
+func (a *app) syncPanelGroup(c *ui.Context, t *ui.Theme, title string, cols []*collection) {
+	if len(cols) == 0 {
+		return
+	}
+	ui.Row(c).Gap(6).AlignItems(ui.Center).PaddingY(4).Children(func() {
+		ui.Text(c, title).Bold().FontSize(12)
+		ui.Textf(c, "%d", len(cols)).FontSize(11).TextColor(t.TextMuted)
+	})
+	ui.Column(c).Border(1, t.Border).Radius(appControlRadius).Children(func() {
+		for i, col := range cols {
+			col := col
+			row := ui.Row(c).Height(32).FillWidth().Padding(0, 10).Gap(8).AlignItems(ui.Center)
+			if i < len(cols)-1 {
+				row = row.BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
+			}
+			if row.Hovered() {
+				row.Background(t.Surface)
+			}
+			row.Children(func() {
+				on := a.syncRootEnabled(col)
+				if ui.Checkbox(c, &on, "").Label(T("同步启用 ") + a.mockPanelLabel(col)).Changed() {
+					a.syncRoots[mockRootKey(col)] = on
+				}
+				ui.Text(c, a.mockPanelLabel(col)).Grow(1).MinWidth(0).FontSize(12).SingleLine().Tooltip(col.Dir)
+				state := T("未绑定")
+				color := t.TextMuted
+				if col.Binding.IsBound() {
+					state = fmt.Sprintf(T("项目 %d · %s"), col.Binding.ProjectID, formatSyncTimeShort(col.Binding.LastSync))
+					color = t.Text
+				}
+				if col.Dir == "" {
+					state = T("内置示例，无目录")
+				}
+				ui.Text(c, state).FontSize(11).TextColor(color).Shrink(0).SingleLine()
+			})
+		}
+	})
+}
+
+// formatSyncTimeShort keeps the overview row narrow: full timestamps belong to
+// the collection's own settings dialog.
+func formatSyncTimeShort(d time.Time) string {
+	if d.IsZero() {
+		return T("还没同步过")
+	}
+	return d.Format("01-02 15:04")
 }
