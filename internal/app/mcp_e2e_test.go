@@ -255,6 +255,20 @@ func TestMCPCreateRequestWithParams(t *testing.T) {
 	if !strings.Contains(gotQuery, "page=2") {
 		t.Errorf("发送时 URL 没带上参数：query = %q", gotQuery)
 	}
+	// 历史里要能列出「实际发出的 URL」与参数表（变量已解析）。
+	if len(e.app.history) != 1 {
+		t.Fatalf("历史 %d 条，应为 1", len(e.app.history))
+	}
+	h := e.app.history[0]
+	if !strings.Contains(h.URL, "page=2") {
+		t.Errorf("历史里的 URL 没有参数：%q", h.URL)
+	}
+	if len(h.Params) != 1 || h.Params[0].Name != "page" || h.Params[0].Value != "2" {
+		t.Errorf("历史里的参数不对：%+v", h.Params)
+	}
+	if h.ParamsTotal != 1 || h.ParamsTrunc {
+		t.Errorf("参数计数/截断标记不对：total=%d trunc=%v", h.ParamsTotal, h.ParamsTrunc)
+	}
 }
 
 // TestMCPBatchRecordsOneSummary 验证批量只写一条汇总记录，明细进 Body。
@@ -297,5 +311,18 @@ func TestMCPBatchRecordsOneSummary(t *testing.T) {
 	}
 	if len(h.Body) > 32<<10+200 {
 		t.Errorf("明细没有被截断保护，长度 %d", len(h.Body))
+	}
+	// 批量记录也要有地址：各请求最终发出的 URL 一条一行。
+	if lines := strings.Split(h.URL, "\n"); len(lines) != 2 {
+		t.Errorf("批量地址应有两行，实际 %d：%q", len(lines), h.URL)
+	}
+	for _, want := range []string{"/batch-a", "/batch-b"} {
+		if !strings.Contains(h.URL, want) {
+			t.Errorf("批量地址缺 %s：%q", want, h.URL)
+		}
+	}
+	// 批量没有单一参数集，参数表留空（参数已在各条 URL 里）。
+	if len(h.Params) != 0 {
+		t.Errorf("批量记录不该有参数表：%+v", h.Params)
 	}
 }

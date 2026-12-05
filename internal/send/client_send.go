@@ -71,6 +71,7 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 	// Query parameters are appended from the enabled rows, leaving any
 	// query already in the URL untouched.
 	if ps := ResolveKVs(r.Params, env, reqVars); len(ps) > 0 {
+		res.Params, res.ParamsTotal, res.ParamsTrunc = CapParams(ps)
 		u, err := url.Parse(rawURL)
 		if err != nil {
 			res.Err = fmt.Errorf(i18n.T("地址格式错误：%w"), err)
@@ -433,4 +434,34 @@ func ApplyAuth(req *http.Request, r *Request, env *environment, vars []KV) error
 		}
 	}
 	return nil
+}
+
+// CapParams keeps the recorded parameter list small enough for the history
+// file: at most maxParams rows and maxParamBytes of names plus values. The
+// real count is returned separately so the detail pane can say "showing M of N"
+// instead of silently dropping the rest.
+const (
+	maxParams     = 200
+	maxParamBytes = 64 << 10
+)
+
+func CapParams(ps []KV) ([]KV, int, bool) {
+	total := len(ps)
+	if total == 0 {
+		return nil, 0, false
+	}
+	out := make([]KV, 0, min(total, maxParams))
+	size := 0
+	for _, p := range ps {
+		if len(out) >= maxParams {
+			return out, total, true
+		}
+		cost := len(p.Name) + len(p.Value)
+		if size+cost > maxParamBytes {
+			return out, total, true
+		}
+		size += cost
+		out = append(out, p)
+	}
+	return out, total, total > len(out)
 }

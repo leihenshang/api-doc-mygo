@@ -240,6 +240,8 @@ func (a *app) historyDetail(c *ui.Context, t *ui.Theme, rows []*result) {
 		ui.Column(c).Padding(24).Gap(18).FillWidth().Children(func() {
 			a.historyDetailHead(c, t, h)
 			a.historyDetailInfo(c, t, h)
+			a.historyDetailURLs(c, t, h)
+			a.historyDetailParams(c, t, h)
 			a.historyDetailBody(c, t, h)
 			a.historyDetailAssertions(c, t, h)
 			a.historyDetailHeaders(c, t, h)
@@ -706,4 +708,86 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// historyDetailParams lists the query parameters as they were sent. Only single
+// sends have them: a batch row has no one URL, so the section is skipped there.
+//
+// Two limits keep a huge parameter from wrecking the pane: values are one line
+// with the full text in a tooltip, and the sender already capped the recorded
+// list (200 rows / 64 KB) — the header says how many of the total are shown.
+func (a *app) historyDetailParams(c *ui.Context, t *ui.Theme, h *result) {
+	if h.Batch() || len(h.Params) == 0 {
+		return
+	}
+	total := h.ParamsTotal
+	if total < len(h.Params) {
+		total = len(h.Params)
+	}
+	ui.Column(c).Gap(8).FillWidth().Children(func() {
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, T("请求参数")).FontSize(11.5).Bold().TextColor(t.TextMuted)
+			ui.Text(c, fmt.Sprintf(T("%d 项"), total)).FontSize(11).TextColor(t.TextMuted)
+			if h.ParamsTrunc {
+				ui.Text(c, fmt.Sprintf(T("参数过大，仅记录前 %d 项"), len(h.Params))).
+					FontSize(11).TextColor(t.Warning).SingleLine()
+			}
+		})
+		ui.Box(c).FillWidth().Border(1, t.Border).Radius(appControlRadius).Children(func() {
+			ui.Row(c).Height(26).FillWidth().Padding(0, 8).Gap(12).AlignItems(ui.Center).
+				Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+				ui.Text(c, T("名称")).Width(140).Shrink(1).FontSize(11).TextColor(t.TextMuted)
+				ui.Text(c, T("值")).Grow(1).MinWidth(0).FontSize(11).TextColor(t.TextMuted)
+			})
+			for i, p := range h.Params {
+				p := p
+				bg := t.Background
+				if i%2 == 1 {
+					bg = t.Surface
+				}
+				ui.Row(c).Height(24).FillWidth().Padding(0, 8).Gap(12).AlignItems(ui.Center).
+					Background(bg).Children(func() {
+					ui.Text(c, p.Name).Width(140).Shrink(1).Font("monospace").FontSize(11).
+						TextColor(t.Text).SingleLine().Tooltip(p.Name)
+					ui.Text(c, p.Value).Grow(1).MinWidth(0).Font("monospace").FontSize(11).
+						TextColor(t.TextMuted).SingleLine().Tooltip(p.Value)
+				})
+			}
+		})
+	})
+}
+
+// historyDetailURLs lists a batch record's addresses, one per line as recorded.
+// Single sends already show their URL as the headline, so this is batch-only.
+func (a *app) historyDetailURLs(c *ui.Context, t *ui.Theme, h *result) {
+	if !h.Batch() || strings.TrimSpace(h.URL) == "" {
+		return
+	}
+	lines := strings.Split(h.URL, "\n")
+	ui.Column(c).Gap(8).FillWidth().Children(func() {
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, T("请求地址")).FontSize(11.5).Bold().TextColor(t.TextMuted)
+			ui.Text(c, fmt.Sprintf(T("%d 个"), countURLs(lines))).FontSize(11).TextColor(t.TextMuted)
+		})
+		ui.Column(c).Gap(2).FillWidth().Children(func() {
+			for _, line := range lines {
+				line := line
+				ui.Text(c, line).Font("monospace").FontSize(11).TextColor(t.Text).
+					Wrap().Selectable()
+			}
+		})
+	})
+}
+
+// countURLs counts real addresses, ignoring the "…（另有 N 个地址未记录）" tail.
+func countURLs(lines []string) int {
+	n := 0
+	for _, l := range lines {
+		// 只用「…（另有 N 个地址未记录）」这一行不是地址；模板地址（{{host}}）
+		// 也算一条，不能靠 http:// 前缀判断。
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "…") {
+			n++
+		}
+	}
+	return n
 }
