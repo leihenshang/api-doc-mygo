@@ -148,7 +148,7 @@ func TestGRPCSendUnaryAndServerStream(t *testing.T) {
 		t.Fatalf("stream = %+v", res)
 	}
 	r.GRPC.Method, r.GRPC.Stream = "Say", "unary"
-	mcpOut := a.mcpSend(c, r)
+	mcpOut, _ := a.mcpSend(c, r)
 	if mcpOut["kind"] != "grpc" || mcpOut["code"] != "OK" {
 		t.Fatalf("mcp grpc = %+v", mcpOut)
 	}

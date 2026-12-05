@@ -178,18 +178,42 @@ func (a *app) historyList(c *ui.Context, t *ui.Theme, rows []*result, bodyH floa
 						// pixel high-next to the path on the same line.
 						ui.Box(c).Width(40).Height(18).Radius(4).Background(bg).
 							Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, historyMethodShort(h.Method)).FontSize(10).Bold().
+							// 批量行没有 HTTP 方法，徽标写「批量」比一个 RUN 更好认。
+							short := historyMethodShort(h.Method)
+							if h.Batch() {
+								short = T("批量")
+							}
+							ui.Text(c, short).FontSize(10).Bold().
 								TextColor(fg).Font("monospace").SingleLine()
 						})
-						ui.Text(c, historyPath(h.URL)).Font("monospace").FontSize(12.5).
-							TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()
-						ui.Text(c, fmt.Sprint(h.Status)).Font("monospace").FontSize(11).Bold().
-							TextColor(statusColor(h.Status, h.Err != nil, t.Danger, t.Success, t.TextMuted))
+						if h.Batch() {
+							// 批量行没有单个状态码：用汇总代替路径与状态。
+							ui.Text(c, h.Digest).FontSize(12).TextColor(t.Text).
+								Grow(1).MinWidth(0).SingleLine().Tooltip(h.Digest)
+						} else {
+							ui.Text(c, historyPath(h.URL)).Font("monospace").FontSize(12.5).
+								TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()
+							ui.Text(c, fmt.Sprint(h.Status)).Font("monospace").FontSize(11).Bold().
+								TextColor(statusColor(h.Status, h.Err != nil, t.Danger, t.Success, t.TextMuted))
+						}
 					})
 					// 次行：集合 · 时间 / 耗时 · 大小
 					ui.Row(c).Height(18).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, historyRowMeta(h)).FontSize(11).TextColor(t.TextMuted).
+						meta := historyRowMeta(h)
+						if h.Channel != "" {
+							meta += " · " + h.Channel
+						}
+						ui.Text(c, meta).FontSize(11).TextColor(t.TextMuted).
 							Grow(1).MinWidth(0).SingleLine()
+						if h.Batch() {
+							label := fmt.Sprintf(T("%d 通过 / %d 失败"), h.Passed, h.Failed)
+							col := t.Success
+							if h.Failed > 0 {
+								col = t.Danger
+							}
+							ui.Text(c, label).FontSize(11).TextColor(col).SingleLine()
+							return
+						}
 						ui.Text(c, historyRowTiming(h)).Font("monospace").FontSize(11).
 							TextColor(t.TextMuted).SingleLine()
 					})
@@ -233,31 +257,51 @@ func (a *app) historyDetailHead(c *ui.Context, t *ui.Theme, h *result) {
 			// alignment props, so the method sat against the top edge of its chip.
 			ui.Row(c).Height(20).Padding(0, 8).Radius(4).Background(bg).
 				Justify(ui.Center).AlignItems(ui.Center).Shrink(0).Children(func() {
-				ui.Text(c, historyMethodShort(h.Method)).Font("monospace").FontSize(11).Bold().TextColor(fg)
+				detailShort := historyMethodShort(h.Method)
+				if h.Batch() {
+					detailShort = T("批量")
+				}
+				ui.Text(c, detailShort).Font("monospace").FontSize(11).Bold().TextColor(fg)
 			})
 			ok := h.Err == nil && h.Status > 0 && h.Status < 400
+			if h.Batch() {
+				ok = h.Failed == 0 && h.Err == nil
+			}
 			pillBg := t.Success.Alpha(0.12)
 			pillFg := t.Success
 			if !ok {
 				pillBg, pillFg = t.Danger.Alpha(0.12), t.Danger
 			}
+			pillText := strings.TrimSpace(fmt.Sprintf("%d %s", h.Status, h.StatusText))
+			if h.Batch() {
+				pillText = fmt.Sprintf(T("%d / %d 通过"), h.Passed, h.Passed+h.Failed)
+			}
 			ui.Box(c).Radius(100).Padding(4, 8).Background(pillBg).Children(func() {
-				ui.Text(c, strings.TrimSpace(fmt.Sprintf("%d %s", h.Status, h.StatusText))).
-					Font("monospace").FontSize(10.5).Bold().TextColor(pillFg)
+				ui.Text(c, pillText).Font("monospace").FontSize(10.5).Bold().TextColor(pillFg)
 			})
 			ui.Spacer(c).Grow(1)
 			ui.Text(c, h.At.Format("2006-01-02 15:04:05")).Font("monospace").FontSize(11).
 				TextColor(t.TextMuted).SingleLine()
 		})
-		ui.Text(c, h.URL).Font("monospace").FontSize(13).TextColor(t.Text).Wrap().Selectable()
+		headline := h.URL
+		if h.Batch() {
+			headline = h.Digest
+		}
+		ui.Text(c, headline).Font("monospace").FontSize(13).TextColor(t.Text).Wrap().Selectable()
 		meta := historyRowTiming(h)
+		if h.Batch() {
+			// 标题里已经有总耗时与大小，再列一遍只会重复。
+			meta = ""
+		}
 		if h.Proto != "" {
 			meta += " · " + h.Proto
 		}
 		if h.TLS != "" {
 			meta += " · TLS " + h.TLS
 		}
-		ui.Text(c, meta).Font("monospace").FontSize(11).TextColor(t.TextMuted).SingleLine()
+		if meta != "" {
+			ui.Text(c, meta).Font("monospace").FontSize(11).TextColor(t.TextMuted).SingleLine()
+		}
 	})
 }
 
@@ -281,10 +325,27 @@ func (a *app) historyDetailInfo(c *ui.Context, t *ui.Theme, h *result) {
 	ui.Column(c).Gap(8).FillWidth().Children(func() {
 		ui.Text(c, T("请求信息")).FontSize(11.5).Bold().TextColor(t.TextMuted)
 		ui.Column(c).Gap(6).FillWidth().Children(func() {
-			historyInfoRow(c, t, T("请求名称"), name, false)
+			if h.Batch() {
+				// 批量记录没有单一请求：内容类型与绑定来源都不适用，
+				// 汇总句已经作为标题显示，不必再重复一行。
+				historyInfoRow(c, t, T("操作对象"), fmt.Sprintf(T("%d 个请求"), h.Passed+h.Failed), false)
+			} else {
+				historyInfoRow(c, t, T("请求名称"), name, false)
+				historyInfoRow(c, t, T("内容类型"), ctype, true)
+				historyInfoRow(c, t, T("请求来源"), source, false)
+			}
 			historyInfoRow(c, t, T("所属集合"), coll, false)
-			historyInfoRow(c, t, T("内容类型"), ctype, true)
-			historyInfoRow(c, t, T("请求来源"), source, false)
+			// 谁 / 什么时候 / 通过什么方式 / 做了什么：At 已在头部，这里补其余四项。
+			actor := h.Actor
+			if actor == "" {
+				actor = T("未记录来源")
+			}
+			historyInfoRow(c, t, T("操作者"), actor, false)
+			historyInfoRow(c, t, T("方式"), firstNonEmpty(h.Channel, T("未记录")), false)
+			historyInfoRow(c, t, T("操作"), firstNonEmpty(h.Action, T("未记录")), false)
+			if h.Digest != "" && !h.Batch() {
+				historyInfoRow(c, t, T("汇总"), h.Digest, false)
+			}
 		})
 	})
 }
@@ -307,6 +368,9 @@ func historyInfoRow(c *ui.Context, t *ui.Theme, label, value string, mono bool) 
 // written before Assertions existed only have the tally, so they get one note
 // instead of an empty table.
 func (a *app) historyDetailAssertions(c *ui.Context, t *ui.Theme, h *result) {
+	if h.Batch() {
+		return
+	}
 	total := h.Passed + h.Failed
 	if total == 0 {
 		return
@@ -352,9 +416,13 @@ func (a *app) historyDetailBody(c *ui.Context, t *ui.Theme, h *result) {
 	if strings.TrimSpace(body) == "" {
 		return
 	}
+	bodyLabel := T("请求体")
+	if h.Batch() {
+		bodyLabel = T("逐条明细")
+	}
 	ui.Column(c).Gap(8).FillWidth().Children(func() {
 		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("请求体")).FontSize(11.5).Bold().TextColor(t.TextMuted)
+			ui.Text(c, bodyLabel).FontSize(11.5).Bold().TextColor(t.TextMuted)
 			ui.Spacer(c).Grow(1)
 			if h.ContentType != "" && strings.Contains(h.ContentType, "json") {
 				ui.Box(c).Radius(4).Background(t.Surface).Padding(2, 4).Children(func() {
@@ -627,4 +695,15 @@ func (a *app) historyDiffDialog(c *ui.Context) {
 			}
 		})
 	})
+}
+
+// firstNonEmpty returns the first non-empty string; history rows written by
+// older versions have none of the provenance fields.
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
 }

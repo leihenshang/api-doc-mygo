@@ -133,12 +133,14 @@ func (a *app) startRunner(onlyFailed bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.runnerCancel = cancel
 	env := a.currentEnv()
+	started := time.Now()
 	run := func() {
 		defer func() {
 			apply := func() {
 				a.runnerRunning = false
 				a.runnerCancel = nil
 				a.setStatus(fmt.Sprintf(T("Runner 完成：%d 个请求"), len(a.runnerRecords)), false)
+				a.recordRunnerHistory(started)
 			}
 			a.runnerApply(apply)
 		}()
@@ -266,4 +268,26 @@ func extractValue(res *result, rule ExtractRule) (string, bool) {
 		b, _ := json.Marshal(x)
 		return string(b), true
 	}
+}
+
+// recordRunnerHistory folds a finished run into one history row. A run of 50
+// requests is one event with a digest; writing 50 rows would push everything
+// else out of the list.
+func (a *app) recordRunnerHistory(started time.Time) {
+	if len(a.runnerRecords) == 0 {
+		return
+	}
+	rows := make([]*result, 0, len(a.runnerRecords))
+	for _, rec := range a.runnerRecords {
+		rows = append(rows, &result{
+			Method: rec.Method, ReqID: rec.ReqID, ReqName: rec.Name,
+			Status: rec.Status, Duration: rec.Duration,
+			Passed: rec.Passed, Failed: rec.Failed, Err: rec.Err,
+		})
+	}
+	agg := batchResult(rows, T("用户"), T("批量"), started, time.Since(started))
+	if c := a.currentCollection(); c != nil {
+		agg.Root, agg.RootName = c.Dir, c.Name
+	}
+	a.addHistory(agg)
 }

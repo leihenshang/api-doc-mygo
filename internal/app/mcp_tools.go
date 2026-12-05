@@ -211,7 +211,12 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			out := make([]map[string]any, 0, n)
 			for _, h := range a.history[len(a.history)-n:] {
-				out = append(out, map[string]any{"method": h.Method, "url": h.URL, "status": h.Status, "at": h.At})
+				out = append(out, map[string]any{
+					"method": h.Method, "url": h.URL, "status": h.Status, "at": h.At,
+					"actor": h.Actor, "channel": h.Channel, "action": h.Action,
+					"digest": h.Digest, "passed": h.Passed, "failed": h.Failed,
+					"batch": h.Batch(),
+				})
 			}
 			return mcpJSON(out)
 		}),
@@ -221,7 +226,12 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 				return "", errors.New(T("历史条目不存在"))
 			}
 			h := a.history[i]
-			return mcpJSON(map[string]any{"method": h.Method, "url": h.URL, "status": h.Status, "body": h.Body, "at": h.At})
+			return mcpJSON(map[string]any{
+				"method": h.Method, "url": h.URL, "status": h.Status, "body": h.Body, "at": h.At,
+				"actor": h.Actor, "channel": h.Channel, "action": h.Action, "digest": h.Digest,
+				"passed": h.Passed, "failed": h.Failed, "batch": h.Batch(),
+				"error": errorText(h.Err),
+			})
 		}),
 		read("list_cookies", "列出 Cookie Jar", "read", mcpSchema(map[string]any{}), func(map[string]any) (string, error) {
 			if a.cookies == nil {
@@ -658,7 +668,15 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			return mcpJSON(a.mcpSend(c, r))
+			summary, res := a.mcpSend(c, r)
+			// 单发也进历史：Agent 做的事要和手动发送一样留痕。
+			if res != nil {
+				res.Root, res.RootName = c.Dir, c.Name
+				res.ReqID, res.ReqName = r.ID, r.Name
+				a.stampHistory(res, T("MCP 客户端"), "MCP", T("发送请求"))
+				a.addHistory(res)
+			}
+			return mcpJSON(summary)
 		}),
 		write("run_collection", "顺序执行集合请求", "send", mcpSchema(map[string]any{"collection": collection, "folder": mcpProp("string", "只跑分组")}), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
@@ -669,12 +687,25 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 				return "", err
 			}
 			folder := strings.Trim(mcpArgString(args, "folder"), "/")
+			started := time.Now()
 			out := make([]map[string]any, 0)
+			var ran []*result
 			for _, r := range allRequests(c) {
 				if folder != "" && strings.Trim(r.Folder, "/") != folder {
 					continue
 				}
-				out = append(out, a.mcpSend(c, r))
+				summary, res := a.mcpSend(c, r)
+				out = append(out, summary)
+				if res != nil {
+					res.ReqName = r.Name
+					ran = append(ran, res)
+				}
+			}
+			// 批量只记一条汇总：50 个请求不该把历史冲成 50 行。
+			if len(ran) > 0 {
+				agg := batchResult(ran, T("MCP 客户端"), "MCP", started, time.Since(started))
+				agg.Root, agg.RootName = c.Dir, c.Name
+				a.addHistory(agg)
 			}
 			return mcpJSON(out)
 		}),
@@ -693,9 +724,9 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 	return tools
 }
 
-func (a *app) mcpSend(c *collection, r *Request) map[string]any {
+func (a *app) mcpSend(c *collection, r *Request) (map[string]any, *result) {
 	if r.Kind == "sse" || r.Kind == "websocket" {
-		return a.mcpStream(c, r)
+		return a.mcpStream(c, r), nil
 	}
 	if r.Kind == "grpc" {
 		res := a.sendGRPC(context.Background(), r.Clone(), c.Envs[a.envNames[c.Name]])
@@ -711,7 +742,7 @@ func (a *app) mcpSend(c *collection, r *Request) map[string]any {
 		if res.Err != nil {
 			out["error"] = res.Err.Error()
 		}
-		return out
+		return out, res
 	}
 	env := c.Envs[a.envNames[c.Name]]
 	clone := r.Clone()
@@ -733,7 +764,7 @@ func (a *app) mcpSend(c *collection, r *Request) map[string]any {
 	} else {
 		out["body"] = res.Body
 	}
-	return out
+	return out, res
 }
 
 // mcpStream mirrors the UI stream path but caps MCP output at 50 events or
@@ -790,4 +821,12 @@ func decodeImageArg(raw string) ([]byte, error) {
 		return nil, errors.New(T("图片数据为空"))
 	}
 	return data, nil
+}
+
+// errorText renders an error for JSON output without a nil interface surprise.
+func errorText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }
