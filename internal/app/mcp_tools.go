@@ -645,6 +645,11 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			return mcpJSON(map[string]any{"emptied": true})
 		}),
 		write("send_request", "发送单个请求并返回响应摘要", "send", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
+			// 发请求会打到外部、还会写历史：写入关闭时必须同样被挡住，
+			// 否则关掉「集合写入」的 MCP 依旧能 POST 到任意地址。
+			if err := a.requireWritable(); err != nil {
+				return "", err
+			}
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
@@ -656,6 +661,9 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			return mcpJSON(a.mcpSend(c, r))
 		}),
 		write("run_collection", "顺序执行集合请求", "send", mcpSchema(map[string]any{"collection": collection, "folder": mcpProp("string", "只跑分组")}), func(args map[string]any) (string, error) {
+			if err := a.requireWritable(); err != nil {
+				return "", err
+			}
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err

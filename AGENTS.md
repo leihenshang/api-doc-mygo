@@ -229,6 +229,12 @@ bash scripts/build-windows.sh --arch arm64
     前缀会变成可访问名的一部分，而且框架的 Radio 标记是实心圆点，比勾选重得多。
     新增图标放 `internal/iconbutton/icons.go`（24×24、stroke 1.8、round 端点），再在 `app/icons.go` 起别名。
 
+27. **加 MCP 工具必须过契约测试**（`internal/app/mcp_tools_contract_test.go`）：名字小写+下划线、
+    有描述、分组在 read/write/send 内且 `Write` 与分组一致、schema 是 object 且 required ⊆ properties、
+    空参数不 panic 且成功时返回 JSON（`export_markdown` 除外）。**有副作用的工具（含 send_request /
+    run_collection）必须调 `requireWritable()`** —— 少了这一步，关掉「集合写入」的 MCP 仍能发请求。
+    新增工具同时要改 `mcpToolCount` 与面板文案，计数由测试守着。
+
 ## 集合目录格式（外部契约，改动要同步文档）
 
 ```text
