@@ -100,25 +100,23 @@ bash scripts/build-windows.sh --arch arm64
 按域分组；完整的命名、拆分阈值与依赖方向见 [`doc/代码结构规范.md`](doc/代码结构规范.md)。
 加文件前先在这里找到它的域，找不到就是新域，先登记再写。
 
-| 域 | 文件 | 职责 |
+| 域 | 文件（相对 `internal/app/`，另有注明除外） | 职责 |
 |---|---|---|
-| 入口与外壳 | `main.go`、`app.go`、`app_tabs.go`、`app_topbar.go`、`app_files.go`、`app_palette.go`、`app_actions.go` | 参数与窗口、`app` 状态、根视图、页签栏、合并顶栏、命令面板、保存与发送动作 |
-| 模型与集合 | `model.go`、`collection.go`、`collection_request.go`、`collection_folder.go`、`collection_trash.go`、`environment.go`、`globals.go`、`lifecycle.go`、`drafts.go`、`history.go`、`undo.go`、`find.go` | 请求/文档/集合模型；集合 YAML 读写（**落盘唯一入口**）、请求与分组的增删改、回收站 |
-| 请求与发送 | `client.go`、`client_send.go`、`client_assert.go`、`httpclient.go`、`grpc_client.go`、`stream_client.go`、`cookies.go`、`url.go`、`urlsync.go`、`urlhighlight.go`、`runner.go`、`format.go`、`images.go`、`fieldmap.go` | `{{var}}` 替换、HTTP/gRPC/SSE 发送、认证与断言、URL 处理与高亮、批量运行、格式化、字段字典 |
-| 文档与导出 | `docs.go`、`doc_assets.go`、`docgen.go`、`respdoc.go`、`respdoc_view.go`、`mdeditor.go`、`markdown_html.go`、`pdf.go`、`export.go`、`export_scope.go`、`importexport.go`、`import_extra.go`、`share.go` | Markdown 文档与资源、接口文档生成、响应字段、富文本编辑器、HTML/PDF 导出、导入导出、只读分享 |
-| 同步 | `sync_binding.go`、`sync_engine.go`、`sync_payload.go`、`sync_payload_apply.go`、`sync_payload_find.go`、`sync_conflict.go`、`sync_index.go`、`watch.go`、`view_sync.go` | 多源绑定、拉取/推送、负载落地、冲突副本、索引缓存、外部改动监听、同步面板 |
-| MCP | `mcp_server.go`、`mcp_tools.go`、`mcp_tools_args.go`、`view_mcp.go` | 服务开关与鉴权、工具注册、参数解析、MCP 设置页 |
-| 视图 | `view_tree*.go`、`view_request*.go`、`view_response.go`、`view_overview.go`、`view_mock.go`、`view_runner.go`、`view_transfer.go`、`view_trash.go`、`view_welcome.go`、`view_codegen.go`、`view_cookies.go`、`view_fieldmap.go`、`view_grpc.go`、`view_stream.go`、`view_share.go` | 每个文件只画一块；容器在 `view_x.go`，子块在 `view_x_子域.go` |
-| 弹窗 | `dialogs.go`、`dialogs_settings.go`、`dialogs_settings_panes.go`、`dialogs_env.go`、`dialogs_history.go`、`dialogs_palette.go`、`dialogs_collection.go` | 一个弹窗族一个文件；`dialogs.go` 只留通用外壳与分发 |
-| 平台与外观 | `icons.go`、`native_experiment.go`、`i18n.go`、`locale_en.go`、`ui_metrics.go`、`ui_controls.go`、`ui_stepper.go`、`ui_states.go` | 图标、托盘与窗口图标、中英文案、控件高度/圆角常量、单行输入框 helper（`singleLineInput`）、数字步进器（`numberStepper`）、共享 UI 状态 |
-| 设置与记忆 | `settings.go`、`session.go`、`root_state.go` | 设置读写、上次集合/根/环境/缩放、根状态 |
-| 示例与工具 | `mock.go`、`examples.go`、`codegen.go`、`update.go` | 内置示例集合与本地 Mock、示例数据、代码生成、更新检查 |
+| 入口 | 根 `main.go` | 只调用 `internal/app.Main` |
+| 应用外壳 | `app.go`、`app_tabs.go`、`app_topbar.go`、`app_files.go`、`app_palette.go`、`app_actions.go` | 参数与窗口、`app` 状态、根视图、页签栏、顶栏、命令面板、保存与发送动作 |
+| 模型与集合 | `internal/model/*.go`、`model_aliases.go`、`internal/store/collection*.go`、`internal/store/docs.go`、`internal/store/import*.go`、`lifecycle.go`、`drafts.go`、`history.go`、`undo.go`、`find.go` | 请求/文档/集合模型；集合 YAML 读写、请求与分组增删改、回收站 |
+| 请求与发送 | `internal/send/client*.go`、`internal/send/httpclient.go`、`internal/send/stream_client.go`、`internal/send/cookies.go`、`internal/send/url.go`、`grpc_client.go`、`urlsync.go`、`urlhighlight.go`、`runner.go`、`format.go`、`images.go`、`fieldmap.go` | 变量替换、HTTP/gRPC/SSE 发送、认证与断言、URL、批量运行、格式化 |
+| 文档与导出 | `internal/store/docs.go`、`internal/store/examples.go`、`internal/store/import*.go`、`doc_assets.go`、`docgen.go`、`respdoc.go`、`respdoc_view.go`、`mdeditor.go`、`markdown_html.go`、`pdf.go`、`export.go`、`export_scope.go`、`share.go` | 文档、接口文档、响应字段、编辑器、HTML/PDF、导入导出 |
+| 同步 | `sync_binding.go`、`sync_engine.go`、`sync_payload*.go`、`sync_conflict.go`、`sync_index.go`、`watch.go`、`view_sync.go` | 多源绑定、拉取/推送、冲突、索引、外部监听、同步面板 |
+| MCP | `mcp_server.go`、`mcp_tools.go`、`mcp_tools_args.go`、`view_mcp.go` | 服务开关、鉴权、工具注册、MCP 面板 |
+| 视图 | `view_tree*.go`、`view_request*.go`、`view_response.go`、`view_overview.go`、`view_mock.go`、`view_runner.go`、`view_transfer.go`、`view_trash.go`、`view_welcome.go`、`view_codegen.go`、`view_cookies.go`、`view_fieldmap.go`、`view_grpc.go`、`view_stream.go`、`view_share.go` | 每个文件只画一块 |
+| 弹窗 | `dialogs.go`、`dialogs_settings.go`、`dialogs_settings_panes.go`、`dialogs_env.go`、`dialogs_history.go`、`dialogs_palette.go`、`dialogs_collection.go` | 一个弹窗族一个文件 |
+| 平台与外观 | `icons.go`、`native_experiment.go`、`ui_metrics.go`、`ui_controls.go`、`ui_stepper.go`、`ui_states.go`；`internal/i18n/*` | 图标、托盘、控件常量、共享状态、中英文案 |
+| 设置与记忆 | `settings.go`、`session.go`、`root_state.go` | 设置读写、上次集合/根/环境/缩放 |
+| 示例与工具 | `mock.go`、`examples.go`、`codegen.go`、`update.go` | 内置示例、Mock、代码生成、更新检查 |
 
-数据流：`main` → `app`（唯一状态容器）→ 各 `view_*` 绘制；`collection_*` 只负责磁盘 ↔ 模型；
-`client.go` 只负责请求与断言。UI 状态仍留在单包 `main`；**只有无 UI 状态的纯工具**才放
-`internal/`（`mermaid`、`jsonview`、`fields`、`iconbutton`、`explorer`、`scripts`、`xmlview`、
-`settings`、`syncing`、`syncindex`、`jobs`、`mcp`、`secretbox`、`grpcx`），
-`internal/` 不能反向 import `main`（由 `structure_test.go` 守住）。
+数据流：根 `main` → `internal/app.Main` → `app` → `view_*`；`internal/store` 负责磁盘 ↔ 模型，`internal/send` 负责网络；
+`internal/model`、`internal/store`、`internal/send`、`internal/i18n` 不依赖 app；`internal/*` 不能反向 import 根包（`structure_test.go` 守住）。
 
 ## 硬规则（违反会 panic、丢数据或返工）
 
@@ -132,7 +130,7 @@ bash scripts/build-windows.sh --arch arm64
 4. **树键必须唯一**：统一走 `collectionKey(col)` / `folderKey(col, f)`（键里已带集合根目录），
    新增树节点不要手写 `"col:"+name` 或 `"folder:"+path`；`a.treeOpen` 的键必须与行键一致，
    否则折叠状态会串到同名分组。
-5. **落盘格式只有一个真源**：`collection.go` 的 `requestFile`（`http` / `body.fields` / `auth` /
+5. **落盘格式只有一个真源**：`internal/store/collection.go` 的 `requestFile`（`http` / `body.fields` / `auth` /
    `vars.pre` / `script` / `assert` / `docs` / `settings`）与 `docs.go` 的 frontmatter
    （固定 `uid` / `name` / `seq`）。**改字段必须同时改读与写**，并补 round-trip 测试。
 6. **文档保存前先同步当前模式**：`Md.currentSource()`（源码模式取 buffer、富文本脏时取
@@ -191,6 +189,12 @@ bash scripts/build-windows.sh --arch arm64
       请求概要行 `softField`、多行 `ui.TextArea`、URL 高亮编辑器（其 a11y bounds 是内部文本区）。
     - 门禁：`CTRLUI_GEOM_ENFORCE=1 go test . -run '^TestControlHeights$'` —— 查高度、同行基线、
       **文字墨迹是否居中**（只测高度抓不到"高度对但文字贴顶"的写法）。
+
+22. **`T()` 不只出现在 UI 层**：`internal/store`、`internal/send`、`internal/model` 也调 `T()/Tf()` 产生
+    面向用户的错误文案。加新文案必须同时补 `internal/i18n/locale_en.go`，否则英文用户会看到中文兜底。
+    两个 i18n 门禁（`TestNoMissingEnglishEntries` / `TestEnglishTableHasNoStaleKeys`）**扫全模块**，
+    不是只扫 `internal/app`：曾经只 glob `../app/*.go`，把 store/send/model 的 1368 个 key 当成不存在、
+    又把 95 个在用 key 误判成 stale。改这两个测试时别把范围缩回去。
 
 ## 集合目录格式（外部契约，改动要同步文档）
 

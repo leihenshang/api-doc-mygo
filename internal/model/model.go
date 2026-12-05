@@ -1,0 +1,162 @@
+// Package model holds the domain values shared by storage and UI. It has no
+// UI state and never imports the app package.
+package model
+
+import (
+	"time"
+
+	"api-doc-mygo/internal/fields"
+)
+
+// KV is one enabled row of a query-string, header or variable table.
+type KV struct {
+	UID         string `yaml:"uid,omitempty"`
+	Name        string `yaml:"name"`
+	Value       string `yaml:"value"`
+	Description string `yaml:"description,omitempty"`
+	Enabled     bool   `yaml:"enabled"`
+	Type        string `yaml:"type,omitempty"`
+	Secret      bool   `yaml:"secret,omitempty"`
+}
+
+// Field is the field-table row shared with internal/fields.
+type Field = fields.Field
+
+// Assertion is a check evaluated after a response arrives.
+type Assertion struct {
+	Name string `yaml:"name"`
+	Expr string `yaml:"expr"`
+}
+
+// ExtractRule pulls a value out of a response into a runner variable.
+type ExtractRule struct {
+	Name     string `yaml:"name" json:"name"`
+	JSONPath string `yaml:"json,omitempty" json:"json,omitempty"`
+	Header   string `yaml:"header,omitempty" json:"header,omitempty"`
+	Status   bool   `yaml:"status,omitempty" json:"status,omitempty"`
+}
+
+// AuthDefaults is the collection-level auth copied into requests. It is
+// runtime-only: requests with auth: inherit apply it without rewriting YAML.
+type AuthDefaults struct {
+	Type  string
+	User  string
+	Pass  string
+	Token string
+	Key   string
+	Value string
+	In    string
+}
+
+// MockRule is a request-level Mock stub read from the request YAML's `mock:`
+// block. Presence of the block enables the rule.
+type MockRule struct {
+	Status  int    `yaml:"status" json:"status"`
+	DelayMs int    `yaml:"delayMs" json:"delayMs"`
+	Body    string `yaml:"body" json:"body"`
+	Headers []KV   `yaml:"headers" json:"headers,omitempty"`
+}
+
+// GRPCTLS mirrors settings for a gRPC request.
+type GRPCTLS struct {
+	Mode               string
+	CA                 string
+	Cert               string
+	Key                string
+	InsecureSkipVerify bool
+}
+
+// GRPCConfig is the request-level gRPC definition.
+type GRPCConfig struct {
+	Target   string
+	Service  string
+	Method   string
+	Proto    string
+	Imports  []string
+	Metadata []KV
+	Message  string
+	Stream   string // unary | server
+	Compress string
+	TLS      *GRPCTLS
+}
+
+// MDDoc is a Markdown document inside a collection.
+type MDDoc struct {
+	ID       string
+	Name     string
+	Folder   string
+	Path     string
+	Content  string
+	Seq      int
+	DiskHash string
+	ReadOnly bool
+}
+
+// DisplayName returns the name used in tabs and the tree.
+func (d *MDDoc) DisplayName() string { return d.Name }
+
+// Environment is one named set of {{variables}}.
+type Environment struct {
+	Name       string
+	UID        string
+	Vars       []KV
+	Secrets    map[string]string
+	SecretsErr string
+	Extra      map[string]any
+}
+
+// Value resolves one variable, preferring sealed secret values.
+func (e *Environment) Value(name string) (string, bool) {
+	for _, v := range e.Vars {
+		if v.Enabled && v.Name == name {
+			if v.Secret {
+				if secret, ok := e.Secrets[name]; ok {
+					return secret, true
+				}
+			}
+			return v.Value, true
+		}
+	}
+	return "", false
+}
+
+// Set updates or appends one variable.
+func (e *Environment) Set(name, value string) {
+	for i := range e.Vars {
+		if e.Vars[i].Name == name {
+			if e.Vars[i].Secret {
+				if e.Secrets == nil {
+					e.Secrets = map[string]string{}
+				}
+				e.Secrets[name] = value
+			} else {
+				e.Vars[i].Value = value
+			}
+			e.Vars[i].Enabled = true
+			return
+		}
+	}
+	e.Vars = append(e.Vars, KV{Name: name, Value: value, Enabled: true})
+}
+
+// Remove deletes one variable and its sealed value.
+func (e *Environment) Remove(name string) {
+	for i, v := range e.Vars {
+		if v.Name == name {
+			delete(e.Secrets, name)
+			e.Vars = append(e.Vars[:i], e.Vars[i+1:]...)
+			return
+		}
+	}
+}
+
+// ResponseExample is one saved response under examples/<request>/.
+type ResponseExample struct {
+	Name        string    `json:"name"`
+	Status      int       `json:"status"`
+	StatusText  string    `json:"statusText,omitempty"`
+	ContentType string    `json:"contentType,omitempty"`
+	Headers     []KV      `json:"headers,omitempty"`
+	Body        string    `json:"body"`
+	SavedAt     time.Time `json:"savedAt"`
+}

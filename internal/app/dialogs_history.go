@@ -1,0 +1,476 @@
+package app
+
+// 请求历史弹窗：左列按日分组的记录，右列选中记录的详情。
+//
+// 两栏结构需要更宽的弹窗，所以这里用 historyModal 而不是共享的 appModal
+// （720 宽会把详情挤到换行，见 06-请求历史 规格 §0 第 1 行）。
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"api-doc-mygo/internal/iconbutton"
+)
+
+// historyModal 是历史弹窗专用外壳：比共享的 appModal 宽 240 DIP。
+// 高度上限的推导与 appModal 一致，不要改成百分比——见 appModal 的注释。
+func historyModal(c *ui.Context, open *bool, body func()) {
+	_, h := c.Size()
+	ui.Modal(c, open, func() {
+		col := ui.Column(c).Gap(0)
+		if h > 0 {
+			col = col.MaxHeight(h * 0.88)
+		} else {
+			col = col.MaxHeightPercent(88)
+		}
+		col.Children(body)
+	}).Width(960)
+}
+
+func (a *app) historyDialog(c *ui.Context) {
+	historyModal(c, &a.historyOpen, func() {
+		t := c.Theme()
+		rows := a.historyMatches(a.historyFilter)
+		if a.historySelected >= len(rows) {
+			a.historySelected = max(0, len(rows)-1)
+		}
+		if a.historySelected < 0 {
+			a.historySelected = 0
+		}
+
+		a.historyHeader(c, t, len(rows))
+		a.historyFilters(c, t)
+
+		winW, winH := c.Size()
+		bodyH := float32(0)
+		if winH > 0 {
+			// 标题栏 56 + 筛选栏 54 + 弹窗上下留一点呼吸。
+			bodyH = winH*0.88 - 122
+			if bodyH < 200 {
+				bodyH = 200
+			}
+		}
+		_ = winW
+
+		body := ui.Row(c).Grow(1).MinHeight(0)
+		if bodyH > 0 {
+			body = body.Height(bodyH)
+		}
+		body.Children(func() {
+			a.historyList(c, t, rows, bodyH)
+			ui.Box(c).Width(1).FillHeight().Background(t.Border)
+			a.historyDetail(c, t, rows)
+		})
+	})
+}
+
+// historyHeader is the 56-high title bar: title, count pill, clear, close.
+// The count replaced the old "共 N 条…" explainer line, which spent a whole
+// row on implementation details (JSONL, 300-row cap) nobody acted on.
+func (a *app) historyHeader(c *ui.Context, t *ui.Theme, n int) {
+	ui.Row(c).Height(56).FillWidth().Padding(0, 16).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, T("请求历史")).Bold().FontSize(16)
+		ui.Box(c).Radius(100).Background(t.Surface).Padding(4, 8).Children(func() {
+			ui.Text(c, fmt.Sprintf(T("%d 条"), n)).FontSize(11).TextColor(t.TextMuted)
+		})
+		ui.Spacer(c).Grow(1)
+		if ui.Button(c, T("清空历史")).Label(T("清空请求历史")).TextColor(t.Danger).Clicked() {
+			a.clearHistory()
+		}
+		if iconbutton.Button(c, iconClose, T("关闭")).Width(30).Height(30).Clicked() {
+			a.historyOpen = false
+		}
+	})
+}
+
+// historyFilters is the 54-high filter row: text search plus the collection
+// scope dropdown. It replaces the old checkbox ("显示全部根"), which could only
+// answer "all or current" and forced the common question — "what did I send from
+// the other collection?" — into a toggle.
+func (a *app) historyFilters(c *ui.Context, t *ui.Theme) {
+	scopes := a.historyScopes()
+	labels := historyScopeLabels(scopes)
+	cur := labels[0]
+	for i, sc := range scopes {
+		if sc.Root == a.historyRootFilter {
+			cur = labels[i]
+			break
+		}
+	}
+	ui.Row(c).Height(54).FillWidth().Padding(0, 12).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Grow(1).Height(appControlHeight).Border(1, t.Border).Radius(appControlRadius).
+			Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, iconSearch).FontSize(12).TextColor(t.TextMuted)
+			in := ui.TextInput(c, &a.historyFilter).
+				Border(0, ui.Color{}).Background(ui.Transparent).FontSize(12).
+				Placeholder(T("过滤 URL / 方法 / 状态码")).Label(T("历史过滤"))
+			in.Grow(1).MinWidth(0)
+		})
+		sel := ui.Select(c, &cur, labels).Width(164).Height(appControlHeight).Label(T("集合范围"))
+		if sel.Changed() {
+			for i, lbl := range labels {
+				if lbl == cur {
+					a.historyRootFilter = scopes[i].Root
+					break
+				}
+			}
+			a.historySelected = 0
+		}
+	})
+}
+
+// historyScopeLabels makes each dropdown label unique. Two collections can share
+// a display name while living in different folders, and a Select keyed by string
+// would collapse them into one entry.
+func historyScopeLabels(scopes []historyScope) []string {
+	labels := make([]string, len(scopes))
+	seen := map[string]int{}
+	for i, sc := range scopes {
+		lbl := sc.Name
+		if n := seen[sc.Name]; n > 0 {
+			lbl = fmt.Sprintf("%s (%d)", sc.Name, n+1)
+		}
+		seen[sc.Name]++
+		labels[i] = lbl
+	}
+	return labels
+}
+
+// historyList draws the left column: day headers plus one 72-high row per entry.
+func (a *app) historyList(c *ui.Context, t *ui.Theme, rows []*result, bodyH float32) {
+	scroll := ui.Scroll(c).Width(392).MinHeight(120).Background(t.Surface).AlignItems(ui.Start)
+	if bodyH > 0 {
+		scroll = scroll.Height(bodyH)
+	} else {
+		scroll = scroll.MaxHeight(360)
+	}
+	scroll.Children(func() {
+		if len(rows) == 0 {
+			ui.Text(c, T("没有匹配的记录")).FontSize(12).TextColor(t.TextMuted).Padding(32, 16)
+			return
+		}
+		lastDay := ""
+		for i, h := range rows {
+			i, h := i, h
+			if day := historyDayLabel(h.At); day != lastDay {
+				lastDay = day
+				ui.Row(c).Height(34).FillWidth().Padding(0, 12).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, day).FontSize(11).TextColor(t.TextMuted)
+				})
+			}
+			selected := i == a.historySelected
+			row := ui.ButtonBase(c).Label(fmt.Sprintf(T("历史记录 %d"), i+1)).
+				FillWidth().Height(72).Padding(12).Radius(0)
+			if selected {
+				row = row.Background(t.Accent.Alpha(0.16))
+			}
+			row.Children(func() {
+				ui.Column(c).FillWidth().Gap(4).Children(func() {
+					// 主行：方法徽标 + 路径 + 状态码
+					ui.Row(c).Height(18).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+						bg, fg := historyMethodColors(h.Method, selected, t)
+						ui.Box(c).Width(40).Height(18).Radius(4).Background(bg).Children(func() {
+							ui.Text(c, historyMethodShort(h.Method)).FontSize(10).Bold().
+								TextColor(fg).Font("monospace").SingleLine()
+						})
+						ui.Text(c, historyPath(h.URL)).Font("monospace").FontSize(12.5).
+							TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()
+						ui.Text(c, fmt.Sprint(h.Status)).Font("monospace").FontSize(11).Bold().
+							TextColor(statusColor(h.Status, h.Err != nil, t.Danger, t.Success, t.TextMuted))
+					})
+					// 次行：集合 · 时间 / 耗时 · 大小
+					ui.Row(c).Height(18).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, historyRowMeta(h)).FontSize(11).TextColor(t.TextMuted).
+							Grow(1).MinWidth(0).SingleLine()
+						ui.Text(c, historyRowTiming(h)).Font("monospace").FontSize(11).
+							TextColor(t.TextMuted).SingleLine()
+					})
+				})
+			})
+			if row.Clicked() {
+				a.historySelected = i
+			}
+		}
+	})
+}
+
+// historyDetail draws the right column: status line, URL, meta, then the
+// request info / body / headers sections and a bottom-pinned action row.
+func (a *app) historyDetail(c *ui.Context, t *ui.Theme, rows []*result) {
+	if len(rows) == 0 {
+		ui.Column(c).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, T("暂无记录")).FontSize(13).TextColor(t.TextMuted)
+		})
+		return
+	}
+	h := rows[a.historySelected]
+	ui.Scroll(c).Grow(1).MinWidth(0).MinHeight(0).Children(func() {
+		ui.Column(c).Padding(24).Gap(18).FillWidth().Children(func() {
+			a.historyDetailHead(c, t, h)
+			a.historyDetailInfo(c, t, h)
+			a.historyDetailBody(c, t, h)
+			a.historyDetailHeaders(c, t, h)
+			ui.Spacer(c).Grow(1)
+			a.historyDetailActions(c, t, h)
+		})
+	})
+}
+
+func (a *app) historyDetailHead(c *ui.Context, t *ui.Theme, h *result) {
+	ui.Column(c).Gap(8).FillWidth().Children(func() {
+		ui.Row(c).Height(20).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			bg, fg := historyMethodColors(h.Method, true, t)
+			ui.Box(c).Height(20).Padding(0, 8).Radius(4).Background(bg).Children(func() {
+				ui.Text(c, historyMethodShort(h.Method)).Font("monospace").FontSize(11).Bold().TextColor(fg)
+			})
+			ok := h.Err == nil && h.Status > 0 && h.Status < 400
+			pillBg := t.Success.Alpha(0.12)
+			pillFg := t.Success
+			if !ok {
+				pillBg, pillFg = t.Danger.Alpha(0.12), t.Danger
+			}
+			ui.Box(c).Radius(100).Padding(4, 8).Background(pillBg).Children(func() {
+				ui.Text(c, strings.TrimSpace(fmt.Sprintf("%d %s", h.Status, h.StatusText))).
+					Font("monospace").FontSize(10.5).Bold().TextColor(pillFg)
+			})
+			ui.Spacer(c).Grow(1)
+			ui.Text(c, h.At.Format("2006-01-02 15:04:05")).Font("monospace").FontSize(11).
+				TextColor(t.TextMuted).SingleLine()
+		})
+		ui.Text(c, h.URL).Font("monospace").FontSize(13).TextColor(t.Text).Wrap().Selectable()
+		meta := historyRowTiming(h)
+		if h.Proto != "" {
+			meta += " · " + h.Proto
+		}
+		if h.TLS != "" {
+			meta += " · TLS " + h.TLS
+		}
+		ui.Text(c, meta).Font("monospace").FontSize(11).TextColor(t.TextMuted).SingleLine()
+	})
+}
+
+func (a *app) historyDetailInfo(c *ui.Context, t *ui.Theme, h *result) {
+	name := h.ReqName
+	if name == "" {
+		name = T("临时请求")
+	}
+	coll := h.RootName
+	if coll == "" {
+		coll = "—"
+	}
+	ctype := h.ContentType
+	if ctype == "" {
+		ctype = "—"
+	}
+	source := T("直连发送 · 未绑定已保存的请求")
+	if h.ReqID != "" {
+		source = T("已保存的请求")
+	}
+	ui.Column(c).Gap(8).FillWidth().Children(func() {
+		ui.Text(c, T("请求信息")).FontSize(11.5).Bold().TextColor(t.TextMuted)
+		ui.Column(c).Gap(6).FillWidth().Children(func() {
+			historyInfoRow(c, t, T("请求名称"), name, false)
+			historyInfoRow(c, t, T("所属集合"), coll, false)
+			historyInfoRow(c, t, T("内容类型"), ctype, true)
+			historyInfoRow(c, t, T("请求来源"), source, false)
+		})
+	})
+}
+
+func historyInfoRow(c *ui.Context, t *ui.Theme, label, value string, mono bool) {
+	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, label).FontSize(11.5).TextColor(t.TextMuted).Width(72)
+		// Build the value node once. Creating it before the branch left a second
+		// copy in the tree, so 内容类型 rendered its value twice.
+		if mono {
+			ui.Text(c, value).Font("monospace").FontSize(12).TextColor(t.TextMuted).
+				Grow(1).MinWidth(0).SingleLine()
+		} else {
+			ui.Text(c, value).FontSize(12).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()
+		}
+	})
+}
+
+func (a *app) historyDetailBody(c *ui.Context, t *ui.Theme, h *result) {
+	if h.Err != nil {
+		ui.Column(c).Gap(8).FillWidth().Children(func() {
+			ui.Text(c, T("错误")).FontSize(11.5).Bold().TextColor(t.TextMuted)
+			ui.Box(c).FillWidth().Background(t.Surface).Border(1, t.Border).Radius(8).
+				Padding(12).Children(func() {
+				ui.Text(c, h.Err.Error()).Font("monospace").FontSize(11).TextColor(t.Danger).Selectable()
+			})
+		})
+		return
+	}
+	body := historyPrettyJSON(h.Body)
+	if strings.TrimSpace(body) == "" {
+		return
+	}
+	ui.Column(c).Gap(8).FillWidth().Children(func() {
+		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, T("请求体")).FontSize(11.5).Bold().TextColor(t.TextMuted)
+			ui.Spacer(c).Grow(1)
+			if h.ContentType != "" && strings.Contains(h.ContentType, "json") {
+				ui.Box(c).Radius(4).Background(t.Surface).Padding(2, 4).Children(func() {
+					ui.Text(c, "JSON").Font("monospace").FontSize(9.5).TextColor(t.TextMuted)
+				})
+			}
+		})
+		// 代码块给固定上限：一条 2 MB 的响应不该把详情撑成无限长。
+		ui.Scroll(c).FillWidth().MaxHeight(240).Background(t.Surface).
+			Border(1, t.Border).Radius(8).Padding(12).AlignItems(ui.Start).Children(func() {
+			ui.Text(c, body).Font("monospace").FontSize(11).TextColor(t.TextMuted).Selectable()
+		})
+	})
+}
+
+func (a *app) historyDetailHeaders(c *ui.Context, t *ui.Theme, h *result) {
+	if len(h.Headers) == 0 {
+		return
+	}
+	ui.Column(c).Gap(6).FillWidth().Children(func() {
+		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, T("响应头")).FontSize(11.5).Bold().TextColor(t.TextMuted)
+			ui.Text(c, fmt.Sprint(len(h.Headers))).Font("monospace").FontSize(10.5).TextColor(t.Border)
+		})
+		for _, kv := range h.Headers {
+			kv := kv
+			ui.Row(c).FillWidth().Gap(12).Children(func() {
+				ui.Text(c, kv.Name).Font("monospace").FontSize(11).TextColor(t.TextMuted).Width(104).SingleLine()
+				ui.Text(c, kv.Value).Font("monospace").FontSize(11).TextColor(t.TextMuted).
+					Grow(1).MinWidth(0).SingleLine().Selectable()
+			})
+		}
+	})
+}
+
+func (a *app) historyDetailActions(c *ui.Context, t *ui.Theme, h *result) {
+	ui.Row(c).FillWidth().Height(32).Gap(8).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+		if h.ReqID != "" {
+			if ui.Button(c, T("定位原请求")).Height(32).Label(T("定位原请求")).Clicked() {
+				if !a.locateHistoryRequest(h) {
+					a.setStatus(T("原请求已不存在，可改为从历史新建"), true)
+				}
+			}
+		}
+		if ui.PrimaryButton(c, T("回到请求")).Height(32).Label(T("从历史回到请求")).Clicked() {
+			a.reopenHistory(h)
+		}
+	})
+}
+
+// ---- 展示用的小工具 ----
+
+// historyMethodShort keeps the badge 40 wide: DELETE would overflow it.
+func historyMethodShort(method string) string {
+	m := strings.ToUpper(strings.TrimSpace(method))
+	if m == "DELETE" {
+		return "DEL"
+	}
+	if m == "" {
+		return "GET"
+	}
+	return m
+}
+
+// historyMethodColors returns the badge fill/text. The selected row inverts the
+// GET badge to solid accent, which is what makes the selection read as selected
+// even before the row tint is noticed.
+func historyMethodColors(method string, solid bool, t *ui.Theme) (bg, fg ui.Color) {
+	switch strings.ToUpper(strings.TrimSpace(method)) {
+	case "POST":
+		bg, fg = t.Success.Alpha(0.12), t.Success
+	case "PUT", "PATCH":
+		bg, fg = t.Warning.Alpha(0.14), t.Warning
+	case "DELETE", "DEL":
+		bg, fg = t.Danger.Alpha(0.12), t.Danger
+	default:
+		bg, fg = t.Accent.Alpha(0.12), t.Accent
+	}
+	if solid && strings.EqualFold(strings.TrimSpace(method), "GET") {
+		bg, fg = t.Accent, t.Background
+	}
+	return bg, fg
+}
+
+// historyPath drops scheme and host: the list column is 392 wide and the host is
+// identical for almost every row, so it only pushed the interesting part out.
+func historyPath(raw string) string {
+	if i := strings.Index(raw, "://"); i >= 0 {
+		rest := raw[i+3:]
+		if j := strings.IndexByte(rest, '/'); j >= 0 {
+			return rest[j:]
+		}
+		return "/"
+	}
+	return raw
+}
+
+// historyDayLabel buckets rows by day. Two buckets match the design: today and
+// everything older; showing a date per row would fight the row's second line.
+func historyDayLabel(at time.Time) string {
+	if at.IsZero() {
+		return T("更早")
+	}
+	y, m, d := at.Date()
+	ny, nm, nd := time.Now().Date()
+	if y == ny && m == nm && d == nd {
+		return T("今天")
+	}
+	return T("更早")
+}
+
+// historyRowMeta is the second line's left half: collection and clock time.
+func historyRowMeta(h *result) string {
+	clock := h.At.Format("15:04:05")
+	if historyDayLabel(h.At) != T("今天") && !h.At.IsZero() {
+		clock = h.At.Format("01-02 15:04")
+	}
+	if h.RootName == "" {
+		return clock
+	}
+	return h.RootName + " · " + clock
+}
+
+// historyRowTiming is the second line's right half.
+func historyRowTiming(h *result) string {
+	dur := historyDuration(h.Duration)
+	if h.Err != nil {
+		return dur
+	}
+	return dur + " · " + formatBytes(h.Size)
+}
+
+// historyDuration reads slow calls in seconds: "3.2 s" is easier to size up
+// than "3200 ms".
+func historyDuration(d time.Duration) string {
+	if d >= time.Second {
+		return fmt.Sprintf("%.1f s", d.Seconds())
+	}
+	return fmt.Sprintf("%d ms", d.Milliseconds())
+}
+
+// historyPrettyJSON indents a JSON body once for display. Anything that does not
+// parse is shown verbatim: the body may be XML, form data or a partial payload.
+func historyPrettyJSON(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	if trimmed[0] != '{' && trimmed[0] != '[' {
+		return raw
+	}
+	var buf any
+	if json.Unmarshal([]byte(trimmed), &buf) != nil {
+		return raw
+	}
+	out, err := json.MarshalIndent(buf, "", "  ")
+	if err != nil {
+		return raw
+	}
+	return string(out)
+}

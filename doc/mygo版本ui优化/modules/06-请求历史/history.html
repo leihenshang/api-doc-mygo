@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<!--
+  请求历史 · MyGo 风格可交互原型（视觉基准，禁止直接移植 CSS）
+
+  与 native 的对照（internal/app/dialogs_history.go）：
+    标题栏  ← ui.Row[Text(标题) + 条数徽标 + Spacer + 清空历史 + 关闭]
+    筛选栏  ← singleLineInput(historyFilter) + 集合下拉（原 historyAllRoots 改 historyRootFilter）
+    列表列  ← 按 RootName 分组 + 两行式行（主行 方法/路径/状态，次行 集合·时间 / 耗时·大小）
+    详情列  ← 状态行 + URL + 请求信息 + 请求体 + 响应头 + 操作行
+
+  字段全部来自 model.Result：Method / URL / Status / StatusText / Duration / Size /
+  Root / RootName / ReqID / ReqName / ContentType / Proto / Body / Headers / Err
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>请求历史 · MyGo</title>
+<style>
+:root{
+  --bg:#FFFFFF; --panel:#FAFAFA; --line:#E4E4E7; --line-2:#D4D4D8;
+  --ink:#1C1C1E; --ink-2:#3F3F46; --ink-3:#6B7280; --ink-4:#9CA3AF;
+  --accent:#2563EB; --accent-soft:#EFF6FF; --accent-sel:#DBEAFE;
+  --ok:#16A34A; --ok-soft:#ECFDF5; --warn:#D97706; --warn-soft:#FFFBEB;
+  --danger:#DC2626; --danger-soft:#FEF2F2;
+  --r:10px; --r-sm:6px;
+  --font:"Inter","Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --mono:"JetBrains Mono","SF Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#EEF0F4;font-family:var(--font);color:var(--ink);
+  display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px}
+.win{width:960px;height:720px;background:var(--bg);border-radius:12px;overflow:hidden;
+  display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(20,24,32,.18)}
+
+/* ---- 标题栏 ---- */
+.hdr{flex:none;height:56px;display:flex;align-items:center;gap:8px;padding:0 16px}
+.hdr h1{margin:0;font-size:16px;font-weight:600}
+.count{font-size:11px;font-weight:500;color:var(--ink-3);background:#F4F4F5;
+  border-radius:100px;padding:4px 8px;font-family:var(--mono)}
+.spacer{flex:1}
+.btn{height:30px;padding:0 9px;border:1px solid var(--line);background:var(--bg);
+  border-radius:var(--r-sm);font-size:12px;font-family:var(--font);color:var(--ink-2);
+  cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.btn:hover{background:#F7F7F8;border-color:var(--line-2)}
+.btn.danger{color:var(--danger)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.pri:hover{background:#1D4ED8}
+.iconbtn{width:30px;height:30px;padding:0;border:0;background:transparent;border-radius:var(--r-sm);
+  color:var(--ink-3);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.iconbtn:hover{background:#F4F4F5;color:var(--ink)}
+
+/* ---- 筛选栏 ---- */
+.filters{flex:none;height:54px;display:flex;align-items:center;gap:10px;padding:0 12px}
+.search{flex:1;min-width:0;height:32px;display:flex;align-items:center;gap:6px;padding:0 8px;
+  border:1px solid var(--line);border-radius:var(--r-sm);background:var(--bg)}
+.search:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.search input{flex:1;min-width:0;border:0;outline:0;background:transparent;
+  font-size:12px;font-family:var(--font);color:var(--ink)}
+.search input::placeholder{color:var(--ink-4)}
+
+/* 集合下拉：默认「全部集合」，点开可选具体集合 */
+.scope{position:relative;flex:none}
+.scope-btn{width:164px;height:32px;display:flex;align-items:center;gap:6px;padding:0 8px;
+  border:1px solid var(--line);border-radius:var(--r-sm);background:var(--bg);cursor:pointer;
+  font-size:12px;font-family:var(--font);color:var(--ink-2);text-align:left}
+.scope-btn:hover{border-color:var(--line-2)}
+.scope-btn .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scope-btn .arw{flex:none;color:var(--ink-3);transition:transform .12s}
+.scope.open .arw{transform:rotate(180deg)}
+.menu{position:absolute;top:calc(100% + 4px);left:0;right:0;padding:4px;z-index:30;
+  background:var(--bg);border:1px solid var(--line);border-radius:8px;
+  box-shadow:0 8px 24px rgba(20,24,32,.14);display:none}
+.menu.show{display:block}
+.mi{display:flex;align-items:center;gap:6px;width:100%;height:30px;padding:0 8px;border:0;
+  background:transparent;border-radius:var(--r-sm);font-size:12px;color:var(--ink-2);
+  cursor:pointer;text-align:left;font-family:var(--font)}
+.mi:hover{background:#F4F4F5}
+.mi .tick{width:12px;flex:none;color:var(--accent);visibility:hidden}
+.mi.on .tick{visibility:visible}
+.mi.on{color:var(--accent);font-weight:600}
+.mi .cnt{margin-left:auto;font-size:10.5px;color:var(--ink-4);font-family:var(--mono)}
+
+/* ---- 主体 ---- */
+.body{flex:1;min-height:0;display:flex}
+
+/* 列表列 */
+.list{flex:none;width:392px;background:var(--panel);overflow-y:auto;padding-bottom:8px}
+.list::-webkit-scrollbar{width:8px}
+.list::-webkit-scrollbar-thumb{background:#D8D8DE;border-radius:4px}
+.gh{height:34px;display:flex;align-items:center;padding:0 12px;
+  font-size:11px;font-weight:500;color:var(--ink-4);position:sticky;top:0;
+  background:var(--panel);z-index:2}
+.row{height:72px;padding:12px;display:flex;flex-direction:column;justify-content:center;gap:4px;
+  cursor:pointer;border:0;width:100%;text-align:left;background:transparent;font-family:var(--font)}
+.row:hover{background:#F2F2F4}
+.row.on{background:var(--accent-sel)}
+.row.on:hover{background:var(--accent-sel)}
+.r-top{display:flex;align-items:center;gap:6px;height:18px}
+.m{flex:none;width:40px;height:18px;border-radius:4px;display:flex;align-items:center;
+  justify-content:center;font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.2px}
+.m.get{background:var(--accent-soft);color:var(--accent)}
+.m.post{background:var(--ok-soft);color:var(--ok)}
+.m.put{background:var(--warn-soft);color:var(--warn)}
+.m.del{background:var(--danger-soft);color:var(--danger)}
+.row.on .m.get{background:var(--accent);color:#fff}
+.p{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-family:var(--mono);font-size:12.5px;font-weight:500}
+.st{flex:none;font-family:var(--mono);font-size:11px;font-weight:700}
+.st.ok{color:var(--ok)} .st.err{color:var(--danger)}
+.r-bot{display:flex;align-items:center;gap:6px;height:18px}
+.meta{font-size:11px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stat{margin-left:auto;flex:none;font-family:var(--mono);font-size:11px;color:var(--ink-4)}
+.empty{padding:32px 16px;text-align:center;font-size:12px;color:var(--ink-4)}
+
+/* 分栏线 */
+.divider{flex:none;width:1px;background:var(--line)}
+
+/* 详情列 */
+.detail{flex:1;min-width:0;display:flex;flex-direction:column;padding:24px;gap:18px;overflow:hidden}
+.d-head{display:flex;flex-direction:column;gap:8px}
+.d-status{display:flex;align-items:center;gap:8px;height:20px}
+.d-m{flex:none;height:20px;padding:0 8px;border-radius:4px;display:flex;align-items:center;
+  font-family:var(--mono);font-size:11px;font-weight:700;
+  background:var(--accent);color:#fff}
+.d-code{flex:none;padding:4px 8px;border-radius:100px;font-family:var(--mono);
+  font-size:10.5px;font-weight:700;background:var(--ok-soft);color:var(--ok)}
+.d-code.err{background:var(--danger-soft);color:var(--danger)}
+.d-time{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--ink-4)}
+.d-url{font-family:var(--mono);font-size:13px;font-weight:500;line-height:20px;
+  word-break:break-all;user-select:text}
+.d-meta{font-family:var(--mono);font-size:11px;color:var(--ink-3)}
+
+.sec{display:flex;flex-direction:column;gap:8px;min-height:0}
+.sec-t{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--ink-3)}
+.sec-t .sp{flex:1}
+.tag{font-family:var(--mono);font-size:9.5px;font-weight:500;color:var(--ink-3);
+  background:#F4F4F5;border-radius:4px;padding:2px 4px}
+.tag.n{font-size:10.5px;color:#C4C4CC;background:transparent;padding:0}
+
+/* 请求信息网格 */
+.grid{display:flex;flex-direction:column;gap:6px}
+.gr{display:flex;align-items:baseline;gap:12px}
+.gr .k{flex:none;width:72px;font-size:11.5px;color:var(--ink-4)}
+.gr .v{flex:1;min-width:0;font-size:12px;font-weight:500;color:var(--ink);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gr .v.mono{font-family:var(--mono);font-weight:400;color:var(--ink-2)}
+
+/* 请求体代码块 */
+.code{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;
+  font-family:var(--mono);font-size:11px;line-height:18px;color:var(--ink-2);
+  white-space:pre;overflow:auto;user-select:text}
+.code::-webkit-scrollbar{height:8px}
+.code::-webkit-scrollbar-thumb{background:#D8D8DE;border-radius:4px}
+.code .k{color:var(--accent)}
+.code .s{color:#0F766E}
+.code .n{color:var(--warn)}
+
+/* 响应头 */
+.hl{display:flex;flex-direction:column;gap:6px}
+.hr{display:flex;gap:12px}
+.hr .k{flex:none;width:104px;font-family:var(--mono);font-size:11px;color:var(--ink-4);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hr .v{flex:1;min-width:0;font-family:var(--mono);font-size:11px;color:var(--ink-2);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:text}
+
+.d-spacer{flex:1;min-height:0}
+.d-actions{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:8px;height:32px}
+.d-actions .btn{height:32px}
+
+/* 空态 */
+.d-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.d-empty .t{font-size:13px;color:var(--ink-3)}
+.d-empty .s{font-size:11.5px;color:var(--ink-4)}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:32px;transform:translateX(-50%) translateY(12px);
+  background:#1C1C1E;color:#fff;font-size:12px;padding:8px 14px;border-radius:6px;
+  opacity:0;pointer-events:none;transition:.18s}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="win">
+
+  <div class="hdr">
+    <h1>请求历史</h1>
+    <span class="count" id="count">0 条</span>
+    <span class="spacer"></span>
+    <button class="btn danger" id="clearBtn">清空历史</button>
+    <button class="iconbtn" id="closeBtn" title="关闭" aria-label="关闭">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+
+  <div class="filters">
+    <div class="search">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF"
+        stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5" stroke-linecap="round"/></svg>
+      <input id="q" placeholder="过滤 URL / 方法 / 状态码" aria-label="过滤请求历史">
+    </div>
+    <div class="scope" id="scope">
+      <button class="scope-btn" id="scopeBtn" aria-haspopup="listbox" aria-expanded="false">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#6B7280"
+          stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9.5h18"/></svg>
+        <span class="nm" id="scopeName">全部集合</span>
+        <svg class="arw" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="menu" id="scopeMenu" role="listbox"></div>
+    </div>
+  </div>
+
+  <div class="body">
+    <div class="list" id="list"></div>
+    <div class="divider"></div>
+    <div class="detail" id="detail"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// 数据：与 design 一致，字段名对应 model.Result
+var rows = [
+  {m:"GET", url:"http://127.0.0.1:2027/echo?&from=hl&source=mygo", status:0, statusText:"OK",
+   dur:"0 ms", size:"212 B", coll:"示例集合", root:"内置示例",
+   at:"2026-12-04 23:16:08", day:"今天", time:"23:16:08", kind:"ok", reqName:"", reqID:"",
+   ctype:"application/json; charset=utf-8", proto:"HTTP/1.1",
+   body:"{\n  \"body\": \"\",\n  \"method\": \"GET\",\n  \"mock\": true,\n  \"query\": \"&from=hl&source=mygo\"\n}",
+   headers:[["Content-Length","212"],["Content-Type","application/json; charset=utf-8"],
+            ["Date","Fri, 04 Dec 2026 15:16:08 GMT"],["X-Mock","mygo"]]},
+  {m:"POST", url:"http://127.0.0.1:3010/api/v1/ipam/allocate", status:0, statusText:"Created",
+   dur:"128 ms", size:"1.2 KB", coll:"clxone-ipam", root:"/home/zq-deepin/my-project/ipam",
+   at:"2026-12-04 22:41:03", day:"今天", time:"22:41:03", kind:"ok", reqName:"上级分配 · 列表查询",
+   reqID:"req-8f21", ctype:"application/json; charset=utf-8", proto:"HTTP/1.1",
+   body:"{\n  \"segmentId\": 12,\n  \"count\": 8,\n  \"mode\": \"auto\"\n}",
+   headers:[["Content-Length","1180"],["Content-Type","application/json"],["X-Request-Id","8f21c4"]]},
+  {m:"GET", url:"http://127.0.0.1:2027/echo?ping=1", status:0, statusText:"OK",
+   dur:"0 ms", size:"98 B", coll:"示例集合", root:"内置示例",
+   at:"2026-12-04 21:30:17", day:"今天", time:"21:30:17", kind:"ok", reqName:"", reqID:"",
+   ctype:"application/json; charset=utf-8", proto:"HTTP/1.1",
+   body:"{\n  \"ping\": \"1\"\n}",
+   headers:[["Content-Length","98"],["Content-Type","application/json"]]},
+  {m:"DEL", url:"http://127.0.0.1:3010/api/v1/ipam/allocations/47", status:0, statusText:"No Content",
+   dur:"64 ms", size:"0 B", coll:"clxone-ipam", root:"/home/zq-deepin/my-project/ipam",
+   at:"2026-12-04 20:12:55", day:"更早", time:"20:12:55", kind:"ok", reqName:"删除分配",
+   reqID:"req-4a07", ctype:"", proto:"HTTP/1.1",
+   body:"", headers:[["Date","Fri, 04 Dec 2026 12:12:55 GMT"]]},
+  {m:"PUT", url:"http://127.0.0.1:3010/api/v1/ipam/segments/12", status:0, statusText:"OK",
+   dur:"311 ms", size:"2.4 KB", coll:"clxone-ipam", root:"/home/zq-deepin/my-project/ipam",
+   at:"2026-12-03 18:02:41", day:"更早", time:"昨天 18:02", kind:"ok", reqName:"更新地址段",
+   reqID:"req-2b93", ctype:"application/json; charset=utf-8", proto:"HTTP/1.1",
+   body:"{\n  \"name\": \"办公网段\",\n  \"vlan\": 120\n}",
+   headers:[["Content-Length","2458"],["Content-Type","application/json"]]},
+  {m:"GET", url:"http://127.0.0.1:2027/echo?slow=1", status:0, statusText:"Gateway Timeout",
+   dur:"3.2 s", size:"0 B", coll:"示例集合", root:"内置示例",
+   at:"2026-12-03 16:44:02", day:"更早", time:"昨天 16:44", kind:"err", reqName:"", reqID:"",
+   ctype:"text/plain", proto:"HTTP/1.1", err:"upstream timeout after 3s",
+   body:"", headers:[["Content-Type","text/plain"]]},
+  {m:"GET", url:"http://127.0.0.1:2027/healthz", status:0, statusText:"OK",
+   dur:"4 ms", size:"12 B", coll:"示例集合", root:"内置示例",
+   at:"2026-12-02 09:20:31", day:"更早", time:"12-02 09:20", kind:"ok", reqName:"", reqID:"",
+   ctype:"text/plain", proto:"HTTP/1.1",
+   body:"{\n  \"ok\": true\n}", headers:[["Content-Length","12"],["Content-Type","text/plain"]]}
+];
+// 状态码按行序号给（设计稿里的 200/201/200/204/200/504/200）
+var codes = [200,201,200,204,200,504,200];
+rows.forEach(function(r,i){
+  r.code = codes[i];
+  r.kind = r.code >= 400 ? "err" : "ok";
+});
+
+var sel = 0;            // 选中行（基于全部记录）
+var scopeRoot = "";     // "" = 全部集合
+var q = "";
+
+function colls(){
+  var seen = {}, out = [];
+  rows.forEach(function(r){
+    if (!seen[r.coll]) { seen[r.coll] = 0; }
+    seen[r.coll]++;
+  });
+  Object.keys(seen).forEach(function(k){ out.push({name:k, n:seen[k]}); });
+  return out;
+}
+function visible(){
+  var kw = q.trim().toLowerCase();
+  return rows.map(function(r,i){ r.idx = i; return r; }).filter(function(r){
+    if (scopeRoot && r.root !== scopeRoot) return false;
+    if (!kw) return true;
+    var hay = (r.m + " " + r.url + " " + r.coll + " " + r.reqName).toLowerCase();
+    return hay.indexOf(kw) >= 0 || String(r.code).indexOf(kw) >= 0;
+  });
+}
+
+var METHOD_CLS = {GET:"get", POST:"post", PUT:"put", DEL:"del", DELETE:"del"};
+
+function renderScope(){
+  var cs = colls();
+  var name = scopeRoot === "" ? "全部集合" : (cs.filter(function(c){
+    return rows.some(function(r){ return r.root === scopeRoot && r.coll === c.name; });
+  })[0] || {}).name || "全部集合";
+  document.getElementById("scopeName").textContent = name;
+
+  var total = rows.length;
+  var html = '<button class="mi' + (scopeRoot === "" ? " on" : "") + '" data-root="">' +
+    '<span class="tick">✓</span><span>全部集合</span><span class="cnt">' + total + '</span></button>';
+  // 按 root 去重，用集合名作为可读标签
+  var byRoot = {};
+  rows.forEach(function(r){ if (!byRoot[r.root]) byRoot[r.root] = {name:r.coll, n:0}; byRoot[r.root].n++; });
+  Object.keys(byRoot).forEach(function(root){
+    html += '<button class="mi' + (scopeRoot === root ? " on" : "") + '" data-root="' + root + '">' +
+      '<span class="tick">✓</span><span>' + byRoot[root].name + '</span>' +
+      '<span class="cnt">' + byRoot[root].n + '</span></button>';
+  });
+  document.getElementById("scopeMenu").innerHTML = html;
+}
+
+function renderList(){
+  var vs = visible();
+  document.getElementById("count").textContent = vs.length + " 条";
+  var list = document.getElementById("list");
+  if (!vs.length) {
+    list.innerHTML = '<div class="empty">没有匹配的记录</div>';
+    return;
+  }
+  // 选中项不在可见集合里时，落到第一条
+  if (!vs.some(function(r){ return r.idx === sel; })) sel = vs[0].idx;
+
+  var html = "", lastDay = "";
+  vs.forEach(function(r){
+    if (r.day !== lastDay) { html += '<div class="gh">' + r.day + '</div>'; lastDay = r.day; }
+    var cls = METHOD_CLS[r.m] || "get";
+    html += '<button class="row' + (r.idx === sel ? " on" : "") + '" data-i="' + r.idx + '">' +
+      '<div class="r-top">' +
+        '<span class="m ' + cls + '">' + r.m + '</span>' +
+        '<span class="p">' + r.url.replace(/^https?:\/\/[^/]+/, "") + '</span>' +
+        '<span class="st ' + r.kind + '">' + r.code + '</span>' +
+      '</div>' +
+      '<div class="r-bot">' +
+        '<span class="meta">' + r.coll + " · " + r.time + '</span>' +
+        '<span class="stat">' + r.dur + " · " + r.size + '</span>' +
+      '</div>' +
+    '</button>';
+  });
+  list.innerHTML = html;
+}
+
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+// JSON 高亮：只对对象/数组体做，失败就原样
+function hiJSON(src){
+  var out = esc(src);
+  out = out.replace(/(&quot;|[&])?([A-Za-z_][\w]*)(&quot;)?(\s*:)/g, function(m,k1,k2,k3,k4){
+    return '<span class="k">"' + k2 + '"</span>' + k4;
+  });
+  return out;
+}
+function prettyBody(raw){
+  if (!raw) return "";
+  try { return JSON.stringify(JSON.parse(raw), null, 2); } catch (e) { return raw; }
+}
+
+function renderDetail(){
+  var r = rows[sel];
+  var box = document.getElementById("detail");
+  if (!r) { box.innerHTML = '<div class="d-empty"><div class="t">暂无记录</div></div>'; return; }
+  var cls = METHOD_CLS[r.m] || "get";
+  var body = prettyBody(r.body);
+
+  var html = '<div class="d-head">' +
+    '<div class="d-status">' +
+      '<span class="d-m" style="background:' + (cls==="get"?"#2563EB":cls==="post"?"#16A34A":cls==="put"?"#D97706":"#DC2626") + '">' + r.m + '</span>' +
+      '<span class="d-code' + (r.kind==="err"?" err":"") + '">' + r.code + " " + r.statusText + '</span>' +
+      '<span class="d-time">' + r.at + '</span>' +
+    '</div>' +
+    '<div class="d-url">' + esc(r.url) + '</div>' +
+    '<div class="d-meta">' + r.dur + " · " + r.size + " · " + r.proto + '</div>' +
+  '</div>';
+
+  html += '<div class="sec"><div class="sec-t">请求信息</div><div class="grid">' +
+    '<div class="gr"><span class="k">请求名称</span><span class="v">' + (r.reqName || "临时请求") + '</span></div>' +
+    '<div class="gr"><span class="k">所属集合</span><span class="v">' + r.coll + '</span></div>' +
+    '<div class="gr"><span class="k">内容类型</span><span class="v mono">' + (r.ctype || "—") + '</span></div>' +
+    '<div class="gr"><span class="k">请求来源</span><span class="v">' +
+      (r.reqID ? "已保存的请求 · " + r.reqID : "直连发送 · 未绑定已保存的请求") + '</span></div>' +
+  '</div></div>';
+
+  if (r.err) {
+    html += '<div class="sec"><div class="sec-t">错误</div>' +
+      '<div class="code" style="color:#DC2626">' + esc(r.err) + '</div></div>';
+  } else if (body) {
+    html += '<div class="sec"><div class="sec-t">请求体<span class="sp"></span><span class="tag">JSON</span></div>' +
+      '<div class="code">' + hiJSON(body) + '</div></div>';
+  }
+
+  if (r.headers && r.headers.length) {
+    html += '<div class="sec"><div class="sec-t">响应头<span class="tag n">' + r.headers.length + '</span></div><div class="hl">';
+    r.headers.forEach(function(kv){
+      html += '<div class="hr"><span class="k">' + esc(kv[0]) + '</span><span class="v">' + esc(kv[1]) + '</span></div>';
+    });
+    html += '</div></div>';
+  }
+
+  html += '<div class="d-spacer"></div><div class="d-actions">' +
+    (r.reqID ? '<button class="btn" id="locateBtn">定位原请求</button>' : "") +
+    '<button class="btn pri" id="reopenBtn">回到请求</button></div>';
+
+  box.innerHTML = html;
+}
+
+function render(){ renderScope(); renderList(); renderDetail(); }
+
+function toast(msg){
+  var t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(function(){ t.classList.remove("show"); }, 1600);
+}
+
+// ---- 交互 ----
+document.getElementById("list").addEventListener("click", function(e){
+  var b = e.target.closest(".row"); if (!b) return;
+  sel = +b.dataset.i; render();
+});
+
+var scope = document.getElementById("scope");
+document.getElementById("scopeBtn").addEventListener("click", function(e){
+  e.stopPropagation();
+  var on = scope.classList.toggle("open");
+  document.getElementById("scopeMenu").classList.toggle("show", on);
+  this.setAttribute("aria-expanded", on ? "true" : "false");
+});
+document.getElementById("scopeMenu").addEventListener("click", function(e){
+  var b = e.target.closest(".mi"); if (!b) return;
+  scopeRoot = b.dataset.root;
+  scope.classList.remove("open");
+  this.classList.remove("show");
+  document.getElementById("scopeBtn").setAttribute("aria-expanded","false");
+  render();
+});
+document.addEventListener("click", function(e){
+  if (!e.target.closest("#scope")) {
+    scope.classList.remove("open");
+    document.getElementById("scopeMenu").classList.remove("show");
+  }
+});
+
+document.getElementById("q").addEventListener("input", function(){
+  q = this.value; render();
+});
+
+document.getElementById("detail").addEventListener("click", function(e){
+  if (e.target.id === "reopenBtn") toast("已在请求页签打开（原型）");
+  if (e.target.id === "locateBtn") toast("已定位到集合树中的原请求（原型）");
+});
+document.getElementById("clearBtn").addEventListener("click", function(){
+  toast("清空历史需要二次确认（原型未执行）");
+});
+document.getElementById("closeBtn").addEventListener("click", function(){
+  toast("关闭（原型）");
+});
+
+render();
+</script>
+</body>
+</html>

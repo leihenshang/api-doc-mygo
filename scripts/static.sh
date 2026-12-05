@@ -26,12 +26,12 @@ fi
 echo "==> i18n keys"
 # Every T("…") needs an English entry and every entry must still be used; a
 # missing one shows Chinese in the English interface, a stale one hides a rename.
-go test -run 'TestNoMissingEnglishEntries|TestEnglishTableHasNoStaleKeys' -count=1 .
+go test -run 'TestNoMissingEnglishEntries|TestEnglishTableHasNoStaleKeys' -count=1 ./internal/i18n
 
 echo "==> docs consistency"
 # Tables, module headers, the total row, and the prose: the "当前建议" section
 # can claim work is pending while every table says done, and that paragraph is
 # what a reader trusts before starting.
-go test -run 'TestDocsConsistency|TestSuggestionSectionMatchesCounts' -count=1 .
+go test -run 'TestDocsConsistency|TestSuggestionSectionMatchesCounts' -count=1 ./internal/app
 
 echo "==> static ok"

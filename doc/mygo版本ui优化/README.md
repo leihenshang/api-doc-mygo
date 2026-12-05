@@ -32,14 +32,19 @@ mygo版本ui优化/
     │   ├── request-detail.html        ← 定稿视觉基准（顶栏标签 + URL 行 + 10 分段 + 右侧响应）
     │   ├── 请求详情页-MyGo原生UI实现清单.md ← 差异表 + 尺寸 + 逐块改动 + 字段核对结论
     │   └── verify-request.sh          ← 一键验收脚本
-    └── 05-MCP设置/                    ← MCP 服务设置（视觉定稿 + 规格 + 门禁，已实现）
-        ├── mcp-settings.html          ← 定稿视觉基准（8 分组卡片 + 审计表）
-        ├── MCP设置-MyGo原生UI实现规格.md ← 现状 5 子标签 → 单页 8 分组 + 字段映射
-        └── verify-mcp.sh              ← 一键验收脚本
+    ├── 05-MCP设置/                    ← MCP 服务设置（已实现，契约 0/0/0）
+    │   ├── mcp-settings.html          ← 定稿视觉基准（8 分组卡片 + 审计表）
+    │   ├── MCP设置-MyGo原生UI实现规格.md ← 现状 5 子标签 → 单页 8 分组 + 字段映射
+    │   └── verify-mcp.sh              ← 一键验收脚本
+    └── 06-请求历史/                   ← 请求历史弹窗（已实现，契约 0/0/0）
+        ├── history.html               ← 定稿视觉基准（960×720，可交互：切行/筛选/搜索）
+        ├── 请求历史-MyGo原生UI实现规格.md ← 15 项差异 + 数据模型改动 + 逐块改动
+        └── verify-history.sh          ← 一键验收脚本
 ```
 
-> **测试文件说明**：一致性测试代码必须留在 `api-doc-mygo/` 源码根目录（Go 要求同包），不在本目录。
-> 设置页是 `dialogs_settings_*_test.go`（`verify-settings.sh`），概览页是 `view_overview_{spec,geometry,visual}_test.go`（`verify-overview.sh`）。
+> **测试文件说明**：一致性测试代码必须留在 `internal/app/`（Go 要求同包），不在本目录。
+> 设置页是 `dialogs_settings_*_test.go`（`verify-settings.sh`），概览页是 `view_overview_{spec,geometry,visual}_test.go`（`verify-overview.sh`），
+> 请求历史是 `dialogs_history_{spec,geometry,visual}_test.go`（`verify-history.sh`）。
 
 ---
 
@@ -51,7 +56,8 @@ mygo版本ui优化/
 | [02-集合概览页](modules/02-集合概览页/) | ✅ | ✅ 已写（O0–O6） | ✅ 语义+几何+视觉 | ⏳ 未实现 | ⏳ 基线：24/6/4 项 | **待实现** |
 | [03-环境管理](modules/03-环境管理/) | ✅ | ✅ 已写（E0–E6） | ✅ 语义+几何+视觉 | ✅ 已实现 | 🟡 基线 0/0/2（输入框轮廓） | **收尾中** |
 | [04-请求详情](modules/04-请求详情/) | ✅ | ✅ 已写（12 项差异） | ✅ 语义+几何+视觉 | ✅ 已实现 | 🟡 基线 0/0/2（输入框轮廓） | **收尾中** |
-| [05-MCP 设置](modules/05-MCP设置/) | ✅ | ✅ 已写（7 项差异） | ✅ 语义+几何+视觉 | ✅ 已实现 | ✅ 0/0/0（三层强制门禁） | **收尾中** |
+| [05-MCP 设置](modules/05-MCP设置/) | ✅ | ✅ 已写（7 项差异） | ✅ 语义+几何+视觉 | ✅ 已实现 | ✅ 0/0/0（三层强制门禁） | **已验收** |
+| [06-请求历史](modules/06-请求历史/) | ✅ | ✅ 已写（15 项差异） | ✅ 语义+几何+视觉 | ✅ 已实现 | ✅ 0/0/0 | **已验收** |
 
 **图例**：✅ 完成 ｜ 🟡 部分完成 ｜ ⏳ 进行中/待办 ｜ ❌ 阻塞
 
@@ -82,7 +88,7 @@ native 实现尚未开始，验收命令见模块 `任务清单与验收说明.m
 | 实现规格 | `modules/01-设置页/设置页-MyGo原生UI实现规格.md`（408 行，含 API 映射与字段清单） |
 | 任务清单 | `modules/01-设置页/任务清单与验证说明.md`（T0–T12 + 四层门禁验收） |
 | 一键验收 | `modules/01-设置页/verify-settings.sh`（编译→测试→语义→几何→视觉→像素→汇总） |
-| 契约测试 | `dialogs_settings_spec_test.go` / `dialogs_settings_geometry_test.go` / `dialogs_settings_visual_test.go` / `dialogs_settings_golden_test.go` / `dialogs_settings_acceptance_test.go`（在源码根目录） |
+| 契约测试 | `dialogs_settings_spec_test.go` / `dialogs_settings_geometry_test.go` / `dialogs_settings_visual_test.go` / `dialogs_settings_golden_test.go` / `dialogs_settings_acceptance_test.go`（在 `internal/app/`） |
 | 当前差距 | **0 项**（语义/几何/容器/输入框高度/视觉全部归零，`SETTINGS_ACCEPT=1` 打印「设置页验收通过」） |
 | blocker | 无代码阻塞。仅 4 张旧 `settings-*.png` golden 仍是改造前布局，待设计方人工确认新图后授权重生成（另 24 张分区基线从未生成） |
 
@@ -96,7 +102,7 @@ native 实现尚未开始，验收命令见模块 `任务清单与验收说明.m
 | 实现规格 | `modules/02-集合概览页/集合概览页-MyGo原生UI实现规格.md`（差异表 + 容器尺寸 + 逐块清单 + 组件映射 + 代码骨架） |
 | 任务清单 | `modules/02-集合概览页/任务清单与验收说明.md`（O0–O6 + 基线 + 验收命令 + 硬性约束） |
 | 一键验收 | `modules/02-集合概览页/verify-overview.sh`（编译→基础测试→语义→几何→视觉） |
-| 契约测试 | `view_overview_spec_test.go` / `view_overview_geometry_test.go` / `view_overview_visual_test.go`（在源码根目录） |
+| 契约测试 | `view_overview_spec_test.go` / `view_overview_geometry_test.go` / `view_overview_visual_test.go`（在 `internal/app/`） |
 | 当前差距 | 语义 **24** / 几何 **6** / 视觉 **4** 项（`OVERVIEW_*_REPORT=1` 查看） |
 | blocker | native 未实现；「最近使用」无持久化数据源，规格给的是 `tabs+history` 方案 |
 
@@ -134,6 +140,20 @@ bash verify-settings.sh
 | 契约测试 | `view_request_spec_test.go` / `view_request_geometry_test.go` / `view_request_visual_test.go`（基线 38/6/2） |
 | 一键验收 | `modules/04-请求详情/verify-request.sh`（编译→基础测试→语义→几何→视觉） |
 | blocker | `另存为` 移除后需另找入口（建议集合树右键）；`contentType` 编辑已定只留在「响应字段」分段，`responseTypeBar` 降级为只读 |
+
+### 06-请求历史
+
+| 项 | 内容 |
+|---|---|
+| 范围 | 请求历史弹窗：标题栏、筛选栏、左侧按日分组列表、右侧详情（请求信息/请求体/响应头/操作） |
+| 主要改动 | 弹窗 720→**960**（新增 `historyModal`，不动共享 `appModal`）；删「共 N 条…」说明行改条数徽标；**删「显示全部根」Checkbox 改集合下拉**；列表改两行式 + 按日分组；详情拆四分区；请求体 JSON 美化 + 代码块；响应头两列对齐；操作贴底 |
+| **数据模型改动** | `historyAllRoots bool` → **`historyRootFilter string`**（`""`=全部集合）；`historyInRoot` → `historyInScope`；新增 `historyScopes()` + `historyScopeLabels()`。**默认从「只看当前根」改为「全部集合」** |
+| 视觉基准 | `modules/06-请求历史/history.html`（960×720，可交互：切行/下拉筛选/搜索过滤） |
+| 实现规格 | `modules/06-请求历史/请求历史-MyGo原生UI实现规格.md`（15 项差异 + 尺寸 + 逐块改动 + 组件映射） |
+| 契约测试 | `dialogs_history_{spec,geometry,visual}_test.go`（基线 0/0/0） |
+| 一键验收 | `modules/06-请求历史/verify-history.sh`（6 步：编译→基础→语义→几何→视觉→控件高度） |
+| 验收结果 | `bash verify-history.sh` **exit=0**；反向验证：去掉选中底色→视觉红（0.03<0.35）、行高改 60→几何红，均 exit=1 |
+| 备注 | 收尾时把 i18n 两个门禁的扫描范围从 `internal/app/*.go` 扩到**整个模块**：store/send/model 也翻译自己的文案，旧范围把它们的 1368 个 key 当"不存在"、又把 95 个在用 key 误判成 stale。扩范围后 stale 从 95 → 3（已删），缺英文 0 |
 
 ## 4. 通用流程与复用
 
@@ -205,7 +225,7 @@ appControlPadY    = (appControlFrame - appTextLineHeight - 2) / 2  // 4.5
 
 1. 本页是 UI 优化工作的**唯一进度入口**，状态以这里为准。
 2. `modules/` 每个模块自包含：视觉基准 + 规格 + 任务 + 验收脚本，四件套齐全才算「视觉与交付就绪」。
-3. 契约测试代码放源码根目录，由脚本调用；文档目录只放规格与脚本。
+3. 契约测试代码放 `internal/app/`，由脚本调用；文档目录只放规格与脚本。
 4. 视觉方案改动先进独立变体截图对比，定稿后才更新模块的 `settings-page.html`。
 5. 像素基线生成前必须先过语义+几何门禁并人工看 PNG，防止把错误布局锁死。
 
@@ -226,4 +246,5 @@ appControlPadY    = (appControlFrame - appTextLineHeight - 2) / 2  // 4.5
 | 2026-12-04 | 新增 05-MCP 设置原型：参考 wails 版 `SettingsDialog.vue` 的 MCP 分区（服务/工具组/交互授权/授权清单/工作区/鉴权/示例/审计），用 MyGo token 重绘 |
 | 2026-12-04 | 05-MCP 设置落地：5 子标签弹窗改为单页分组卡片；语义/几何/视觉三层门禁 `MCPUI_*_ENFORCE=1` 全绿 |
 | 2026-12-04 | 05 补实现规格 + 三层契约（34/0/2）+ `verify-mcp.sh`：5 子标签改单页 8 分组，工具组/集合白名单由逗号文本改勾选，字段全部复用 `prefs.MCP*` |
+| 2026-12-04 | 新增 06-请求历史：视觉定稿（960×720）+ 实现规格（15 项差异）+ 三层契约 + native 实现；「显示全部根」改集合下拉，数据模型 `historyAllRoots` → `historyRootFilter` |
 | 2026-12-04 | 补录「容器级尺寸」到规格/任务/测试/skill；实现方两轮改造后 49+9 项归零，补 1280×720 小屏场景与输入框等高断言，skill 升 v0.3.0 |

@@ -1,0 +1,572 @@
+package app
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"time"
+
+	"api-doc-mygo/internal/jobs"
+	"api-doc-mygo/internal/mcp"
+	"api-doc-mygo/internal/settings"
+	"api-doc-mygo/internal/syncindex"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+const mockAddr = "127.0.0.1:2027"
+
+// setThemeSource is a variable so headless UI tests can observe appearance
+// changes without driving mygo's real main loop.
+var setThemeSource = func(s mygo.ThemeSource) { mygo.Theme.SetSource(s) }
+
+// app holds all state the window draws. It is read and changed on the main
+// thread; send results come back through Window.Update.
+type app struct {
+	win           *mygo.Window
+	collections   []*collection
+	activeCol     int // index into collections shown by the top bar
+	tabs          []*tab
+	active        int
+	overview      bool   // overview tab selected instead of activeTab
+	tabScrollSeq  int    // tab to reveal in the strip on the next build
+	tabAction     func() // close/reorder requested while the strip is built
+	seq           int
+	selected      string             // ID of the request selected in the tree
+	selectedIDs   map[string]bool    // multi-select keys: req|id / doc|path
+	envNames      map[string]string  // collection name -> selected env
+	docModes      map[string]int     // document ID -> editor mode
+	numTexts      map[string]*string // 步进器输入框的跨帧文本（key -> 正在输入的字符串）
+	numLast       map[string]float64 // 步进器上次提交的值（只在外部改值时重置文本，不打断输入）
+	docSplits     map[string]float32 // document ID -> split position
+	filter        string
+	rootUI        map[string]rootUIState // per-root filter/selected snapshot
+	status        string
+	statusErr     bool
+	mock          *mockServer
+	mockOn        bool
+	mockErr       string
+	mockAddr      string
+	mockPanelOpen bool
+	mockRoots     map[string]bool
+
+	history           []*result
+	historyFilter     string
+	historySelected   int
+	historyRootFilter string // "" shows every collection; otherwise a collection root
+	envOpen           bool
+	envNewOpen        bool // the left column's inline "new environment" field
+	envNewName        string
+	envShowSecret     bool
+	historyOpen       bool
+	trashOpen         bool
+	transferOpen      bool
+	transferMode      string
+	transferPath      string
+	transferFormat    string
+	exportSelected    map[string]bool
+	exportScope       string
+	importFormat      string
+	transferFolder    string
+	transferMsg       string
+	runnerOpen        bool
+	runnerSelected    map[string]bool
+	runnerRecords     []runnerRecord
+	runnerRunning     bool
+	runnerStopped     bool
+	runnerTotal       int
+	runnerDone        int
+	runnerCancel      context.CancelFunc
+	newColOpen        bool
+	newColName        string
+	newColDir         string
+	saveAsOpen        bool
+	saveAsName        string
+	newDocOpen        bool
+	newDocName        string
+	newDocFolder      string
+	newDocLoc         string // dialog's selected location label (maps back to folder)
+	aboutOpen         bool
+	aboutStatus       string
+	shortcutsOpen     bool
+
+	newFolderOpen   bool
+	newFolderName   string
+	newFolderParent string // "" = collection root
+
+	renameOpen bool
+	renameKind string // request / doc
+	renameID   string
+	renameName string
+
+	confirmOpen  bool
+	confirmTitle string
+	confirmText  string
+	confirmRun   func()
+	confirmOK    string
+
+	findOpen  bool
+	findText  string
+	findCase  bool
+	findRegex bool
+	findIndex int
+
+	settingsOpen       bool
+	lineNumbers        bool
+	settingsSection    int // left nav: 0 appearance, 1 network, 2 local, 3 sync, 4 about
+	panelOpen          bool
+	panel              string // startup panel: "" or "mcp"
+	mcpSrv             *mcp.Server
+	mcpHTTP            *http.Server
+	mcpListener        net.Listener
+	mcpOn              bool
+	mcpErr             string
+	mcpRoots           []string
+	mcpWritable        bool
+	mcpConfirmOpen     bool
+	mcpConfirmTool     string
+	mcpConfirmArgs     string
+	mcpConfirmCh       chan bool
+	mcpConfirmDeadline time.Time
+	placeholderOpen    bool
+	// 只读分享：session 持有当前打开的链接，输入框与错误跨帧保留。
+	share            *shareSession
+	shareOpen        bool
+	shareInput       string
+	shareErr         string
+	shareSection     int
+	syncOpen         bool
+	syncLastCheck    time.Time
+	syncLog          []string    // newest run summaries, shown in the sync panel
+	lastSyncReport   *syncReport // report card of the last run
+	syncBusy         bool        // a run is in flight
+	syncServerDraft  string      // binding form values
+	syncTokenDraft   string
+	syncProjectDraft string
+	syncModeDraft    string
+	syncAdding       bool // the bind form is adding a source, not rebinding the active one
+	syncBindMsg      string
+	syncPassphrase   string // in-memory passphrase for secret variables
+	syncIndexes      map[string]*syncindex.Index
+	nextAutoSync     time.Time     // next automatic run for auto/mirror roots
+	syncInterval     time.Duration // auto-sync period; tests shorten it
+	watchCancel      context.CancelFunc
+	mcpGrants        map[string]time.Time // group -> 15-minute grant expiry
+	mcpConfirmGroup  string
+	mcpAuditFilter   string
+	mcpAuditLimit    int
+	updateURL        string
+	grpcMethods      []string
+	grpcSchemaMsg    string
+	docGenOpen       bool
+	docGenReq        *Request
+	docGenText       string
+	fieldMapOpen     bool
+	fieldMapDraft    []fieldMapping
+	placeholderTitle string
+	placeholderBody  string
+	codeOpen         bool
+	codeLang         string
+	codeText         string
+	curlOpen         bool
+	curlText         string
+	bulkOpen         bool   // the key/value batch editor
+	bulkKey          string // which table it writes back: query / header
+	bulkTitle        string
+	bulkText         string
+	paletteOpen      bool
+	paletteQuery     string
+	paletteSelected  int
+	titlebarMode     string    // -titlebar flag value, shown in settings
+	lastSaved        time.Time // last successful write, shown in the status bar
+	persist          bool      // remember the opened collections (real app only)
+	zoom             float32   // content zoom, applied with Context.SetZoom
+
+	urlHighlight  bool             // experimental: inline {{var}} highlighting in the URL field
+	themeSource   mygo.ThemeSource // appearance override used by the toolbar toggle
+	panePercent   float32          // request pane width, draggable via the splitter
+	paneVertical  float32          // request pane height in vertical split
+	splitVertical bool             // request above response instead of side by side
+	tray          *mygo.Tray       // native notification-area icon, toggled from the toolbar
+	treeOpen      map[string]bool  // tree branches the user collapsed (absent = open)
+	dragHoverKey  string
+	dragHoverAt   time.Time
+	prefs         settings.Settings // settings.json, loaded by main or defaults in tests
+	client        *http.Client      // shared cookie jar, proxy and mTLS settings
+	cookies       *cookieJar
+	cookieOpen    bool
+	jobs          *jobs.Queue // background send/import/runner work
+}
+
+func newApp(collections []*collection) *app {
+	a := &app{
+		collections:    collections,
+		active:         -1,
+		overview:       true,
+		envNames:       map[string]string{},
+		mockAddr:       mockAddr,
+		mockRoots:      map[string]bool{},
+		runnerSelected: map[string]bool{},
+		exportSelected: map[string]bool{},
+		docModes:       map[string]int{},
+		docSplits:      map[string]float32{},
+		urlHighlight:   true,
+		themeSource:    mygo.Theme.Source(),
+		panePercent:    54,
+		paneVertical:   50,
+		zoom:           1.1, // a little larger than 100% on a default 1120px window
+		treeOpen:       map[string]bool{},
+		rootUI:         map[string]rootUIState{},
+		selectedIDs:    map[string]bool{},
+		prefs:          settings.Default(),
+		jobs:           jobs.New(2),
+	}
+	a.client, _ = newHTTPClient(a.prefs)
+	setMaxResponseMiB(a.prefs.MaxResponseMB())
+	mdDefaultMode = mdModeFromName(a.prefs.MdEditorMode)
+	if a.client != nil {
+		a.cookies, _ = a.client.Jar.(*cookieJar)
+	}
+	if a.cookies == nil {
+		a.cookies = newCookieJar(!a.prefs.NoCookiePersist)
+	}
+	for _, c := range collections {
+		if len(c.EnvOrder) > 0 {
+			a.envNames[c.Name] = c.EnvOrder[0]
+		}
+	}
+	// Startup shows roots closed: the first screen stays readable with many
+	// collections open, and the state is never persisted across launches.
+	a.collapseAtStartup()
+	return a
+}
+
+func (a *app) currentCollection() *collection {
+	if len(a.collections) == 0 {
+		return nil
+	}
+	if a.activeCol < 0 || a.activeCol >= len(a.collections) {
+		return a.collections[0]
+	}
+	return a.collections[a.activeCol]
+}
+
+func (a *app) currentEnv() *environment {
+	c := a.currentCollection()
+	if c == nil {
+		return nil
+	}
+	return c.Envs[a.envNames[c.Name]]
+}
+
+func (a *app) activeTab() *tab {
+	if a.active < 0 || a.active >= len(a.tabs) {
+		return nil
+	}
+	return a.tabs[a.active]
+}
+
+// tabBySeq finds a tab by its stable identity, so a background result never
+// writes through an index that reordering or closing may have changed.
+func (a *app) tabBySeq(seq int) *tab {
+	for _, t := range a.tabs {
+		if t != nil && t.Seq == seq {
+			return t
+		}
+	}
+	return nil
+}
+
+// activeRequestTab returns the current tab only when it holds a request.
+// Document tabs share a.tabs but have a nil Req, so every HTTP entry point
+// must go through this guard instead of dereferencing activeTab().Req.
+func (a *app) activeRequestTab() *tab {
+	t := a.activeTab()
+	if t == nil || t.isDoc() || t.Req == nil {
+		return nil
+	}
+	return t
+}
+
+func (a *app) setStatus(s string, err bool) {
+	a.status, a.statusErr = s, err
+}
+
+// toggleTheme flips between a forced light and dark appearance. mygo's
+// Theme module repaints every window; widgets read c.Theme() each frame, so
+// the URL editor's token colors and backgrounds follow automatically.
+func (a *app) toggleTheme() {
+	if a.themeSource == mygo.ThemeDark {
+		a.themeSource = mygo.ThemeLight
+	} else {
+		a.themeSource = mygo.ThemeDark
+	}
+	setThemeSource(a.themeSource)
+	a.remember()
+}
+
+func (a *app) view(c *ui.Context) {
+	// Content zoom: mygo lays the view out at 1/z the size and draws it z
+	// times larger, so text and icons stay sharp instead of being upscaled.
+	c.SetZoom(a.zoom)
+	t := c.Theme()
+	a.trackUndo(a.activeRequestTab())
+	// Send is Ctrl/Cmd+Enter, as in the desktop client.
+	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyEnter) {
+		a.send()
+	}
+	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyZ) {
+		a.redoActive()
+	} else if c.Shortcut(ui.Cmd, ui.KeyZ) {
+		a.undoActive()
+	}
+	a.autoSaveTick()
+	a.autoSyncTick()
+	if c.Shortcut(ui.Cmd, ui.KeyS) {
+		a.saveActive()
+	}
+	if !a.paletteOpen && c.Shortcut(ui.Cmd, ui.KeyK) {
+		a.openPalette()
+	}
+	if c.Shortcut(ui.Cmd, ui.KeyN) {
+		a.newScratch()
+	}
+	if c.Shortcut(ui.Cmd, ui.KeyW) {
+		a.requestCloseTab(a.active)
+	}
+	if c.Shortcut(ui.Cmd, ui.KeyComma) {
+		a.settingsOpen = true
+	}
+	if c.Shortcut(ui.Cmd, ui.KeyF) {
+		if tb := a.activeRequestTab(); tb != nil && tb.Res != nil {
+			a.findOpen = true
+		}
+	}
+	ui.Column(c).Fill().Children(func() {
+		a.toolbar(c)
+		ui.Row(c).Fill().MinHeight(0).Children(func() {
+			a.tree(c).Width(appSidebarWidth).MaxWidth(appSidebarWidth).MinWidth(appSidebarMin).Shrink(0).HeightPercent(100)
+			ui.Box(c).Width(1).HeightPercent(100).Background(t.Border)
+			// Fill the row's height: without this the row centers its children
+			// vertically, leaving a large blank band above the tab bar.
+			ui.Column(c).Grow(1).MinWidth(0).HeightPercent(100).Children(func() {
+				a.tabBar(c)
+				a.workspace(c)
+			})
+		})
+		a.statusBar(c)
+	})
+	a.dialogs(c)
+}
+
+// Top bar: the brand block is fixed to the sidebar's width, then the
+// collection / environment / search chips the desktop client merged into its
+// title bar, and finally the appearance and window actions.
+const (
+	appBrand   = "api-doc-mygo"
+	appVersion = "v0.1.0"
+
+	// appNarrowWidth is where the layout stops trying to fit side by side.
+	// Below it the request row (method, URL, four buttons) cannot share a line
+	// with the response pane, so the panes stack and the request actions move
+	// to their own row. 860 leaves the 252-wide tree plus two usable panes.
+	appNarrowWidth = 860
+)
+
+func (a *app) workspace(c *ui.Context) {
+	if len(a.collections) == 0 {
+		a.welcomePane(c)
+		return
+	}
+	if a.share != nil && (a.share.Sel != nil || a.share.SelD != nil) {
+		a.sharePane(c)
+		return
+	}
+	if a.overview {
+		a.overviewPane(c)
+		return
+	}
+	tb := a.activeTab()
+	if tb == nil {
+		emptyState(c, T("还没有打开的内容"), T("从左侧集合树点一条请求或文档，或点「新建请求 / 新建文档」。"))
+		return
+	}
+	if tb.isDoc() {
+		// Document tabs use the embedded MD editor across the whole workspace.
+		if tb.Md == nil {
+			tb.Md = newMDEditor(tb.Doc.Content)
+			if col := a.currentCollection(); col != nil {
+				tb.Md.setImageLoader(docImageLoader(col, tb.Doc.Path))
+			}
+		}
+		tb.Md.onSave = a.saveActiveDoc
+		tb.Md.onExport = a.exportDoc
+		ui.Column(c).Fill().MinHeight(0).Children(func() {
+			tb.Md.embeddedView(c)
+		})
+		return
+	}
+	// Each request tab remembers its own direction and ratio. The toolbar
+	// toggles both the current tab and the default for newly opened tabs.
+	pct := tb.panePercent
+	if !tb.splitSet || pct <= 0 {
+		pct = a.panePercent
+	}
+	verticalPct := tb.paneVertical
+	if verticalPct <= 0 {
+		verticalPct = a.paneVertical
+	}
+	// A narrow window stacks the panes, so the request pane is about half the
+	// height and has to give up 24 DIP of padding and gaps: the segment row
+	// takes two lines there, and a short pane would otherwise clip its second.
+	pad, gap := float32(12), float32(10)
+	if width, _ := c.Size(); width > 0 && width < appNarrowWidth {
+		pad, gap = 8, 6
+	}
+	request := func() {
+		ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Padding(pad, 14).Gap(gap).Children(func() {
+			a.requestPane(c, tb)
+		})
+	}
+	response := func() {
+		ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Padding(12, 14).Children(func() {
+			a.responsePane(c, tb)
+		})
+	}
+	width, _ := c.Size()
+	narrow := width > 0 && width < appNarrowWidth
+	if tb.splitVertical || narrow {
+		tb.paneVertical = verticalPct
+		ui.SplitVerticalPercent(c, &tb.paneVertical, request, response).
+			Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 120, SecondMin: 120})
+		return
+	}
+	tb.panePercent = pct
+	ui.SplitPercent(c, &tb.panePercent, request, response).
+		Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 260, SecondMin: 240})
+}
+
+// applySplitSettings applies the persisted left/right preference to the
+// global default and every open request tab.
+func (a *app) applySplitSettings() {
+	a.splitVertical = !a.prefs.SplitSideBySide
+	for _, tb := range a.tabs {
+		if tb != nil {
+			tb.splitSet = true
+			tb.splitVertical = a.splitVertical
+		}
+	}
+}
+
+func (a *app) toggleSplit() {
+	a.splitVertical = !a.splitVertical
+	if tb := a.activeTab(); tb != nil {
+		tb.splitSet = true
+		tb.splitVertical = a.splitVertical
+		if tb.splitVertical && tb.paneVertical <= 0 {
+			tb.paneVertical = a.paneVertical
+		}
+	}
+	a.prefs.SplitSideBySide = !a.splitVertical
+	a.saveSettings()
+}
+
+func (a *app) statusBar(c *ui.Context) {
+	t := c.Theme()
+	col := t.TextMuted
+	if a.statusErr {
+		col = t.Danger
+	}
+	ui.Row(c).Height(appControlHeight).Padding(0, 12).Gap(8).AlignItems(ui.Center).
+		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
+		status := a.status
+		if status == "" {
+			status = T("就绪 · Mock 服务") + map[bool]string{true: T("运行中"), false: T("未启动")}[a.mockOn]
+		}
+		ui.Text(c, status).FontSize(11).Font("monospace").TextColor(col).Grow(1).SingleLine().Tooltip(status)
+		if a.mockErr != "" {
+			ui.Text(c, a.mockErr).FontSize(11).Font("monospace").TextColor(t.Danger).SingleLine().Tooltip(a.mockErr)
+		}
+
+		statusAction(c, iconClock, T("请求历史"), false, func() { a.historyOpen = true })
+		if col := a.currentCollection(); col != nil && len(col.Globals) > 0 {
+			statusAction(c, iconGlobe, T("全局变量"), false, func() { a.envOpen = true })
+		}
+		statusAction(c, iconCode, "Mock", a.mockOn, func() { a.toggleMock() })
+		// The dot follows the listener, the same way Mock's follows its server,
+		// so the bar answers "is it up?" without opening the panel.
+		statusAction(c, iconLayers, "MCP", a.mcpOn, func() {
+			a.panel, a.panelOpen = "mcp", true
+		})
+		statusAction(c, iconSearch, "Cookie", false, func() { a.cookieOpen = true })
+		statusAction(c, iconClose, T("回收站"), false, func() { a.trashOpen = true })
+
+		if !a.lastSaved.IsZero() {
+			ui.Text(c, T("已保存 ")+a.lastSaved.Format("15:04")).
+				FontSize(11).Font("monospace").TextColor(t.TextMuted).Shrink(0)
+		}
+	})
+}
+
+// statusAction is a status-bar entry: icon + label, with an optional state
+// dot for services such as the local Mock server.
+func (a *app) openPlaceholder(title, body string) {
+	a.placeholderTitle = title
+	a.placeholderBody = body
+	a.placeholderOpen = true
+}
+
+func statusAction(c *ui.Context, icon *ui.SVG, label string, running bool, run func()) {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label(label).Height(20).Padding(0, 6).Radius(4).Gap(4).Shrink(0)
+	if b.Hovered() {
+		b.Background(t.SurfaceHover)
+	}
+	b.Children(func() {
+		ui.Icon(c, icon).FontSize(14).TextColor(t.TextMuted).Shrink(0)
+		ui.Text(c, label).FontSize(11).Font("monospace").TextColor(t.TextMuted)
+		if running {
+			ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0)
+		}
+	})
+	if b.Clicked() && run != nil {
+		run()
+	}
+}
+
+func (a *app) syncMockRoutes() {
+	if a.mock != nil {
+		a.mock.setRoutes(mockRoutesFromCollections(a.mockEnabledCollections()))
+	}
+}
+
+func mockRootKey(c *collection) string {
+	if c == nil {
+		return ""
+	}
+	if c.Dir != "" {
+		return c.Dir
+	}
+	return "builtin:" + c.Name
+}
+
+func (a *app) mockRootEnabled(c *collection) bool {
+	if c == nil {
+		return false
+	}
+	if v, ok := a.mockRoots[mockRootKey(c)]; ok {
+		return v
+	}
+	return true
+}
+
+func (a *app) mockEnabledCollections() []*collection {
+	out := make([]*collection, 0, len(a.collections))
+	for _, c := range a.collections {
+		if a.mockRootEnabled(c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
