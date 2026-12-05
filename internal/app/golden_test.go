@@ -80,6 +80,53 @@ func goldenCases() []goldenCase {
 			a.panelOpen = true
 			a.panel = "mcp"
 		}},
+		// The environment manager: left list + variable table, the widest dialog.
+		{name: "env", setup: func(a *app) { a.envOpen = true }},
+		// Runner with results: the table's selection, result and duration columns.
+		{name: "runner", setup: func(a *app) {
+			a.runnerOpen = true
+			reqs := allRequests(a.collections[0])
+			for i, r := range reqs {
+				if i >= 2 {
+					break
+				}
+				a.runnerRecords = append(a.runnerRecords, runnerRecord{
+					ReqID: r.ID, Name: r.Name, Method: r.Method,
+					Status: 200, Passed: 2, Duration: time.Duration(i+1) * 12 * time.Millisecond,
+				})
+			}
+			if len(reqs) > 2 {
+				a.runnerRecords = append(a.runnerRecords, runnerRecord{
+					ReqID: reqs[2].ID, Name: reqs[2].Name, Method: reqs[2].Method,
+					Status: 422, Passed: 1, Failed: 1, Duration: 8 * time.Millisecond,
+					Failures: []string{"断言 状态 201 失败：实际 422"},
+				})
+			}
+		}},
+		// Trash in its empty state: what the demo collection shows, and the
+		// case whose missing footer was fixed last round.
+		{name: "trash", setup: func(a *app) { a.trashOpen = true }},
+		// Document generation with a request open, so the markdown body draws.
+		{name: "docgen", setup: func(a *app) {
+			a.openRequest(a.collections[0].Folders[0].Requests[0])
+			a.openDocGen()
+		}},
+		// Find, with hits in the response, so the count line is covered.
+		{name: "find", setup: func(a *app) {
+			a.openRequest(a.collections[0].Folders[0].Requests[1])
+			if tb := a.activeTab(); tb != nil {
+				tb.Res = goldenResult()
+			}
+			a.findOpen = true
+			a.findText = "code"
+		}},
+		{name: "bulk", setup: func(a *app) {
+			a.openRequest(a.collections[0].Folders[0].Requests[0])
+			a.bulkOpen = true
+		}},
+		{name: "about", setup: func(a *app) { a.aboutOpen = true }},
+		{name: "palette", setup: func(a *app) { a.paletteOpen = true }},
+		{name: "shortcuts", setup: func(a *app) { a.shortcutsOpen = true }},
 	}
 }
 
