@@ -519,7 +519,10 @@ func (a *app) statusBar(c *ui.Context) {
 		if col := a.currentCollection(); col != nil && len(col.Globals) > 0 {
 			statusAction(c, iconGlobe, T("全局变量"), false, func() { a.envOpen = true })
 		}
-		statusAction(c, iconServer, "Mock", a.mockOn, func() { a.toggleMock() })
+		// 底栏这一项打开的是 Mock 总览（集合开关 + 启停都在里面），
+		// 不是「点一下顺手把服务切了」—— 那个误触代价太大，而且用户根本
+		// 不知道自己刚关了什么。状态点仍然反映服务是否在跑。
+		statusAction(c, iconServer, "Mock", a.mockOn, func() { a.mockPanelOpen = true })
 		// The dot follows the listener, the same way Mock's follows its server,
 		// so the bar answers "is it up?" without opening the panel.
 		statusAction(c, iconPlug, "MCP", a.mcpOn, func() {

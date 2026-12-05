@@ -280,7 +280,8 @@ bash scripts/build-windows.sh --arch arm64
     测试在 `internal/app/tree_func_test.go`；界面点菜单项要用 `tt.ChooseMenuItem`（菜单不在
     无障碍树里），弹窗确认按钮的可访问名是「确认+动作」，与工具栏同名按钮区分。
 
-35. **Mock 的两层分工**：底栏面板是**总览** —— 服务启停 + 所有集合按「已启用 / 未启用」分组、
+35. **Mock 的两层分工**：底栏的「Mock」项**打开总览**（不是 toggleMock —— 早先绑的是启停，
+    点一下以为在看设置，结果把服务关了；状态点只负责显示是否在跑）。总览是**分组总览** —— 服务启停 + 所有集合按「已启用 / 未启用」分组、
     每行只有开关与请求数（`mockRootsByState` / `mockPanelGroup`）；空分组不画。同名集合的标签
     要用 `mockPanelLabel` 补目录名区分，否则开关与可访问名都指不清是哪一个。规则、延迟、响应体与路由预览在集合概览页的「Mock 设置」（`mockCollectionDialog`）里编辑，
     因为那些属于该集合。**清空 `Request.Mock` 保存时必须 `delete(rf.Extra, "mock")`** ——
