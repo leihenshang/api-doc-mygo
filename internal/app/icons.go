@@ -28,6 +28,11 @@ var (
 	iconSun     = iconbutton.Sun
 	iconCopy    = iconbutton.Copy
 	iconFormat  = iconbutton.Format
+	iconTrash   = iconbutton.Trash
+	iconCookie  = iconbutton.Cookie
+	iconServer  = iconbutton.Server
+	iconPlug    = iconbutton.Plug
+	iconSplit   = iconbutton.Split
 )
 
 // appIcon is the mark the task bar and the tray show, drawn in the top bar in

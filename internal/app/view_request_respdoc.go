@@ -131,7 +131,7 @@ func (a *app) respParamsTable(c *ui.Context, tab *tab, doc *respDoc) {
 					if del.Hovered() {
 						col = t.Danger
 					}
-					ui.Icon(c, iconClose).FontSize(11).TextColor(col)
+					ui.Icon(c, iconTrash).FontSize(12).TextColor(col)
 				})
 				if del.Clicked() {
 					doc.Params = append(doc.Params[:i], doc.Params[i+1:]...)
@@ -231,7 +231,7 @@ func assertEditor(c *ui.Context, tab *tab) {
 						if del.Hovered() {
 							col = t.Danger
 						}
-						ui.Icon(c, iconClose).FontSize(11).TextColor(col)
+						ui.Icon(c, iconTrash).FontSize(12).TextColor(col)
 					})
 					if del.Clicked() {
 						tab.Req.Assertions = append(tab.Req.Assertions[:i], tab.Req.Assertions[i+1:]...)

@@ -165,11 +165,7 @@ func (a *app) responseExamplesMenu(c *ui.Context, tab *tab) {
 		}
 		for _, ex := range tab.Req.Examples {
 			ex := ex
-			name := ex.Name
-			if ex.Name == tab.exampleName {
-				name = "● " + ex.Name
-			}
-			if m.Item(name).Chosen() {
+			if m.Item(ex.Name).Checked(ex.Name == tab.exampleName).Chosen() {
 				tab.exampleName = ex.Name
 				tab.Res = exampleResult(ex)
 				tab.Raw = false
@@ -317,7 +313,7 @@ func (a *app) cookieTable(c *ui.Context) {
 				ui.Text(c, ck.Domain).Width(84).Shrink(1).Font("monospace").FontSize(10.5).
 					TextColor(t.TextMuted).SingleLine()
 				ui.Text(c, ck.Path).Width(36).Shrink(1).Font("monospace").FontSize(10.5).TextColor(t.TextMuted)
-				if iconbuttonGhost(c, iconClose, T("删除 Cookie ")+ck.Name, T("删除")).Clicked() {
+				if iconbuttonGhost(c, iconTrash, T("删除 Cookie ")+ck.Name, T("删除")).Clicked() {
 					a.cookies.Delete(ck.Domain, ck.Path, ck.Name)
 					a.setStatus(T("已删除 Cookie ")+ck.Name, false)
 				}

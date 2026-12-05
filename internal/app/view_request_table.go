@@ -113,7 +113,7 @@ func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 					if del.Hovered() {
 						col = t.Danger
 					}
-					ui.Icon(c, iconClose).FontSize(11).TextColor(col)
+					ui.Icon(c, iconTrash).FontSize(12).TextColor(col)
 				})
 				if del.Clicked() {
 					*rows = append((*rows)[:i], (*rows)[i+1:]...)

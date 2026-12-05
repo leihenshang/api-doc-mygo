@@ -321,7 +321,7 @@ func (a *app) envVarRow(c *ui.Context, env *environment, i int) {
 			} else {
 				ui.Box(c).Width(20)
 			}
-			del := envRowAction(c, iconClose, fmt.Sprintf(T("删除环境变量 %d"), i+1), hovered, 0)
+			del := envRowAction(c, iconTrash, fmt.Sprintf(T("删除环境变量 %d"), i+1), hovered, 0)
 			if del.Clicked() {
 				envDeleteVar(env, i)
 			}

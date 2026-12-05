@@ -34,7 +34,7 @@ func (a *app) toolbar(c *ui.Context) {
 		a.envChip(c)
 		a.searchChip(c)
 		ui.Spacer(c).Grow(1)
-		if a.topbarIcon(c, iconLayers, T("分栏"), T("切换请求/响应分栏方向")).Clicked() {
+		if a.topbarIcon(c, iconSplit, T("分栏"), T("切换请求/响应分栏方向")).Clicked() {
 			a.toggleSplit()
 		}
 		a.themeButton(c)
@@ -93,11 +93,10 @@ func (a *app) collectionChip(c *ui.Context) {
 	})
 	b.PopoverMenuButton(func(m *ui.Menu) {
 		for i, col := range a.collections {
-			label := col.Name
-			if i == a.activeCol {
-				label = "● " + label
-			}
-			if m.Item(label).Chosen() {
+			// Checked, not a "● " prefix: the prefix drew a heavy dot inside the
+			// label and became part of its accessible name. The framework's radio
+			// mark is a solid dot too; the 1.5 DIP check stroke is the light one.
+			if m.Item(col.Name).Checked(i == a.activeCol).Chosen() {
 				a.setActiveCollection(i)
 			}
 		}
@@ -156,11 +155,7 @@ func (a *app) envChip(c *ui.Context) {
 			m.Item(T("没有环境")).Disabled(true)
 		}
 		for _, env := range col.EnvOrder {
-			label := env
-			if a.envNames[col.Name] == env {
-				label = "● " + label
-			}
-			if m.Item(label).Chosen() {
+			if m.Item(env).Checked(a.envNames[col.Name] == env).Chosen() {
 				a.envNames[col.Name] = env
 				a.remember()
 			}
