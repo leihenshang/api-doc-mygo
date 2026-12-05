@@ -105,7 +105,21 @@ func (a *app) runnerTable(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, T("耗时")).Width(colTime).FontSize(11).TextColor(t.TextMuted)
 		})
 
-		ui.Scroll(c).MinHeight(200).MaxHeight(360).Children(func() {
+		// The scroll gets what the dialog's 88% cap leaves after its chrome
+		// (title, description, toolbar, summary, table header, footer, gaps and
+		// padding — about 276 DIP). A fixed 200 pushed 关闭 outside the dialog at
+		// 520 tall; Grow did not help because the column has no definite height.
+		_, winH := c.Size()
+		maxScroll := float32(360)
+		if winH > 0 {
+			if v := winH*0.88 - 276; v < maxScroll {
+				maxScroll = v
+			}
+		}
+		if maxScroll < 140 {
+			maxScroll = 140
+		}
+		ui.Scroll(c).MinHeight(120).MaxHeight(maxScroll).Children(func() {
 			if len(reqs) == 0 {
 				ui.Text(c, T("这个集合里没有请求；先在集合里新建请求，再回来批量运行。")).
 					FontSize(12).TextColor(t.TextMuted).Padding(12)

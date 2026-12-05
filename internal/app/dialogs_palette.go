@@ -56,9 +56,20 @@ func (a *app) paletteDialog(c *ui.Context) {
 			return false
 		})
 		// 460 rather than 360: the command list is about 440 DIP tall, so the
-		// old viewport cut the last row in half (measured 8.8 DIP visible) even
-		// at 1440 where there was room for the whole list.
-		ui.Scroll(c).MinHeight(120).MaxHeight(460).Children(func() {
+		// old viewport cut the last row in half (8.8 DIP visible) even at 1440.
+		// It still has to shrink at 520 tall, where 460 pushed the footer 4 DIP
+		// past the dialog's 88% cap.
+		_, winH := c.Size()
+		maxList := float32(460)
+		if winH > 0 {
+			if v := winH*0.88 - 120; v < maxList {
+				maxList = v
+			}
+		}
+		if maxList < 120 {
+			maxList = 120
+		}
+		ui.Scroll(c).MinHeight(120).MaxHeight(maxList).Children(func() {
 			if len(actions) == 0 {
 				ui.Text(c, T("没有匹配项")).FontSize(12).TextColor(t.TextMuted).Padding(8)
 				return

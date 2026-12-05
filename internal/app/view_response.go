@@ -80,7 +80,9 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 	} else if current >= len(matches) {
 		current = len(matches) - 1
 	}
-	if a.findText != "" {
+	// 弹窗打开时不画这条：弹窗里已有同样的命中计数与上一处/下一处，
+	// 两处并排显示同一组数字只会让人以为有两份结果。
+	if a.findText != "" && !a.findOpen {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Textf(c, T("查找 %q：%d / %d"), a.findText, map[bool]int{true: current + 1, false: 0}[len(matches) > 0], len(matches)).FontSize(11).TextColor(t.TextMuted)
 			if controlButton(c, T("上一处"), T("查找上一处")).Clicked() {
