@@ -12,24 +12,6 @@ import (
 // and every sync payload built from it.
 const maxSampleBytes = 64 << 10
 
-// responseTypeBar is what the response panel shows about the documented type:
-// the badge for what the last response actually was and the sample size. It is
-// read-only on purpose — the editable 响应类型 lives in the request's 响应字段
-// segment, so there is one place to change it, not two.
-func (a *app) responseTypeBar(c *ui.Context, tab *tab) {
-	if tab == nil || tab.Req == nil {
-		return
-	}
-	t := c.Theme()
-	doc := tab.Req.RespDoc
-	if hint := contentTypeHint(tab.Res, doc); hint != "" {
-		ui.Badge(c, hint).TextColor(t.Accent)
-	}
-	if doc != nil && doc.Sample != "" {
-		ui.Text(c, T("样例 ")+formatBytes(len(doc.Sample))).FontSize(10.5).TextColor(t.TextMuted)
-	}
-}
-
 // responseSampleView shows the documented sample when there is no live
 // response yet, so opening a collected request shows what it returns.
 func (a *app) responseSampleView(c *ui.Context, tab *tab) {

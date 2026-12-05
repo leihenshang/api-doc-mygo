@@ -20,15 +20,18 @@ import (
 func EvaluateAssertions(res *result, asserts []Assertion) {
 	for _, a := range asserts {
 		pass, detail := EvalAssertion(res, a.Expr)
+		name := a.Name
+		if name == "" {
+			name = a.Expr
+		}
+		res.Assertions = append(res.Assertions, AssertionOutcome{
+			Name: name, Expr: a.Expr, Detail: detail, Pass: pass,
+		})
 		if pass {
 			res.Passed++
 		} else {
 			res.Failed++
 			if len(res.Failures) < 5 {
-				name := a.Name
-				if name == "" {
-					name = a.Expr
-				}
 				res.Failures = append(res.Failures, name+"："+detail)
 			}
 		}

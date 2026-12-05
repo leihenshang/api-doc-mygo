@@ -55,29 +55,44 @@ func controlPrimaryButton(c *ui.Context, label, a11y string) ui.Element {
 // target" and never fires. The underline border is what shows the choice, as it
 // did before. Arrow-key navigation between tabs is not implemented (ui.Tabs had
 // it), so each tab is a normal focus stop instead.
-func sectionTab(c *ui.Context, label, a11y string, selected, dotted bool, onPick func()) {
+// sectionTabOpts is what one tab needs. A struct rather than seven positional
+// parameters: the response tabs carry a count, the request tabs a content dot,
+// and both were starting to read the same at the call site.
+type sectionTabOpts struct {
+	label    string
+	a11y     string
+	selected bool
+	dotted   bool
+	count    string // 右侧的浅色计数，空则画
+	onPick   func()
+}
+
+func sectionTab(c *ui.Context, o sectionTabOpts) {
 	t := c.Theme()
 	// 6 DIP of side padding keeps ten segments on one line at 1440, where the
 	// pane is about 605 DIP wide.
-	b := ui.ButtonBase(c).Label(a11y).Height(appTabHeight).Padding(0, 6).Gap(4).Shrink(0).
+	b := ui.ButtonBase(c).Label(o.a11y).Height(appTabHeight).Padding(0, 6).Gap(4).Shrink(0).
 		Role(ui.RoleTab)
-	if selected {
+	if o.selected {
 		b = b.BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
 	}
 	b.Children(func() {
-		if dotted {
+		if o.dotted {
 			ui.Box(c).Width(5).Height(5).Radius(2.5).Background(t.Accent.Alpha(0.85))
 		}
 		col := t.TextMuted
-		if selected {
+		if o.selected {
 			col = t.Accent
 		}
-		txt := ui.Text(c, label).FontSize(12).TextColor(col)
-		if selected {
+		txt := ui.Text(c, o.label).FontSize(12).TextColor(col)
+		if o.selected {
 			txt.Bold()
 		}
+		if o.count != "" {
+			ui.Text(c, o.count).FontSize(10).TextColor(t.TextMuted).Shrink(0)
+		}
 	})
-	if b.Clicked() && onPick != nil {
-		onPick()
+	if b.Clicked() && o.onPick != nil {
+		o.onPick()
 	}
 }

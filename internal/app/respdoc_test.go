@@ -153,8 +153,13 @@ func TestSaveResponseSample(t *testing.T) {
 		},
 	}
 	tt := ui.NewTester(a.view, 1120, 760)
-	if err := tt.Click("存为文档样例"); err != nil {
-		t.Fatalf("click save doc sample: %v", err)
+	// The three example actions moved into one menu on the tool row, so the
+	// test opens it the way a reader would.
+	if err := tt.Click("响应示例菜单"); err != nil {
+		t.Fatalf("open examples menu: %v", err)
+	}
+	if err := tt.ChooseMenuItem("存为文档样例"); err != nil {
+		t.Fatalf("choose save doc sample: %v", err)
 	}
 	doc := tab.Req.RespDoc
 	if doc == nil {
