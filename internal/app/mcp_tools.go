@@ -31,15 +31,32 @@ func (a *app) mcpCollection(name string) (*collection, error) {
 		}
 		return c, nil
 	}
+	// 多个集合可能同名（或同名目录）：静默取第一个会让调用方改到别的集合上，
+	// 所以先收集候选，出现多个就报错并要求用目录区分。
+	var matches []*collection
 	for _, c := range a.collections {
 		if c.Name == name || c.Dir == name || filepath.Base(c.Dir) == name {
-			if !a.mcpRootAllowed(c) {
-				return nil, fmt.Errorf(T("集合未授权：%s"), name)
-			}
-			return c, nil
+			matches = append(matches, c)
 		}
 	}
-	return nil, fmt.Errorf(T("集合不存在：%s"), name)
+	if len(matches) == 0 {
+		return nil, fmt.Errorf(T("集合不存在：%s"), name)
+	}
+	if len(matches) > 1 {
+		// 不按「当前集合优先」猜：同一个名字在不同时刻可能落到不同集合上，
+		// 调用方看到的将是随机的行为。要当前集合就别传 collection。
+		dirs := make([]string, 0, len(matches))
+		for _, c := range matches {
+			dirs = append(dirs, c.Dir)
+		}
+		return nil, fmt.Errorf(T("集合名不唯一：%s 对应 %d 个集合，请用目录指定：%s"),
+			name, len(matches), strings.Join(dirs, "、"))
+	}
+	c := matches[0]
+	if !a.mcpRootAllowed(c) {
+		return nil, fmt.Errorf(T("集合未授权：%s"), name)
+	}
+	return c, nil
 }
 
 func (a *app) mcpRequest(c *collection, id string) (*Request, error) {
@@ -73,6 +90,40 @@ func (a *app) requireWritable() error {
 	return nil
 }
 
+// mcpCollectionReadOnly reports whether c is marked read-only. An empty list
+// means every accessible collection may be written.
+func (a *app) mcpCollectionReadOnly(c *collection) bool {
+	if c == nil || len(a.mcpReadOnly) == 0 {
+		return false
+	}
+	for _, root := range a.mcpReadOnly {
+		root = strings.TrimSpace(root)
+		if root == "" {
+			continue
+		}
+		if root == c.Name || root == c.Dir || (c.Dir != "" && filepath.Base(c.Dir) == root) {
+			return true
+		}
+	}
+	return false
+}
+
+// requireWritableCollection is the per-collection half of the write switch:
+// the global one says "MCP may write at all", this one says "not this
+// collection". It runs in the write(...) wrapper so no tool can forget it.
+func (a *app) requireWritableCollection(args map[string]any) error {
+	name := mcpArgString(args, "collection")
+	c, err := a.mcpCollection(name)
+	if err != nil {
+		// 解析失败留给 Handler 报更贴合工具的错误（有些工具允许空集合）。
+		return err
+	}
+	if a.mcpCollectionReadOnly(c) {
+		return fmt.Errorf(T("集合 %s 被设为只读，MCP 不能写入"), c.Name)
+	}
+	return nil
+}
+
 func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 	collection := mcpProp("string", T("集合名称或目录；留空为当前集合"))
 	id := mcpProp("string", T("请求/文档 id、路径或名称"))
@@ -80,7 +131,18 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 		return mcp.Tool{Name: name, Description: desc, Group: group, InputSchema: schema, Handler: fn}
 	}
 	write := func(name, desc, group string, schema map[string]any, fn func(map[string]any) (string, error)) mcp.Tool {
-		return mcp.Tool{Name: name, Description: desc, Group: group, Write: true, InputSchema: schema, Handler: fn}
+		return mcp.Tool{Name: name, Description: desc, Group: group, Write: true, InputSchema: schema,
+			// 两层写校验都放在这里：漏写一处在工具里就会变成安全洞（send_request
+			// 曾经就没有全局校验），放进包装器则新工具自动带上。
+			Handler: func(args map[string]any) (string, error) {
+				if err := a.requireWritable(); err != nil {
+					return "", err
+				}
+				if err := a.requireWritableCollection(args); err != nil {
+					return "", err
+				}
+				return fn(args)
+			}}
 	}
 	reqSchema := mcpSchema(map[string]any{
 		"collection": collection, "id": id, "name": mcpProp("string", "名称"),
@@ -101,7 +163,11 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			cols := a.mcpCollections()
 			out := make([]map[string]any, 0, len(cols))
 			for _, c := range cols {
-				out = append(out, map[string]any{"name": c.Name, "dir": c.Dir, "requests": len(allRequests(c)), "docs": len(allDocs(c))})
+				out = append(out, map[string]any{
+					"name": c.Name, "dir": c.Dir,
+					"requests": len(allRequests(c)), "docs": len(allDocs(c)),
+					"writable": a.mcpWritable && !a.mcpCollectionReadOnly(c),
+				})
 			}
 			return mcpJSON(out)
 		}),

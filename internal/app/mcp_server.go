@@ -39,6 +39,7 @@ func (a *app) loadMCPConfig() {
 	}
 	a.mcpRoots = append([]string(nil), cfg.Roots...)
 	a.mcpWritable = cfg.Writable
+	a.mcpReadOnly = append([]string(nil), cfg.ReadOnly...)
 }
 
 func (a *app) saveMCPConfig() {
@@ -46,7 +47,7 @@ func (a *app) saveMCPConfig() {
 	if path == "" {
 		return
 	}
-	_ = mcp.SaveConfig(path, mcp.Config{Roots: a.mcpRoots, Writable: a.mcpWritable})
+	_ = mcp.SaveConfig(path, mcp.Config{Roots: a.mcpRoots, Writable: a.mcpWritable, ReadOnly: a.mcpReadOnly})
 }
 
 func (a *app) startMCP() error {

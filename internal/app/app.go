@@ -110,18 +110,20 @@ type app struct {
 	findRegex bool
 	findIndex int
 
-	settingsOpen       bool
-	lineNumbers        bool
-	settingsSection    int // left nav: 0 appearance, 1 network, 2 local, 3 sync, 4 about
-	panelOpen          bool
-	panel              string // startup panel: "" or "mcp"
-	mcpSrv             *mcp.Server
-	mcpHTTP            *http.Server
-	mcpListener        net.Listener
-	mcpOn              bool
-	mcpErr             string
-	mcpRoots           []string
-	mcpWritable        bool
+	settingsOpen    bool
+	lineNumbers     bool
+	settingsSection int // left nav: 0 appearance, 1 network, 2 local, 3 sync, 4 about
+	panelOpen       bool
+	panel           string // startup panel: "" or "mcp"
+	mcpSrv          *mcp.Server
+	mcpHTTP         *http.Server
+	mcpListener     net.Listener
+	mcpOn           bool
+	mcpErr          string
+	mcpRoots        []string
+	mcpWritable     bool
+	// mcpReadOnly 是「开了写入也不许写」的集合（名字或目录）。空 = 全部可写。
+	mcpReadOnly        []string
 	mcpConfirmOpen     bool
 	mcpConfirmTool     string
 	mcpConfirmArgs     string

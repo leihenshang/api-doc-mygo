@@ -251,6 +251,12 @@ bash scripts/build-windows.sh --arch arm64
     16 KB，超出写「另有 N 个地址未记录」），参数表留空 —— 参数已在各自 URL 里。
     记录端由 `send` 调 `CapParams` 封顶（200 行 / 64 KB），显示端值单行 + Tooltip，别把大参数塞进历史文件。
 
+31. **MCP 多集合的解析与权限**：`mcpCollection` 按名字/目录/目录名匹配，**出现多个匹配一律报歧义**
+    （不按「当前集合优先」猜 —— 同名集合会让同一个调用在不同时刻落到不同集合）。想要当前集合就
+    **不传 `collection`**。权限分三层：`mcpRoots`（可见，影响 list/get）、`mcpWritable`（全局写开关）、
+    `mcpReadOnly`（逐集合只读，存进 config 的 `readOnly`）。两层写校验都在 `write(...)` 包装器里做，
+    新工具自动带上，别在 handler 里再漏一次。`list_collections` 每条带 `writable` 告诉 agent 能不能写。
+
 ## 集合目录格式（外部契约，改动要同步文档）
 
 ```text

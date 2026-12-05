@@ -2,6 +2,9 @@
 package i18n
 
 var enText = map[string]string{
+	"只读集合 ": "Read-only collection ",
+	"集合 %s 被设为只读，MCP 不能写入":          "Collection %s is read-only; MCP cannot write to it",
+	"集合名不唯一：%s 对应 %d 个集合，请用目录指定：%s": "Ambiguous collection name: %s matches %d collections; pass the directory instead: %s",
 	"%d 个":            "%d",
 	"…（另有 %d 个地址未记录）": "… (%d more addresses not recorded)",
 	"%d 项":            "%d items",

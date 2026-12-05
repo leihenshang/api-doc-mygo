@@ -87,6 +87,8 @@ func goldenCases() []goldenCase {
 		{name: "mcp", setup: func(a *app) {
 			a.panelOpen = true
 			a.panel = "mcp"
+			// 打开写入，集合行上才会出现「只读」开关 —— 基线要覆盖它。
+			a.mcpWritable = true
 		}},
 		// The environment manager: left list + variable table, the widest dialog.
 		{name: "env", setup: func(a *app) { a.envOpen = true }},
