@@ -400,7 +400,10 @@ func (a *app) deleteDoc(id string) {
 func (a *app) addCollection(dir string) {
 	c, err := loadCollection(dir)
 	if err != nil {
-		a.setStatus(err.Error(), true)
+		// The picker now leads straight here, so the failure has to say what
+		// failed: the raw message ("目录里没有 opencollection.yml") reads as if
+		// the app broke rather than the chosen folder.
+		a.setStatus(T("打开集合失败：")+err.Error(), true)
 		return
 	}
 	for _, existing := range a.collections {
@@ -417,7 +420,6 @@ func (a *app) addCollection(dir string) {
 	if len(c.EnvOrder) > 0 {
 		a.envNames[c.Name] = c.EnvOrder[0]
 	}
-	a.newColOpen = false
 	a.remember()
 	a.setStatus(T("已打开集合 ")+c.Name, false)
 }

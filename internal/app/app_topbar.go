@@ -3,7 +3,6 @@ package app
 // 合并顶栏：品牌块、集合/环境/搜索胶囊、主题与缩放。
 
 import (
-	"os"
 	"path/filepath"
 	"runtime"
 
@@ -45,9 +44,10 @@ func (a *app) toolbar(c *ui.Context) {
 	})
 }
 
-// brandBlock is the window's own name: the mark the task bar shows, the name
-// half again as large as the rest of the bar, and the version in a chip so it
-// reads as a stamp rather than as part of the title.
+// brandBlock is the window's own name: the mark the task bar shows, the name a
+// step larger than the rest of the bar (16 against the 12.5 body), and the
+// version in a chip so it reads as a stamp rather than as part of the title.
+// It was 20, which out-weighed every chip and field next to it.
 func (a *app) brandBlock(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).Width(252).PaddingStart(13).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
@@ -56,7 +56,7 @@ func (a *app) brandBlock(c *ui.Context) {
 		} else {
 			ui.Icon(c, iconBrand).FontSize(15).TextColor(t.Accent).Shrink(0)
 		}
-		ui.Text(c, appBrand).FontSize(20).FontWeight(600).SingleLine()
+		ui.Text(c, appBrand).FontSize(16).FontWeight(600).SingleLine()
 		ui.Row(c).Padding(1, 5).Radius(4).Background(t.Surface).Shrink(0).Children(func() {
 			ui.Text(c, appVersion).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
 		})
@@ -120,14 +120,11 @@ func (a *app) collectionChip(c *ui.Context) {
 				a.addCollection(dir)
 			}
 		}
-		if m.Item(T("新建集合…")).Chosen() {
-			a.newColOpen = true
-			if a.newColDir == "" {
-				a.newColDir, _ = os.Getwd()
-			}
-		}
+		// One entry, one action: the picker picks and opens in a single step.
+		// "新建集合…" used to open the same directory dialog as "打开集合…", so
+		// two menu items did the same thing.
 		if m.Item(T("打开集合…")).Chosen() {
-			a.chooseCollectionDir(nil)
+			a.chooseCollectionDir(c)
 		}
 		if m.Item(T("关闭当前集合")).Disabled(len(a.collections) <= 1).Chosen() {
 			if col := a.currentCollection(); col != nil {

@@ -189,12 +189,28 @@ bash scripts/build-windows.sh --arch arm64
       请求概要行 `softField`、多行 `ui.TextArea`、URL 高亮编辑器（其 a11y bounds 是内部文本区）。
     - 门禁：`CTRLUI_GEOM_ENFORCE=1 go test . -run '^TestControlHeights$'` —— 查高度、同行基线、
       **文字墨迹是否居中**（只测高度抓不到"高度对但文字贴顶"的写法）。
+    - **弹窗 footer / 面板工具行**的按钮用 `controlButton` / `controlPrimaryButton`；`ui.Button` 默认 39.6、
+      `ui.PrimaryButton` 默认 37.4，直接并排会出现"主按钮比次按钮矮 2.2 DIP、低 1.1 DIP"。
+    - **分段标签**用 `sectionTab(...)`，行高 `Height(appTabHeight)`（`appTabFrame = 37.4` 是实测外框）。
+      不要用 `ui.Tabs`：它把标签钉在 41.8 且不可压；也不要给自绘 tab 加 `.Selected(true)`（会画成实心块
+      盖住文字）或 `.Selectable()`（点击报 "is not the input target"，永不触发）。
+      **窗口顶部标签条**用 `appTabFrame` 当行高、`appTabHeight` 当标签请求值，下划线画在标签本体上
+      （画在外层 Row 上会让该标签缩 2 DIP、顶边高 1.1）。门禁含 `TestTabStripAlignment`。
+    - **成组数据优先做成一张表**（Runner 是样例）：表头 + 行列对齐 + 行高一致，不要「左列表 + 右结果」
+      两栏，没数据时右半张卡片会全空。`ui.Checkbox` 空标签只有 16 高，放表格里要 `.Padding(4)` 抬到 24。
 
 22. **`T()` 不只出现在 UI 层**：`internal/store`、`internal/send`、`internal/model` 也调 `T()/Tf()` 产生
     面向用户的错误文案。加新文案必须同时补 `internal/i18n/locale_en.go`，否则英文用户会看到中文兜底。
     两个 i18n 门禁（`TestNoMissingEnglishEntries` / `TestEnglishTableHasNoStaleKeys`）**扫全模块**，
     不是只扫 `internal/app`：曾经只 glob `../app/*.go`，把 store/send/model 的 1368 个 key 当成不存在、
     又把 95 个在用 key 误判成 stale。改这两个测试时别把范围缩回去。
+
+23. **弹窗按内容选宽度，空态也要有关闭入口**：`appModal` 默认 720（外框 792），单字段弹窗会
+    大片留白。用 `appModalAt(c, &open, appDialogNarrow|Medium|Wide, body)` 三档（440/600/720）。
+    任何「提前 return 的空态分支」都必须先画 footer —— 同步 / 回收站 / 文档生成曾因此一个按钮都没有。
+    次要动作（关闭、完成）不要用 `controlPrimaryButton` 占主按钮位；查找弹窗现在的排法是
+    `上一处 下一处 … 关闭`。
+    空编辑器要给 `.Placeholder(...)`，否则灰块看起来像坏控件。
 
 ## 集合目录格式（外部契约，改动要同步文档）
 

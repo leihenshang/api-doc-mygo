@@ -6,14 +6,16 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// appModal is the one shell every dialog uses. It bounds height so a footer
-// stays reachable in an 800x520 window; ui.Modal keeps Escape and focus trap.
-//
-// The bound is in DIPs from the window size, not a percentage: the modal is
-// laid out from its content, so a percentage resolves against an unknown
-// parent and a tall dialog simply grows past the window, drawing its footer
-// over the status bar. A concrete max height also makes the body's scroll area
-// shrinkable, which is what keeps the buttons on screen.
+// Dialog widths, in three steps. Every dialog used to be 720, which left the
+// one-field ones (rename, save-as) with half the card empty and made the small
+// ones read as unfinished. Content decides: a single field or a question is
+// narrow, a form with two columns is medium, a list or a table is wide.
+const (
+	appDialogNarrow float32 = 440 // one field, one question
+	appDialogMedium float32 = 600 // a form row or a short list
+	appDialogWide   float32 = 720 // tables, multi-column lists
+)
+
 // appModal is the one shell every dialog uses. It bounds height so a footer
 // stays reachable in an 800x520 window; ui.Modal keeps Escape and focus trap.
 //
@@ -23,6 +25,11 @@ import (
 // over the status bar. A concrete max height also makes the body's scroll area
 // shrinkable, which is what keeps the buttons on screen.
 func appModal(c *ui.Context, open *bool, body func()) {
+	appModalAt(c, open, appDialogWide, body)
+}
+
+// appModalAt is appModal at a chosen width; see the three steps above.
+func appModalAt(c *ui.Context, open *bool, width float32, body func()) {
 	_, h := c.Size()
 	ui.Modal(c, open, func() {
 		col := ui.Column(c).Gap(10)
@@ -32,7 +39,7 @@ func appModal(c *ui.Context, open *bool, body func()) {
 			col = col.MaxHeightPercent(88)
 		}
 		col.Children(body)
-	}).Width(720)
+	}).Width(width)
 }
 
 func (a *app) dialogs(c *ui.Context) {
@@ -45,7 +52,6 @@ func (a *app) dialogs(c *ui.Context) {
 	a.cookieDialog(c)
 	a.transferDialog(c)
 	a.runnerDialog(c)
-	a.openCollectionDialog(c)
 	a.saveAsDialog(c)
 	a.newDocDialog(c)
 	a.newFolderDialog(c)
@@ -67,7 +73,7 @@ func (a *app) dialogs(c *ui.Context) {
 
 // newFolderDialog creates a folder (and its folder.yml) from the tree menus.
 func (a *app) newFolderDialog(c *ui.Context) {
-	appModal(c, &a.newFolderOpen, func() {
+	appModalAt(c, &a.newFolderOpen, appDialogNarrow, func() {
 		t := c.Theme()
 		title := T("新建分组")
 		if a.newFolderParent != "" {
@@ -80,10 +86,10 @@ func (a *app) newFolderDialog(c *ui.Context) {
 			a.newFolderAt(a.newFolderParent)
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, T("取消")).Label(T("取消新建分组")).Clicked() {
+			if controlButton(c, T("取消"), T("取消新建分组")).Clicked() {
 				a.newFolderOpen = false
 			}
-			if ui.PrimaryButton(c, T("创建")).Label(T("确认新建分组")).Clicked() {
+			if controlPrimaryButton(c, T("创建"), T("确认新建分组")).Clicked() {
 				a.newFolderAt(a.newFolderParent)
 			}
 		})
@@ -92,7 +98,7 @@ func (a *app) newFolderDialog(c *ui.Context) {
 
 // renameDialog renames the request or document picked from a tree row menu.
 func (a *app) renameDialog(c *ui.Context) {
-	appModal(c, &a.renameOpen, func() {
+	appModalAt(c, &a.renameOpen, appDialogNarrow, func() {
 		t := c.Theme()
 		title := T("重命名请求")
 		if a.renameKind == "doc" {
@@ -105,10 +111,10 @@ func (a *app) renameDialog(c *ui.Context) {
 			a.applyRename()
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, T("取消")).Label(T("取消重命名")).Clicked() {
+			if controlButton(c, T("取消"), T("取消重命名")).Clicked() {
 				a.renameOpen = false
 			}
-			if ui.PrimaryButton(c, T("重命名")).Label(T("确认重命名")).Clicked() {
+			if controlPrimaryButton(c, T("重命名"), T("确认重命名")).Clicked() {
 				a.applyRename()
 			}
 		})
@@ -117,7 +123,7 @@ func (a *app) renameDialog(c *ui.Context) {
 
 // confirmDialog is the delete confirmation shared by requests and documents.
 func (a *app) confirmDialog(c *ui.Context) {
-	appModal(c, &a.confirmOpen, func() {
+	appModalAt(c, &a.confirmOpen, appDialogNarrow, func() {
 		t := c.Theme()
 		ui.Text(c, a.confirmTitle).Bold().FontSize(16)
 		ui.Text(c, a.confirmText).FontSize(12).TextColor(t.TextMuted)
@@ -126,10 +132,10 @@ func (a *app) confirmDialog(c *ui.Context) {
 			if action == "" {
 				action = T("删除")
 			}
-			if ui.Button(c, T("取消")).Label(T("取消") + action).Clicked() {
+			if controlButton(c, T("取消"), T("取消")+action).Clicked() {
 				a.confirmOpen, a.confirmRun, a.confirmOK = false, nil, ""
 			}
-			if ui.PrimaryButton(c, action).Label(T("确认") + action).Clicked() {
+			if controlPrimaryButton(c, action, T("确认")+action).Clicked() {
 				run := a.confirmRun
 				a.confirmOpen, a.confirmRun, a.confirmOK = false, nil, ""
 				if run != nil {
@@ -152,12 +158,12 @@ func splitList(s string) []string {
 }
 
 func (a *app) placeholderDialog(c *ui.Context) {
-	appModal(c, &a.placeholderOpen, func() {
+	appModalAt(c, &a.placeholderOpen, appDialogNarrow, func() {
 		t := c.Theme()
 		ui.Text(c, a.placeholderTitle).Bold().FontSize(16)
 		ui.Text(c, a.placeholderBody).FontSize(12).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.PrimaryButton(c, T("知道了")).Label(T("关闭占位面板")).Clicked() {
+			if controlPrimaryButton(c, T("知道了"), T("关闭占位面板")).Clicked() {
 				a.placeholderOpen = false
 			}
 		})

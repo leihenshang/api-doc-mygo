@@ -55,7 +55,7 @@ func (a *app) transferDialog(c *ui.Context) {
 	if !a.transferOpen {
 		return
 	}
-	appModal(c, &a.transferOpen, func() {
+	appModalAt(c, &a.transferOpen, appDialogMedium, func() {
 		t := c.Theme()
 		ui.Text(c, T("导入 / 导出")).Bold().FontSize(16)
 		mode := 0
@@ -88,7 +88,7 @@ func (a *app) transferDialog(c *ui.Context) {
 			if ui.Select(c, &shown, opts).Height(appControlHeight).Width(140).Label(T("导入格式")).Changed() {
 				a.importFormat = importFormatFromLabel(shown)
 			}
-			if ui.PrimaryButton(c, T("开始导入")).Label(T("开始导入文件")).Clicked() {
+			if controlPrimaryButton(c, T("开始导入"), T("开始导入文件")).Clicked() {
 				a.runImport(col)
 			}
 		} else {
@@ -108,7 +108,7 @@ func (a *app) transferDialog(c *ui.Context) {
 					ui.Text(c, ferr.Error()).FontSize(11).TextColor(t.Danger)
 				}
 			}
-			if ui.PrimaryButton(c, T("导出…")).Label(T("导出集合")).Clicked() {
+			if controlPrimaryButton(c, T("导出…"), T("导出集合")).Clicked() {
 				a.runExport(col, format)
 			}
 		}
@@ -116,7 +116,7 @@ func (a *app) transferDialog(c *ui.Context) {
 			ui.Text(c, a.transferMsg).FontSize(11).TextColor(t.TextMuted).Selectable()
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, T("关闭")).Label(T("关闭导入导出")).Clicked() {
+			if controlButton(c, T("关闭"), T("关闭导入导出")).Clicked() {
 				a.transferOpen = false
 			}
 		})

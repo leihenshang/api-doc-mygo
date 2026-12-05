@@ -28,20 +28,20 @@ func (a *app) streamRequestPane(c *ui.Context, tab *tab) {
 		}
 		a.urlInput(c, tab)
 		if tab.Sending {
-			if ui.Button(c, T("停止")).Label(T("停止流请求")).Clicked() && tab.sendCancel != nil {
+			if controlButton(c, T("停止"), T("停止流请求")).Clicked() && tab.sendCancel != nil {
 				tab.sendCancel()
 				a.setStatus(T("已停止流请求"), false)
 			}
-		} else if ui.PrimaryButton(c, T("连接")).Label(T("发送流请求")).Clicked() {
+		} else if controlPrimaryButton(c, T("连接"), T("发送流请求")).Clicked() {
 			a.send()
 		}
-		if ui.Button(c, T("保存")).Label(T("保存流请求")).Clicked() {
+		if controlButton(c, T("保存"), T("保存流请求")).Clicked() {
 			a.saveActive()
 		}
 	})
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Textf(c, T("事件 %d 条"), len(tab.StreamEvents)).FontSize(11).TextColor(t.TextMuted).Grow(1)
-		if ui.Button(c, T("清空事件")).Label(T("清空流事件")).Clicked() {
+		if controlButton(c, T("清空事件"), T("清空流事件")).Clicked() {
 			tab.StreamEvents = nil
 		}
 	})
@@ -74,7 +74,7 @@ func streamEventsView(c *ui.Context, tab *tab) {
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Textf(c, T("流事件 · %d 条"), len(tab.StreamEvents)).Bold().FontSize(11)
 		ui.Text(c, fmt.Sprintf("%s %s", tab.Req.Method, tab.Req.URL)).FontSize(10.5).TextColor(t.TextMuted).SingleLine().Grow(1).Tooltip(tab.Req.URL)
-		if ui.Button(c, T("清空")).Width(48).Label(T("清空流事件")).Clicked() {
+		if controlButton(c, T("清空"), T("清空流事件")).Width(48).Clicked() {
 			tab.StreamEvents = nil
 		}
 	})

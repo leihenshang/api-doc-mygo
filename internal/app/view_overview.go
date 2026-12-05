@@ -280,7 +280,7 @@ func (a *app) overviewFieldMapCard(c *ui.Context, col *collection) {
 		// A row, not the column's own child: a column stretches its children,
 		// so a bare button here drew as wide as the card.
 		ui.Row(c).Children(func() {
-			if ui.Button(c, T("打开字段映射")).Label(T("概览打开字段映射")).Clicked() {
+			if controlButton(c, T("打开字段映射"), T("概览打开字段映射")).Clicked() {
 				a.openFieldMap()
 			}
 		})
@@ -298,7 +298,7 @@ func (a *app) overviewSyncCard(c *ui.Context, col *collection) {
 			if bound {
 				label = T("立即同步")
 			}
-			if ui.Button(c, label).Clicked() {
+			if ui.Button(c, label).Height(appControlHeight).Clicked() {
 				if bound {
 					a.startSync(col, true, true)
 				} else {
@@ -322,25 +322,25 @@ func (a *app) overviewSyncLine(col *collection) string {
 
 func (a *app) overviewActions(c *ui.Context) {
 	ui.Row(c).Gap(8).Wrap().Children(func() {
-		if ui.PrimaryButton(c, T("新建请求")).Label(T("概览新建请求")).Height(30).Clicked() {
+		if controlPrimaryButton(c, T("新建请求"), T("概览新建请求")).Clicked() {
 			a.newScratch()
 		}
-		if ui.Button(c, T("新建文档")).Label(T("概览新建文档")).Height(30).Clicked() {
+		if controlButton(c, T("新建文档"), T("概览新建文档")).Clicked() {
 			a.newDocOpen = true
 			a.newDocName = ""
 			a.newDocFolder = ""
 		}
 		if col := a.currentCollection(); col != nil && col.Dir != "" {
-			if ui.Button(c, T("刷新")).Label(T("概览刷新集合")).Height(30).Clicked() {
+			if controlButton(c, T("刷新"), T("概览刷新集合")).Clicked() {
 				a.reloadCollection(col)
 			}
 		}
 		// Switching collections is the top bar chip's job, so this page no
 		// longer offers a second, smaller way to open one (P1-9).
-		if ui.Button(c, T("Mock 设置")).Height(30).Clicked() {
+		if controlButton(c, T("Mock 设置"), T("概览 Mock 设置")).Clicked() {
 			a.mockPanelOpen = true
 		}
-		if ui.Button(c, T("同步设置")).Height(30).Clicked() {
+		if controlButton(c, T("同步设置"), T("概览同步设置")).Clicked() {
 			a.syncOpen = true
 		}
 	})

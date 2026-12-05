@@ -18,7 +18,7 @@ func (a *app) mockPanel(c *ui.Context) {
 			if a.mockOn {
 				state = T("停止")
 			}
-			if ui.PrimaryButton(c, state).Label(state + T(" Mock 服务")).Clicked() {
+			if controlPrimaryButton(c, state, state+T(" Mock 服务")).Clicked() {
 				a.toggleMock()
 			}
 			if a.mockOn {
@@ -59,7 +59,7 @@ func (a *app) mockPanel(c *ui.Context) {
 		}
 		ui.Text(c, fmt.Sprintf(T("当前启用 %d 个集合，共 %d 条动态路由"), len(a.mockEnabledCollections()), len(mockRoutesFromCollections(a.mockEnabledCollections())))).FontSize(11).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, T("完成")).Label(T("关闭 Mock 面板")).Clicked() {
+			if controlButton(c, T("完成"), T("关闭 Mock 面板")).Clicked() {
 				a.mockPanelOpen = false
 			}
 		})

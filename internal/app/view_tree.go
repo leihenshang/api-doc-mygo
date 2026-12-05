@@ -1,7 +1,6 @@
 package app
 
 import (
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -75,11 +74,10 @@ func (a *app) treeToolbar(c *ui.Context) {
 			a.newDocName = ""
 			a.newDocFolder = ""
 		}
-		if treeIconButton(c, iconFolder, "手动输入集合路径").Clicked() {
-			a.newColOpen = true
-			if a.newColDir == "" {
-				a.newColDir, _ = os.Getwd()
-			}
+		// Straight to the system picker: the directory dialog that used to sit
+		// in between only restated what the picker already asks.
+		if treeIconButton(c, iconFolder, "打开集合目录").Clicked() {
+			a.chooseCollectionDir(c)
 		}
 		if len(a.selectedIDs) > 0 {
 			if treeIconButton(c, iconClose, "删除所选").Clicked() {

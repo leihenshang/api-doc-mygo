@@ -78,9 +78,7 @@ type app struct {
 	runnerTotal       int
 	runnerDone        int
 	runnerCancel      context.CancelFunc
-	newColOpen        bool
 	newColName        string
-	newColDir         string
 	saveAsOpen        bool
 	saveAsName        string
 	newDocOpen        bool

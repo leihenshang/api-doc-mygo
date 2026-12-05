@@ -85,7 +85,7 @@ func (a *app) paletteDialog(c *ui.Context) {
 		})
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, T("↑↓ 选择 · Enter 执行 · Esc 关闭")).FontSize(11).TextColor(t.TextMuted).Grow(1)
-			if ui.Button(c, T("关闭")).Label(T("关闭命令面板")).Clicked() {
+			if controlButton(c, T("关闭"), T("关闭命令面板")).Clicked() {
 				a.paletteOpen = false
 			}
 		})

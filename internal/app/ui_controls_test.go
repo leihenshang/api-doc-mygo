@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -108,6 +109,9 @@ type ctrlScene struct {
 	// withButtons 把 Button 也纳入比较：URL 行里保存/发送和输入框挨着排，
 	// 高度必须一致；别的场景按钮是段落级操作，不参与行高。
 	withButtons bool
+	// withTabs 额外检查分段标签。请求页与响应面板曾用两套控件画出同一种
+	// 下划线标签（37.4 与 41.8），统一后要防止哪一边又漂回去。
+	withTabs bool
 }
 
 // band 以锚点控件的 Y 为基准解算扫描带。
@@ -173,6 +177,56 @@ func ctrlScenes() []ctrlScene {
 			},
 			anchor: "认证方式", above: 10, below: 100,
 		},
+		{
+			name: "弹窗·另存为", bandOf: "取消 + 确认并排的 footer",
+			build: func() *app {
+				a := testApp()
+				a.saveAsOpen = true
+				return a
+			},
+			anchor: "确认另存为", above: 8, below: 8, withButtons: true,
+		},
+		{
+			name: "弹窗·新建分组", bandOf: "取消 + 确认并排的 footer",
+			build: func() *app {
+				a := testApp()
+				a.newFolderOpen = true
+				return a
+			},
+			anchor: "确认新建分组", above: 8, below: 8, withButtons: true,
+		},
+		{
+			name: "弹窗·分享", bandOf: "取消 + 打开并排的 footer",
+			build: func() *app {
+				a := testApp()
+				a.shareOpen = true
+				return a
+			},
+			anchor: "打开分享", above: 8, below: 8, withButtons: true,
+		},
+		{
+			name: "响应·工具栏与分段", bandOf: "复制/查找/格式化 + 正文/响应头/断言",
+			build: func() *app {
+				a := testApp()
+				r := ctrlFirstRequest(a)
+				if r == nil {
+					return a
+				}
+				r.URL = "http://127.0.0.1:1/users?page=1"
+				a.openRequest(r)
+				if tb := a.activeTab(); tb != nil {
+					tb.Res = &result{
+						Status: 200, StatusText: "OK",
+						Duration: 12 * time.Millisecond, Size: 128,
+						Body: `{"code":0,"data":{"total":3}}`,
+					}
+				}
+				return a
+			},
+			anchor: "复制响应正文", above: 4, below: 90,
+			skip:        []string{"请求地址", "请求名称", "请求概述"},
+			withButtons: true, withTabs: true,
+		},
 	}
 }
 
@@ -227,6 +281,35 @@ func collectCtrlHeightDiffs(tt *ui.Tester, sc ctrlScene) []string {
 						"多是用 Height() 硬压高度、没配对称 padding",
 						sc.bandOf, ai.Name, off, ctrlInkTol)
 				}
+			}
+		}
+	}
+
+	// 分段标签：高度必须落在 appTabHeight 附近，且同一行顶边齐平
+	if sc.withTabs {
+		var tabs []ctrlBox
+		for _, ai := range tt.AccessAll() {
+			if ai.Offscreen || ai.Bounds.H <= 0 || ai.Role != ui.RoleTab {
+				continue
+			}
+			if ai.Bounds.Y < lo || ai.Bounds.Y > hi {
+				continue
+			}
+			tabs = append(tabs, ctrlBox{ai.Name, ai.Role, ai.Bounds.Y, ai.Bounds.H})
+		}
+		if len(tabs) == 0 {
+			add("[%s] Y=%.0f..%.0f 内没有分段标签（工具行换行时标签会整体下移）", sc.bandOf, lo, hi)
+		}
+		for _, c := range tabs {
+			if d := c.h - appTabFrame; d > ctrlHeightTol || d < -ctrlHeightTol {
+				add("[%s] 分段 %q 高 %.1f DIP，应约 %.1f±%.1f —— 又用回了 ui.Tabs 或别的控件",
+					sc.bandOf, c.name, c.h, appTabFrame, ctrlHeightTol)
+			}
+		}
+		for i := 1; i < len(tabs); i++ {
+			if d := tabs[i].y - tabs[0].y; d > 0.7 || d < -0.7 {
+				add("[%s] 分段 %q 与 %q 顶边不齐（%.1f vs %.1f）", sc.bandOf, tabs[i].name, tabs[0].name, tabs[i].y, tabs[0].y)
+				break
 			}
 		}
 	}
@@ -306,6 +389,77 @@ func TestControlHeights(t *testing.T) {
 	}
 	b.WriteString("  多为直接用了 ui.TextInput / ui.Select 或写了 Height(30) 之类的字面量；\n")
 	b.WriteString("  单行输入框请用 singleLineInput(c, &v)，下拉与按钮请用 Height(appControlHeight)。\n")
+	if report {
+		t.Log(b.String())
+		return
+	}
+	t.Error(b.String())
+}
+
+// TestTabStripAlignment covers the window's tab strip: its tabs asked for the
+// strip height (38) and drew 41.8, so they spilled past the row they sit in and
+// the active one started 1.1 DIP above its neighbours. Both now use appTabFrame.
+func TestTabStripAlignment(t *testing.T) {
+	report := os.Getenv("CTRLUI_GEOM_REPORT") != ""
+	enforce := os.Getenv("CTRLUI_GEOM_ENFORCE") != ""
+	if !report && !enforce {
+		t.Skip("标签条对齐测试默认跳过；CTRLUI_GEOM_REPORT=1 查看，CTRLUI_GEOM_ENFORCE=1 启用门禁")
+	}
+
+	cases := []struct {
+		name  string
+		build func() *app
+	}{
+		{"概览", func() *app { return testApp() }},
+		{"请求", func() *app {
+			a := testApp()
+			if r := ctrlFirstRequest(a); r != nil {
+				a.openRequest(r)
+			}
+			return a
+		}},
+	}
+	var diffs []string
+	for _, c := range cases {
+		tt := ui.NewTester(c.build().view, 1440, 900)
+		tt.Frame()
+		var tabs []ctrlBox
+		for _, ai := range tt.AccessAll() {
+			if ai.Offscreen || ai.Bounds.H <= 0 {
+				continue
+			}
+			// The strip's tabs are ButtonBase without an explicit Role, so they
+			// reach us as buttons; the name prefix is what marks them.
+			if !strings.HasPrefix(ai.Name, "标签：") {
+				continue
+			}
+			tabs = append(tabs, ctrlBox{ai.Name, ai.Role, ai.Bounds.Y, ai.Bounds.H})
+		}
+		// 概览页只有一个标签，请求页有两个：有一两个就能比高度与基线。
+		if len(tabs) == 0 {
+			diffs = append(diffs, fmt.Sprintf("[%s] 标签条上一个标签都没找到", c.name))
+			continue
+		}
+		for _, tb := range tabs {
+			if d := tb.h - appTabFrame; d > ctrlHeightTol || d < -ctrlHeightTol {
+				diffs = append(diffs, fmt.Sprintf("[%s] %q 高 %.1f DIP，应约 %.1f —— 标签条又用了 38 之类的请求值",
+					c.name, tb.name, tb.h, appTabFrame))
+			}
+			if d := tb.y - tabs[0].y; d > 0.7 || d < -0.7 {
+				diffs = append(diffs, fmt.Sprintf("[%s] %q 与 %q 顶边不齐（%.1f vs %.1f）—— 选中态的下划线不该画在外层行上",
+					c.name, tb.name, tabs[0].name, tb.y, tabs[0].y))
+			}
+		}
+	}
+	if len(diffs) == 0 {
+		return
+	}
+	sort.Strings(diffs)
+	var b strings.Builder
+	b.WriteString(fmt.Sprintf("\n标签条对齐不一致，共 %d 项：\n", len(diffs)))
+	for _, d := range diffs {
+		b.WriteString("  - " + d + "\n")
+	}
 	if report {
 		t.Log(b.String())
 		return

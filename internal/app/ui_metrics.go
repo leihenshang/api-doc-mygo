@@ -11,7 +11,6 @@ const (
 	appToolbarHeight float32 = 55
 	appSidebarWidth  float32 = 260
 	appSidebarMin    float32 = 240
-	appTabBarHeight  float32 = 38
 	appTreeRowHeight float32 = 30
 	appControlHeight float32 = 28
 	appCardRadius    float32 = 10
@@ -36,6 +35,15 @@ const (
 	appControlBorder  float32 = 1    // one side
 	appControlPadX    float32 = 8
 	appControlPadY    float32 = (appControlFrame - appTextLineHeight - 2*appControlBorder) / 2 // 4.5
+
+	// Tabs follow the same split as the controls above: appTabHeight is the
+	// value passed to Height(), appTabFrame is the frame that comes out. Height
+	// is a content height, so the base's own padding is added on top; asking for
+	// 34 gives 37.4. Assertions compare against the frame, call sites pass the
+	// height. The window's tab strip used 38 for both, so its tabs drew 41.8 and
+	// spilled 3.8 past the row they sit in; strip rows now use the frame too.
+	appTabHeight float32 = 34
+	appTabFrame  float32 = 37.4
 
 	// Settings dialog chrome. The title is 25% smaller than the original 18, and
 	// the two bands have been raised 15% twice (46 → 52.9 → 60.8, 54 → 62.1 →

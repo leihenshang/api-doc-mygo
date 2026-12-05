@@ -19,18 +19,30 @@ func (a *app) syncDialog(c *ui.Context) {
 		return
 	}
 	a.initSyncForm()
-	appModal(c, &a.syncOpen, func() {
+	appModalAt(c, &a.syncOpen, appDialogMedium, func() {
 		t := c.Theme()
 		col := a.currentCollection()
 		ui.Text(c, T("同步")).Bold().FontSize(16)
 		ui.Text(c, T("绑定一个服务端项目后，集合目录即成为该项目的本地副本；绑定信息写在该目录的 .sync.json。")).FontSize(11).TextColor(t.TextMuted)
+		// The footer is drawn even when the body has nothing to show: the panel
+		// used to return early on a collection without a directory, and the user
+		// was left with no button to close it.
+		closeRow := func() {
+			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+				if controlButton(c, T("关闭"), T("关闭同步面板")).Clicked() {
+					a.syncOpen = false
+				}
+			})
+		}
 		if col == nil {
 			ui.Text(c, T("未打开集合。")).TextColor(t.TextMuted)
+			closeRow()
 			return
 		}
 		ui.Textf(c, T("当前集合：%s"), col.Name).FontSize(12)
 		if col.Dir == "" {
 			ui.Text(c, T("内置示例集合没有目录，无法同步。")).FontSize(11).TextColor(t.Warning)
+			closeRow()
 			return
 		}
 
@@ -48,11 +60,7 @@ func (a *app) syncDialog(c *ui.Context) {
 		a.syncReportCard(c)
 		a.syncLogView(c)
 
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.PrimaryButton(c, T("关闭")).Label(T("关闭同步面板")).Clicked() {
-				a.syncOpen = false
-			}
-		})
+		closeRow()
 	})
 }
 
@@ -115,12 +123,12 @@ func (a *app) syncSourcePicker(c *ui.Context, col *collection, b syncBinding) {
 				}
 			}
 		}
-		if ui.Button(c, T("添加同步源")).Label(T("添加同步源")).Clicked() {
+		if controlButton(c, T("添加同步源"), T("添加同步源")).Clicked() {
 			a.syncAdding = true
 			a.syncTokenDraft = ""
 			a.syncBindMsg = ""
 		}
-		if ui.Button(c, T("移除该源")).Label(T("移除该同步源")).Clicked() {
+		if controlButton(c, T("移除该源"), T("移除该同步源")).Clicked() {
 			label := syncSourceLabel(b)
 			a.confirmTitle = T("移除同步源")
 			a.confirmText = Tf("只从 %s 的 .sync.json 里移除「%s」，不会删除本地文件，也不会动服务端数据。", col.Name, label)
@@ -163,19 +171,19 @@ func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
 			ui.Spinner(c)
 			ui.Text(c, T("同步中…")).FontSize(11).TextColor(t.TextMuted)
 		}
-		if ui.PrimaryButton(c, T("同步")).Label(T("立即同步")).Disabled(a.syncBusy).Clicked() {
+		if controlPrimaryButton(c, T("同步"), T("立即同步")).Disabled(a.syncBusy).Clicked() {
 			a.startSync(col, true, b.Mode != syncModeMirror)
 		}
-		if ui.Button(c, T("仅拉取")).Label(T("仅拉取")).Disabled(a.syncBusy).Clicked() {
+		if controlButton(c, T("仅拉取"), T("仅拉取")).Disabled(a.syncBusy).Clicked() {
 			a.startSync(col, true, false)
 		}
-		if b.Mode != syncModeMirror && ui.Button(c, T("仅推送")).Label(T("仅推送")).Disabled(a.syncBusy).Clicked() {
+		if b.Mode != syncModeMirror && controlButton(c, T("仅推送"), T("仅推送")).Disabled(a.syncBusy).Clicked() {
 			a.startSync(col, false, true)
 		}
-		if ui.Button(c, T("重建索引")).Label(T("重建索引")).Clicked() {
+		if controlButton(c, T("重建索引"), T("重建索引")).Clicked() {
 			a.rebuildIndex(col)
 		}
-		if ui.Button(c, T("解绑…")).Label(T("解除同步绑定")).Clicked() {
+		if controlButton(c, T("解绑…"), T("解除同步绑定")).Clicked() {
 			a.confirmTitle = T("解除同步绑定")
 			a.confirmText = T("只删除本目录的 .sync.json，不会删除本地文件，也不会动服务端数据。")
 			a.confirmOK = T("解绑")
@@ -204,7 +212,7 @@ func (a *app) syncBindForm(c *ui.Context, col *collection) {
 	ui.Select(c, &a.syncModeDraft, syncModeLabels()).Height(appControlHeight).Width(240).Label(T("同步模式"))
 	ui.Text(c, T("mirror 只拉不推；auto 双向；manual 自动推、手动拉。")).FontSize(10.5).TextColor(t.TextMuted)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.PrimaryButton(c, T("绑定")).Label(T("绑定同步")).Clicked() {
+		if controlPrimaryButton(c, T("绑定"), T("绑定同步")).Clicked() {
 			a.bindSync(col)
 		}
 		if a.syncBindMsg != "" {
@@ -227,7 +235,7 @@ func (a *app) syncPassphraseForm(c *ui.Context) {
 	ui.Text(c, status).FontSize(10.5).TextColor(t.TextMuted).SingleLine().Tooltip(path)
 	singleLineInput(c, &a.syncPassphrase).Password().Placeholder(T("同步口令（至少 8 位）")).Width(300).Label(T("同步口令"))
 	ui.Row(c).Gap(8).Children(func() {
-		if ui.Button(c, T("保存口令")).Label(T("保存同步口令")).Clicked() {
+		if controlButton(c, T("保存口令"), T("保存同步口令")).Clicked() {
 			if len(strings.TrimSpace(a.syncPassphrase)) < 8 {
 				a.setStatus(T("同步口令至少 8 位"), true)
 				return
@@ -238,7 +246,7 @@ func (a *app) syncPassphraseForm(c *ui.Context) {
 			}
 			a.setStatus(T("同步口令已保存（0600）"), false)
 		}
-		if ui.Button(c, T("清除口令")).Label(T("清除同步口令")).Disabled(!saved).Clicked() {
+		if controlButton(c, T("清除口令"), T("清除同步口令")).Disabled(!saved).Clicked() {
 			if err := syncing.ClearPassphrase(path); err != nil {
 				a.setStatus(err.Error(), true)
 				return

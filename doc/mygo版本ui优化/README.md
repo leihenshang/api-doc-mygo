@@ -188,6 +188,8 @@ MyGo 没有「控件高度」这个概念，三类录入控件的默认高各不
 appControlFrame   = 30.8  // Button/Select 设 Height(appControlHeight) 后的实测外框
 appTextLineHeight = 19.8  // FontSize(12) 的单行行高
 appControlPadY    = (appControlFrame - appTextLineHeight - 2) / 2  // 4.5
+appTabHeight      = 34     // 传给 Height() 的值
+appTabFrame       = 37.4   // ButtonBase 实际画出来的外框（34 + 内建 padding）
 ```
 
 四条落地规则：
@@ -198,26 +200,80 @@ appControlPadY    = (appControlFrame - appTextLineHeight - 2) / 2  // 4.5
 2. **下拉** 用 `.Height(appControlHeight)`；**按钮**（保存/发送等）同样。
 3. **数字步进**用 `a.numberStepper(...)`（`ui_stepper.go`），不要用 `ui.NumberInput`：
    后者内部三个子件各自排版，外部 `Height()` 压不到按钮。
-4. **例外（刻意的小尺寸，不要统一）**：请求表格内的单元格输入框 `Height(26).Padding(2,8).FontSize(11.5)`、
-   请求概要行 `softField`、多行 `ui.TextArea`。
+4. **弹窗 footer / 面板工具行的按钮**用 `controlButton` / `controlPrimaryButton`（`ui_controls.go`），
+   不要直接写 `ui.Button` / `ui.PrimaryButton`：两者默认分别是 **39.6** 和 **37.4**，并排时
+   主按钮反而矮 2.2 DIP、低 1.1 DIP。
+5. **分段标签**一律 `sectionTab(...)`，行高用 `Height(appTabHeight)`。`ui.Tabs` 的内部 padding
+   把每个标签钉在 41.8 且无法压缩（设 Height 只会把外框压小、标签画到框外），所以响应面板
+   也换成同一套自绘标签（37.4）。**窗口顶部的标签条同理**：行高用 `appTabFrame`（37.4），
+   标签用 `Height(appTabHeight)`（34）。原来两者都写 38，标签实际画 41.8，比所在的行高 3.8 DIP、
+   还盖住下一行；选中态的下划线要画在**标签本身**上，画在外层 `Row` 上会让该标签内容框缩 2 DIP、
+   顶边比别的标签高 1.1。
+6. **例外（刻意的小尺寸，不要统一）**：请求表格内的单元格输入框 `Height(26).Padding(2,8).FontSize(11.5)`、
+   请求概要行 `softField`、多行 `ui.TextArea`、markdown 工具栏的图标按钮（`Padding(4,9).MinWidth(30)`）、
+   欢迎页的英雄按钮（首屏唯一 CTA，刻意更大）。
 
 **门禁**：`CTRLUI_GEOM_ENFORCE=1 go test . -run '^TestControlHeights$'`（默认 skip）。
-检查设置页 / 请求 URL 行 / 请求认证三个场景里控件的高度、同行基线、以及**文字墨迹是否居中**。
+检查 **7 个场景**（设置·本地 / 请求 URL 行 / 请求认证 / 另存为 / 打开集合 / 分享 / 响应工具栏+分段）
+里控件的高度、同行基线、**文字墨迹是否居中**，以及分段标签的高度与顶边齐平。
 已接入全部 5 个模块的 `verify-*.sh` 第 6 步，跑模块脚本即会带上。
 
 **为什么单独测「居中」**：`ui.TextInput(...).Height(appControlHeight)` 的外框**凑巧也是 30.8**，
 与正确写法高度完全一样，只有墨迹位置不同（+4.2 vs +0.2）。只测高度抓不到这种回退。
+
+**两个 MyGo 的坑（都会让"看起来对"的写法坏掉）**：
+
+- `ButtonBase` 的 `Height()` 是**内容高**，外框 = 请求值 + ~3.4。所以 `Height(34)` 画出 37.4，
+  写死 34 的行高会溢出 3.4 DIP。凡是要对齐，断言比外框、代码传请求值（见 `appTabHeight/appTabFrame`）。
+- 给自定义 tab 加 `.Selected(true)` 会把选中项画成**实心 accent 块**（文字被盖住）；加 `.Selectable()`
+  会让 MyGo 把它当列表项，点击报 `"is not the input target"` 且永不触发。选中态只靠下划线表达。
 
 **约定下沉位置**（改口径要同步改这几处，否则会重新出现不一致）：
 
 | 位置 | 内容 |
 |---|---|
 | `ui_metrics.go` | `appControlFrame/appTextLineHeight/appControlPadY` 常量与推导 |
-| `ui_controls.go` / `ui_stepper.go` | `singleLineInput` / `numberStepper` 实现 |
+| `ui_controls.go` / `ui_stepper.go` | `singleLineInput` / `numberStepper` / `controlButton` / `sectionTab` 实现 |
 | `api-doc-mygo/AGENTS.md` 硬规则 21 | 给 AI 的项目级约束 |
 | `.workbuddy/skills/ui-to-native-delivery`（本仓库内） | 规格模板 P0-0「控件高度口径」+ 规则 10/11 |
 | `.workbuddy/skills/native-ui-contract-test`（本仓库内） | 规则 14/15/16 + `assertion-patterns.md` §3c |
 | `.workbuddy/skills/html-visual-mock`（本仓库内） | 原型侧规则 6/7/8（轮廓、等高、分段溢出复验） |
+
+---
+
+## 4.2 弹窗：宽度分三档，空态也要有出口
+
+过去所有弹窗都是 720（外框 792），单字段的另存为、重命名也占这么宽，右边整片空白，看起来像没做完。
+现在按内容分三档（`dialogs.go`）：
+
+```go
+appDialogNarrow = 440  // 一个字段、一句提问：另存为 / 新建文档 / 新建分组 / 重命名 / 确认 / 查找 / 占位
+appDialogMedium = 600  // 一行表单或短列表：分享 / 导入导出 / 同步 / 关于 / 快捷键
+appDialogWide   = 720  // 表格与多列列表：字段映射 / Mock / Runner / 回收站 / 命令面板
+```
+
+`appModalAt(c, &open, appDialogMedium, body)`；不写宽度就是 720。
+
+**空态必须有 footer**。同步、回收站、文档生成这三个弹窗原来在「未打开集合 / 没有目录 / 没选请求」的
+分支里直接 `return`，把 footer 一起跳过了 —— a11y 树里一个按钮都没有，只能按 Esc 或点遮罩关闭。
+现在把 footer 抽成 `closeRow()` 闭包，空态分支也调用它；文案（「内置示例集合没有目录」）照旧。
+
+**次要动作不要放主按钮位**。查找弹窗原来把「完成」（关闭）做成满宽蓝色主按钮，而真正有用的
+「上一处/下一处」是描边小按钮。现在整行右对齐：`上一处 下一处 … 关闭`，退出是普通按钮。
+
+---
+
+## 4.3 列表优先做成表格（Runner）
+
+Runner 原来是「左边 380 宽的请求列表 + 右边结果列」，没跑过时右半张卡片全空，同一个请求名还写两遍。
+现在是一张表：表头（全选 / 方法 / 请求 / 结果 / 耗时）+ 每行同一组列 + 失败原因缩进在行下方。
+列宽 `24 / 52 / grow / 150 / 64`，行高 34，表格带 1px 外框、表头浅底。
+
+两个细节：
+
+- **勾选框命中区**：`ui.Checkbox` 带文字标签时是 24.2 高，**空标签只有 16**。表格里用列宽 24 时
+  加 `.Padding(4)` 把命中区抬到 24，视觉仍是 16 的小方块。
+- **未运行的行显示 `—`**，而不是整列空着；状态与断言数在同一格（`200 · 3/3`），失败时 `422 · 1/3` 红色。
 
 ---
 
@@ -248,3 +304,4 @@ appControlPadY    = (appControlFrame - appTextLineHeight - 2) / 2  // 4.5
 | 2026-12-04 | 05 补实现规格 + 三层契约（34/0/2）+ `verify-mcp.sh`：5 子标签改单页 8 分组，工具组/集合白名单由逗号文本改勾选，字段全部复用 `prefs.MCP*` |
 | 2026-12-04 | 新增 06-请求历史：视觉定稿（960×720）+ 实现规格（15 项差异）+ 三层契约 + native 实现；「显示全部根」改集合下拉，数据模型 `historyAllRoots` → `historyRootFilter` |
 | 2026-12-04 | 补录「容器级尺寸」到规格/任务/测试/skill；实现方两轮改造后 49+9 项归零，补 1280×720 小屏场景与输入框等高断言，skill 升 v0.3.0 |
+| 2026-12-05 | 打开集合改为直接调系统目录选择器（删掉中间的目录输入弹窗，菜单里重复的「新建集合…」一并去掉）；顶部品牌标题 20→16；历史的方法徽标与详情徽标改 Row 居中 |

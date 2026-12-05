@@ -71,7 +71,10 @@ func (a *app) responseFieldsPane(c *ui.Context, tab *tab) {
 		case 2:
 			a.respParamsTable(c, tab, doc)
 		default:
+			// An empty editor used to be a plain grey rectangle with no hint:
+			// it read as a broken control rather than "nothing yet".
 			ui.TextArea(c, &doc.Sample).Fill().MinHeight(180).Font("monospace").
+				Placeholder(T("// 发送请求后自动填入；也可直接粘贴 JSON / XML")).
 				Label(T("响应数据")).OnChange(func() { tab.Dirty = true })
 		}
 	})

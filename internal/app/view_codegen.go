@@ -33,11 +33,11 @@ func (a *app) codeDialog(c *ui.Context) {
 		})
 		ui.TextArea(c, &a.codeText).Fill().MinHeight(220).Font("monospace").Label(T("生成代码"))
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, T("复制")).Label(T("复制生成代码")).Clicked() {
+			if controlButton(c, T("复制"), T("复制生成代码")).Clicked() {
 				mygo.Clipboard.WriteText(a.codeText)
 				a.setStatus(T("已复制生成代码"), false)
 			}
-			if ui.PrimaryButton(c, T("完成")).Label(T("关闭代码生成")).Clicked() {
+			if controlPrimaryButton(c, T("完成"), T("关闭代码生成")).Clicked() {
 				a.codeOpen = false
 			}
 		})
@@ -51,10 +51,10 @@ func (a *app) curlImportDialog(c *ui.Context) {
 		ui.Text(c, T("支持 -X、-H、-d/--data、--data-raw、-u 与 URL；导入到当前请求草稿。")).FontSize(11).TextColor(t.TextMuted)
 		ui.TextArea(c, &a.curlText).Fill().MinHeight(160).Font("monospace").Label(T("cURL 命令"))
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, T("取消")).Label(T("取消 cURL 导入")).Clicked() {
+			if controlButton(c, T("取消"), T("取消 cURL 导入")).Clicked() {
 				a.curlOpen = false
 			}
-			if ui.PrimaryButton(c, T("导入")).Label(T("确认 cURL 导入")).Clicked() {
+			if controlPrimaryButton(c, T("导入"), T("确认 cURL 导入")).Clicked() {
 				r, err := parseCurlImport(strings.TrimSpace(a.curlText))
 				if err != nil {
 					a.setStatus(err.Error(), true)

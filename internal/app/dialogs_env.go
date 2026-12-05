@@ -399,14 +399,14 @@ func (a *app) envFooter(c *ui.Context, col *collection) {
 	t := c.Theme()
 	ui.Row(c).Height(envFooterHeight).Padding(0, 18).Gap(8).AlignItems(ui.Center).Justify(ui.End).
 		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-		if ui.Button(c, T("取消")).Label(T("取消")).Clicked() {
+		if controlButton(c, T("取消"), T("取消")).Clicked() {
 			a.envNewOpen = false
 			a.envOpen = false
 		}
 		// The label is "保存", not "保存环境变量": the dialog saves the one
 		// environment it shows, and the shorter word is what the design puts
 		// there.
-		if ui.PrimaryButton(c, T("保存")).Label(T("保存")).Clicked() {
+		if controlPrimaryButton(c, T("保存"), T("保存")).Clicked() {
 			a.envSave(col)
 		}
 	})

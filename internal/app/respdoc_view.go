@@ -42,7 +42,7 @@ func (a *app) responseSampleView(c *ui.Context, tab *tab) {
 			meta += fmt.Sprintf(T(" · 记录状态 %d"), doc.Status)
 		}
 		ui.Text(c, meta).FontSize(11).TextColor(t.TextMuted).Grow(1).MinWidth(0)
-		if ui.Button(c, T("清除样例")).Label(T("清除响应样例")).Shrink(0).Clicked() {
+		if controlButton(c, T("清除样例"), T("清除响应样例")).Shrink(0).Clicked() {
 			doc.Sample = ""
 			doc.Status = 0
 			doc.Headers = nil
