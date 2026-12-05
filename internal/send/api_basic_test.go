@@ -718,3 +718,34 @@ func TestMultipartFileUpload(t *testing.T) {
 		t.Errorf("超过单文件上限应报错，实际 %v", big.Err)
 	}
 }
+
+// TestParamsAlreadyInURLAreNotDuplicated 界面会把参数写进地址栏，所以发送时
+// 不能盲目再拼一遍 —— 曾经因此发出 ?page=2&page=2。
+func TestParamsAlreadyInURLAreNotDuplicated(t *testing.T) {
+	srv, got := echoServer(t)
+	res := sendTo(t, srv, func(r *Request) {
+		r.URL = srv.URL + "/x?page=2"
+		r.Params = []KV{{Name: "page", Value: "2", Enabled: true}}
+	})
+	if res.Err != nil {
+		t.Fatalf("发送失败：%v", res.Err)
+	}
+	if vals := got.Query["page"]; len(vals) != 1 || vals[0] != "2" {
+		t.Errorf("page = %v，应只有一份（原始 %q）", vals, got.RawQ)
+	}
+
+	// 同名但不同值仍要各自保留：URL 里的 a 不该吞掉参数表里的 b。
+	res = sendTo(t, srv, func(r *Request) {
+		r.URL = srv.URL + "/x?tag=a"
+		r.Params = []KV{
+			{Name: "tag", Value: "a", Enabled: true},
+			{Name: "tag", Value: "b", Enabled: true},
+		}
+	})
+	if res.Err != nil {
+		t.Fatalf("发送失败：%v", res.Err)
+	}
+	if vals := got.Query["tag"]; len(vals) != 2 || vals[0] != "a" || vals[1] != "b" {
+		t.Errorf("tag = %v，应为 [a b]（原始 %q）", vals, got.RawQ)
+	}
+}

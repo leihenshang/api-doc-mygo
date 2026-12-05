@@ -193,7 +193,9 @@ func (a *app) formatResponseSample(tab *tab) {
 func assertEditor(c *ui.Context, tab *tab) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(8).Children(func() {
-		ui.Text(c, T("断言在 post-response 后求值，表达式为 JS 布尔；可引用 res 与 bru 变量")).
+		// 文案必须跟引擎一致：求值时只绑定了 response（见 scripts.EvalBool），
+		// 早先说「可引用 res 与 bru」会让人写出 res.status 这种直接报错的表达式。
+		ui.Text(c, T("断言在响应到达后求值，表达式为 JS 布尔：可引用 response.status / response.body / response.json.*")).
 			FontSize(11).TextColor(t.TextMuted)
 		ui.Column(c).Gap(0).Border(1, t.Border).Radius(10).Children(func() {
 			ui.Row(c).Height(30).Padding(0, 10).Gap(8).AlignItems(ui.Center).

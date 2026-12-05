@@ -2,6 +2,7 @@
 package i18n
 
 var enText = map[string]string{
+	"断言在响应到达后求值，表达式为 JS 布尔：可引用 response.status / response.body / response.json.*": "Assertions run after the response arrives; the expression is a JS boolean over response.status / response.body / response.json.*",
 	"只读集合 ": "Read-only collection ",
 	"集合 %s 被设为只读，MCP 不能写入":          "Collection %s is read-only; MCP cannot write to it",
 	"集合名不唯一：%s 对应 %d 个集合，请用目录指定：%s": "Ambiguous collection name: %s matches %d collections; pass the directory instead: %s",
@@ -927,7 +928,6 @@ var enText = map[string]string{
 	"斜体选中文本":              "Italicize the selected text",
 	"断言":                  "Assertions",
 	"断言名称 %d":             "Assertion name %d",
-	"断言在 post-response 后求值，表达式为 JS 布尔；可引用 res 与 bru 变量": "Assertions run after the response, as JS booleans; res and bru are in scope",
 	"断言示例：":               "Assertion example: ",
 	"断言表达式 %d":            "Assertion expression %d",
 	"新名称":                 "New name",

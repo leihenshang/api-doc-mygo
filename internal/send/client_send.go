@@ -69,7 +69,9 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 		return res
 	}
 	// Query parameters are appended from the enabled rows, leaving any
-	// query already in the URL untouched.
+	// query already in the URL untouched. A row whose name and value are
+	// already in the URL is skipped: the editor keeps the two in sync, so
+	// appending blindly used to send ?page=2&page=2.
 	if ps := ResolveKVs(r.Params, env, reqVars); len(ps) > 0 {
 		res.Params, res.ParamsTotal, res.ParamsTrunc = CapParams(ps)
 		u, err := url.Parse(rawURL)
@@ -77,18 +79,28 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 			res.Err = fmt.Errorf(i18n.T("地址格式错误：%w"), err)
 			return res
 		}
+		existing := u.Query()
+		missing := make([]KV, 0, len(ps))
+		for _, p := range ps {
+			if hasQueryValue(existing, p.Name, p.Value) {
+				continue
+			}
+			missing = append(missing, p)
+		}
 		if r.EncodeURL != nil && !*r.EncodeURL {
-			parts := make([]string, 0, len(ps))
-			for _, p := range ps {
+			parts := make([]string, 0, len(missing))
+			for _, p := range missing {
 				parts = append(parts, p.Name+"="+p.Value)
 			}
-			if u.RawQuery != "" {
-				u.RawQuery += "&"
+			if len(parts) > 0 {
+				if u.RawQuery != "" {
+					u.RawQuery += "&"
+				}
+				u.RawQuery += strings.Join(parts, "&")
 			}
-			u.RawQuery += strings.Join(parts, "&")
-		} else {
+		} else if len(missing) > 0 {
 			q := u.Query()
-			for _, p := range ps {
+			for _, p := range missing {
 				q.Add(p.Name, p.Value)
 			}
 			u.RawQuery = q.Encode()
@@ -464,4 +476,15 @@ func CapParams(ps []KV) ([]KV, int, bool) {
 		out = append(out, p)
 	}
 	return out, total, total > len(out)
+}
+
+// hasQueryValue reports whether the query already carries exactly this
+// name/value pair. Values are compared decoded, so "%E5%B0%8F" and "小" match.
+func hasQueryValue(q url.Values, name, value string) bool {
+	for _, v := range q[name] {
+		if v == value {
+			return true
+		}
+	}
+	return false
 }
