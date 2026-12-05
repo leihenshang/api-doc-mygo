@@ -125,6 +125,9 @@ type app struct {
 	// mcpReadOnly 是「开了写入也不许写」的集合（名字或目录）。空 = 全部可写。
 	mcpReadOnly []string
 	// 集合级 Mock 设置弹窗：底栏只做开关，细节都在这里（概览「Mock 设置」进入）。
+	// 同步的分层与 Mock 一样：底栏是总览 + 每集合开关，细节在集合概览的「同步设置」。
+	syncRoots          map[string]bool
+	syncPanelOpen      bool
 	mockColOpen        bool
 	mockCol            *collection
 	mockSelID          string // 正在编辑的请求
@@ -223,6 +226,7 @@ func newApp(collections []*collection) *app {
 		envNames:       map[string]string{},
 		mockAddr:       mockAddr,
 		mockRoots:      map[string]bool{},
+		syncRoots:      map[string]bool{},
 		runnerSelected: map[string]bool{},
 		exportSelected: map[string]bool{},
 		docModes:       map[string]int{},
@@ -522,6 +526,15 @@ func (a *app) statusBar(c *ui.Context) {
 		// 底栏这一项打开的是 Mock 总览（集合开关 + 启停都在里面），
 		// 不是「点一下顺手把服务切了」—— 那个误触代价太大，而且用户根本
 		// 不知道自己刚关了什么。状态点仍然反映服务是否在跑。
+		// 同步与 Mock 同构：底栏总览只管「哪些集合参与」，细节在集合概览里。
+		syncOn := false
+		for _, col := range a.collections {
+			if a.syncRootEnabled(col) && col.Binding.IsBound() {
+				syncOn = true
+				break
+			}
+		}
+		statusAction(c, iconLayers, T("同步"), syncOn, func() { a.syncPanelOpen = true })
 		statusAction(c, iconServer, "Mock", a.mockOn, func() { a.mockPanelOpen = true })
 		// The dot follows the listener, the same way Mock's follows its server,
 		// so the bar answers "is it up?" without opening the panel.
@@ -597,6 +610,31 @@ func (a *app) mockRootEnabled(c *collection) bool {
 		return v
 	}
 	return true
+}
+
+// syncRootEnabled reports whether this collection takes part in sync. Default
+// is enabled: a bound directory syncs unless the user turned it off in the
+// bottom-bar overview.
+func (a *app) syncRootEnabled(c *collection) bool {
+	if c == nil {
+		return false
+	}
+	if v, ok := a.syncRoots[mockRootKey(c)]; ok {
+		return v
+	}
+	return c.Dir != "" // 内置示例没有目录，没什么可同步
+}
+
+// syncRootsByState splits open collections the same way the mock overview does.
+func (a *app) syncRootsByState() (on, off []*collection) {
+	for _, col := range a.collections {
+		if a.syncRootEnabled(col) {
+			on = append(on, col)
+		} else {
+			off = append(off, col)
+		}
+	}
+	return on, off
 }
 
 func (a *app) mockEnabledCollections() []*collection {

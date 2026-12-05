@@ -464,6 +464,11 @@ func (a *app) autoSyncTick() {
 	}
 	now := time.Now()
 	col := a.currentCollection()
+	// 底栏总览里关掉这个集合的同步后，自动调度停在这里；手动执行也被禁用，
+	// 所以「关掉」是真的停，而不是只把界面变灰。
+	if !a.syncRootEnabled(col) {
+		return
+	}
 	if !autoSyncDue(col, a.syncBusy, a.nextAutoSync, now) {
 		return
 	}

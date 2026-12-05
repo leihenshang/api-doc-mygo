@@ -28,7 +28,8 @@ import (
 // indexes them. MCP is not one: it has its own panel, opened from the status
 // bar, because everything in it takes effect on the spot rather than on this
 // dialog's 保存.
-var settingsSectionLabels = []string{"外观", "网络", "本地", "同步", "关于"}
+// 同步不再有全局页：它是每个集合的事，入口在底栏总览与集合概览的「同步设置」。
+var settingsSectionLabels = []string{"外观", "网络", "本地", "关于"}
 
 // settingsNavIcons are the marks of the five navigation items, in the same order
 // as settingsSectionLabels: the shapes the design draws, stroked in currentColor
@@ -125,8 +126,6 @@ func (a *app) settingsDialog(c *ui.Context) {
 				case 2:
 					a.settingsLocal(c)
 				case 3:
-					a.settingsSync(c)
-				default:
 					a.settingsAbout(c)
 				}
 			})

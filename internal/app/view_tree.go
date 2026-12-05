@@ -388,7 +388,7 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 				name.TextColor(t.TextMuted)
 			}
 		})
-		if label, ro := syncBadge(col); label != "" {
+		if label, ro := a.syncBadgeFor(col); label != "" {
 			syncBadgeChip(c, label, ro)
 		}
 		ui.Spacer(c).Grow(1)
@@ -609,4 +609,15 @@ func treeMatch(r *Request, filter string) bool {
 		strings.Contains(strings.ToLower(r.URL), q) ||
 		strings.Contains(strings.ToLower(r.Folder), q) ||
 		strings.Contains(strings.ToLower(r.Method), q)
+}
+
+// syncBadgeFor is the tree chip for a root: the binding's own label, but
+// 「同步已暂停」 when the bottom-bar overview turned this collection off.
+// Showing 自动 for a paused root would claim it is still syncing.
+func (a *app) syncBadgeFor(col *collection) (string, bool) {
+	label, ro := syncBadge(col)
+	if label != "" && col != nil && col.Binding.IsBound() && !a.syncRootEnabled(col) {
+		return T("同步已暂停"), true
+	}
+	return label, ro
 }

@@ -3,8 +3,6 @@ package app
 // 设置弹窗的五个分区：外观、网络、本地、同步、关于。MCP 有自己的面板（状态栏 MCP 入口）。
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 )
 
@@ -102,10 +100,10 @@ func (a *app) settingsAppearance(c *ui.Context) {
 			settingsGrid(c, func() {
 				settingsField(c, T("Markdown 默认模式"), func() {
 					mdMode := a.prefs.MdEditorMode
-					if mdMode == "" {
-						mdMode = "rich"
+					if mdMode == "" || mdMode == "rich" {
+						mdMode = "split"
 					}
-					ui.Select(c, &mdMode, []string{"rich", "source", "preview", "split"}).Height(appControlHeight).FontSize(12).Background(t.Background).FillWidth().Label(T("Markdown 默认模式"))
+					ui.Select(c, &mdMode, []string{"source", "preview", "split"}).Height(appControlHeight).FontSize(12).Background(t.Background).FillWidth().Label(T("Markdown 默认模式"))
 					if mdMode != a.prefs.MdEditorMode {
 						a.prefs.MdEditorMode = mdMode
 						mdDefaultMode = mdModeFromName(mdMode)
@@ -254,60 +252,6 @@ func (a *app) settingsLocal(c *ui.Context) {
 			})
 			ui.Textf(c, T("最近集合：%d 个 · 环境覆盖：%d 个 · Mock 目录：%d 个"),
 				len(a.prefs.RecentCollections), len(a.prefs.Envs), len(a.prefs.MockDirs)).FontSize(11).TextColor(t.TextMuted)
-		})
-	})
-}
-
-func (a *app) settingsSync(c *ui.Context) {
-	t := c.Theme()
-	settingsStack(c, func() {
-		settingsPage(c, T("同步"), T("仓库、集合路径与索引"))
-
-		settingsGroup(c, T("仓库与集合"), func() {
-			// Paths get the whole width: half of it only shows a prefix of them.
-			settingsField(c, T("更新/同步仓库"), func() {
-				singleLineInput(c, &a.prefs.UpdateRepo).Placeholder("https://github.com/owner/repo").Background(t.Background).FillWidth().Label(T("更新/同步仓库"))
-			})
-			settingsGrid(c, func() {
-				settingsField(c, T("上次集合"), func() {
-					singleLineInput(c, &a.prefs.LastCollection).Placeholder(T("上次打开的集合")).Background(t.Background).FillWidth().Label(T("上次集合"))
-				})
-			}, func() {
-				settingsField(c, T("活动集合序号"), func() {
-					active := float64(a.prefs.ActiveCollection)
-					a.numberStepper(c, "settings-activecol", &active, 0, 20, 1, func() {
-						a.prefs.ActiveCollection = int(active)
-					})
-				})
-			})
-			settingsField(c, T("最近集合"), func() {
-				recent := strings.Join(a.prefs.RecentCollections, "; ")
-				if singleLineInput(c, &recent).Placeholder(T("集合路径，分号分隔")).Background(t.Background).FillWidth().Label(T("最近集合")).Changed() {
-					a.prefs.RecentCollections = splitList(recent)
-				}
-			})
-		})
-
-		settingsGroup(c, T("绑定状态"), func() {
-			col := a.currentCollection()
-			if col != nil && col.Dir != "" {
-				b := col.Binding
-				if b.IsBound() {
-					ui.Textf(c, T("当前根已绑定：项目 %d · %s（%s）"), b.ProjectID, b.ModeLabel(), b.ServerURL).FontSize(11).TextColor(t.TextMuted)
-				} else {
-					ui.Text(c, T("当前根未绑定同步项目。")).FontSize(11).TextColor(t.TextMuted)
-				}
-				ui.Row(c).Gap(8).Children(func() {
-					if controlButton(c, T("打开同步面板"), T("打开同步面板")).Clicked() {
-						a.settingsOpen = false
-						a.syncOpen = true
-					}
-					if controlButton(c, T("重建索引"), T("重建索引")).Clicked() {
-						a.rebuildIndex(col)
-					}
-				})
-			}
-			settingsNote(c, T("同步面板也在状态栏「同步状态」；绑定信息写在各集合目录的 .sync.json。"))
 		})
 	})
 }
