@@ -49,6 +49,7 @@ func (a *app) dialogs(c *ui.Context) {
 	a.mockPanel(c)
 	a.historyDialog(c)
 	a.trashDialog(c)
+	a.historyDiffDialog(c)
 	a.cookieDialog(c)
 	a.transferDialog(c)
 	a.runnerDialog(c)

@@ -2,6 +2,20 @@
 package i18n
 
 var enText = map[string]string{
+	"上一条 ":         "Previous ",
+	"这一条 ":         "This one ",
+	"两次响应的正文完全相同。": "Both responses have identical bodies.",
+	"全部":           "All",
+	"关闭对比":         "Close comparison",
+	"失败最多：":        "Most failed: ",
+	"对比上一条":        "Compare with previous",
+	"对比上一条响应":      "Compare with the previous response",
+	"对比响应":         "Compare responses",
+	"所有断言都通过。":     "Every assertion passed.",
+	"搜索范围":         "Search scope",
+	"断言汇总":         "Assertions",
+	"没有可对比的更早记录（需要同一 URL 的前一次发送）": "No earlier record to compare with (needs an earlier send of the same URL)",
+	"没有可对比的记录。": "Nothing to compare.",
 	"这条记录来自旧版本，只保留了通过数；重新发送后可看到逐条结果。":  "This row predates per-assertion records, so only the tally was kept; send again to see them.",
 	"token: {{token}}  ·  以 # 开头的行不启用": "token: {{token}}  ·  lines starting with # stay disabled",
 	"通过":     "Passed",
@@ -970,7 +984,6 @@ var enText = map[string]string{
 	"查找内容":               "Search text",
 	"查找区分大小写":            "Match case",
 	"查找响应":               "Find in response",
-	"查找响应正文":             "Find in the response body",
 	"查看快捷键":              "View shortcuts",
 	"查看文件格式":             "See the file format",
 	"标签列表":               "Tab list",

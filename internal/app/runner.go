@@ -20,6 +20,8 @@ type runnerRecord struct {
 	Failures []string
 	Err      error
 	ReqID    string
+
+	Assertions []AssertionOutcome
 }
 
 func (r runnerRecord) ok() bool {
@@ -165,6 +167,9 @@ func (a *app) startRunner(onlyFailed bool) {
 				Name: r.Name, Method: r.Method, URL: r.URL, ReqID: r.ID,
 				Status: res.Status, Duration: res.Duration, Passed: res.Passed,
 				Failed: res.Failed, Failures: append([]string(nil), res.Failures...), Err: res.Err,
+				// Keep the per-assertion rows too: the run summary groups them by
+				// name, which the failure strings alone cannot do reliably.
+				Assertions: append([]AssertionOutcome(nil), res.Assertions...),
 			}
 			for _, rule := range r.Extract {
 				if rule.Name == "" {

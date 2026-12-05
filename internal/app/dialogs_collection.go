@@ -58,10 +58,31 @@ func (a *app) newDocDialog(c *ui.Context) {
 
 func (a *app) findDialog(c *ui.Context) {
 	appModalAt(c, &a.findOpen, appDialogNarrow, func() {
-		ui.Text(c, T("查找响应正文")).Bold().FontSize(16)
+		ui.Text(c, T("查找响应")).Bold().FontSize(16)
 		in := singleLineInput(c, &a.findText).Placeholder(T("文本")).Width(320).AutoFocus().Label(T("查找内容"))
-		ui.Checkbox(c, &a.findCase, T("区分大小写")).Label(T("查找区分大小写"))
-		ui.Checkbox(c, &a.findRegex, T("正则")).Label(T("查找使用正则"))
+		scopes := []string{T("正文"), T("响应头"), T("全部")}
+		scope := scopes[(a.findScope)%len(scopes)]
+		// 范围与两个复选框同一行：三项都是「搜什么、怎么搜」的选项，竖排占三行没必要。
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Select(c, &scope, scopes).Height(appControlHeight).Width(96).Shrink(0).Label(T("搜索范围"))
+			ui.Checkbox(c, &a.findCase, T("区分大小写")).Label(T("查找区分大小写"))
+			ui.Checkbox(c, &a.findRegex, T("正则")).Label(T("查找使用正则"))
+		})
+		if scope != scopes[a.findScope] {
+			for i, s := range scopes {
+				if s == scope {
+					a.findScope = i
+					// 搜响应头时把面板切到该分段，否则命中数在屏幕上无处可看。
+					if tab := a.activeTab(); tab != nil && tab.Res != nil {
+						if i == 1 {
+							tab.RespSection = 1
+						} else if i == 0 && tab.RespSection == 1 {
+							tab.RespSection = 0
+						}
+					}
+				}
+			}
+		}
 		text := a.responseSearchText()
 		matches := findMatches(text, a.findText, a.findCase, a.findRegex)
 		ui.Textf(c, T("命中 %d 处"), len(matches)).FontSize(11).TextColor(c.Theme().TextMuted)
