@@ -340,6 +340,14 @@ func assertTable(c *ui.Context, res *result) {
 			statusPill(c, t, fmt.Sprintf(T("%d 条失败"), res.Failed), t.Danger)
 		}
 	})
+	assertTableRows(c, t, res.Assertions, res.Failures, "")
+}
+
+// assertTableRows is the table shared by the response pane and the history
+// detail: header, zebra rows, one row per assertion. Results written before
+// Assertions existed only carry Failures, so those fall back to failure rows;
+// when neither is present the note says what the count alone means.
+func assertTableRows(c *ui.Context, t *ui.Theme, outcomes []AssertionOutcome, failures []string, note string) {
 	ui.Column(c).FillWidth().PaddingY(4).Children(func() {
 		ui.Row(c).Height(28).FillWidth().Padding(0, 8).Gap(12).AlignItems(ui.Center).
 			Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
@@ -356,7 +364,7 @@ func assertTable(c *ui.Context, res *result) {
 				row.Background(t.Surface)
 			}
 			row.Children(func() {
-				cell := ui.Row(c).Width(56).Shrink(0).Children(func() {
+				ui.Row(c).Width(56).Shrink(0).Children(func() {
 					col := t.Success
 					label := T("通过")
 					if !pass {
@@ -364,30 +372,26 @@ func assertTable(c *ui.Context, res *result) {
 					}
 					statusPill(c, t, label, col)
 				})
-				_ = cell
 				ui.Text(c, name).Width(160).FontSize(11).TextColor(t.Text).SingleLine().Tooltip(name)
 				ui.Text(c, detail).Grow(1).MinWidth(0).Font("monospace").FontSize(10.5).
 					TextColor(t.TextMuted).Tooltip(detail)
 			})
 		}
-		if res.ScriptErr != "" {
-			addRow(false, T("后置脚本"), res.ScriptErr)
-		}
-		if len(res.Assertions) > 0 {
-			for _, a := range res.Assertions {
+		switch {
+		case len(outcomes) > 0:
+			for _, a := range outcomes {
 				detail := a.Detail
 				if detail == "" {
 					detail = a.Expr
 				}
 				addRow(a.Pass, a.Name, detail)
 			}
-		} else {
-			for _, f := range res.Failures {
+		case len(failures) > 0:
+			for _, f := range failures {
 				addRow(false, T("断言失败"), f)
 			}
-			if len(res.Failures) == 0 && res.ScriptErr == "" {
-				addRow(true, T("断言"), T("没有断言失败。"))
-			}
+		default:
+			addRow(true, T("断言"), note)
 		}
 	})
 }

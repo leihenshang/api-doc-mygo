@@ -76,7 +76,8 @@ func (a *app) bulkEditDialog(c *ui.Context) {
 		ui.Text(c, a.bulkTitle).Bold().FontSize(16)
 		ui.Text(c, T("每行一条：名称: 值；以 # 开头的行不启用。应用后整表替换。")).
 			FontSize(11).TextColor(t.TextMuted)
-		ui.TextArea(c, &a.bulkText).Fill().MinHeight(260).Font("monospace").Label(T("批量编辑内容"))
+		ui.TextArea(c, &a.bulkText).Fill().MinHeight(260).Font("monospace").
+			Placeholder(T("token: {{token}}  ·  以 # 开头的行不启用")).Label(T("批量编辑内容"))
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if controlButton(c, T("取消"), T("取消批量编辑")).Clicked() {
 				a.bulkOpen = false

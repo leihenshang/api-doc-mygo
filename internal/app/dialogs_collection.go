@@ -120,8 +120,9 @@ func (a *app) aboutDialog(c *ui.Context) {
 					mygo.Clipboard.WriteText("THIRD_PARTY_NOTICES.md")
 					a.setStatus(T("已复制许可路径"), false)
 				}
-			})
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+				// 关闭 shares the row with the actions instead of taking a line of
+				// its own: the same "actions left, exit right" shape as 查找.
+				ui.Spacer(c).Grow(1)
 				if controlButton(c, T("关闭"), T("关闭关于")).Clicked() {
 					a.aboutOpen = false
 				}

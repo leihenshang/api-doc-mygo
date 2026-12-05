@@ -43,6 +43,11 @@ type historyEntry struct {
 	TLS       string `json:"tls,omitempty"`
 	Truncated bool   `json:"truncated,omitempty"`
 	Binary    bool   `json:"binary,omitempty"`
+
+	// Assertions keeps the per-assertion list for new rows. Files written
+	// before this field only carry the Passed/Failed tally, so the detail pane
+	// falls back to the failures it can reconstruct (none) and shows the count.
+	Assertions []AssertionOutcome `json:"assertions,omitempty"`
 }
 
 func historyFile() (string, error) {
@@ -78,7 +83,7 @@ func loadHistoryFile() []*result {
 			Duration: time.Duration(e.DurationMs) * time.Millisecond,
 			Root:     e.Root, RootName: e.RootName, ReqID: e.ReqID, ReqName: e.ReqName,
 			Headers: e.Headers, Proto: e.Proto, TLS: e.TLS,
-			Truncated: e.Truncated, Binary: e.Binary,
+			Truncated: e.Truncated, Binary: e.Binary, Assertions: e.Assertions,
 		}
 		if e.Error != "" {
 			r.Err = errors.New(e.Error)
@@ -110,7 +115,7 @@ func saveHistoryFile(rows []*result) error {
 			Failed: r.Failed, ContentType: r.ContentType, Body: r.Body,
 			Root: r.Root, RootName: r.RootName, ReqID: r.ReqID, ReqName: r.ReqName,
 			Headers: r.Headers, Proto: r.Proto, TLS: r.TLS,
-			Truncated: r.Truncated, Binary: r.Binary,
+			Truncated: r.Truncated, Binary: r.Binary, Assertions: r.Assertions,
 		}
 		if r.Err != nil {
 			e.Error = r.Err.Error()

@@ -27,7 +27,12 @@ func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 	ui.Column(c).Gap(0).Border(1, t.Border).Radius(10).Children(func() {
 		ui.Row(c).Height(30).Padding(0, 10).Gap(8).AlignItems(ui.Center).
 			Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-			ui.Box(c).Width(26)
+			// The tick column needs a header too: without one the row of labels
+			// started at 名称 while the rows started at the checkbox, so the
+			// whole header sat one column to the right of its own content.
+			ui.Row(c).Width(34).Justify(ui.Center).Children(func() {
+				ui.Text(c, T("启用")).FontSize(10.5).TextColor(t.TextMuted)
+			})
 			ui.Text(c, T("名称")).Width(150).FontSize(11).TextColor(t.TextMuted)
 			ui.Text(c, T("值")).Grow(1).FontSize(11).TextColor(t.TextMuted)
 			if withFiles {
@@ -56,7 +61,7 @@ func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 				row.Background(t.Surface)
 			}
 			row.Children(func() {
-				ui.Row(c).Width(26).Justify(ui.Center).Children(func() {
+				ui.Row(c).Width(34).Justify(ui.Center).Children(func() {
 					ui.Checkbox(c, &(*rows)[i].Enabled, "").Label(fmt.Sprintf(T("%s 启用 %d"), opts.key, i+1))
 				})
 				// The name and description columns give way as the pane narrows;
