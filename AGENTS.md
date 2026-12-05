@@ -246,6 +246,11 @@ bash scripts/build-windows.sh --arch arm64
     **单发写一条，批量只写一条汇总**（`batchResult`，逐次结果进 `Body` 且截断到 32 KB）——
     批量若逐条写历史，50 个请求会把列表冲掉。老记录没有这些字段，界面上显示「未记录」而不是猜。
 
+30. **历史里的 URL 与参数**：单发记「实际发出的 URL」（变量已解析、参数已拼接）和参数表
+    （`Result.Params/ParamsTotal/ParamsTrunc`）；批量记**各请求 URL 拼接成的一行一条**（最多 50 条 /
+    16 KB，超出写「另有 N 个地址未记录」），参数表留空 —— 参数已在各自 URL 里。
+    记录端由 `send` 调 `CapParams` 封顶（200 行 / 64 KB），显示端值单行 + Tooltip，别把大参数塞进历史文件。
+
 ## 集合目录格式（外部契约，改动要同步文档）
 
 ```text

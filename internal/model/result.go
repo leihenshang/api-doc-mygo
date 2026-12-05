@@ -50,6 +50,13 @@ type Result struct {
 	Trailers    []KV
 	RespHeaders []KV
 
+	// Params are the query parameters as they were actually sent (variables
+	// resolved). Long ones are capped by the sender so one oversized value
+	// cannot bloat the history file; ParamsTotal keeps the real count.
+	Params      []KV
+	ParamsTotal int
+	ParamsTrunc bool
+
 	Root     string
 	RootName string
 	ReqID    string

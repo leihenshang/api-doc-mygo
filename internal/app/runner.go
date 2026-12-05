@@ -22,6 +22,10 @@ type runnerRecord struct {
 	ReqID    string
 
 	Assertions []AssertionOutcome
+
+	// ResURL is the URL as actually sent (variables resolved, params appended);
+	// URL above stays the template for display in the table.
+	ResURL string
 }
 
 func (r runnerRecord) ok() bool {
@@ -166,7 +170,7 @@ func (a *app) startRunner(onlyFailed bool) {
 			}
 			res := send(ctx, clone, env, a.client)
 			rec := runnerRecord{
-				Name: r.Name, Method: r.Method, URL: r.URL, ReqID: r.ID,
+				Name: r.Name, Method: r.Method, URL: r.URL, ReqID: r.ID, ResURL: res.URL,
 				Status: res.Status, Duration: res.Duration, Passed: res.Passed,
 				Failed: res.Failed, Failures: append([]string(nil), res.Failures...), Err: res.Err,
 				// Keep the per-assertion rows too: the run summary groups them by
@@ -279,8 +283,12 @@ func (a *app) recordRunnerHistory(started time.Time) {
 	}
 	rows := make([]*result, 0, len(a.runnerRecords))
 	for _, rec := range a.runnerRecords {
+		url := rec.ResURL
+		if url == "" {
+			url = rec.URL
+		}
 		rows = append(rows, &result{
-			Method: rec.Method, ReqID: rec.ReqID, ReqName: rec.Name,
+			Method: rec.Method, ReqID: rec.ReqID, ReqName: rec.Name, URL: url,
 			Status: rec.Status, Duration: rec.Duration,
 			Passed: rec.Passed, Failed: rec.Failed, Err: rec.Err,
 		})

@@ -71,19 +71,17 @@ func goldenCases() []goldenCase {
 		// Sync panel in its unbound state (the form).
 		{name: "sync", setup: func(a *app) { a.syncOpen = true }},
 		// History with the three shapes a row can take: 界面手动、MCP 单发、批量汇总。
+		// 选中 MCP 单发，详情看来源与参数。
 		{name: "history", setup: func(a *app) {
-			manual := goldenResult()
-			manual.Actor, manual.Channel, manual.Action = T("用户"), T("界面"), T("发送请求")
-			manual.Digest = manual.Summary()
-			viaMCP := goldenResult()
-			viaMCP.At = manual.At.Add(-30 * time.Minute)
-			viaMCP.Actor, viaMCP.Channel, viaMCP.Action = T("MCP 客户端"), "MCP", T("发送请求")
-			viaMCP.Digest = viaMCP.Summary()
-			batch := batchResult([]*result{goldenResult(), goldenResult()},
-				T("用户"), T("批量"), manual.At.Add(-time.Hour), 640*time.Millisecond)
-			a.history = []*result{batch, viaMCP, manual}
+			a.history = goldenHistory()
 			a.historyOpen = true
 			a.historySelected = 1
+		}},
+		// 同一份历史，选中批量那条：详情列出拼接后的地址与逐条明细。
+		{name: "history-batch", setup: func(a *app) {
+			a.history = goldenHistory()
+			a.historyOpen = true
+			a.historySelected = 0
 		}},
 		// The MCP panel, which lists tools and the audit log.
 		{name: "mcp", setup: func(a *app) {
@@ -295,4 +293,26 @@ func near(a, b uint32) bool {
 		return a-b <= eps
 	}
 	return b-a <= eps
+}
+
+// goldenHistory is the three-row fixture history and history-batch share, so
+// the two baselines differ only in which row is selected.
+func goldenHistory() []*result {
+	manual := goldenResult()
+	manual.Actor, manual.Channel, manual.Action = T("用户"), T("界面"), T("发送请求")
+	manual.Digest = manual.Summary()
+	manual.Params = []KV{{Name: "page", Value: "1", Enabled: true}}
+	manual.ParamsTotal = 1
+	viaMCP := goldenResult()
+	viaMCP.At = manual.At.Add(-30 * time.Minute)
+	viaMCP.Actor, viaMCP.Channel, viaMCP.Action = T("MCP 客户端"), "MCP", T("发送请求")
+	viaMCP.Digest = viaMCP.Summary()
+	viaMCP.Params = []KV{{Name: "page", Value: "1", Enabled: true}}
+	viaMCP.ParamsTotal = 1
+	first, second := goldenResult(), goldenResult()
+	first.URL, first.ReqName = "{{host}}/api/users?page=1", "用户列表"
+	second.URL, second.ReqName = "{{host}}/api/users?page=2", "创建用户"
+	batch := batchResult([]*result{first, second},
+		T("用户"), T("批量"), manual.At.Add(-time.Hour), 640*time.Millisecond)
+	return []*result{batch, viaMCP, manual}
 }

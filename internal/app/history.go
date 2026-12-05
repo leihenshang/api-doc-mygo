@@ -51,6 +51,12 @@ type historyEntry struct {
 
 	// Provenance: 谁 / 方式 / 操作 / 汇总。Old files lack them and fall back to
 	// "未记录来源" rather than pretending they came from the UI.
+	// Query parameters as sent. Only single sends fill them: a batch has no one
+	// URL or parameter set, so its row stays empty and the detail says so.
+	Params      []KV `json:"params,omitempty"`
+	ParamsTotal int  `json:"paramsTotal,omitempty"`
+	ParamsTrunc bool `json:"paramsTruncated,omitempty"`
+
 	Actor   string `json:"actor,omitempty"`
 	Channel string `json:"channel,omitempty"`
 	Action  string `json:"action,omitempty"`
@@ -92,6 +98,7 @@ func loadHistoryFile() []*result {
 			Headers: e.Headers, Proto: e.Proto, TLS: e.TLS,
 			Truncated: e.Truncated, Binary: e.Binary, Assertions: e.Assertions,
 			Actor: e.Actor, Channel: e.Channel, Action: e.Action, Digest: e.Digest,
+			Params: e.Params, ParamsTotal: e.ParamsTotal, ParamsTrunc: e.ParamsTrunc,
 		}
 		if e.Error != "" {
 			r.Err = errors.New(e.Error)
@@ -125,6 +132,7 @@ func saveHistoryFile(rows []*result) error {
 			Headers: r.Headers, Proto: r.Proto, TLS: r.TLS,
 			Truncated: r.Truncated, Binary: r.Binary, Assertions: r.Assertions,
 			Actor: r.Actor, Channel: r.Channel, Action: r.Action, Digest: r.Digest,
+			Params: r.Params, ParamsTotal: r.ParamsTotal, ParamsTrunc: r.ParamsTrunc,
 		}
 		if r.Err != nil {
 			e.Error = r.Err.Error()
@@ -368,6 +376,7 @@ func batchResult(rows []*result, actor, channel string, started time.Time, total
 		}
 	}
 	out := &result{
+		// 批量没有单一 URL 与参数：这两项只属于单发记录。
 		Method:   "RUN",
 		At:       started,
 		Duration: total,
@@ -387,6 +396,30 @@ func batchResult(rows []*result, actor, channel string, started time.Time, total
 		digest += " · " + strings.Join(errs[:min(len(errs), 2)], "；")
 	}
 	out.Digest = digest
+	// 批量的「地址」是各请求最终发出的地址（已含参数）拼接，一条一行。
+	// 上限防止 200 个请求把一条记录撑到几兆。
+	const maxBatchURLs = 50
+	const maxBatchURLBytes = 16 << 10
+	var urls []string
+	size := 0
+	omitted := 0
+	for _, r := range rows {
+		if r == nil || r.URL == "" {
+			continue
+		}
+		if len(urls) >= maxBatchURLs || size+len(r.URL) > maxBatchURLBytes {
+			omitted++
+			continue
+		}
+		size += len(r.URL) + 1
+		urls = append(urls, r.URL)
+	}
+	if len(urls) > 0 {
+		out.URL = strings.Join(urls, "\n")
+		if omitted > 0 {
+			out.URL += fmt.Sprintf("\n"+T("…（另有 %d 个地址未记录）"), omitted)
+		}
+	}
 	// Body keeps the per-request detail, capped so one run cannot bloat the
 	// history file past its scanner limit.
 	var b strings.Builder
