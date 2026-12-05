@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -12,7 +13,7 @@ func (a *app) mockPanel(c *ui.Context) {
 	appModal(c, &a.mockPanelOpen, func() {
 		t := c.Theme()
 		ui.Text(c, T("本地 Mock")).Bold().FontSize(16)
-		ui.Text(c, T("按根启用；只有启用的集合会生成路由。规则：请求 YAML 的 mock.status/delayMs/body，其次响应示例，最后字段表。")).FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, T("按集合启用；只有启用的集合会生成路由。")).FontSize(11).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, T("监听地址")).FontSize(12)
 			singleLineInput(c, &a.mockAddr).Width(220).Label(T("Mock 监听地址"))
@@ -32,22 +33,11 @@ func (a *app) mockPanel(c *ui.Context) {
 		if a.mockErr != "" {
 			ui.Text(c, T("启动错误：")+a.mockErr).FontSize(11).TextColor(t.Danger)
 		}
-		ui.Text(c, T("集合路由")).Bold().FontSize(12).PaddingY(4)
-		for _, col := range a.collections {
-			col := col
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				on := a.mockRootEnabled(col)
-				if ui.Checkbox(c, &on, "").Label(T("Mock 启用 ") + col.Name).Changed() {
-					a.mockRoots[mockRootKey(col)] = on
-					a.syncMockRoutes()
-				}
-				ui.Text(c, col.Name).Width(180).FontSize(12)
-				ui.Textf(c, T("%d 条路由"), len(mockRoutesFromCollections([]*collection{col}))).FontSize(11).TextColor(t.TextMuted)
-				if col.Dir == "" {
-					ui.Text(c, T("内置示例")).FontSize(10.5).TextColor(t.TextMuted)
-				}
-			})
-		}
+		// 总览：所有集合都列出来，分「已启用 / 未启用」两组，每行只有开关与请求数。
+		// 规则、延迟、响应体属于集合本身，放在概览页的「Mock 设置」里。
+		on, off := a.mockRootsByState()
+		a.mockPanelGroup(c, t, T("已启用"), on)
+		a.mockPanelGroup(c, t, T("未启用"), off)
 		// 这个面板只做「哪个集合开着」；规则、延迟、响应体都在集合概览的
 		// 「Mock 设置」里，因为那些设置属于那个集合。
 		ui.Text(c, T("每个集合的规则与路由在概览页的「Mock 设置」里编辑。")).FontSize(11).TextColor(t.TextMuted)
@@ -283,4 +273,66 @@ func (a *app) applyMockRule(col *collection, req *Request) {
 	}
 	a.syncMockRoutes()
 	a.setStatus(T("已保存 Mock 规则"), false)
+}
+
+// mockRootsByState splits the open collections into enabled and disabled ones,
+// keeping the collection order the user sees in the tree.
+func (a *app) mockRootsByState() (on, off []*collection) {
+	for _, col := range a.collections {
+		if a.mockRootEnabled(col) {
+			on = append(on, col)
+		} else {
+			off = append(off, col)
+		}
+	}
+	return on, off
+}
+
+// mockPanelGroup draws one group of the overview: a heading with the count, then
+// one row per collection with just its switch and request count.
+// mockPanelLabel disambiguates collections that share a name: with two open
+// roots called the same, the switch row and its accessible name have to differ
+// or neither the user nor a test can tell which one is being toggled.
+func (a *app) mockPanelLabel(col *collection) string {
+	same := 0
+	for _, other := range a.collections {
+		if other.Name == col.Name {
+			same++
+		}
+	}
+	if same <= 1 || col.Dir == "" {
+		return col.Name
+	}
+	return col.Name + " · " + filepath.Base(col.Dir)
+}
+
+func (a *app) mockPanelGroup(c *ui.Context, t *ui.Theme, title string, cols []*collection) {
+	if len(cols) == 0 {
+		return
+	}
+	ui.Row(c).Gap(6).AlignItems(ui.Center).PaddingY(4).Children(func() {
+		ui.Text(c, title).Bold().FontSize(12)
+		ui.Textf(c, "%d", len(cols)).FontSize(11).TextColor(t.TextMuted)
+	})
+	ui.Column(c).Border(1, t.Border).Radius(appControlRadius).Children(func() {
+		for i, col := range cols {
+			col := col
+			row := ui.Row(c).Height(32).FillWidth().Padding(0, 10).Gap(8).AlignItems(ui.Center)
+			if i < len(cols)-1 {
+				row = row.BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
+			}
+			if row.Hovered() {
+				row.Background(t.Surface)
+			}
+			row.Children(func() {
+				on := a.mockRootEnabled(col)
+				if ui.Checkbox(c, &on, "").Label(T("Mock 启用 ") + a.mockPanelLabel(col)).Changed() {
+					a.mockRoots[mockRootKey(col)] = on
+					a.syncMockRoutes()
+				}
+				ui.Text(c, a.mockPanelLabel(col)).Grow(1).MinWidth(0).FontSize(12).SingleLine().Tooltip(col.Dir)
+				ui.Textf(c, T("%d 个请求"), len(allRequests(col))).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+			})
+		}
+	})
 }

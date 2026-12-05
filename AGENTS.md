@@ -280,8 +280,9 @@ bash scripts/build-windows.sh --arch arm64
     测试在 `internal/app/tree_func_test.go`；界面点菜单项要用 `tt.ChooseMenuItem`（菜单不在
     无障碍树里），弹窗确认按钮的可访问名是「确认+动作」，与工具栏同名按钮区分。
 
-35. **Mock 的两层分工**：底栏面板只管「服务启停 + 哪个集合开着」（`mockRoots` 按集合目录/内置名
-    为键）；规则、延迟、响应体与路由预览在集合概览页的「Mock 设置」（`mockCollectionDialog`）里编辑，
+35. **Mock 的两层分工**：底栏面板是**总览** —— 服务启停 + 所有集合按「已启用 / 未启用」分组、
+    每行只有开关与请求数（`mockRootsByState` / `mockPanelGroup`）；空分组不画。同名集合的标签
+    要用 `mockPanelLabel` 补目录名区分，否则开关与可访问名都指不清是哪一个。规则、延迟、响应体与路由预览在集合概览页的「Mock 设置」（`mockCollectionDialog`）里编辑，
     因为那些属于该集合。**清空 `Request.Mock` 保存时必须 `delete(rf.Extra, "mock")`** ——
     `SaveRequest` 的 Extra 继承自磁盘旧文件，只写不删会让「清除规则」重载后复活（respdoc 一直是这么做的）。
 
