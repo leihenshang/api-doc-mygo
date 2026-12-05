@@ -352,6 +352,12 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 	nameToggled := false
 	active := a.currentCollection() == col
 	entries := a.visibleEntries(col, nil)
+	// 搜索时把有命中的分支自动展开：否则折叠状态下命中的请求全被藏在
+	// 文件夹里，用户只看到一棵空树，以为没搜到。展开只是当帧的效果，
+	// 不改 treeOpen，清空搜索后回到用户原来的折叠状态。
+	if a.filter != "" && len(entries) > 0 {
+		open = true
+	}
 	switch {
 	case active:
 		row.Background(t.Accent.Alpha(0.12))
@@ -469,10 +475,14 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 		open = !open
 		a.setBranchOpen(key, open)
 	}
-	if !open {
-		return
-	}
 	entries := a.visibleEntries(col, f)
+	if !open {
+		// 搜索命中这个分组内部时同样自动展开（同上：不改 treeOpen）。
+		if a.filter == "" || len(entries) == 0 {
+			return
+		}
+		open = true
+	}
 	// A folder whose own name matches shows all of its children, not just the
 	// ones whose names also match.
 	if q := strings.ToLower(strings.TrimSpace(a.filter)); q != "" && strings.Contains(strings.ToLower(f.Name), q) {
