@@ -10,19 +10,23 @@ import (
 // tab is one open item: either a request (Req) or a markdown document (Doc).
 // Req is nil for document tabs; the MD editor state lives in Md.
 type tab struct {
-	Req            *Request
-	Doc            *mdDoc
-	Md             *mdEditor
-	URLHL          *urlHighlight // experimental inline URL variable editor
-	jsonDoc        *jsonDoc      // formatted response body and its colored spans
-	jsonDepth      int           // 0 all, 1-3 collapse deeper containers
-	xmlDoc         *xmlDoc       // colored XML response body
-	Res            *result
-	exampleName    string
-	formattedBody  string // response body formatted in place; "" means original
-	formattedSrc   string // body the formatting was derived from (auto-invalidates)
-	formattedKind  string // json | xml, for the toggle label
-	Dirty          bool
+	Req           *Request
+	Doc           *mdDoc
+	Md            *mdEditor
+	URLHL         *urlHighlight // experimental inline URL variable editor
+	jsonDoc       *jsonDoc      // formatted response body and its colored spans
+	jsonDepth     int           // 0 all, 1-3 collapse deeper containers
+	xmlDoc        *xmlDoc       // colored XML response body
+	Res           *result
+	exampleName   string
+	formattedBody string // response body formatted in place; "" means original
+	formattedSrc  string // body the formatting was derived from (auto-invalidates)
+	formattedKind string // json | xml, for the toggle label
+	Dirty         bool
+	// paramSig 是上一次画帧时参数表的指纹。参数表单改动后靠它发现差异，
+	// 从而把参数同步进 URL（见 syncParamsToURLIfChanged）。
+	paramSig       string
+	paramSeeded    bool // 是否已经为 paramSig 播过基线（首次画帧不改 URL）
 	undo           []*Request
 	redo           []*Request
 	undoBase       *Request
