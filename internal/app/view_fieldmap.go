@@ -59,7 +59,7 @@ func (a *app) fieldMapDialog(c *ui.Context) {
 						Label(fmt.Sprintf(T("字段类型 %d"), i+1))
 					singleLineInput(c, &row.Description).Placeholder(T("说明")).Grow(1).
 						Label(fmt.Sprintf(T("字段说明 %d"), i+1))
-					if iconbutton.Button(c, iconClose, fmt.Sprintf(T("删除字段映射 %d"), i+1)).Clicked() {
+					if iconbutton.Button(c, iconTrash, fmt.Sprintf(T("删除字段映射 %d"), i+1)).Clicked() {
 						a.fieldMapDraft = deleteFieldMapping(a.fieldMapDraft, row.UID)
 					}
 				})

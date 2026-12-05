@@ -178,7 +178,7 @@ func fieldTable(c *ui.Context, fields *[]Field, tab *tab) {
 						if del.Hovered() {
 							col = t.Danger
 						}
-						ui.Icon(c, iconClose).FontSize(11).TextColor(col)
+						ui.Icon(c, iconTrash).FontSize(12).TextColor(col)
 					})
 					if del.Clicked() {
 						*fields = append((*fields)[:i], (*fields)[i+1:]...)

@@ -340,11 +340,8 @@ func (a *app) tabListButton(c *ui.Context) {
 	})
 	b.PopoverMenuButton(func(m *ui.Menu) {
 		for i, tb := range a.tabs {
-			label := a.tabDisplayTitle(tb, i)
-			if i == a.active && !a.overview {
-				label = "● " + label
-			}
-			if m.Item(label).Chosen() {
+			title := a.tabDisplayTitle(tb, i)
+			if m.Item(title).Checked(i == a.active && !a.overview).Chosen() {
 				a.active = i
 				a.overview = false
 				a.tabScrollSeq = tb.Seq

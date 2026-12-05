@@ -224,6 +224,11 @@ bash scripts/build-windows.sh --arch arm64
     **再逐张打开看**（拍下坏布局的基线比没有基线更糟）。新增界面的写法与两个取数陷阱
     （Width/Height 都 ×1.1；被裁节点是 Offscreen、查越界不能跳过）见 `doc/mygo版本ui优化/视觉基线清单.md`。
 
+26. **图标要贴义，别拿「×」当删除**：`iconClose` 只用于「关闭 / 清除」，删除一律 `iconTrash`。
+    菜单里的「当前项」用 `MenuItem.Checked(true)`（1.5 DIP 描边对勾），**不要**拼 `"● " + label` ——
+    前缀会变成可访问名的一部分，而且框架的 Radio 标记是实心圆点，比勾选重得多。
+    新增图标放 `internal/iconbutton/icons.go`（24×24、stroke 1.8、round 端点），再在 `app/icons.go` 起别名。
+
 ## 集合目录格式（外部契约，改动要同步文档）
 
 ```text

@@ -80,7 +80,7 @@ func (a *app) treeToolbar(c *ui.Context) {
 			a.chooseCollectionDir(c)
 		}
 		if len(a.selectedIDs) > 0 {
-			if treeIconButton(c, iconClose, "删除所选").Clicked() {
+			if treeIconButton(c, iconTrash, "删除所选").Clicked() {
 				a.confirmDeleteSelected()
 			}
 		}
