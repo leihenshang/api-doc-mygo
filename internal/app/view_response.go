@@ -107,10 +107,9 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 							FontSize(11).TextColor(t.Warning)
 					}
 					ui.Text(c, T("以 base64 预览前 4 KB：")).FontSize(11).TextColor(t.TextMuted)
+					// 保存响应… lives in the status row's ⋯ menu now; the inline
+					// copy drew as a full-width bar and offered the same action twice.
 					ui.Text(c, base64Preview(res.Body, 4096)).Font("monospace").FontSize(11).Selectable()
-					if controlButton(c, T("保存响应…"), T("保存响应文件")).Clicked() {
-						a.saveResponse(res)
-					}
 				})
 				return
 			}

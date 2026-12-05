@@ -285,7 +285,6 @@ var enText = map[string]string{
 	"保存口令失败：":            "Failed to save the passphrase: ",
 	"保存同步口令":             "Save sync passphrase",
 	"保存响应…":              "Save response…",
-	"保存响应文件":             "Save response file",
 	"保存失败：":              "Save failed: ",
 	"保存字段映射":             "Save field mappings",
 	"保存文档":               "Save document",
