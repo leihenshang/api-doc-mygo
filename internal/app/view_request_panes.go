@@ -224,7 +224,9 @@ func (a *app) authEditor(c *ui.Context, tab *tab) {
 				singleLineInput(c, &tab.Req.AuthPass).Label(T("密码")).Placeholder(T("密码")).Grow(1).MinWidth(120)
 			})
 		case "bearer":
-			formRow(c, T("Token"), func() {
+			// 行标签与输入框的可访问名都写「令牌」：一个说 Token、一个说令牌，
+			// 读屏念出来对不上，按名字定位控件的测试也会两处两样。
+			formRow(c, T("令牌"), func() {
 				singleLineInput(c, &tab.Req.AuthToken).Label(T("令牌")).Placeholder(T("Bearer token，可用 {{token}}")).Grow(1).MinWidth(120)
 			})
 		case "apikey":
