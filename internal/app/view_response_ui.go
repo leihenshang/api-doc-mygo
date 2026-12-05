@@ -264,6 +264,11 @@ func respKVTable(c *ui.Context, rows []KV, copyAll func()) {
 
 const respKeyCol float32 = 168
 
+// respIconCol is the frame an icon button lands on (28 requested, ×1.1 like
+// every other control). The table headers reserve this exact width so the last
+// column does not drift by the 2.8 DIP the two values differ by.
+const respIconCol float32 = 30.8
+
 // copyHeaders flattens a header list into the text 复制全部 writes.
 func copyHeaders(rows []KV) string {
 	var b strings.Builder
@@ -286,28 +291,32 @@ func (a *app) cookieTable(c *ui.Context) {
 		return
 	}
 	ui.Column(c).FillWidth().Children(func() {
-		ui.Row(c).Height(28).FillWidth().Padding(0, 8).Gap(12).AlignItems(ui.Center).
+		ui.Row(c).Height(28).FillWidth().Padding(0, 8).Gap(8).AlignItems(ui.Center).
 			Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-			ui.Text(c, T("名称")).Width(120).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, T("值")).Grow(1).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, T("域")).Width(110).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, T("路径")).Width(50).FontSize(11).TextColor(t.TextMuted)
-			ui.Box(c).Width(20)
+			// 这些宽度是按 1180 窗口（响应面板约 370 DIP）定的：五列加起来必须
+			// 给值列留下至少 40 DIP，否则删除按钮会被推到面板外看不见。
+			ui.Text(c, T("名称")).Width(96).Shrink(1).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, T("值")).Grow(1).MinWidth(40).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, T("域")).Width(84).Shrink(1).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, T("路径")).Width(36).Shrink(1).FontSize(11).TextColor(t.TextMuted)
+			// Same frame as the delete button below: a 20 DIP placeholder shifted
+			// every column by 8.8, and even 28 left a 2.8 offset.
+			ui.Box(c).Width(respIconCol / 1.1)
 		})
 		for i, ck := range cookies {
 			ck := ck
-			row := ui.Row(c).FillWidth().Height(26).Padding(0, 8).Gap(12).AlignItems(ui.Center).
+			row := ui.Row(c).FillWidth().Height(26).Padding(0, 8).Gap(8).AlignItems(ui.Center).
 				BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.45))
 			if i%2 == 1 {
 				row.Background(t.Surface)
 			}
 			row.Children(func() {
-				ui.Text(c, ck.Name).Width(120).Font("monospace").FontSize(11).Bold()
-				ui.Text(c, ck.Value).Grow(1).MinWidth(0).Font("monospace").FontSize(11).
+				ui.Text(c, ck.Name).Width(96).Shrink(1).Font("monospace").FontSize(11).Bold()
+				ui.Text(c, ck.Value).Grow(1).MinWidth(40).Font("monospace").FontSize(11).
 					TextColor(t.TextMuted).SingleLine().Tooltip(ck.Value)
-				ui.Text(c, ck.Domain).Width(110).Font("monospace").FontSize(10.5).
+				ui.Text(c, ck.Domain).Width(84).Shrink(1).Font("monospace").FontSize(10.5).
 					TextColor(t.TextMuted).SingleLine()
-				ui.Text(c, ck.Path).Width(50).Font("monospace").FontSize(10.5).TextColor(t.TextMuted)
+				ui.Text(c, ck.Path).Width(36).Shrink(1).Font("monospace").FontSize(10.5).TextColor(t.TextMuted)
 				if iconbuttonGhost(c, iconClose, T("删除 Cookie ")+ck.Name, T("删除")).Clicked() {
 					a.cookies.Delete(ck.Domain, ck.Path, ck.Name)
 					a.setStatus(T("已删除 Cookie ")+ck.Name, false)

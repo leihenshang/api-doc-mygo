@@ -23,10 +23,17 @@ import (
 // pair does not fit in 720. appModal is shared with the other dialogs, so this
 // shell asks for its own width rather than widening all of them.
 func envModal(c *ui.Context, open *bool, body func()) {
-	_, h := c.Size()
+	w, h := c.Size()
+	// The design fixes 900, but the smallest supported window is 800: drawing at
+	// the design width there pushed the value column and the footer's 保存 past
+	// the right edge. Clamp to the window and let the value column absorb it.
+	width := envDesignWidth
+	if w > 0 && width > w-32 {
+		width = w - 32
+	}
 	m := ui.Modal(c, open, func() {
 		ui.Column(c).Gap(0).Children(body)
-	}).Width(envDesignWidth)
+	}).Width(width)
 	if h > 0 {
 		m = m.MaxHeight(min(h*0.88, envDesignMaxHeight))
 	}
