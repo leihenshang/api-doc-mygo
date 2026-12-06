@@ -286,7 +286,8 @@ func LoadFolder(base, name, prefix string) *folder {
 
 func LoadRequestFile(path, folderPath, root string) *Request {
 	name := filepath.Base(path)
-	if name == "folder.yml" || name == "opencollection.yml" || !strings.HasSuffix(name, ".yml") && !strings.HasSuffix(name, ".yaml") {
+	if name == "folder.yml" || name == "opencollection.yml" || name == "field_mappings.yml" ||
+		!strings.HasSuffix(name, ".yml") && !strings.HasSuffix(name, ".yaml") {
 		return nil
 	}
 	rf, err := explorer.ReadRequest(path)

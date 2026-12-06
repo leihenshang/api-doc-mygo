@@ -151,6 +151,11 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 		}
 	}
 	if push {
+		// Groups first: a request or document that names a group_uid is
+		// rejected with parent_missing if the group is not on the server yet.
+		if err := a.pushGroups(col, cl, &b, &rep); err != nil {
+			rep.Errors = append(rep.Errors, T("推送分组失败：")+err.Error())
+		}
 		// Upload local images first: the document payloads must reference
 		// /doc-assets/<hash>, not a path that only exists on this machine.
 		a.syncDocAssetsForPush(context.Background(), cl, col, &rep)
@@ -256,6 +261,95 @@ func (a *app) pullSnapshot(col *collection, cl *syncing.Client, b *syncBinding, 
 	return nil
 }
 
+// syncOpID is the idempotency key of one op. The server keys sync_op by op_id
+// alone, not by project, so a constant "<uid>:upsert" makes every later edit of
+// the same item look like a retry and be skipped. Hashing the content version
+// keeps retries idempotent while making a new edit a new op.
+func syncOpID(kind, uid, version string) string {
+	sum := sha256.Sum256([]byte(uid + "|" + version))
+	return kind + ":" + hex.EncodeToString(sum[:10])
+}
+
+// pushGroups sends the folder tree before anything that points at it. Requests
+// and documents carry group_uid; the server answers parent_missing when that
+// UID has no group yet, so a collection with folders used to push nothing.
+func (a *app) pushGroups(col *collection, cl *syncing.Client, b *syncBinding, rep *syncReport) error {
+	if col == nil {
+		return nil
+	}
+	if b.Pushed == nil {
+		b.Pushed = map[string]string{}
+	}
+	var ops []syncing.Op
+	hashes := map[string]string{}
+	opIDs := map[string]string{}
+	var walk func(folders []*Folder, parent string)
+	walk = func(folders []*Folder, parent string) {
+		for _, f := range folders {
+			if f == nil {
+				continue
+			}
+			if f.UID == "" {
+				// The reserved docs/assets directory has no folder.yml and no
+				// entries to push; an empty synthetic folder is not an error.
+				if len(f.Requests) > 0 {
+					rep.Errors = append(rep.Errors, Tf("分组 %s 缺少 UID，已跳过（其下请求会因 parent_missing 被拒）", f.Name))
+				}
+				walk(f.Children, parent)
+				continue
+			}
+			key := "group:" + f.UID
+			hash := syncVarHash(f.UID, f.Name, f.Path, parent, strconv.Itoa(f.Seq))
+			hashes[key] = hash
+			if b.Pushed[key] != hash {
+				p, _ := json.Marshal(syncing.Payload{Title: f.Name, PID: parent, Priority: f.Seq})
+				id := syncOpID("group", f.UID, hash)
+				opIDs[id] = f.UID
+				ops = append(ops, syncing.Op{
+					OpID: id, Op: "upsert", Type: "group", UID: f.UID,
+					BaseRev: b.Revs[f.UID], Payload: p,
+				})
+			}
+			walk(f.Children, f.UID)
+		}
+	}
+	walk(col.Folders, "")
+	if len(ops) == 0 {
+		return nil
+	}
+	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: ops})
+	if err != nil {
+		return err
+	}
+	if b.Revs == nil {
+		b.Revs = map[string]int64{}
+	}
+	for _, res := range resp.Results {
+		uid, ok := opIDs[res.OpID]
+		if !ok {
+			continue
+		}
+		switch res.Status {
+		case "ok":
+			rep.Pushed++
+			b.Pushed["group:"+uid] = hashes["group:"+uid]
+			if res.ItemRev > 0 {
+				b.Revs[uid] = res.ItemRev
+			}
+		case "conflict":
+			rep.Conflicts++
+			rep.Errors = append(rep.Errors, T("分组冲突：")+uid+" "+(res.Reason))
+		case "rejected":
+			rep.Rejected++
+			rep.Errors = append(rep.Errors, T("分组被拒绝：")+uid+" "+(res.Reason))
+		}
+	}
+	if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
+		b.Cursor = resp.Cursor
+	}
+	return nil
+}
+
 // pushLocal sends requests whose content changed since the last push. Deletes
 // are not inferred: a request missing locally may simply never have been
 // pulled on this machine, and a wrong tombstone destroys server data.
@@ -266,6 +360,7 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 	var ops []syncing.Op
 	hashes := map[string]string{}
 	byUID := map[string]*Request{}
+	opIDs := map[string]string{}
 	for _, r := range allRequests(col) {
 		if r.UID == "" {
 			r.UID = newPackageUID("request")
@@ -285,8 +380,10 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 			rep.Errors = append(rep.Errors, r.Name+"："+err.Error())
 			continue
 		}
+		id := syncOpID("api", r.UID, hash)
+		opIDs[id] = r.UID
 		ops = append(ops, syncing.Op{
-			OpID: r.UID + ":upsert", Op: "upsert", Type: "api", UID: r.UID,
+			OpID: id, Op: "upsert", Type: "api", UID: r.UID,
 			BaseRev: b.Revs[r.UID], Payload: payload,
 		})
 	}
@@ -301,7 +398,10 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 		b.Revs = map[string]int64{}
 	}
 	for _, res := range resp.Results {
-		uid := strings.TrimSuffix(res.OpID, ":upsert")
+		uid, ok := opIDs[res.OpID]
+		if !ok {
+			continue
+		}
 		switch res.Status {
 		case "ok":
 			rep.Pushed++
@@ -325,7 +425,10 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 			rep.Errors = append(rep.Errors, "拒绝："+uid+" "+(res.Reason))
 		}
 	}
-	if resp.Cursor > b.Cursor {
+	// A conflict means the server version was not applied locally. Moving the
+	// cursor past it would make the next pull skip that change and leave the
+	// stale local file in place, so the conflict keeps the cursor where it was.
+	if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
 		b.Cursor = resp.Cursor
 	}
 	return nil
@@ -345,6 +448,7 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 	}
 	var ops []syncing.Op
 	hashes := map[string]string{}
+	opKeys := map[string]string{}
 	skippedSecret := false
 	for _, name := range col.EnvOrder {
 		env := col.Envs[name]
@@ -363,7 +467,9 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 		hashes[envKey] = envHash
 		if b.Pushed[envKey] != envHash {
 			envPayload, _ := json.Marshal(syncing.Payload{Name: env.Name})
-			ops = append(ops, syncing.Op{OpID: env.UID + ":env", Op: "upsert", Type: "variable_env", UID: env.UID, Payload: envPayload})
+			id := syncOpID("env", env.UID, envHash)
+			opKeys[id] = envKey
+			ops = append(ops, syncing.Op{OpID: id, Op: "upsert", Type: "variable_env", UID: env.UID, Payload: envPayload})
 		}
 		for _, v := range env.Vars {
 			if !v.Enabled || v.Name == "" {
@@ -396,7 +502,9 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 				EnvUID: env.UID, Name: v.Name, Value: value, Secret: v.Secret,
 				Enabled: &enabled, Scope: 2,
 			})
-			ops = append(ops, syncing.Op{OpID: env.UID + ":var:" + v.Name, Op: "upsert", Type: "variable", UID: env.UID + ":" + v.Name, Payload: p})
+			id := syncOpID("var", env.UID+":"+v.Name, varHash)
+			opKeys[id] = varKey
+			ops = append(ops, syncing.Op{OpID: id, Op: "upsert", Type: "variable", UID: env.UID + ":" + v.Name, Payload: p})
 		}
 	}
 	if skippedSecret {
@@ -413,32 +521,22 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 		b.Pushed = map[string]string{}
 	}
 	for _, res := range resp.Results {
+		key, ok := opKeys[res.OpID]
+		if !ok {
+			continue
+		}
 		switch res.Status {
 		case "ok":
 			rep.Pushed++
-			if key, ok := opKeyOf(res.OpID); ok {
-				b.Pushed[key] = hashes[key]
-			}
+			b.Pushed[key] = hashes[key]
 		case "conflict":
 			rep.Conflicts++
 		case "rejected":
 			rep.Rejected++
-			rep.Errors = append(rep.Errors, "变量被拒绝："+res.OpID+" "+res.Reason)
+			rep.Errors = append(rep.Errors, "变量被拒绝："+key+" "+res.Reason)
 		}
 	}
 	return nil
-}
-
-// opKeyOf maps a variable op id back to its dirty-check key.
-func opKeyOf(opID string) (string, bool) {
-	switch {
-	case strings.HasSuffix(opID, ":env"):
-		return "env:" + strings.TrimSuffix(opID, ":env"), true
-	}
-	if i := strings.Index(opID, ":var:"); i > 0 {
-		return "var:" + opID[:i] + ":" + opID[i+len(":var:"):], true
-	}
-	return "", false
 }
 
 // syncVarHash is the dirty check for environment and variable pushes.
@@ -521,6 +619,7 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 	var ops []syncing.Op
 	hashes := map[string]string{}
 	byUID := map[string]*mdDoc{}
+	opIDs := map[string]string{}
 	for _, d := range allDocs(col) {
 		if d.ID == "" || strings.Contains(d.ID, "/") || strings.HasSuffix(d.ID, ".md") {
 			// No frontmatter uid: the ID is a relative path. Sync addresses
@@ -528,18 +627,24 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 			// that the next save performs anyway.
 			continue
 		}
-		hash := syncVarHash(d.ID, d.Content, strconv.Itoa(d.Seq), d.Name)
+		folderUID := folderUIDForPath(col, d.Folder)
+		hash := syncVarHash(d.ID, d.Content, strconv.Itoa(d.Seq), d.Name, folderUID)
 		key := "doc:" + d.ID
 		hashes[key] = hash
 		byUID[d.ID] = d
 		if b.Pushed[key] == hash {
 			continue
 		}
-		p, err := json.Marshal(syncing.Payload{Title: d.Name, Content: d.Content, DocSeq: d.Seq})
+		p, err := json.Marshal(syncing.Payload{
+			Title: d.Name, Name: d.Name, Content: d.Content, DocSeq: d.Seq,
+			GroupUID: folderUID,
+		})
 		if err != nil {
 			continue
 		}
-		ops = append(ops, syncing.Op{OpID: d.ID + ":doc", Op: "upsert", Type: "doc", UID: d.ID,
+		id := syncOpID("doc", d.ID, hash)
+		opIDs[id] = d.ID
+		ops = append(ops, syncing.Op{OpID: id, Op: "upsert", Type: "doc", UID: d.ID,
 			BaseRev: b.Revs[d.ID], Payload: p})
 	}
 	if len(ops) == 0 {
@@ -553,7 +658,10 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 		b.Revs = map[string]int64{}
 	}
 	for _, res := range resp.Results {
-		uid := strings.TrimSuffix(res.OpID, ":doc")
+		uid, ok := opIDs[res.OpID]
+		if !ok {
+			continue
+		}
 		switch res.Status {
 		case "ok":
 			rep.Pushed++
@@ -575,7 +683,7 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 			rep.Errors = append(rep.Errors, "文档被拒绝："+uid+" "+(res.Reason))
 		}
 	}
-	if resp.Cursor > b.Cursor {
+	if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
 		b.Cursor = resp.Cursor
 	}
 	return nil
@@ -596,6 +704,7 @@ func (a *app) pushFieldMappings(col *collection, cl *syncing.Client, b *syncBind
 	}
 	var ops []syncing.Op
 	hashes := map[string]string{}
+	opKeys := map[string]string{}
 	present := map[string]bool{}
 	for _, fm := range items {
 		present[fm.UID] = true
@@ -608,7 +717,9 @@ func (a *app) pushFieldMappings(col *collection, cl *syncing.Client, b *syncBind
 		if !ok || uid == "" || present[uid] {
 			continue
 		}
-		ops = append(ops, syncing.Op{OpID: uid + ":fm", Op: "delete", Type: "field_mapping", UID: uid})
+		id := syncOpID("fm-del", uid, "delete")
+		opKeys[id] = key
+		ops = append(ops, syncing.Op{OpID: id, Op: "delete", Type: "field_mapping", UID: uid})
 		delete(b.Pushed, key)
 	}
 	for _, fm := range items {
@@ -625,7 +736,9 @@ func (a *app) pushFieldMappings(col *collection, cl *syncing.Client, b *syncBind
 		if err != nil {
 			continue
 		}
-		ops = append(ops, syncing.Op{OpID: fm.UID + ":fm", Op: "upsert", Type: "field_mapping", UID: fm.UID, Payload: p})
+		id := syncOpID("fm", fm.UID, hash)
+		opKeys[id] = key
+		ops = append(ops, syncing.Op{OpID: id, Op: "upsert", Type: "field_mapping", UID: fm.UID, Payload: p})
 	}
 	if len(ops) == 0 {
 		return nil
@@ -635,19 +748,24 @@ func (a *app) pushFieldMappings(col *collection, cl *syncing.Client, b *syncBind
 		return err
 	}
 	for _, res := range resp.Results {
-		uid := strings.TrimSuffix(res.OpID, ":fm")
+		key, ok := opKeys[res.OpID]
+		if !ok {
+			continue
+		}
 		switch res.Status {
 		case "ok":
 			rep.Pushed++
-			b.Pushed["fm:"+uid] = hashes["fm:"+uid]
+			if hashes[key] != "" {
+				b.Pushed[key] = hashes[key]
+			}
 		case "conflict":
 			rep.Conflicts++
 		case "rejected":
 			rep.Rejected++
-			rep.Errors = append(rep.Errors, "字段字典被拒绝："+uid+" "+res.Reason)
+			rep.Errors = append(rep.Errors, "字段字典被拒绝："+key+" "+res.Reason)
 		}
 	}
-	if resp.Cursor > b.Cursor {
+	if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
 		b.Cursor = resp.Cursor
 	}
 	return nil
