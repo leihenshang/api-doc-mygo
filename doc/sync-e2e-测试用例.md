@@ -72,5 +72,5 @@
 4. **`field_mappings.yml` 被当成请求**：根目录的字段字典被加载成名为 `field_mappings` 的请求并推成接口。
    加载器已排除该文件。
 5. **服务端已修：`sync_op.op_id` 全局主键**。两个项目推送同一 op_id 时，后一个项目会命中缓存而不落库。服务端迁移 `0025_sync_op_project_scope` 改为 `(project_id, op_id)` 复合主键，并新增 `TestSyncPushSameOpIDDifferentProjects`；E2E 已对修复后的服务端重跑通过。
-6. **服务端待确认：`ext_uid` 仍是全局唯一索引**（api/group/doc/variable/field_mapping 等）。同一份集合绑定两个项目时，第二个项目会因 UID 冲突被拒；本次 E2E 通过随机化本地 UID 规避。是否改为 `(project_id, ext_uid)` 需要产品确认“同一集合能否绑多个项目”。
+6. **设计口径：一个集合只绑一个项目**。因此服务端 `ext_uid` 全局唯一是预期行为，不做项目隔离；MyGo 已拒绝给已绑定集合再加第二个项目，换绑必须先解绑。E2E 每次随机 UID 只是为了让重复运行的项目彼此独立。
 7. **已知限制**：本地删除不传播（不推断 tombstone），客户端删除请求/文档后服务端保留原数据。

@@ -155,7 +155,6 @@ type app struct {
 	syncTokenDraft   string
 	syncProjectDraft string
 	syncModeDraft    string
-	syncAdding       bool // the bind form is adding a source, not rebinding the active one
 	syncBindMsg      string
 	syncPassphrase   string // in-memory passphrase for secret variables
 	syncIndexes      map[string]*syncindex.Index
