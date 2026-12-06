@@ -386,7 +386,7 @@ ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 ### 关于（副标题：版本、许可与配置位置）
 | 元素 | 内容 |
 |---|---|
-| Hero | Logo「AD」+ `api-doc-mygo v0.1.0` + `轻量的 API 文档与请求测试桌面客户端。` |
+| Hero | Logo「AD」+ `api-doc-mygo v0.1.1` + `轻量的 API 文档与请求测试桌面客户端。` |
 | 信息·仓库 | GitHub 猫头图标 + `https://github.com/owner/api-doc-go` |
 | 信息·许可 | `THIRD_PARTY_NOTICES.md（第三方依赖、资源与发布许可）` |
 | 信息·配置 | `~/.config/api-doc-mygo/settings.json` |

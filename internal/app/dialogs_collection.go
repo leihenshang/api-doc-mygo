@@ -210,7 +210,7 @@ func (a *app) aboutDialog(c *ui.Context) {
 	appModalAt(c, &a.aboutOpen, appDialogMedium, func() {
 		t := c.Theme()
 		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, "api-doc-mygo "+appVersion).Bold().FontSize(18)
+			ui.Text(c, appBrand+" "+appVersion).Bold().FontSize(18)
 			ui.Text(c, T("基于 mygo 原生 UI（github.com/egoist/mygo）的 api-doc-go client 验证版。")).FontSize(12)
 			ui.Text(c, T("覆盖：集合树 / 多根 / 过滤排序 / 请求九分段 / 变量替换 / 真实发送 / 断言 / 响应查看 / 历史 / 本地 Mock。")).FontSize(12)
 			repo := a.prefs.UpdateRepo

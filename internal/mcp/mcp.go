@@ -189,7 +189,7 @@ type Server struct {
 func NewServer() *Server {
 	s := &Server{
 		ServerName: "api-doc-mygo",
-		ServerVer:  "0.1.0",
+		ServerVer:  "0.1.1",
 		Audit:      NewAuditLog(""),
 	}
 	s.rebuild()

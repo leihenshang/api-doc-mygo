@@ -1,6 +1,7 @@
 package app
 
 import (
+	"api-doc-mygo/internal/channel"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -57,7 +58,7 @@ func sessionFile() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "api-doc-mygo", "session.json"), nil
+	return filepath.Join(dir, channel.AppDir(), "session.json"), nil
 }
 
 func loadSession() (sessionState, bool) {

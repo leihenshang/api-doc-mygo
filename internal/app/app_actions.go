@@ -3,6 +3,7 @@ package app
 // 顶层动作：发送请求与 Mock 开关。
 
 import (
+	"api-doc-mygo/internal/channel"
 	"context"
 	"strings"
 )
@@ -116,7 +117,7 @@ func (a *app) toggleMock() {
 	}
 	addr := strings.TrimSpace(a.mockAddr)
 	if addr == "" {
-		addr = mockAddr
+		addr = channel.DefaultMockAddr()
 	}
 	a.mock = newMockServer(addr)
 	a.mock.setRoutes(mockRoutesFromCollections(a.mockEnabledCollections()))

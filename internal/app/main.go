@@ -10,22 +10,33 @@ package app
 import (
 	"flag"
 	"log"
+	"os"
 	"strings"
+
+	"api-doc-mygo/internal/channel"
+	"api-doc-mygo/internal/settings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
+// autoStartMock starts the local Mock only when the user left it enabled.
+// A fresh settings file has MockEnabled=false, so installing the app no longer
+// opens a listener the user did not ask for.
+func autoStartMock(noMock bool, prefs settings.Settings) bool {
+	return !noMock && prefs.MockEnabled
+}
+
 // appWindowOptions keeps the title-bar experiment testable without opening a
 // real window: "hidden" turns the app toolbar into the title bar.
 func appWindowOptions(titlebar string, content mygo.Content) mygo.WindowOptions {
 	opts := mygo.WindowOptions{
-		Title:     "api-doc-mygo",
+		Title:     appBrand,
 		Width:     1120,
 		Height:    760,
 		MinWidth:  800,
 		MinHeight: 520,
-		StateKey:  "api-doc-mygo-main",
+		StateKey:  channel.AppDir() + "-main",
 		Content:   content,
 	}
 	if titlebar == "hidden" {
@@ -52,6 +63,11 @@ func Main() {
 	langFlag := flag.String("lang", "", "界面语言：zh / en（留空沿用设置里的选择）")
 	panelFlag := flag.String("panel", "", "启动时打开面板：mcp")
 	flag.Parse()
+	channel.Detect(os.Args[0])
+	appBrand = channel.Brand()
+	if v := strings.TrimSpace(mygo.App.Version()); v != "" {
+		appVersion = "v" + strings.TrimPrefix(v, "v")
+	}
 	if !validPanel(*panelFlag) {
 		log.Fatalf("未知面板 %q（支持 mcp）", *panelFlag)
 	}
@@ -208,7 +224,9 @@ func Main() {
 			{Role: mygo.RoleEditMenu},
 			{Role: mygo.RoleWindowMenu},
 		}))
-		if !*noMockFlag {
+		// A fresh install starts with Mock off; users who turned it on keep
+		// the switch in settings and get it started again.
+		if autoStartMock(*noMockFlag, prefs) {
 			a.toggleMock()
 		}
 		a.win = mygo.NewWindow(appWindowOptions(*titlebarFlag, ui.View(a.view)))

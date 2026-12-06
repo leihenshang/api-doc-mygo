@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"api-doc-mygo/internal/channel"
 	"api-doc-mygo/internal/jobs"
 	"api-doc-mygo/internal/mcp"
 	"api-doc-mygo/internal/settings"
@@ -14,8 +15,6 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
-
-const mockAddr = "127.0.0.1:2027"
 
 // setThemeSource is a variable so headless UI tests can observe appearance
 // changes without driving mygo's real main loop.
@@ -237,7 +236,7 @@ func newApp(collections []*collection) *app {
 		active:         -1,
 		overview:       true,
 		envNames:       map[string]string{},
-		mockAddr:       mockAddr,
+		mockAddr:       channel.DefaultMockAddr(),
 		mockRoots:      map[string]bool{},
 		syncRoots:      map[string]bool{},
 		runnerSelected: map[string]bool{},
@@ -418,9 +417,12 @@ func (a *app) view(c *ui.Context) {
 // Top bar: the brand block is fixed to the sidebar's width, then the
 // collection / environment / search chips the desktop client merged into its
 // title bar, and finally the appearance and window actions.
+var (
+	appBrand   = channel.Brand()
+	appVersion = "v0.1.1" // replaced by the packaged version in Main
+)
+
 const (
-	appBrand   = "api-doc-mygo"
-	appVersion = "v0.1.0"
 
 	// appNarrowWidth is where the layout stops trying to fit side by side.
 	// Below it the request row (method, URL, four buttons) cannot share a line

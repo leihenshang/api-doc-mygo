@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"api-doc-mygo/internal/channel"
 )
 
-const Version = 1
+const Version = 2
 
 // Collection is one remembered collection root.
 type Collection struct {
@@ -103,9 +105,14 @@ func Default() Settings {
 		UIScale:          110,
 		Envs:             map[string]string{},
 		CollapsedFolders: map[string]bool{},
-		MockAddr:         "127.0.0.1:2027",
+		MockAddr:         channel.DefaultMockAddr(),
+		MCPAddr:          channel.DefaultMCPAddr(),
 		MaxResponseMiB:   10,
 		MdEditorMode:     "rich",
+		// Local servers start off until the user turns them on; a fresh
+		// install must not listen on 2027/3010 behind the user's back.
+		MockEnabled: false,
+		MCPEnabled:  false,
 	}
 }
 
@@ -121,14 +128,14 @@ func (s Settings) MaxResponseMB() int {
 	return s.MaxResponseMiB
 }
 
-// Path returns ~/.config/api-doc-mygo/settings.json (os.UserConfigDir on every
-// platform).
+// Path returns ~/.config/<channel.AppDir()>/settings.json (os.UserConfigDir
+// on every platform); the dev build uses a separate directory.
 func Path() (string, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "api-doc-mygo", "settings.json"), nil
+	return filepath.Join(dir, channel.AppDir(), "settings.json"), nil
 }
 
 // Load reads settings from the default path. ok is false when the file does
@@ -153,6 +160,14 @@ func LoadFrom(path string) (Settings, bool, error) {
 	s := Default()
 	if err := json.Unmarshal(b, &s); err != nil {
 		return Default(), false, fmt.Errorf("读 settings.json: %w", err)
+	}
+	if s.Version < Version {
+		// v1 auto-started Mock on every launch and saved MockEnabled=true, so
+		// an existing file cannot tell opt-in from the old default. Turn both
+		// local servers off once when upgrading; the user can turn them back
+		// on in the panel and v2 keeps that choice.
+		s.MockEnabled, s.MCPEnabled = false, false
+		s.Version = Version
 	}
 	if s.Version == 0 {
 		s.Version = Version

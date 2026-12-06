@@ -1,6 +1,7 @@
 package app
 
 import (
+	"api-doc-mygo/internal/channel"
 	"bufio"
 	"encoding/json"
 	"errors"
@@ -68,7 +69,7 @@ func historyFile() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "api-doc-mygo", "history.jsonl"), nil
+	return filepath.Join(dir, channel.AppDir(), "history.jsonl"), nil
 }
 
 func loadHistoryFile() []*result {

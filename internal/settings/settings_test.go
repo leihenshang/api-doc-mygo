@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"api-doc-mygo/internal/channel"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -109,5 +110,48 @@ func TestLoadMissingUsesDefaults(t *testing.T) {
 	}
 	if got.UIScale != 110 || got.TimeoutSec != 20 || got.MockAddr == "" {
 		t.Errorf("unexpected defaults: %+v", got)
+	}
+}
+
+func TestDefaultStartsLocalServersOff(t *testing.T) {
+	d := Default()
+	if d.MockEnabled || d.MCPEnabled {
+		t.Errorf("defaults should start with Mock/MCP off: mock=%v mcp=%v", d.MockEnabled, d.MCPEnabled)
+	}
+	if d.MockAddr != "127.0.0.1:2027" || d.MCPAddr != "127.0.0.1:3010" {
+		t.Errorf("release defaults = %q / %q", d.MockAddr, d.MCPAddr)
+	}
+}
+
+func TestSettingsPathFollowsChannel(t *testing.T) {
+	channel.Detect("/opt/api-doc-mygo-dev/api-doc-mygo-dev")
+	defer channel.Detect("api-doc-mygo")
+	path, err := Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(filepath.Dir(path)) != "api-doc-mygo-dev" {
+		t.Errorf("dev settings path = %q", path)
+	}
+	if d := Default(); d.MockAddr != "127.0.0.1:2028" || d.MCPAddr != "127.0.0.1:3011" {
+		t.Errorf("dev defaults = %q / %q", d.MockAddr, d.MCPAddr)
+	}
+}
+
+func TestVersionOneSettingsGetLocalServersOff(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	old := `{"version":1,"mockEnabled":true,"mcpEnabled":true,"mockAddr":"127.0.0.1:2027","mcpAddr":"127.0.0.1:3010"}`
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := LoadFrom(path)
+	if err != nil || !ok {
+		t.Fatalf("load: %v %v", ok, err)
+	}
+	if got.MockEnabled || got.MCPEnabled {
+		t.Errorf("v1 migration left servers on: mock=%v mcp=%v", got.MockEnabled, got.MCPEnabled)
+	}
+	if got.Version != Version {
+		t.Errorf("version = %d, want %d", got.Version, Version)
 	}
 }

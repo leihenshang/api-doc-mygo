@@ -1,6 +1,7 @@
 package app
 
 import (
+	"api-doc-mygo/internal/channel"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,7 +18,7 @@ func (a *app) mcpConfigPath() string {
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(dir, "api-doc-mygo", "mcp.json")
+	return filepath.Join(dir, channel.AppDir(), "mcp.json")
 }
 
 func (a *app) mcpAuditPath() string {
@@ -25,7 +26,7 @@ func (a *app) mcpAuditPath() string {
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(dir, "api-doc-mygo", "mcp-audit.jsonl")
+	return filepath.Join(dir, channel.AppDir(), "mcp-audit.jsonl")
 }
 
 func (a *app) loadMCPConfig() {
@@ -56,7 +57,7 @@ func (a *app) startMCP() error {
 	}
 	addr := strings.TrimSpace(a.prefs.MCPAddr)
 	if addr == "" {
-		addr = "127.0.0.1:3010"
+		addr = channel.DefaultMCPAddr()
 	}
 	if strings.TrimSpace(a.prefs.MCPToken) == "" {
 		a.newMCPToken()
@@ -301,11 +302,11 @@ func (a *app) mcpAuditEntries(limit int) []mcp.AuditEntry {
 func (a *app) mcpClientConfig() string {
 	addr := strings.TrimSpace(a.prefs.MCPAddr)
 	if addr == "" {
-		addr = "127.0.0.1:3010"
+		addr = channel.DefaultMCPAddr()
 	}
 	cfg := map[string]any{
 		"mcpServers": map[string]any{
-			"api-doc-mygo": map[string]any{
+			channel.DefaultMCPConfigKey(): map[string]any{
 				"url": "http://" + addr + "/mcp",
 				"headers": map[string]string{
 					"Authorization": "Bearer " + a.prefs.MCPToken,
@@ -346,7 +347,7 @@ func (a *app) exportMCPAudit() (string, error) {
 	if err != nil {
 		home = os.TempDir()
 	}
-	name := fmt.Sprintf("api-doc-mygo-mcp-audit-%s.jsonl", time.Now().Format("20060102-150405"))
+	name := fmt.Sprintf("%s-mcp-audit-%s.jsonl", channel.AppDir(), time.Now().Format("20060102-150405"))
 	path := filepath.Join(home, name)
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		return "", err
