@@ -38,7 +38,8 @@
 - **同步**：绑定项目后拉取/推送（游标续传、冲突副本、多同步源）；变量密文同步；
   SQLite 索引；同步是每个集合的事（底栏总览 + 集合概览的「同步设置」）。
 - **导入导出**：Postman v2、OpenAPI、Insomnia、Bruno、OpenCollection 目录包；
-  导出 Markdown / HTML / PDF / OpenAPI，可按分组勾选请求与文档。
+  导出 Markdown / 可导航 HTML（左侧集合树、右侧内容区、单文件离线）/ PDF / OpenAPI，
+  可按分组勾选请求与文档。
 - **历史与恢复**：请求历史 JSONL（来源/方式/操作/汇总/实际 URL/参数表、对比上一条）；
   Cookie Jar；回收站；未开启自动保存时写草稿并可恢复。
 - **只读分享**：解析 `/api/share/` 链接为内存树，只读详情、复制与真实发送，

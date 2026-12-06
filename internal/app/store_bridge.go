@@ -32,6 +32,8 @@ var (
 	examplesDir                  = store.ExamplesDir
 	exportMarkdownCollection     = store.ExportMarkdownCollection
 	exportMarkdownScope          = store.ExportMarkdownScope
+	requestBodyMarkdown          = store.RequestBodyMarkdown
+	requestMarkdown              = store.RequestMarkdown
 	exportOpenAPI                = store.ExportOpenAPI
 	exportOpenAPIScope           = store.ExportOpenAPIScope
 	extraYAML                    = store.ExtraYAML

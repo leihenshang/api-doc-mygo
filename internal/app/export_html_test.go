@@ -9,9 +9,9 @@ import (
 )
 
 // TestAPIHTMLExportEndToEnd is the "接口导出 HTML" path: the collection export
-// builds Markdown, docExportHTML wraps it in one self-contained page. The
-// assertions are about what a reader gets: escaped user text, real tables,
-// fenced code with its language, block quotes and ordered steps.
+// builds a navigable site, so a reader can pick a request from the tree instead
+// of scrolling one long page. The assertions cover escaping, tables, fenced
+// code with its language, block quotes and ordered steps.
 func TestAPIHTMLExportEndToEnd(t *testing.T) {
 	a := testApp()
 	c := a.collections[0]
@@ -26,18 +26,16 @@ func TestAPIHTMLExportEndToEnd(t *testing.T) {
 	r.Fields = []Field{{Name: "name", Type: "string", Required: true, Example: "张三|李四"}}
 	r.Docs = "## 说明\n\n> 注意 <script>\n\n1. 第一步\n2. 第二步\n\n| 列 | 值 |\n| --- | --- |\n| a\\|b | c |\n"
 
-	md := exportMarkdownScope(c, []*Request{r}, nil)
-	out, inlined := docExportHTML("集合 <A>", md, t.TempDir())
-	if inlined != 0 {
-		t.Errorf("inlined = %d, want 0 (no local images)", inlined)
-	}
+	out := collectionHTMLExport("集合 <A>", t.TempDir(), []*Request{r}, nil)
 
 	for _, want := range []string{
 		"<!doctype html>",
 		`<meta charset="utf-8">`,
 		"<title>集合 &lt;A&gt;</title>",
-		"<h1>示例集合</h1>",
-		"<h2>POST 创建 &lt;用户&gt;</h2>",
+		`<aside class="side">`,
+		`data-target="p1"`,
+		`<section class="page active" id="p1">`,
+		"<h1>创建 &lt;用户&gt;</h1>",
 		`<pre><code class="language-json">`,
 		"&lt;script&gt;alert(1)&lt;/script&gt;",
 		"<blockquote>",
