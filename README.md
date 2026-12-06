@@ -123,13 +123,16 @@ flowchart LR
 # 已安装 mygo 命令时直接用工具
 # 安装：go install github.com/egoist/mygo/cmd/mygo@v0.11.1
 # 二进制默认在 $(go env GOPATH)/bin，确认它在 PATH 里
-GOWORK=off mygo dev .              # 热重载开发窗口，产物在 .mygo/dev/<os>-<arch>/
+GOWORK=off mygo dev .              # 热重载开发窗口：自动走开发通道（独立配置目录、Mock 2028/MCP 3011、版本号 -dev）
 GOWORK=off mygo build .            # 打包到 build/
 
 # 没装 mygo 命令时，用 go tool 调 go.mod 里 pin 的同一版本
 GOWORK=off go tool mygo dev .
 GOWORK=off go tool mygo build .
 ```
+
+`mygo dev` 会设置 `MYGO_ENV=development`，应用据此自动使用开发配置目录与
+`v0.1.1-dev` 版本标识；正式包不受影响。
 
 正式版与开发版共存（独立包名、配置目录、端口）：
 

@@ -104,7 +104,7 @@ func (a *app) deviceName() string {
 	if host, err := osHostname(); err == nil && host != "" {
 		return host
 	}
-	return channel.Brand()
+	return channel.InstanceID()
 }
 
 // runSync performs one pull and/or push. It is the single entry point used by

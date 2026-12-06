@@ -7,6 +7,7 @@ package app
 // experiment with no external image tooling at runtime.
 
 import (
+	"api-doc-mygo/internal/channel"
 	"bytes"
 	_ "embed"
 	"image/png"
@@ -90,9 +91,9 @@ func (a *app) toggleTray() {
 		return
 	}
 	tray, err := mygo.NewTray(mygo.TrayOptions{
-		ID:      appBrand,
+		ID:      channel.InstanceID(),
 		Icon:    icon,
-		ToolTip: appBrand,
+		ToolTip: appBrand + " " + appVersion,
 		Menu: mygo.NewMenu([]*mygo.MenuItem{
 			{Label: "显示主窗口", Click: func(*mygo.MenuItem, *mygo.Window) { a.win.Show() }},
 			{Label: "启动 / 停止 Mock", Click: func(*mygo.MenuItem, *mygo.Window) { a.toggleMock() }},

@@ -31,6 +31,13 @@ func Detect(argv0 string) {
 		current = Release
 		return
 	}
+	// `mygo dev` exports MYGO_ENV=development for the app it launches, even
+	// though that binary is still named api-doc-mygo. Treat it as dev so the
+	// dev config and ports are used automatically.
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("MYGO_ENV")), "development") {
+		current = Dev
+		return
+	}
 	name := strings.TrimSuffix(strings.ToLower(filepath.Base(argv0)), ".exe")
 	if strings.HasSuffix(name, "-dev") {
 		current = Dev
@@ -52,7 +59,25 @@ func AppDir() string {
 	return "api-doc-mygo"
 }
 
-func Brand() string { return AppDir() }
+// Brand is the product name shown in the window. It stays stable between
+// channels; the version carries the -dev marker and InstanceID keeps the
+// config, tray and single-instance identities apart.
+func Brand() string { return "api-doc-mygo" }
+
+func InstanceID() string { return AppDir() }
+
+// Version normalizes a packaged version and appends -dev on the development
+// channel, e.g. v0.1.1 -> v0.1.1-dev.
+func Version(v string) string {
+	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+	if v == "" {
+		return ""
+	}
+	if IsDev() && !strings.HasSuffix(strings.ToLower(v), "-dev") {
+		v += "-dev"
+	}
+	return "v" + v
+}
 
 func DefaultMockAddr() string {
 	if IsDev() {
