@@ -5,6 +5,14 @@
 > 定稿截图：`settings-page.html`（浏览器打开即为最终视觉基准）+ 本文附录的设计 token。
 > 生成日期：2026-12-04。MyGo 版本：`github.com/egoist/mygo v0.11.1`。
 
+> **现状修订（2026-12-06）**：设置窗现在只有 **四个分区**——外观 / 网络 / 本地 / 关于。
+> MCP 已迁到状态栏独立面板（改动即时生效，不随本窗「保存」）；同步不再有全局页，
+> 属于每个集合（底栏总览 + 集合概览「同步设置」）。本文 §1 的文件位置已随结构重构迁移到
+> `internal/app/dialogs_settings.go` / `dialogs_settings_panes.go`，§4 的「同步」「MCP」两节
+> 仅作历史存档，不再执行。契约测试与像素基线均已按四分区更新，命令统一用
+> `go test ./internal/app`（拆包后 `go test .` 是 no-op）。视觉以 `settings-page.html` 的外观为准，
+> 导航项数以当前实现（四项）为准。
+
 ---
 
 ## 0. 交付方式：给另一个 AI 什么、怎么给
@@ -27,7 +35,7 @@
 **第一步必须先锁定容器外壳（§2 P0-0）：弹窗 960×760、内容 padding 16/20**——
 不要先改内部字段；容器错了，字段全对看起来也不像。
 严格遵守规格文档中的"必须保留项""禁止项""组件映射"和"验证清单"。
-实现后运行 SETTINGS_GEOMETRY_REPORT=1 go test . -run TestSettingsGeometry -v，
+实现后运行 SETTINGS_GEOMETRY_REPORT=1 go test ./internal/app -run TestSettingsGeometry -v，
 确认含 [容器] 前缀的 9 项差距全部归零。
 ```
 
@@ -43,8 +51,8 @@
 | 同上 | `settingsAppearance` (L283) | 外观分区 |
 | 同上 | `settingsNetwork` (L359) | 网络分区 |
 | 同上 | `settingsLocal` (L376) | 本地分区 |
-| 同上 | `settingsSync` (L415) | 同步分区 |
-| 同上 | `settingsMCP` (L449) | MCP 分区 |
+| 同上 | `settingsSync` (L415) | 同步分区（**已移除**，迁到集合概览「同步设置」） |
+| 同上 | `settingsMCP` (L449) | MCP 分区（**已移除**，迁到状态栏 MCP 面板） |
 | 同上 | `settingsAbout` (L472) | 关于分区 |
 | `api-doc-mygo/ui_metrics.go` | L12/L14 | `appControlHeight=28`、`appControlRadius=6`，全应用统一的控件高度/圆角 |
 
@@ -113,7 +121,7 @@
 
 6. **顶栏**：只保留一个 `设置` 标题，`FontSize(18)`，**不加横向分割线，不加关闭 ×**。现有 `settingsDialog` 里 `ui.Text("设置").Bold().FontSize(16)` 改为 `FontSize(18)`。MyGo 弹窗本身有关闭机制（`appModal`），不要额外画 ×。
 
-7. **左侧导航**：无背景色块区分（去掉依赖 `t.SurfaceHover` 的差异？**注意**：选中态必须保留，用 `t.Accent` 蓝底白字），导航与内容之间靠一条竖线分隔。现有实现选中态是 `b.Background(t.SurfaceHover)`，改为蓝底白字（见 §3.3）。导航项：外观/网络/本地/同步/MCP/关于。
+7. **左侧导航**：无背景色块区分（去掉依赖 `t.SurfaceHover` 的差异？**注意**：选中态必须保留，用 `t.Accent` 蓝底白字），导航与内容之间靠一条竖线分隔。现有实现选中态是 `b.Background(t.SurfaceHover)`，改为蓝底白字（见 §3.3）。导航项：外观/网络/本地/关于（同步与 MCP 已迁出，见文首现状修订）。
 
 8. **底栏**：去掉「设置保存在 settings.json」状态文字，只留右侧「保存」「完成」；不加横向分割线；「完成」为主按钮（`ui.PrimaryButton`）。
 
@@ -353,7 +361,7 @@ ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 | Mock 服务 | 操作 | 按钮：停止 Mock / 托盘：开 / 快捷键 | 现有 data-act |
 | Mock 服务 | 状态条 | 最近集合 2 · 环境覆盖 2 · Mock 目录 0 | 只读 |
 
-### 同步（副标题：仓库、集合路径与索引）
+### 同步（已下线：迁到集合概览「同步设置」，本节仅存档）
 | 分组 | 字段 | 控件 | 绑定 |
 |---|---|---|---|
 | 仓库与集合 | 更新/同步仓库 | TextInput | `a.prefs.UpdateRepo` |
@@ -363,7 +371,7 @@ ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 | 绑定状态 | 状态条 | 当前根未绑定同步项目 | 只读，红/灰点 |
 | 绑定状态 | 操作 | 按钮：打开同步面板 / 重建索引 | 现有 data-act |
 
-### MCP（副标题：服务开关、访问控制与工具过滤）
+### MCP（已迁到状态栏独立面板，本节仅存档）
 | 分组 | 字段 | 控件 | 绑定 |
 |---|---|---|---|
 | 服务 | 启用 MCP | Switch | 对应 prefs |
@@ -400,7 +408,7 @@ func (a *app) settingsDialog(c *ui.Context) {
         ui.Row(c).Grow(1).MinHeight(0).Children(func() {
             // 左导航 148 DIP：无底色，选中态蓝底白字
             ui.Column(c).Width(148).Padding(0, 8).Gap(2).Children(func() {
-                for i, label := range []string{T("外观"), T("网络"), T("本地"), T("同步"), "MCP", T("关于")} {
+                for i, label := range []string{T("外观"), T("网络"), T("本地"), T("关于")} {
                     i, label := i, label
                     b := ui.ButtonBase(c).Label(T("设置分区：")+label).Height(appControlHeight).
                         Padding(0, 8).Radius(appControlRadius).Gap(8)
@@ -421,8 +429,6 @@ func (a *app) settingsDialog(c *ui.Context) {
                 case 0: a.settingsAppearance(c)
                 case 1: a.settingsNetwork(c)
                 case 2: a.settingsLocal(c)
-                case 3: a.settingsSync(c)
-                case 4: a.settingsMCP(c)
                 default: a.settingsAbout(c)
                 }
             })
@@ -490,8 +496,8 @@ func (a *app) settingsAppearance(c *ui.Context) {
 - [ ] **【P0-0】`SETTINGS_GEOMETRY_REPORT=1` 报告中 9 项 `[容器]` 差距全部归零**
 - [ ] **【P0-0】缩放补偿只包容器尺寸（frame），字号/控件高不包**；1280×720 下按钮导航不越界、末尾字段可滚动到
 - [x] **【P0-0】6 个数字框改为 `a.numberStepper(...)` 自拼**，与下拉同高（30.8）且文字居中；
-      `CTRLUI_GEOM_ENFORCE=1 go test . -run '^TestControlHeights$'` 归零
-- [ ] 六个分区可切换；左导航选中态为蓝底白字，导航与内容间有竖线，导航无灰底色块
+      `CTRLUI_GEOM_ENFORCE=1 go test ./internal/app -run '^TestControlHeights$'` 归零
+- [ ] 四个分区可切换；左导航选中态为蓝底白字，导航与内容间有竖线，导航无灰底色块
 - [ ] 顶栏只有 `设置`（13.5 DIP），无横线、无 ×；底栏只有「保存」「完成」，无横线、无状态文字
 - [ ] 每分区顶部有标题 + 副标题；内部分组标题为「浅灰蓝底条 + 蓝竖条 + 14 DIP 加粗字」（底色 `#eef2f8` / 深色 `#242b3a`），无分隔线
 - [ ] **【P3 视觉】`SETTINGS_VISUAL_REPORT=1` 报告中 14 项视觉差距全部归零**（底色 6 + 换行 6 + 白底 2，desktop/wide 各半）
@@ -502,7 +508,7 @@ func (a *app) settingsAppearance(c *ui.Context) {
 - [ ] 关于页：描述无「原生验证/集合格式」；仓库带猫头图标 + git 地址；配置为 `~/.config/api-doc-mygo/settings.json`；只有「检查更新」按钮
 - [ ] 网络「不加密敏感值」文案正确（不是"不加敏感值"）
 - [ ] 所有颜色来自 `c.Theme()` token；控件高度用 `appControlHeight`
-- [ ] 六个分区一屏可见、无溢出；`go test ./api-doc-mygo/...` 通过
+- [ ] 四个分区一屏可见、无溢出；`go test ./...` 通过
 - [ ] 中英文切换（T()/locale）新增文案已补 `locale_en.go` 对应条目
 
 ---
@@ -584,5 +590,5 @@ func (a *app) settingsAppearance(c *ui.Context) {
     「响应读取上限」数字框挤成半截（实测 H 从 34.1 被裁到 24.95，滚动后才完整）——
     **几何门禁只查首末字段，这次没报红，又是靠截图发现的**。
     补偿方式：收紧内容区间距（`settingsStack` 14→10、`settingsGroup` 12→10 且标题 padding 6→5、
-    `settingsField` 4→3），共让出约 25 DIP；实测六分区 × 两种尺寸零裁切。
+    `settingsField` 4→3），共让出约 25 DIP；实测四分区 × 两种尺寸零裁切。
     **教训：改外壳尺寸必须同时核对内容区是否还放得下，只改栏高不看内容会静默裁切。**

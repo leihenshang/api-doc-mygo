@@ -24,7 +24,7 @@ import (
 // parent and a tall dialog simply grows past the window, drawing its footer
 // over the status bar. A concrete max height also makes the body's scroll area
 // shrinkable, which is what keeps the buttons on screen.
-// settingsSectionLabels are the five areas, in the order a.settingsSection
+// settingsSectionLabels are the four areas, in the order a.settingsSection
 // indexes them. MCP is not one: it has its own panel, opened from the status
 // bar, because everything in it takes effect on the spot rather than on this
 // dialog's 保存.

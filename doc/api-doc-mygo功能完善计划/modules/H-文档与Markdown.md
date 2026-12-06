@@ -12,7 +12,7 @@
 |---|---|---|---|---|---|---|---|
 | H01 | 文档树条目/MD 角标 | 已完成 | `[已有]` | P0 / C03 | 保留；子目录 README 排除 | 文档可打开/搜索 | `TestSubfolderReadmeExcludedRootReadmeKept`/`TestViewCreateDocFromTree` |
 | H02 | 新建文档 | 已完成 | `[已有]` | P0 / C09 | 默认 `docs/`；默认名；重名 `-2` | 文件 frontmatter 正确 | `TestCreateDocRoundTrip`/`TestCreateDocInFolder`/`TestCreateDocRejectsBadName` |
-| H03 | 文档预览/编辑 | 已完成 | `[已有]` 富文本/源码/预览/分屏 | P0 / B09 | 补左源码右预览；文档页与请求文档各自可用 | 两种入口行为一致 | `doc_export_test.go`；`splitView` |
+| H03 | 文档预览/编辑 | 已完成 | `[已有]` 源码/预览/分屏（富文本视图已移除） | P0 / B09 | 补左源码右预览；文档页与请求文档各自可用；富文本因不保留围栏语言、会洗掉 mermaid 而整体移除 | 两种入口行为一致 | `doc_export_test.go`；`splitView`；`internal/app/mdeditor.go` |
 | H04 | 源码编辑器 | 已完成 | `[已有]` 源码编辑器 | P1 / H03 | 行号/当前行/选区/滚动/语法高亮由 editor 提供 | 编辑/滚动/复制正常 | `sourceView`；`go test ./...` |
 | H05 | 编辑工具栏 | 已完成 | `[已有]` 源码工具栏 | P1 / H04 | B/I/行内代码/代码块/链接/引用/列表/表格；单次 Edit 撤销 | 有/无选区插入正确；一次撤销 | `TestDocSourceToolbarUndo` |
 | H06 | 图片粘贴 | 已完成 | `[已有]` PNG → assets | P2 / H04 | 位图 sha256 前 4 字节命名；同图去重；插入相对链接 | 同图去重；预览显示 | `TestPastedImageDedupAndRelativeLink`；`images.go` |

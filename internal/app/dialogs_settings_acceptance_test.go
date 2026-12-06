@@ -14,13 +14,13 @@ import (
 // 一键验收：把 P0（字段契约）、P1（几何契约）、P2（视觉契约：底色/白底/换行）
 // 的差距汇总成一份报告，实现方改完后只需一个开关就能拿到"还差什么"的完整清单。
 //
-//	SETTINGS_ACCEPT=1 go test . -run TestSettingsAcceptance -count=1 -v
+//	SETTINGS_ACCEPT=1 go test ./internal/app -run TestSettingsAcceptance -count=1 -v
 //
 // 像素基线不在此处校验（它需要人工确认过首版基线才有意义），由
 // SETTINGS_GOLDEN=1 单独跑；本测试只在基线缺失时给出提示。
 func TestSettingsAcceptance(t *testing.T) {
 	if os.Getenv("SETTINGS_ACCEPT") == "" {
-		t.Skip("一键验收默认跳过；用 SETTINGS_ACCEPT=1 go test . -run TestSettingsAcceptance -v 启用")
+		t.Skip("一键验收默认跳过；用 SETTINGS_ACCEPT=1 go test ./internal/app -run TestSettingsAcceptance -v 启用")
 	}
 
 	var diffs []string
@@ -81,7 +81,7 @@ func TestSettingsAcceptance(t *testing.T) {
 	probe := filepath.Join("..", "..", "testdata", "golden", "settings-appearance-compact-light.png")
 	if _, err := os.Stat(probe); err != nil {
 		t.Log("提示：像素基线尚未生成。先确认语义/几何全绿，再运行 " +
-			"SETTINGS_GOLDEN_UPDATE=1 go test . -run TestSettingsSectionGolden，人工看过 PNG 后提交。")
+			"SETTINGS_GOLDEN_UPDATE=1 go test ./internal/app -run TestSettingsSectionGolden，人工看过 PNG 后提交。")
 	}
 
 	if len(diffs) == 0 {
