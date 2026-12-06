@@ -84,8 +84,8 @@ func TestRequestResponseVerticalSplit(t *testing.T) {
 // one DIP, and *pct is the request pane's share of the rest.
 func requestDividerX(a *app, winW int, pct float32) float32 {
 	content := float32(winW) / a.zoom
-	rest := content - a.sidebarWidth - 1
-	return (a.sidebarWidth + 1 + rest*pct/100) * a.zoom
+	rest := content - appActivityWidth - a.sidebarWidth - 1
+	return (appActivityWidth + a.sidebarWidth + 1 + rest*pct/100) * a.zoom
 }
 
 // requestDividerY is the same for the stacked split: toolbar, tab bar and
@@ -107,7 +107,7 @@ func TestSidebarResizeDrag(t *testing.T) {
 	}
 	// The label sits on the split container, so target the divider by its
 	// position: the first pane is a.sidebarWidth wide, zoomed by the tester.
-	x, y := a.sidebarWidth*a.zoom, float32(400)
+	x, y := (appActivityWidth+a.sidebarWidth)*a.zoom, float32(400)
 	tt.Press(x, y)
 	tt.Move(x+90, y)
 	tt.Release(x+90, y)
@@ -122,7 +122,7 @@ func TestSidebarResizeDrag(t *testing.T) {
 
 	// Dragging far past the left limit must stop at the minimum, not hide the
 	// tree or push the content off screen.
-	x2, y2 := a.sidebarWidth*a.zoom, float32(400)
+	x2, y2 := (appActivityWidth+a.sidebarWidth)*a.zoom, float32(400)
 	tt.Press(x2, y2)
 	tt.Move(x2-1000, y2)
 	tt.Release(x2-1000, y2)
