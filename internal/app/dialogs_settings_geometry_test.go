@@ -34,7 +34,7 @@ var settingsGeometryGroups = map[string][]string{
 	"外观": {"显示", "分栏与窗口", "文档与响应"},
 	"网络": {"连接", "mTLS 与请求行为"},
 	"本地": {"保存与集合", "Mock 服务"},
-	"关于": {"api-doc-mygo v0.1.1", "信息"},
+	"关于": {"api-doc-mygo v0.1.2", "信息"},
 }
 
 const (

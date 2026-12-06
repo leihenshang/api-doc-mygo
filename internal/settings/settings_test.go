@@ -108,7 +108,7 @@ func TestLoadMissingUsesDefaults(t *testing.T) {
 	if err != nil || ok {
 		t.Fatalf("LoadFrom missing = ok %v, err %v", ok, err)
 	}
-	if got.UIScale != 110 || got.TimeoutSec != 20 || got.MockAddr == "" {
+	if got.UIScale != 125 || got.TimeoutSec != 20 || got.MockAddr == "" {
 		t.Errorf("unexpected defaults: %+v", got)
 	}
 }
@@ -140,7 +140,7 @@ func TestSettingsPathFollowsChannel(t *testing.T) {
 
 func TestVersionOneSettingsGetLocalServersOff(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
-	old := `{"version":1,"mockEnabled":true,"mcpEnabled":true,"mockAddr":"127.0.0.1:2027","mcpAddr":"127.0.0.1:3010"}`
+	old := `{"version":1,"uiScale":110,"mockEnabled":true,"mcpEnabled":true,"mockAddr":"127.0.0.1:2027","mcpAddr":"127.0.0.1:3010"}`
 	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -153,5 +153,26 @@ func TestVersionOneSettingsGetLocalServersOff(t *testing.T) {
 	}
 	if got.Version != Version {
 		t.Errorf("version = %d, want %d", got.Version, Version)
+	}
+	if got.UIScale != 125 {
+		t.Errorf("uiScale = %d, want 125", got.UIScale)
+	}
+}
+
+func TestVersionTwoKeepsServersAndRaisesOldDefaultScale(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	old := `{"version":2,"uiScale":110,"mockEnabled":true,"mcpEnabled":true,"mockAddr":"127.0.0.1:2027","mcpAddr":"127.0.0.1:3010"}`
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := LoadFrom(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.MockEnabled || !got.MCPEnabled {
+		t.Error("v2 opt-in servers were turned off again")
+	}
+	if got.UIScale != 125 || got.Version != Version {
+		t.Errorf("scale/version = %d/%d", got.UIScale, got.Version)
 	}
 }

@@ -419,7 +419,7 @@ func (a *app) view(c *ui.Context) {
 // title bar, and finally the appearance and window actions.
 var (
 	appBrand   = channel.Brand()
-	appVersion = "v0.1.1" // replaced by the packaged version in Main
+	appVersion = "v0.1.2" // replaced by the packaged version in Main
 )
 
 const (

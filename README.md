@@ -51,10 +51,11 @@
 - **内置字体**：随包嵌入 HarmonyOS Sans SC 子集（约 7600 字，与 Wails 客户端同一份），
   界面不依赖系统字体、不再出现方块字；PDF 优先用它，生僻字回退系统 TrueType。
 - **设置与桌面**：外观 / 网络 / 本地 / 关于四个分区（MCP 独立面板）；中英双语；
-  80%–200% 缩放；托盘、无边框标题栏、单实例、快捷键、命令面板。
+  80%–200% 缩放（默认 125%）；托盘、无边框标题栏、单实例、快捷键、命令面板。
 - **集合记忆与开箱即用**：上次集合目录、活动根、环境与缩放写入配置目录，下次启动恢复；
   无参数启动时首次使用内置示例；Mock/MCP 默认关闭，需在 Mock 总览或设置里手动开启。
 目录失效会跳过，全部不可用才回退示例。
+- **竞品评估**：见 [`doc/竞品调研-Bruno-Postman替代性评估.md`](doc/竞品调研-Bruno-Postman替代性评估.md)。
 - **工程**：`scripts/check.sh` 串起 gofmt/build/vet/test/race/static/e2e；
   Linux（tar.gz/deb/rpm/PKGBUILD）与 Windows（amd64/arm64 + NSIS）打包。
 
