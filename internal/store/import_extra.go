@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -15,6 +16,15 @@ import (
 )
 
 // ---- Insomnia export v4 ----
+
+// Insomnia writes variables as {{ _.host }}; the collection format and the
+// resolver use {{host}}. Without this rewrite an imported request keeps a
+// template that never resolves.
+var insomniaVarRE = regexp.MustCompile(`\{\{\s*_\.\s*([A-Za-z0-9_.-]+)\s*\}\}`)
+
+func normalizeInsomniaVars(s string) string {
+	return insomniaVarRE.ReplaceAllString(s, "{{$1}}")
+}
 
 func ImportInsomnia(c *collection, folder string, data []byte) (ImportReport, error) {
 	var doc struct {
@@ -78,18 +88,19 @@ func ImportInsomnia(c *collection, folder string, data []byte) (ImportReport, er
 		if item.Type != "request" || item.URL == "" {
 			continue
 		}
-		r := &Request{Name: item.Name, Method: strings.ToUpper(item.Method), URL: item.URL, BodyType: "none", AuthType: "none"}
+		r := &Request{Name: item.Name, Method: strings.ToUpper(item.Method),
+			URL: normalizeInsomniaVars(item.URL), BodyType: "none", AuthType: "none"}
 		if r.Method == "" {
 			r.Method = "GET"
 		}
 		for _, p := range item.Parameters {
-			r.Params = append(r.Params, KV{Name: p.Name, Value: p.Value, Enabled: !p.Disabled})
+			r.Params = append(r.Params, KV{Name: p.Name, Value: normalizeInsomniaVars(p.Value), Enabled: !p.Disabled})
 		}
 		for _, h := range item.Headers {
-			r.Headers = append(r.Headers, KV{Name: h.Name, Value: h.Value, Enabled: !h.Disabled})
+			r.Headers = append(r.Headers, KV{Name: h.Name, Value: normalizeInsomniaVars(h.Value), Enabled: !h.Disabled})
 		}
 		if item.Body.Text != "" {
-			r.BodyRaw = item.Body.Text
+			r.BodyRaw = normalizeInsomniaVars(item.Body.Text)
 			r.BodyType = "raw"
 			if strings.Contains(item.Body.MimeType, "json") {
 				r.BodyType = "json"
