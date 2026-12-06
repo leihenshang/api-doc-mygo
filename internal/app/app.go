@@ -452,7 +452,7 @@ func (a *app) workspace(c *ui.Context) {
 	if tb.isDoc() {
 		// Document tabs use the embedded MD editor across the whole workspace.
 		if tb.Md == nil {
-			tb.Md = newMDEditor(tb.Doc.Content)
+			tb.Md = a.docEditor(tb.Doc.Content)
 			if col := a.currentCollection(); col != nil {
 				tb.Md.setImageLoader(docImageLoader(col, tb.Doc.Path))
 			}

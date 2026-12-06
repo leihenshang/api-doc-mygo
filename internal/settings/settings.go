@@ -73,6 +73,10 @@ type Settings struct {
 	// these are additions of this client and are ignored by older builds.
 	MaxResponseMiB int    `json:"maxResponseMiB"` // response read cap, 1..200
 	MdEditorMode   string `json:"mdEditorMode"`   // rich | source | preview
+	// NoSyncScroll leaves the split view's two panes scrolling on their own.
+	// It is stored without the default so that a file written before this
+	// preference existed still scrolls them together.
+	NoSyncScroll bool `json:"noSyncScroll,omitempty"`
 	// Language is the interface language: "zh" (default) or "en". Empty means
 	// Chinese, which is also the source language of the message table.
 	Language string `json:"language,omitempty"`

@@ -3,6 +3,7 @@ package i18n
 
 var enText = map[string]string{
 	"同步已暂停":    "Sync paused",
+	"同步滚动":     "Sync scroll",
 	"关闭同步总览":   "Close sync overview",
 	"内置示例，无目录": "Built-in demo, no directory",
 	"参与同步 %d 个集合 · 其中已绑定 %d 个": "%d collections in sync · %d bound",
