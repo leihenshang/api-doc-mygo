@@ -62,7 +62,7 @@ func newURLHighlight(url string) *urlHighlight {
 			NoAutoClose:    true,
 			NoIndentGuides: true,
 			FitContent:     true,
-			Placeholder:    "http://127.0.0.1:2027/echo",
+			Placeholder:    "https://api.example.com/users",
 			Label:          "请求地址",
 		},
 	}

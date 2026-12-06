@@ -16,6 +16,14 @@ func (a *app) saveActive() {
 	if t == nil {
 		return
 	}
+	if !t.isDoc() && t.Req != nil && t.Req.ID == "" {
+		// A scratch tab has no disk path yet; Ctrl/Cmd+S asks for the name
+		// instead of failing with a message that points at a menu item.
+		a.saveAsName = t.Req.Name
+		a.saveAsOpen = true
+		a.setStatus(T("临时请求请先另存为"), false)
+		return
+	}
 	msg, err := a.saveTab(t)
 	if err != nil {
 		a.setStatus(err.Error(), true)
