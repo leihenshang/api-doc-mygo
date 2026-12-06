@@ -38,6 +38,7 @@ type Settings struct {
 	NoAutoSave        bool              `json:"noAutoSave"`
 	AutoSaveSec       int               `json:"autoSaveSec"`
 	SplitSideBySide   bool              `json:"splitSideBySide"`
+	SidebarWidth      float32           `json:"sidebarWidth,omitempty"`
 	RecentCollections []string          `json:"recentCollections"`
 	DocSplit          float32           `json:"docSplit"`
 	UIScale           int               `json:"uiScale"`
@@ -97,6 +98,7 @@ func Default() Settings {
 		TimeoutSec:       20,
 		AutoSaveSec:      30,
 		SplitSideBySide:  true,
+		SidebarWidth:     260,
 		DocSplit:         50,
 		UIScale:          110,
 		Envs:             map[string]string{},

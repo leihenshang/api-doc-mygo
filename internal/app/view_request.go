@@ -198,7 +198,7 @@ func (a *app) requestPaneWidth(c *ui.Context, tb *tab) float32 {
 	if winW <= 0 {
 		return 0
 	}
-	body := winW - appSidebarWidth - 1
+	body := winW - a.sidebarWidth - 1
 	if winW < appNarrowWidth || tb.splitVertical {
 		return body
 	}

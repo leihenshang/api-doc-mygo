@@ -10,7 +10,8 @@ const (
 	// aligned with the icons in it.
 	appToolbarHeight float32 = 55
 	appSidebarWidth  float32 = 260
-	appSidebarMin    float32 = 240
+	appSidebarMin    float32 = 200
+	appSidebarMax    float32 = 520
 	appTreeRowHeight float32 = 30
 	appControlHeight float32 = 28
 	appCardRadius    float32 = 10

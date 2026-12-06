@@ -299,6 +299,11 @@ bash scripts/build-windows.sh --arch arm64
     设为根字体；**不要按控件改 family**（`monospace` 的代码/编辑区除外）。子集缺生僻字时由
     系统字体回退；新增界面文案若含生僻字，`TestEmbeddedFontCoversUIStrings` 会先红。
 
+38. **主布局是 Split，不是写死宽度**：集合树与右侧工作区由 `ui.Split` 的 1 DIP 分隔条分开，
+    宽度存 `a.sidebarWidth`（默认 260，范围 200–520），双击复位；品牌栏跟着 `sidebarWidth - 8` 走，
+    请求面板的可用宽度也按实际侧栏算。**不要再写死 `appSidebarWidth` 布局或另画一条竖线**，
+    否则拖动后顶部、正文和分隔条会各对各的。
+
 ## 集合目录格式（外部契约，改动要同步文档）
 
 ```text
