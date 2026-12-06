@@ -107,7 +107,7 @@ bash scripts/build-windows.sh --arch arm64
 | 模型与集合 | `internal/model/*.go`、`model_aliases.go`、`internal/store/collection*.go`、`internal/store/docs.go`、`internal/store/import*.go`、`lifecycle.go`、`drafts.go`、`history.go`、`undo.go`、`find.go` | 请求/文档/集合模型；集合 YAML 读写、请求与分组增删改、回收站 |
 | 请求与发送 | `internal/send/client*.go`、`internal/send/httpclient.go`、`internal/send/stream_client.go`、`internal/send/cookies.go`、`internal/send/url.go`、`grpc_client.go`、`urlsync.go`、`urlhighlight.go`、`runner.go`、`format.go`、`images.go`、`fieldmap.go` | 变量替换、HTTP/gRPC/SSE 发送、认证与断言、URL、批量运行、格式化 |
 | 文档与导出 | `internal/store/docs.go`、`internal/store/examples.go`、`internal/store/import*.go`、`doc_assets.go`、`docgen.go`、`respdoc.go`、`respdoc_view.go`、`mdeditor.go`、`markdown_html.go`、`pdf.go`、`export.go`、`export_scope.go`、`share.go` | 文档、接口文档、响应字段、编辑器、HTML/PDF、导入导出 |
-| 同步 | `sync_binding.go`、`sync_engine.go`、`sync_payload*.go`、`sync_conflict.go`、`sync_index.go`、`watch.go`、`view_sync.go` | 多源绑定、拉取/推送、冲突、索引、外部监听、同步面板 |
+| 同步 | `sync_binding.go`、`sync_engine.go`、`sync_payload*.go`、`sync_conflict.go`、`sync_index.go`、`watch.go`、`view_sync.go` | 单项目绑定、拉取/推送、冲突、索引、外部监听、同步面板 |
 | MCP | `mcp_server.go`、`mcp_tools.go`、`mcp_tools_args.go`、`view_mcp.go` | 服务开关、鉴权、工具注册、MCP 面板 |
 | 视图 | `view_tree*.go`、`view_request*.go`、`view_response.go`、`view_overview.go`、`view_mock.go`、`view_runner.go`、`view_transfer.go`、`view_trash.go`、`view_welcome.go`、`view_codegen.go`、`view_cookies.go`、`view_fieldmap.go`、`view_grpc.go`、`view_stream.go`、`view_share.go` | 每个文件只画一块 |
 | 弹窗 | `dialogs.go`、`dialogs_settings.go`、`dialogs_settings_panes.go`、`dialogs_env.go`、`dialogs_history.go`、`dialogs_palette.go`、`dialogs_collection.go` | 一个弹窗族一个文件 |

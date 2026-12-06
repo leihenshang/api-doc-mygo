@@ -48,11 +48,7 @@ func (a *app) syncDialog(c *ui.Context) {
 
 		b := col.Binding
 		if b.IsBound() {
-			a.syncSourcePicker(c, col, b)
 			a.syncBoundPanel(c, col, b)
-			if a.syncAdding {
-				a.syncBindForm(c, col)
-			}
 		} else {
 			a.syncBindForm(c, col)
 		}
@@ -70,11 +66,6 @@ func (a *app) initSyncForm() {
 	if a.syncModeDraft == "" {
 		a.syncModeDraft = syncModeName(syncModeAuto)
 	}
-	// While adding a source the form belongs to the user: filling it from the
-	// active binding would overwrite the server or project mid-typing.
-	if a.syncAdding {
-		return
-	}
 	if col := a.currentCollection(); col != nil && col.Binding.IsBound() {
 		b := col.Binding
 		a.syncServerDraft = b.ServerURL
@@ -86,65 +77,6 @@ func (a *app) initSyncForm() {
 		a.syncServerDraft = a.prefs.SyncServer
 		a.syncProjectDraft = strconv.FormatUint(a.prefs.SyncProject, 10)
 	}
-}
-
-// syncSourceLabel names a source in the picker. The project id is what tells
-// two projects on the same server apart, so it stays visible even when the URL
-// is long.
-func syncSourceLabel(b syncBinding) string {
-	url := strings.TrimSuffix(b.ServerURL, "/")
-	return fmt.Sprintf("%s · %s %d", url, T("项目"), b.ProjectID)
-}
-
-// syncSourcePicker shows the source list when a directory is bound to more than
-// one project. With a single source there is nothing to pick, so the row stays
-// out of the panel.
-func (a *app) syncSourcePicker(c *ui.Context, col *collection, b syncBinding) {
-	sources := b.SourceList()
-	if len(sources) < 2 {
-		return
-	}
-	t := c.Theme()
-	labels := make([]string, len(sources))
-	for i, s := range sources {
-		labels[i] = syncSourceLabel(s)
-	}
-	shown := syncSourceLabel(b)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Select(c, &shown, labels).Height(appControlHeight).Width(420).Label(T("同步源")).Changed() {
-			for _, s := range sources {
-				if syncSourceLabel(s) == shown {
-					if err := a.switchSyncSource(col, s.ID); err != nil {
-						a.setStatus(err.Error(), true)
-					} else {
-						a.setStatus(Tf("已切换同步源：%s", shown), false)
-					}
-					break
-				}
-			}
-		}
-		if controlButton(c, T("添加同步源"), T("添加同步源")).Clicked() {
-			a.syncAdding = true
-			a.syncTokenDraft = ""
-			a.syncBindMsg = ""
-		}
-		if controlButton(c, T("移除该源"), T("移除该同步源")).Clicked() {
-			label := syncSourceLabel(b)
-			a.confirmTitle = T("移除同步源")
-			a.confirmText = Tf("只从 %s 的 .sync.json 里移除「%s」，不会删除本地文件，也不会动服务端数据。", col.Name, label)
-			a.confirmOK = T("移除")
-			a.confirmRun = func() {
-				if err := a.removeSyncSource(col, b.ID); err != nil {
-					a.setStatus(T("移除同步源失败：")+err.Error(), true)
-					return
-				}
-				a.setStatus(T("已移除同步源"), false)
-			}
-			a.confirmOpen = true
-		}
-		ui.Spacer(c).Grow(1)
-		ui.Textf(c, T("共 %d 个同步源"), len(sources)).FontSize(11).TextColor(t.TextMuted)
-	})
 }
 
 // syncBoundPanel is the state after binding: what is bound, run buttons and
@@ -332,28 +264,16 @@ func (a *app) bindSync(col *collection) {
 	if col.Binding.ProjectID != projectID || col.Binding.ServerURL != base {
 		b.Cursor = 0
 	}
-	adding := a.syncAdding
-	if adding {
-		if err := a.addSyncSource(col, b); err != nil {
-			a.syncBindMsg = T("保存绑定失败：") + err.Error()
-			a.setStatus(a.syncBindMsg, true)
-			return
-		}
-	} else if err := a.setSyncBinding(col, b); err != nil {
+	if err := a.setSyncBinding(col, b); err != nil {
 		a.syncBindMsg = T("保存绑定失败：") + err.Error()
 		a.setStatus(a.syncBindMsg, true)
 		return
 	}
-	a.syncAdding = false
 	a.prefs.SyncServer, a.prefs.SyncProject = base, projectID
 	a.saveSettings()
 	a.syncTokenDraft = ""
 	a.syncBindMsg = ""
-	if adding {
-		a.setStatus(Tf("已添加同步源：项目 %d", projectID), false)
-	} else {
-		a.setStatus(T("已绑定项目 ")+strconv.FormatUint(projectID, 10), false)
-	}
+	a.setStatus(T("已绑定项目 ")+strconv.FormatUint(projectID, 10), false)
 	a.startSync(col, true, mode != syncModeMirror)
 }
 

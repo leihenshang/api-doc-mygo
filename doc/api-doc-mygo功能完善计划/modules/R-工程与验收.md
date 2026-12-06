@@ -10,7 +10,7 @@
 
 | ID | 任务 | 状态 | 现状 | 优先级/依赖 | 实施方式 | 验收 | 证据 |
 |---|---|---|---|---|---|---|---|
-| R01 | 无头 UI 测试 | 已完成 | `[已有]` 340 个用例 / 108 个测试文件 | P0 / — | 每域新增；点击/输入/右键/拖拽 | 新增交互都有用例 | 340 个 `Test*`；点击/输入/右键已有，本轮补手势级拖拽 `TestTreeDragGestureMovesRequest`/`TestTreeDragOntoSameFolderIsNoop`、语言切换 `TestUILanguageSwitchesInPlace`、分享对话框 `TestShareDialogLoadsLinkThroughUI`、多源面板 `TestSyncPanelShowsSources` |
+| R01 | 无头 UI 测试 | 已完成 | `[已有]` 340 个用例 / 108 个测试文件 | P0 / — | 每域新增；点击/输入/右键/拖拽 | 新增交互都有用例 | 340 个 `Test*`；点击/输入/右键已有，本轮补手势级拖拽 `TestTreeDragGestureMovesRequest`/`TestTreeDragOntoSameFolderIsNoop`、语言切换 `TestUILanguageSwitchesInPlace`、分享对话框 `TestShareDialogLoadsLinkThroughUI`、单项目绑定面板 `TestSyncPanelHasNoMultiSourceUI` |
 | R02 | 磁盘 round-trip | 已完成 | `[已有]` 全部写操作保留未知字段 | P0 / A04 | 所有写操作：保存/移动/重命名/回收站/导入 | 未知字段不丢 | `TestWriteOpsPreserveUnknownFields`（保存→重命名→移动→回收站→还原逐项校验 4 个未知键）、`TestImportKeepsExistingUnknownFields`、`TestSaveKeepsUnknownCollectionFields`、`TestCollectionSavePreservesUnknownAndLegacyFields` |
 | R03 | 静态门禁 | 已完成 | `[已有]` 全绿，0 告警 | P0 / — | gofmt/build/vet/test/race/mygo vet | 全绿，0 告警 | `scripts/check.sh` 全绿：static（含 i18n 缺 key/陈旧 key）、build、vet、test、e2e、race、mygo vet；本轮实测 1m20s 无告警 |
 | R04 | 明暗/尺寸截图 | 已完成 | `[已有]` 8 页 × 2 尺寸 × 明暗 = 32 张 | P1 / B16 | 每页 800×520、1440×900 明暗 | 无溢出/错位 | `testdata/golden/*.png` 32 张（welcome/overview/request/response/settings/sync/history/mcp × compact/wide × light/dark）；`TestGoldenScreens` 2% 容差；`UPDATE_GOLDEN=1` 重生成 |

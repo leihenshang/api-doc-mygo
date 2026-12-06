@@ -279,7 +279,9 @@ func LoadSyncBinding(dir string) SyncBinding {
 	} else {
 		b = NormalizeBinding(b)
 	}
-	b.Sources = b.WithSources(b.Sources).Sources
+	if len(b.Sources) > 0 {
+		b.Sources = b.WithSources(b.Sources).Sources
+	}
 	b.ActiveSource = b.ID
 	// A token written by an older build is plaintext in a file users copy
 	// around. Sealing it in place is a one-way migration: the file keeps
@@ -358,7 +360,8 @@ func (b SyncBinding) Marshal() ([]byte, error) {
 	}
 	// Nested sources are the same shape without their own list, so the file
 	// never nests a list inside a list.
-	if sources := b.SourceList(); len(sources) > 0 {
+	if len(b.Sources) > 0 {
+		sources := b.SourceList()
 		flat := make([]map[string]any, 0, len(sources))
 		for _, s := range sources {
 			raw, err := json.Marshal(plain(s.Flatten()))
