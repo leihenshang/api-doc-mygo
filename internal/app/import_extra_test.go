@@ -33,7 +33,7 @@ func TestImportInsomnia(t *testing.T) {
 		t.Fatalf("envs = %v", back.EnvOrder)
 	}
 	r := allRequests(back)[0]
-	if r.Folder != "ins/Users" || r.URL != "{{ _.host }}/users" || len(r.Headers) != 1 {
+	if r.Folder != "ins/Users" || r.URL != "{{host}}/users" || len(r.Headers) != 1 {
 		t.Fatalf("request = %+v", r)
 	}
 }
