@@ -53,7 +53,7 @@ func (a *app) activityBar(c *ui.Context) ui.Element {
 func (a *app) activityAction(c *ui.Context, icon *ui.SVG, label string, active bool, run func()) {
 	t := c.Theme()
 	color := t.TextMuted
-	b := ui.ButtonBase(c).Label(label).Tooltip(label).Width(36).Height(34).Padding(0).Radius(7).Shrink(0)
+	b := ui.ButtonBase(c).Label(label).Tooltip(label).Width(32).Height(30).Padding(0).Radius(6).Shrink(0)
 	switch {
 	case active:
 		color = t.Accent
@@ -62,7 +62,7 @@ func (a *app) activityAction(c *ui.Context, icon *ui.SVG, label string, active b
 		b.Background(t.SurfaceHover)
 	}
 	b.Children(func() {
-		ui.Icon(c, icon).FontSize(18).TextColor(color)
+		ui.Icon(c, icon).FontSize(16).TextColor(color)
 	})
 	if b.Clicked() && run != nil {
 		run()
@@ -74,13 +74,13 @@ func (a *app) activityAction(c *ui.Context, icon *ui.SVG, label string, active b
 func (a *app) toolsSidebar(c *ui.Context) ui.Element {
 	t := c.Theme()
 	return ui.Column(c).Background(t.Background).Children(func() {
-		ui.Row(c).Height(32).Padding(0, 10).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Height(30).Padding(0, 9).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, T("工具")).FontSize(11).FontWeight(500).TextColor(t.Text)
 		})
-		ui.Scroll(c).Grow(1).Padding(4, 6, 10, 6).Children(func() {
+		ui.Scroll(c).Grow(1).Padding(4, 4, 10, 4).Children(func() {
 			for _, id := range toolIDs() {
 				active := id == a.activeTool
-				b := ui.ButtonBase(c).Label(toolLabel(id)).FillWidth().Height(32).Padding(0, 7).Radius(6).Gap(8)
+				b := ui.ButtonBase(c).Label(toolLabel(id)).FillWidth().Height(28).Padding(0, 6).Radius(5).Gap(6).Justify(ui.Start)
 				if active {
 					b.Background(t.SurfacePressed)
 				} else if b.Hovered() {
@@ -91,8 +91,8 @@ func (a *app) toolsSidebar(c *ui.Context) ui.Element {
 					if active {
 						col = t.Accent
 					}
-					ui.Icon(c, toolIcon(id)).FontSize(15).TextColor(col).Shrink(0)
-					ui.Text(c, toolLabel(id)).FontSize(12).TextColor(t.Text).SingleLine()
+					ui.Icon(c, toolIcon(id)).FontSize(14).TextColor(col).Shrink(0)
+					ui.Text(c, toolLabel(id)).FontSize(11).TextColor(t.Text).SingleLine()
 				})
 				if b.Clicked() {
 					if a.activeTool != id {
@@ -102,7 +102,7 @@ func (a *app) toolsSidebar(c *ui.Context) ui.Element {
 				}
 			}
 		})
-		ui.Row(c).Height(26).Padding(0, 10).AlignItems(ui.Center).
+		ui.Row(c).Height(24).Padding(0, 9).AlignItems(ui.Center).
 			BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 			ui.Text(c, T("本地工具 · 不上传")).FontSize(10).TextColor(t.TextMuted)
 		})

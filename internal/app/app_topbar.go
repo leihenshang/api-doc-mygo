@@ -50,7 +50,10 @@ func (a *app) toolbar(c *ui.Context) {
 // It was 20, which out-weighed every chip and field next to it.
 func (a *app) brandBlock(c *ui.Context) {
 	t := c.Theme()
-	brandWidth := a.sidebarWidth - 8
+	brandWidth := appActivityWidth + a.sidebarWidth - 8
+	// The brand row sits above both the rail and the tree; keeping its old
+	// minimum leaves the collection/environment chips their full labels even
+	// after the tree is narrowed.
 	if brandWidth < 120 {
 		brandWidth = 120
 	}
@@ -61,9 +64,13 @@ func (a *app) brandBlock(c *ui.Context) {
 			ui.Icon(c, iconBrand).FontSize(15).TextColor(t.Accent).Shrink(0)
 		}
 		ui.Text(c, appBrand).FontSize(16).FontWeight(600).SingleLine()
-		ui.Row(c).Padding(1, 5).Radius(4).Background(t.Surface).Shrink(0).Children(func() {
-			ui.Text(c, appVersion).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
-		})
+		// At a narrow tree the version chip would squeeze the name into an
+		// ellipsis; drop the chip rather than the product name.
+		if brandWidth >= 236 {
+			ui.Row(c).Padding(1, 5).Radius(4).Background(t.Surface).Shrink(0).Children(func() {
+				ui.Text(c, appVersion).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+			})
+		}
 		ui.Spacer(c).Grow(1)
 	})
 }
@@ -89,7 +96,7 @@ func (a *app) collectionChip(c *ui.Context) {
 	if col := a.currentCollection(); col != nil {
 		name = col.Name
 	}
-	b := a.chipBase(c, T("切换集合"))
+	b := a.chipBase(c, T("切换集合")).Shrink(0)
 	b.Children(func() {
 		ui.Icon(c, iconLayers).FontSize(13).TextColor(t.TextMuted).Shrink(0)
 		ui.Text(c, name).FontSize(12.5).SingleLine().Tooltip(name).MaxWidth(150)
@@ -143,7 +150,7 @@ func (a *app) envChip(c *ui.Context) {
 	if e := a.currentEnv(); e != nil {
 		name = e.Name
 	}
-	b := a.chipBase(c, T("环境设置"))
+	b := a.chipBase(c, T("环境设置")).Shrink(0)
 	b.Children(func() {
 		ui.Icon(c, iconGlobe).FontSize(13).TextColor(t.TextMuted).Shrink(0)
 		ui.Text(c, name).FontSize(12.5).SingleLine().Tooltip(name).MaxWidth(120)

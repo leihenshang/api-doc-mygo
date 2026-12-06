@@ -299,11 +299,12 @@ bash scripts/build-windows.sh --arch arm64
     设为根字体；**不要按控件改 family**（`monospace` 的代码/编辑区除外）。子集缺生僻字时由
     系统字体回退；新增界面文案若含生僻字，`TestEmbeddedFontCoversUIStrings` 会先红。
 
-38. **主布局是活动栏 + Split，不是写死宽度**：最左是固定 46 DIP 的活动栏（只有「集合 / 工具」），
-    集合树与右侧工作区由 `ui.Split` 的 1 DIP 分隔条分开，树宽存 `a.sidebarWidth`（默认 214，
-    范围 200–520，双击复位）；默认「46 + 214」保持旧版 260 的左栏总宽。品牌栏宽是
-    `appActivityWidth + sidebarWidth - 8`，请求面板的可用宽度也按两者之和算。**不要再写死
-    `appSidebarWidth` 布局、另画竖线，或把工具塞进集合树**，否则拖动后顶部、正文和分隔条会各对各的。
+38. **主布局是活动栏 + Split，不是写死宽度**：最左是固定 40 DIP 的活动栏（只有「集合 / 工具」），
+    集合树与右侧工作区由 `ui.Split` 的 1 DIP 分隔条分开，树宽存 `a.sidebarWidth`（默认 190，
+    范围 160–480，双击复位）；默认「40 + 190」比旧版 260 左栏更窄，把空间还给内容。品牌栏宽是
+    `appActivityWidth + sidebarWidth - 8`（低于 236 时隐藏版本徽标），请求面板的可用宽度也按两者之和算。
+    **不要再写死 `appSidebarWidth` 布局、另画竖线，或把工具塞进集合树**；工具列表必须
+    `Justify(ui.Start)` 左对齐，图标 16/14、活动按钮 32×30。
 
 ## 集合目录格式（外部契约，改动要同步文档）
 

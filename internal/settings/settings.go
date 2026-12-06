@@ -98,7 +98,7 @@ func Default() Settings {
 		TimeoutSec:       20,
 		AutoSaveSec:      30,
 		SplitSideBySide:  true,
-		SidebarWidth:     214,
+		SidebarWidth:     190,
 		DocSplit:         50,
 		UIScale:          110,
 		Envs:             map[string]string{},
