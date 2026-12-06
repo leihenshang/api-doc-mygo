@@ -1491,4 +1491,5 @@ var enText = map[string]string{
 	"重命名当前示例":     "Rename current example",
 	"响应示例冲突：":     "Response example conflict: ",
 	"推送响应示例失败：":   "Push response examples failed: ",
+	"选中标签下划线":     "Selected tab underline",
 }

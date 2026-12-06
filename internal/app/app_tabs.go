@@ -223,28 +223,22 @@ func (a *app) tabBar(c *ui.Context) {
 func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
 	t := c.Theme()
 	title := a.tabDisplayTitle(tb, i)
-	active := i == a.active
+	active := i == a.active && !a.overview
 	wrap := ui.Row(c).Height(appTabFrame).Shrink(0).AlignItems(ui.Center)
 	wrap.Drag(tb.Seq)
 	wrap.ContextMenu(func(m *ui.Menu) { a.tabMenu(m, i) })
 	wrap.Children(func() {
 		body := ui.ButtonBase(c).Label(T("标签：")+title).
 			Height(appTabHeight).Padding(0, 8).Gap(4).Radius(0).Shrink(1).MaxWidth(230)
-		// The active underline belongs to the tab, not to the row around it:
-		// a border on the row shrank its content box, so the tab body stuck 1.1
-		// DIP out at the top while the row stayed put.
-		if active {
-			body.BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
-		}
 		if body.Hovered() && !active {
 			body.Background(t.SurfaceHover)
 		}
 		body.Children(func() {
 			tabTag(c, tb)
-			if tb.Dirty || (tb.Md != nil && tb.Md.dirty) {
-				ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0).Tooltip(T("未保存"))
-			}
 			ui.Text(c, title).FontSize(12.5).SingleLine().MaxWidth(190).Tooltip(title)
+			if tb.Dirty || (tb.Md != nil && tb.Md.dirty) {
+				ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0).Tooltip(T("未保存")).Label(T("未保存"))
+			}
 		})
 		if body.Clicked() {
 			a.active = i
@@ -254,6 +248,11 @@ func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
 			body.ScrollIntoView()
 		}
 		tabCloseButton(c, T("关闭 ")+title, func() { a.tabAction = func() { a.requestCloseTab(i) } })
+		if active {
+			// Span the body and the close button; a border on the body stopped
+			// at the close button and left the tab looking half selected.
+			ui.Box(c).Height(2).Background(t.Accent).Absolute().Left(0).Right(0).Bottom(0).Label(T("选中标签下划线"))
+		}
 	})
 	if _, over := ui.DragOver[int](wrap); over {
 		wrap.Background(t.Accent.Alpha(0.08))
