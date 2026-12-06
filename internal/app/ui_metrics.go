@@ -9,10 +9,10 @@ const (
 	// frameless title bar too, so the window buttons grow with the row and stay
 	// aligned with the icons in it.
 	appToolbarHeight float32 = 55
-	appActivityWidth float32 = 46
-	appSidebarWidth  float32 = 214
-	appSidebarMin    float32 = 200
-	appSidebarMax    float32 = 520
+	appActivityWidth float32 = 40
+	appSidebarWidth  float32 = 190
+	appSidebarMin    float32 = 160
+	appSidebarMax    float32 = 480
 	appTreeRowHeight float32 = 30
 	appControlHeight float32 = 28
 	appCardRadius    float32 = 10
