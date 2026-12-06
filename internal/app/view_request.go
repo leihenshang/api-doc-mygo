@@ -4,8 +4,6 @@ import (
 	"net/url"
 	"strings"
 
-	"api-doc-mygo/internal/iconbutton"
-
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -325,7 +323,20 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 		a.urlInput(c, tab)
 		// 保存 → ⋯ → 发送, as the design orders them: the disk is an icon so
 		// the row keeps its width for the URL.
-		if iconbutton.Button(c, iconSaveDisk, T("保存")).Width(appControlHeight).Height(appControlHeight).Clicked() {
+		dirty := tab.Dirty
+		saveColor, saveBg, saveBorder := t.TextMuted, t.Surface, t.Border
+		if dirty {
+			saveColor, saveBg, saveBorder = t.AccentText, t.Accent, t.Accent
+		}
+		save := ui.ButtonBase(c).Label(T("保存")).Tooltip(T("保存")).Width(appControlHeight).Height(appControlHeight).
+			Padding(4).Radius(t.Radius).Background(saveBg).Border(1, saveBorder).Shrink(0)
+		if !dirty && save.Hovered() {
+			save.Background(t.SurfaceHover)
+		}
+		save.Children(func() {
+			ui.Icon(c, iconSaveDisk).FontSize(13).TextColor(saveColor)
+		})
+		if save.Clicked() {
 			a.saveActive()
 		}
 		more := ui.ButtonBase(c).Label(T("请求更多")).Width(30).Height(30).Radius(appControlRadius).
@@ -395,7 +406,7 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 // editable; the toggle falls back to the original plain text input.
 func (a *app) urlInput(c *ui.Context, tab *tab) {
 	if !a.urlHighlight {
-		in := singleLineInput(c, &tab.Req.URL).Placeholder("http://127.0.0.1:2027/echo").Grow(1).Shrink(0).MinWidth(200).
+		in := singleLineInput(c, &tab.Req.URL).Placeholder("https://api.example.com/users").Grow(1).Shrink(0).MinWidth(200).
 			Font("monospace").FontSize(12).Label(T("请求地址"))
 		if in.Changed() || in.Submitted() {
 			tab.Dirty = true

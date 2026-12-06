@@ -123,7 +123,7 @@ func FormatBytes(n int) string {
 // NewRequest returns the default blank request.
 func NewRequest() *Request {
 	return &Request{
-		Method: "GET", URL: "http://127.0.0.1:2027/echo",
+		Method: "GET", URL: "",
 		Params: []KV{{Enabled: true}}, Headers: []KV{{Enabled: true}},
 		Vars: []KV{{Enabled: true}}, BodyType: "none", AuthType: "none",
 		TimeoutSec: 0,
