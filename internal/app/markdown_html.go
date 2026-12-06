@@ -49,13 +49,21 @@ func inlineLocalImages(markdown, docDir string) (string, int) {
 func markdownToHTML(markdown string) string {
 	lines := strings.Split(markdown, "\n")
 	var b strings.Builder
-	inCode, inList := false, false
+	inCode := false
+	codeLang := ""
 	var code strings.Builder
-
+	listTag := ""
 	closeList := func() {
-		if inList {
-			b.WriteString("</ul>\n")
-			inList = false
+		if listTag != "" {
+			b.WriteString("</" + listTag + ">\n")
+			listTag = ""
+		}
+	}
+	inQuote := false
+	closeQuote := func() {
+		if inQuote {
+			b.WriteString("</blockquote>\n")
+			inQuote = false
 		}
 	}
 	for i := 0; i < len(lines); i++ {
@@ -63,12 +71,15 @@ func markdownToHTML(markdown string) string {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "```") {
 			if inCode {
-				b.WriteString("<pre><code>" + html.EscapeString(code.String()) + "</code></pre>\n")
+				b.WriteString(codeBlock(code.String(), codeLang))
 				code.Reset()
 				inCode = false
+				codeLang = ""
 			} else {
 				closeList()
+				closeQuote()
 				inCode = true
+				codeLang = strings.TrimSpace(strings.TrimPrefix(trimmed, "```"))
 			}
 			continue
 		}
@@ -79,37 +90,92 @@ func markdownToHTML(markdown string) string {
 		}
 		if trimmed == "" {
 			closeList()
+			closeQuote()
 			continue
 		}
 		if level, title, ok := mdHeading(trimmed); ok {
 			closeList()
+			closeQuote()
 			fmt.Fprintf(&b, "<h%d>%s</h%d>\n", level, mdInline(title), level)
+			continue
+		}
+		// Blockquotes keep their paragraphs and close on the first line that
+		// is not a quote; the CSS for them existed but nothing emitted them.
+		if strings.HasPrefix(trimmed, ">") {
+			closeList()
+			if !inQuote {
+				b.WriteString("<blockquote>\n")
+				inQuote = true
+			}
+			if q := strings.TrimSpace(strings.TrimPrefix(trimmed, ">")); q != "" {
+				b.WriteString("<p>" + mdInline(q) + "</p>\n")
+			}
 			continue
 		}
 		// A table needs its separator row to be recognised as one.
 		if strings.HasPrefix(trimmed, "|") && i+1 < len(lines) && isTableSeparator(lines[i+1]) {
 			closeList()
+			closeQuote()
 			html, next := mdTable(lines, i)
 			b.WriteString(html)
 			i = next - 1
 			continue
 		}
 		if strings.HasPrefix(trimmed, "- ") || strings.HasPrefix(trimmed, "* ") {
-			if !inList {
+			closeQuote()
+			if listTag != "ul" {
+				closeList()
 				b.WriteString("<ul>\n")
-				inList = true
+				listTag = "ul"
 			}
 			b.WriteString("<li>" + mdInline(strings.TrimSpace(trimmed[2:])) + "</li>\n")
 			continue
 		}
+		if marker, rest := splitOrdered(trimmed); marker != "" {
+			closeQuote()
+			if listTag != "ol" {
+				closeList()
+				b.WriteString("<ol>\n")
+				listTag = "ol"
+			}
+			b.WriteString("<li>" + mdInline(rest) + "</li>\n")
+			continue
+		}
 		closeList()
+		closeQuote()
 		b.WriteString("<p>" + mdInline(trimmed) + "</p>\n")
 	}
 	if inCode {
-		b.WriteString("<pre><code>" + html.EscapeString(code.String()) + "</code></pre>\n")
+		b.WriteString(codeBlock(code.String(), codeLang))
 	}
 	closeList()
+	closeQuote()
 	return b.String()
+}
+
+// codeBlock emits a fenced block; the language becomes a class so a reader's
+// syntax highlighter can pick it up, and unknown words are reduced to letters,
+// digits and +#-_ so the attribute cannot carry markup.
+func codeBlock(code, info string) string {
+	class := ""
+	if lang := fenceLanguage(info); lang != "" {
+		class = ` class="language-` + lang + `"`
+	}
+	return "<pre><code" + class + ">" + html.EscapeString(code) + "</code></pre>\n"
+}
+
+func fenceLanguage(info string) string {
+	fields := strings.Fields(info)
+	if len(fields) == 0 {
+		return ""
+	}
+	var out strings.Builder
+	for _, r := range strings.ToLower(fields[0]) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '+' || r == '#' || r == '-' || r == '_' {
+			out.WriteRune(r)
+		}
+	}
+	return out.String()
 }
 
 func mdHeading(line string) (int, string, bool) {
@@ -140,14 +206,7 @@ func isTableSeparator(line string) bool {
 // mdTable renders a pipe table and returns the line after it.
 func mdTable(lines []string, start int) (string, int) {
 	var b strings.Builder
-	cells := func(line string) []string {
-		parts := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
-		for i := range parts {
-			parts[i] = strings.TrimSpace(parts[i])
-		}
-		return parts
-	}
-	head := cells(lines[start])
+	head := splitTableCells(lines[start])
 	b.WriteString("<table><thead><tr>")
 	for _, c := range head {
 		b.WriteString("<th>" + mdInline(c) + "</th>")
@@ -159,13 +218,44 @@ func mdTable(lines []string, start int) (string, int) {
 			break
 		}
 		b.WriteString("<tr>")
-		for _, c := range cells(lines[i]) {
+		for _, c := range splitTableCells(lines[i]) {
 			b.WriteString("<td>" + mdInline(c) + "</td>")
 		}
 		b.WriteString("</tr>\n")
 	}
 	b.WriteString("</tbody></table>\n")
 	return b.String(), i
+}
+
+// splitTableCells splits on unescaped pipes and drops the escape, so a value
+// that contains "|" (ExportMarkdownScope writes it as "\|") stays in one cell
+// instead of shifting every later column.
+func splitTableCells(line string) []string {
+	s := strings.TrimSpace(line)
+	s = strings.TrimPrefix(s, "|")
+	s = strings.TrimSuffix(s, "|")
+	var cells []string
+	var cur strings.Builder
+	escaped := false
+	for _, r := range s {
+		if escaped {
+			cur.WriteRune(r)
+			escaped = false
+			continue
+		}
+		if r == '\\' {
+			escaped = true
+			continue
+		}
+		if r == '|' {
+			cells = append(cells, strings.TrimSpace(cur.String()))
+			cur.Reset()
+			continue
+		}
+		cur.WriteRune(r)
+	}
+	cells = append(cells, strings.TrimSpace(cur.String()))
+	return cells
 }
 
 var (
@@ -175,14 +265,61 @@ var (
 )
 
 // mdInline escapes first, then adds the inline markup, so a value containing
-// "<script>" is text and not an element.
+// "<script>" is text and not an element. Links and images keep their href only
+// when the scheme is safe: a document opened from a local file must not become
+// a javascript: launcher.
 func mdInline(s string) string {
 	s = html.EscapeString(s)
 	s = mdBoldRE.ReplaceAllString(s, "<strong>$1</strong>")
 	s = mdCodeRE.ReplaceAllString(s, "<code>$1</code>")
-	s = mdImageRE.ReplaceAllString(s, `<img alt="$1" src="$2">`)
-	s = mdLinkRE.ReplaceAllString(s, `<a href="$2">$1</a>`)
+	s = mdImageRE.ReplaceAllStringFunc(s, func(m string) string {
+		sub := mdImageRE.FindStringSubmatch(m)
+		if len(sub) < 3 || !safeImageURL(sub[2]) {
+			return sub[1]
+		}
+		return `<img alt="` + sub[1] + `" src="` + sub[2] + `">`
+	})
+	s = mdLinkRE.ReplaceAllStringFunc(s, func(m string) string {
+		sub := mdLinkRE.FindStringSubmatch(m)
+		if len(sub) < 3 || !safeURL(sub[2]) {
+			return sub[1]
+		}
+		return `<a href="` + sub[2] + `">` + sub[1] + `</a>`
+	})
 	return s
+}
+
+// safeURL reports whether a link can keep its href. A colon before the first
+// slash, question mark or fragment is a scheme; only http, https and mailto
+// are allowed. Relative links and fragments have no scheme.
+func safeURL(u string) bool {
+	low := strings.ToLower(strings.TrimSpace(u))
+	if low == "" {
+		return false
+	}
+	if strings.HasPrefix(low, "#") || strings.HasPrefix(low, "/") ||
+		strings.HasPrefix(low, "./") || strings.HasPrefix(low, "../") {
+		return true
+	}
+	i := strings.Index(low, ":")
+	if i < 0 {
+		return true
+	}
+	if j := strings.IndexAny(low, "/?#"); j >= 0 && j < i {
+		return true
+	}
+	switch low[:i] {
+	case "http", "https", "mailto":
+		return true
+	}
+	return false
+}
+
+// safeImageURL allows what a document can display offline plus the same safe
+// schemes as links; data: is limited to images.
+func safeImageURL(u string) bool {
+	low := strings.ToLower(strings.TrimSpace(u))
+	return strings.HasPrefix(low, "data:image/") || safeURL(u)
 }
 
 // docHTMLDocument wraps rendered markdown in a printable page.

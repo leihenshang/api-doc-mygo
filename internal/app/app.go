@@ -219,6 +219,7 @@ type app struct {
 }
 
 func newApp(collections []*collection) *app {
+	registerUIFont()
 	a := &app{
 		collections:    collections,
 		active:         -1,
@@ -330,6 +331,7 @@ func (a *app) view(c *ui.Context) {
 	// Content zoom: mygo lays the view out at 1/z the size and draws it z
 	// times larger, so text and icons stay sharp instead of being upscaled.
 	c.SetZoom(a.zoom)
+	applyUIFont(c)
 	t := c.Theme()
 	a.trackUndo(a.activeRequestTab())
 	// Send is Ctrl/Cmd+Enter, as in the desktop client.

@@ -72,6 +72,17 @@ func Tf(zh string, args ...any) string {
 	return fmt.Sprintf(zh, args...)
 }
 
+// Texts returns every message the interface can show, in the source language.
+// Tests use it to check that an embedded font covers the whole UI instead of
+// discovering a missing glyph as a blank box in front of a user.
+func Texts() []string {
+	out := make([]string, 0, len(enText))
+	for zh := range enText {
+		out = append(out, zh)
+	}
+	return out
+}
+
 // langLabel names a language in itself, for the settings picker.
 func langLabel(tag string) string {
 	if normalizeLang(tag) == langEN {
