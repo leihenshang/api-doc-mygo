@@ -12,7 +12,7 @@ import (
 	"api-doc-mygo/internal/channel"
 )
 
-const Version = 2
+const Version = 3
 
 // Collection is one remembered collection root.
 type Collection struct {
@@ -102,7 +102,7 @@ func Default() Settings {
 		SplitSideBySide:  true,
 		SidebarWidth:     190,
 		DocSplit:         50,
-		UIScale:          110,
+		UIScale:          125,
 		Envs:             map[string]string{},
 		CollapsedFolders: map[string]bool{},
 		MockAddr:         channel.DefaultMockAddr(),
@@ -161,15 +161,19 @@ func LoadFrom(path string) (Settings, bool, error) {
 	if err := json.Unmarshal(b, &s); err != nil {
 		return Default(), false, fmt.Errorf("读 settings.json: %w", err)
 	}
-	if s.Version < Version {
+	if s.Version < 2 {
 		// v1 auto-started Mock on every launch and saved MockEnabled=true, so
 		// an existing file cannot tell opt-in from the old default. Turn both
 		// local servers off once when upgrading; the user can turn them back
-		// on in the panel and v2 keeps that choice.
+		// on in the panel and later versions keep that choice.
 		s.MockEnabled, s.MCPEnabled = false, false
-		s.Version = Version
 	}
-	if s.Version == 0 {
+	if s.Version < 3 && s.UIScale == 110 {
+		// 110% was the old default; 125% is the new one. A deliberate other
+		// scale is preserved.
+		s.UIScale = 125
+	}
+	if s.Version < Version {
 		s.Version = Version
 	}
 	if s.Envs == nil {

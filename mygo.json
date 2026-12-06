@@ -1,7 +1,7 @@
 {
   "name": "api-doc-mygo",
   "identifier": "com.leihenshang.apidocmygo",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "out": "build",
   "ios": {
     "minimumSystemVersion": "17.0"
