@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -89,5 +91,44 @@ func TestMCPStreamLimit(t *testing.T) {
 	events, _ := out["events"].([]StreamEvent)
 	if len(events) > 50 || out["truncated"] != true {
 		t.Fatalf("events=%d truncated=%v", len(events), out["truncated"])
+	}
+}
+
+// WSS uses the same explicit opt-in as HTTPS for a self-signed endpoint: with
+// InsecureSSL off the handshake fails; with it on, frames flow.
+func TestWebSocketSecureInsecureOptIn(t *testing.T) {
+	mock := newMockServer("127.0.0.1:0")
+	tlsSrv := httptest.NewTLSServer(mock.mux)
+	tlsSrv.Config.ErrorLog = log.New(io.Discard, "", 0) // the rejected handshake is expected
+	defer tlsSrv.Close()
+	httpsURL := tlsSrv.URL + "/__mock/ws" // the sender turns https into wss
+
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	bad := sendWebSocket(ctx, &Request{Kind: "websocket", URL: httpsURL, BodyRaw: "hi"}, nil, nil)
+	if bad.Err == nil {
+		t.Fatalf("self-signed WSS was accepted without InsecureSSL: %+v", bad)
+	}
+
+	wssCtx, wssCancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer wssCancel()
+	var events []StreamEvent
+	res := sendWebSocket(wssCtx, &Request{Kind: "websocket", URL: httpsURL, BodyRaw: "hi", InsecureSSL: true}, nil, func(ev StreamEvent) {
+		events = append(events, ev)
+		if ev.Name == "message" {
+			wssCancel()
+		}
+	})
+	if res.Err != nil {
+		t.Fatalf("WSS with InsecureSSL: %v", res.Err)
+	}
+	found := false
+	for _, ev := range events {
+		if ev.Data == "echo: hi" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("WSS echo missing: %+v", events)
 	}
 }

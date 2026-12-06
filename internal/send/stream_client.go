@@ -3,6 +3,7 @@ package Send
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -191,6 +192,12 @@ func SendWebSocket(ctx context.Context, r *Request, env *environment, onEvent fu
 	if err != nil {
 		res.Err = err
 		return res
+	}
+	// A WSS endpoint with a self-signed certificate needs the same explicit
+	// opt-in as HTTPS: the request carries InsecureSSL, the websocket config
+	// otherwise uses the system roots.
+	if u.Scheme == "wss" && r.InsecureSSL {
+		cfg.TlsConfig = &tls.Config{InsecureSkipVerify: true} // #nosec G402 -- explicit user opt-in
 	}
 	for _, h := range ResolveKVs(r.Headers, env, r.Vars) {
 		if h.Enabled && h.Name != "" {
