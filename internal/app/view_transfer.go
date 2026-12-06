@@ -218,7 +218,7 @@ func (a *app) runExport(col *collection, format string) {
 		markdown = exportMarkdownScope(col, reqs, docs)
 		defaultName += ".pdf"
 	case "HTML":
-		htmlText, _ := docExportHTML(col.Name, exportMarkdownScope(col, reqs, docs), col.Dir)
+		htmlText := collectionHTMLExport(col.Name, col.Dir, reqs, docs)
 		content = []byte(htmlText)
 		defaultName += ".html"
 	case "OpenAPI":

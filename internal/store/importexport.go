@@ -295,6 +295,48 @@ func ExportMarkdownCollection(c *collection) string {
 	return ExportMarkdownScope(c, AllRequests(c), AllDocs(c))
 }
 
+// RequestMarkdown renders one request including its heading, as the collection
+// export lists it. RequestBodyMarkdown has the same body without the heading,
+// for the navigable HTML site where the pane header already names the request.
+func RequestMarkdown(r *Request) string {
+	return "## " + r.Method + " " + r.Name + "\n\n" + RequestBodyMarkdown(r)
+}
+
+func RequestBodyMarkdown(r *Request) string {
+	var b strings.Builder
+	b.WriteString("`" + r.Method + " " + r.URL + "`\n\n")
+	if r.Summary != "" {
+		b.WriteString(r.Summary + "\n\n")
+	}
+	if len(r.Headers) > 0 {
+		b.WriteString("| Header | Value |\n| --- | --- |\n")
+		for _, h := range r.Headers {
+			if h.Enabled && h.Name != "" {
+				b.WriteString("| " + EscapeMD(h.Name) + " | " + EscapeMD(h.Value) + " |\n")
+			}
+		}
+		b.WriteString("\n")
+	}
+	if r.BodyRaw != "" {
+		lang := ""
+		if r.BodyType == "json" {
+			lang = "json"
+		}
+		b.WriteString("```" + lang + "\n" + r.BodyRaw + "\n```\n\n")
+	}
+	if len(r.Fields) > 0 {
+		b.WriteString("| Field | Type | Required | Example |\n| --- | --- | --- | --- |\n")
+		for _, f := range r.Fields {
+			b.WriteString("| " + EscapeMD(f.Name) + " | " + EscapeMD(f.Type) + " | " + map[bool]string{true: "yes", false: "no"}[f.Required] + " | " + EscapeMD(f.Example) + " |\n")
+		}
+		b.WriteString("\n")
+	}
+	if r.Docs != "" {
+		b.WriteString(r.Docs + "\n\n")
+	}
+	return b.String()
+}
+
 func ExportMarkdownScope(c *collection, reqs []*Request, docs []*mdDoc) string {
 	if c == nil {
 		return ""
@@ -302,37 +344,8 @@ func ExportMarkdownScope(c *collection, reqs []*Request, docs []*mdDoc) string {
 	var b strings.Builder
 	b.WriteString("# " + c.Name + "\n\n")
 	for _, r := range reqs {
-		b.WriteString("## " + r.Method + " " + r.Name + "\n\n")
-		b.WriteString("`" + r.Method + " " + r.URL + "`\n\n")
-		if r.Summary != "" {
-			b.WriteString(r.Summary + "\n\n")
-		}
-		if len(r.Headers) > 0 {
-			b.WriteString("| Header | Value |\n| --- | --- |\n")
-			for _, h := range r.Headers {
-				if h.Enabled && h.Name != "" {
-					b.WriteString("| " + EscapeMD(h.Name) + " | " + EscapeMD(h.Value) + " |\n")
-				}
-			}
-			b.WriteString("\n")
-		}
-		if r.BodyRaw != "" {
-			lang := ""
-			if r.BodyType == "json" {
-				lang = "json"
-			}
-			b.WriteString("```" + lang + "\n" + r.BodyRaw + "\n```\n\n")
-		}
-		if len(r.Fields) > 0 {
-			b.WriteString("| Field | Type | Required | Example |\n| --- | --- | --- | --- |\n")
-			for _, f := range r.Fields {
-				b.WriteString("| " + EscapeMD(f.Name) + " | " + EscapeMD(f.Type) + " | " + map[bool]string{true: "yes", false: "no"}[f.Required] + " | " + EscapeMD(f.Example) + " |\n")
-			}
-			b.WriteString("\n")
-		}
-		if r.Docs != "" {
-			b.WriteString(r.Docs + "\n\n")
-		}
+		b.WriteString(RequestMarkdown(r))
+		b.WriteString("\n")
 	}
 	for _, d := range docs {
 		b.WriteString("## " + d.Name + "\n\n" + d.Content + "\n\n")
