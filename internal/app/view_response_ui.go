@@ -134,6 +134,7 @@ func (a *app) responseToolRow(c *ui.Context, tab *tab, res *result) {
 				if fold == label && tab.jsonDepth != i {
 					tab.jsonDepth = i
 					tab.jsonDoc = nil
+					tab.jsonTree, tab.jsonTreeBody, tab.jsonCollapsed = nil, "", nil
 				}
 			}
 		}

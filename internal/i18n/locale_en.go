@@ -1470,4 +1470,6 @@ var enText = map[string]string{
 	"输入需要编码或解码的文本": "Enter text to encode or decode",
 	"粘贴 JSON 示例":   "Paste JSON example",
 	"临时请求请先另存为":    "Save the scratch request with Save As first",
+	"展开":           "Expand",
+	"收起":           "Collapse",
 }
