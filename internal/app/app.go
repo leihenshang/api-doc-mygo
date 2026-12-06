@@ -194,13 +194,19 @@ type app struct {
 
 	urlHighlight  bool             // experimental: inline {{var}} highlighting in the URL field
 	themeSource   mygo.ThemeSource // appearance override used by the toolbar toggle
-	sidebarWidth  float32          // collection tree width, draggable via the splitter
-	sidebarSaveAt time.Time        // debounce for persisting sidebarWidth
-	panePercent   float32          // request pane width, draggable via the splitter
-	paneVertical  float32          // request pane height in vertical split
-	splitVertical bool             // request above response instead of side by side
-	tray          *mygo.Tray       // native notification-area icon, toggled from the toolbar
-	treeOpen      map[string]bool  // tree branches the user collapsed (absent = open)
+	activity      int              // 0 = collection tree, 1 = tools
+	activeTool    string           // selected tool in the tools activity
+	toolInput     string
+	toolOutput    string
+	toolMsg       string
+	toolErr       bool
+	sidebarWidth  float32         // collection tree width, draggable via the splitter
+	sidebarSaveAt time.Time       // debounce for persisting sidebarWidth
+	panePercent   float32         // request pane width, draggable via the splitter
+	paneVertical  float32         // request pane height in vertical split
+	splitVertical bool            // request above response instead of side by side
+	tray          *mygo.Tray      // native notification-area icon, toggled from the toolbar
+	treeOpen      map[string]bool // tree branches the user collapsed (absent = open)
 	dragHoverKey  string
 	dragHoverAt   time.Time
 	prefs         settings.Settings // settings.json, loaded by main or defaults in tests
@@ -368,26 +374,37 @@ func (a *app) view(c *ui.Context) {
 	}
 	ui.Column(c).Fill().Children(func() {
 		a.toolbar(c)
-		split := ui.Split(c, &a.sidebarWidth, func() {
-			a.tree(c).Fill().MinWidth(0).HeightPercent(100)
-		}, func() {
-			// Fill the pane's height: without this the column centers its
-			// children vertically, leaving a blank band above the tab bar.
-			ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Children(func() {
-				a.tabBar(c)
-				a.workspace(c)
-			})
-		}).Fill().MinHeight(0).SplitLimits(ui.SplitLimits{
-			FirstMin: appSidebarMin, FirstMax: appSidebarMax, SecondMin: 360,
-		}).SplitReset(appSidebarWidth).Label(T("调整集合侧栏宽度"))
-		if split.Changed() {
-			a.prefs.SidebarWidth = a.sidebarWidth
-			a.sidebarSaveAt = time.Now().Add(600 * time.Millisecond)
-		}
-		if !a.sidebarSaveAt.IsZero() && time.Now().After(a.sidebarSaveAt) {
-			a.sidebarSaveAt = time.Time{}
-			a.saveSettings()
-		}
+		ui.Row(c).Fill().MinHeight(0).Children(func() {
+			a.activityBar(c).Width(appActivityWidth).HeightPercent(100).Shrink(0)
+			split := ui.Split(c, &a.sidebarWidth, func() {
+				if a.activity == activityTools {
+					a.toolsSidebar(c).Fill().MinWidth(0).HeightPercent(100)
+					return
+				}
+				a.tree(c).Fill().MinWidth(0).HeightPercent(100)
+			}, func() {
+				// Fill the pane's height: without this the column centers its
+				// children vertically, leaving a blank band above the tab bar.
+				ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Children(func() {
+					if a.activity == activityTools {
+						a.toolWorkspace(c)
+						return
+					}
+					a.tabBar(c)
+					a.workspace(c)
+				})
+			}).Fill().MinHeight(0).SplitLimits(ui.SplitLimits{
+				FirstMin: appSidebarMin, FirstMax: appSidebarMax, SecondMin: 360,
+			}).SplitReset(appSidebarWidth).Label(T("调整集合侧栏宽度"))
+			if split.Changed() {
+				a.prefs.SidebarWidth = a.sidebarWidth
+				a.sidebarSaveAt = time.Now().Add(600 * time.Millisecond)
+			}
+			if !a.sidebarSaveAt.IsZero() && time.Now().After(a.sidebarSaveAt) {
+				a.sidebarSaveAt = time.Time{}
+				a.saveSettings()
+			}
+		})
 		a.statusBar(c)
 	})
 	a.dialogs(c)

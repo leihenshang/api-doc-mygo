@@ -49,7 +49,7 @@ func TestSaveLoadRoundTripAllFields(t *testing.T) {
 		NoAutoSave:         true,
 		AutoSaveSec:        15,
 		SplitSideBySide:    false,
-		SidebarWidth:       260,
+		SidebarWidth:       214,
 		RecentCollections:  []string{"/tmp/a", "/tmp/b"},
 		DocSplit:           35,
 		UIScale:            125,
