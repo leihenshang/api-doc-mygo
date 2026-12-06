@@ -22,6 +22,11 @@ var (
 	deleteFolder                 = store.DeleteFolder
 	deleteRequestFile            = store.DeleteRequestFile
 	deleteResponseExample        = store.DeleteResponseExample
+	findResponseExample          = store.FindResponseExample
+	renameResponseExample        = store.RenameResponseExample
+	responseExampleDefault       = store.ResponseExampleDefault
+	setResponseExampleDefault    = store.SetResponseExampleDefault
+	writeResponseExample         = store.WriteResponseExample
 	deleteTrashEntry             = store.DeleteTrashEntry
 	docRelPath                   = store.DocRelPath
 	emptyTrash                   = store.EmptyTrash

@@ -81,6 +81,11 @@ type app struct {
 	newColName        string
 	saveAsOpen        bool
 	saveAsName        string
+	exampleOpen       bool
+	exampleUID        string // empty = save new, non-empty = rename
+	exampleNameDraft  string
+	exampleNoteDraft  string
+	exampleErr        string
 	newDocOpen        bool
 	newDocName        string
 	newDocFolder      string

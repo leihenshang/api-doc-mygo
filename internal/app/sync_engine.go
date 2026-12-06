@@ -162,6 +162,9 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 		if err := a.pushLocal(col, cl, &b, &rep); err != nil {
 			rep.Errors = append(rep.Errors, "推送失败："+err.Error())
 		}
+		if err := a.pushExamples(col, cl, &b, &rep); err != nil {
+			rep.Errors = append(rep.Errors, T("推送响应示例失败：")+err.Error())
+		}
 		if err := a.pushVariables(col, cl, &b, &rep); err != nil {
 			rep.Errors = append(rep.Errors, "推送变量失败："+err.Error())
 		}
@@ -428,6 +431,86 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 	// A conflict means the server version was not applied locally. Moving the
 	// cursor past it would make the next pull skip that change and leave the
 	// stale local file in place, so the conflict keeps the cursor where it was.
+	if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
+		b.Cursor = resp.Cursor
+	}
+	return nil
+}
+
+// pushExamples uploads saved responses after their requests. The example UID
+// is the server identity; the request's uid is the parent. Deletions are
+// inferred from the pushed-hash keys, the same way the field dictionary works.
+func (a *app) pushExamples(col *collection, cl *syncing.Client, b *syncBinding, rep *syncReport) error {
+	var ops []syncing.Op
+	hashes := map[string]string{}
+	opKeys := map[string]string{}
+	present := map[string]bool{}
+	for _, r := range allRequests(col) {
+		if r == nil || r.UID == "" {
+			continue
+		}
+		for _, ex := range loadResponseExamples(col, r) {
+			if ex.UID == "" {
+				continue
+			}
+			present[ex.UID] = true
+			key := "example:" + ex.UID
+			hash := syncVarHash(ex.UID, ex.Name, ex.Body, strconv.Itoa(ex.Status), ex.ContentType)
+			hashes[key] = hash
+			if b.Pushed[key] == hash {
+				continue
+			}
+			p, err := json.Marshal(syncing.Payload{
+				APIUID: r.UID, Name: ex.Name, Sample: ex.Body,
+				Status: ex.Status, ContentType: ex.ContentType,
+			})
+			if err != nil {
+				continue
+			}
+			id := syncOpID("example", ex.UID, hash)
+			opKeys[id] = key
+			ops = append(ops, syncing.Op{OpID: id, Op: "upsert", Type: "example", UID: ex.UID, Payload: p})
+		}
+	}
+	for key := range b.Pushed {
+		uid, ok := strings.CutPrefix(key, "example:")
+		if !ok || uid == "" || present[uid] {
+			continue
+		}
+		id := syncOpID("example-del", uid, "delete")
+		opKeys[id] = key
+		ops = append(ops, syncing.Op{OpID: id, Op: "delete", Type: "example", UID: uid})
+		delete(b.Pushed, key)
+	}
+	if len(ops) == 0 {
+		return nil
+	}
+	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: ops})
+	if err != nil {
+		return err
+	}
+	if b.Pushed == nil {
+		b.Pushed = map[string]string{}
+	}
+	for _, res := range resp.Results {
+		key, ok := opKeys[res.OpID]
+		if !ok {
+			continue
+		}
+		switch res.Status {
+		case "ok":
+			rep.Pushed++
+			if hashes[key] != "" {
+				b.Pushed[key] = hashes[key]
+			}
+		case "conflict":
+			rep.Conflicts++
+			rep.Errors = append(rep.Errors, T("响应示例冲突：")+key+" "+res.Reason)
+		case "rejected":
+			rep.Rejected++
+			rep.Errors = append(rep.Errors, "响应示例被拒绝："+key+" "+res.Reason)
+		}
+	}
 	if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
 		b.Cursor = resp.Cursor
 	}

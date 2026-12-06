@@ -152,7 +152,11 @@ func (e *Environment) Remove(name string) {
 
 // ResponseExample is one saved response under examples/<request>/.
 type ResponseExample struct {
+	// UID is the stable identity used by sync, rename and the default picker.
+	// Older files without one get a generated id on load.
+	UID         string    `json:"uid,omitempty"`
 	Name        string    `json:"name"`
+	Note        string    `json:"note,omitempty"`
 	Status      int       `json:"status"`
 	StatusText  string    `json:"statusText,omitempty"`
 	ContentType string    `json:"contentType,omitempty"`

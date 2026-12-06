@@ -252,12 +252,34 @@ func mockRoutesFromCollections(cols []*collection) []mockRoute {
 			}
 			route := mockRoute{Method: method, Path: path, Name: r.Name, Fields: r.Fields, Rule: r.Mock}
 			if examples := loadResponseExamples(c, r); len(examples) > 0 {
-				route.Example = &examples[0]
+				route.Example = pickMockExample(c, r, examples)
 			}
 			out = append(out, route)
 		}
 	}
 	return out
+}
+
+// pickMockExample uses the example the user marked as default; without one it
+// falls back to a successful response (2xx, newest first), then to the newest
+// example of any status.
+func pickMockExample(c *collection, r *Request, examples []responseExample) *responseExample {
+	if len(examples) == 0 {
+		return nil
+	}
+	if uid := responseExampleDefault(c, r); uid != "" {
+		for i := range examples {
+			if examples[i].UID == uid {
+				return &examples[i]
+			}
+		}
+	}
+	for i := range examples {
+		if examples[i].Status >= 200 && examples[i].Status < 300 {
+			return &examples[i]
+		}
+	}
+	return &examples[0]
 }
 
 func mockPath(raw string) string {

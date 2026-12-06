@@ -157,44 +157,56 @@ func (a *app) responseExamplesMenu(c *ui.Context, tab *tab) {
 		b.Background(t.SurfaceHover)
 	}
 	b.Children(func() {
-		ui.Text(c, T("示例")).FontSize(11.5).TextColor(t.Text)
+		label := T("示例")
+		if tab.exampleName != "" {
+			label = T("示例：") + tab.exampleName
+		}
+		ui.Text(c, label).FontSize(11.5).TextColor(t.Text).SingleLine().MaxWidth(180)
 		ui.Icon(c, iconChevron).FontSize(10).TextColor(t.TextMuted)
 	})
 	b.PopoverMenuButton(func(m *ui.Menu) {
 		if tab.Req == nil {
 			return
 		}
+		defaultUID := responseExampleDefault(a.currentCollection(), tab.Req)
 		for _, ex := range tab.Req.Examples {
 			ex := ex
-			if m.Item(ex.Name).Checked(ex.Name == tab.exampleName).Chosen() {
-				tab.exampleName = ex.Name
+			label := ex.Name
+			if ex.UID == defaultUID {
+				label += " · " + T("默认")
+			}
+			if m.Item(label).Checked(ex.UID == tab.exampleUID).Chosen() {
+				tab.exampleName, tab.exampleUID = ex.Name, ex.UID
 				tab.Res = exampleResult(ex)
 				tab.Raw = false
 			}
 		}
 		if len(tab.Req.Examples) > 0 {
-			if m.Item(T("删除当前示例")).Disabled(tab.exampleName == "").Chosen() {
-				if err := deleteResponseExample(a.currentCollection(), tab.Req, tab.exampleName); err != nil {
+			if m.Item(T("删除当前示例")).Disabled(tab.exampleUID == "").Chosen() {
+				if err := deleteResponseExample(a.currentCollection(), tab.Req, tab.exampleUID); err != nil {
 					a.setStatus(err.Error(), true)
 				} else {
-					tab.Req.Examples = removeExample(tab.Req.Examples, tab.exampleName)
-					tab.exampleName = ""
+					tab.Req.Examples = removeExample(tab.Req.Examples, tab.exampleUID)
+					tab.exampleName, tab.exampleUID = "", ""
 					a.setStatus(T("已删除响应示例"), false)
+				}
+			}
+			if m.Item(T("重命名当前示例")).Disabled(tab.exampleUID == "").Chosen() {
+				a.openExampleDialog(tab.exampleUID)
+			}
+			if m.Item(T("设为默认")).Disabled(tab.exampleUID == "" || tab.exampleUID == defaultUID).Chosen() {
+				if err := setResponseExampleDefault(a.currentCollection(), tab.Req, tab.exampleUID); err != nil {
+					a.setStatus(err.Error(), true)
+				} else {
+					a.setStatus(T("已设为默认响应示例"), false)
 				}
 			}
 		}
 		if tab.Res == nil {
 			return
 		}
-		if m.Item(T("存为示例")).Chosen() {
-			ex, err := saveResponseExample(a.currentCollection(), tab.Req, "", tab.Res)
-			if err != nil {
-				a.setStatus(err.Error(), true)
-			} else {
-				tab.Req.Examples = append([]responseExample{ex}, tab.Req.Examples...)
-				tab.exampleName = ex.Name
-				a.setStatus(T("已保存响应示例 ")+ex.Name, false)
-			}
+		if m.Item(T("存为示例…")).Chosen() {
+			a.openExampleDialog("")
 		}
 		if m.Item(T("从响应生成字段")).Chosen() {
 			a.deriveFieldsFromResponse(tab)

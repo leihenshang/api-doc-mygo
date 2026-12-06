@@ -53,7 +53,7 @@ func TestMockExampleTakesPriority(t *testing.T) {
 	c := &collection{Name: "m", Dir: dir}
 	r := &Request{ID: "orders.yml", Name: "orders", Method: "GET", URL: "http://example.test/api/orders"}
 	c.Requests = []*Request{r}
-	if _, err := saveResponseExample(c, r, "saved", &result{Status: 202, Body: `{"from":"example"}`, ContentType: "application/json", Headers: []KV{{Name: "X-Example", Value: "1"}}}); err != nil {
+	if _, err := saveResponseExample(c, r, "saved", "", &result{Status: 202, Body: `{"from":"example"}`, ContentType: "application/json", Headers: []KV{{Name: "X-Example", Value: "1"}}}); err != nil {
 		t.Fatal(err)
 	}
 	routes := mockRoutesFromCollections([]*collection{c})

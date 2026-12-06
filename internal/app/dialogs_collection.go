@@ -3,6 +3,10 @@ package app
 // 另存为、新建文档、查找、关于、快捷键弹窗。
 
 import (
+	"fmt"
+	"strings"
+	"time"
+
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -54,6 +58,95 @@ func (a *app) newDocDialog(c *ui.Context) {
 			}
 		})
 	})
+}
+
+// responseExampleDialog names a new saved response, or edits the name/note of
+// one already stored. The body of the dialog is shared, so a rename cannot
+// accidentally create a second copy.
+func (a *app) responseExampleDialog(c *ui.Context) {
+	appModalAt(c, &a.exampleOpen, appDialogNarrow, func() {
+		t := c.Theme()
+		title := T("存为响应示例")
+		if a.exampleUID != "" {
+			title = T("重命名响应示例")
+		}
+		ui.Text(c, title).Bold().FontSize(16)
+		ui.Text(c, T("示例保存在本集合的 examples 目录；名称在同一请求内唯一。")).FontSize(11).TextColor(t.TextMuted)
+		in := singleLineInput(c, &a.exampleNameDraft).Placeholder(T("示例名称")).Width(320).AutoFocus().Label(T("示例名称"))
+		singleLineInput(c, &a.exampleNoteDraft).Placeholder(T("备注（可选）")).Width(320).Label(T("示例备注"))
+		if a.exampleErr != "" {
+			ui.Text(c, a.exampleErr).FontSize(11).TextColor(t.Danger)
+		}
+		submit := func() {
+			tab := a.activeRequestTab()
+			if tab == nil || tab.Req == nil {
+				a.exampleErr = T("当前没有可保存的请求")
+				return
+			}
+			if a.exampleUID == "" {
+				if tab.Res == nil {
+					a.exampleErr = T("当前没有可保存的响应")
+					return
+				}
+				ex, err := saveResponseExample(a.currentCollection(), tab.Req, a.exampleNameDraft, a.exampleNoteDraft, tab.Res)
+				if err != nil {
+					a.exampleErr = err.Error()
+					return
+				}
+				tab.Req.Examples = append([]responseExample{ex}, tab.Req.Examples...)
+				tab.exampleName, tab.exampleUID = ex.Name, ex.UID
+			} else {
+				if err := renameResponseExample(a.currentCollection(), tab.Req, a.exampleUID, a.exampleNameDraft, a.exampleNoteDraft); err != nil {
+					a.exampleErr = err.Error()
+					return
+				}
+				for i := range tab.Req.Examples {
+					if tab.Req.Examples[i].UID == a.exampleUID {
+						tab.Req.Examples[i].Name = strings.TrimSpace(a.exampleNameDraft)
+						tab.Req.Examples[i].Note = strings.TrimSpace(a.exampleNoteDraft)
+						break
+					}
+				}
+				tab.exampleName = strings.TrimSpace(a.exampleNameDraft)
+			}
+			a.exampleOpen = false
+			a.setStatus(T("已保存响应示例 ")+strings.TrimSpace(a.exampleNameDraft), false)
+		}
+		if in.Submitted() {
+			submit()
+		}
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if controlButton(c, T("取消"), T("取消响应示例")).Clicked() {
+				a.exampleOpen = false
+			}
+			if controlPrimaryButton(c, T("保存"), T("保存响应示例")).Clicked() {
+				submit()
+			}
+		})
+	})
+}
+
+func (a *app) openExampleDialog(uid string) {
+	tab := a.activeRequestTab()
+	if tab == nil || tab.Req == nil {
+		return
+	}
+	a.exampleUID, a.exampleErr = uid, ""
+	if uid == "" {
+		name := T("响应示例")
+		if tab.Res != nil {
+			name = fmt.Sprintf("%d-%s", tab.Res.Status, time.Now().Format("20060102-150405"))
+		}
+		a.exampleNameDraft, a.exampleNoteDraft = name, ""
+	} else {
+		for _, ex := range tab.Req.Examples {
+			if ex.UID == uid {
+				a.exampleNameDraft, a.exampleNoteDraft = ex.Name, ex.Note
+				break
+			}
+		}
+	}
+	a.exampleOpen = true
 }
 
 func (a *app) findDialog(c *ui.Context) {
