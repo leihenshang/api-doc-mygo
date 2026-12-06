@@ -348,10 +348,10 @@ func (a *app) deriveFieldsFromResponse(tab *tab) {
 	a.setStatus(fmt.Sprintf(T("已用响应生成 %d 个字段（覆盖原字段表，可撤销）"), len(derived)), false)
 }
 
-func removeExample(in []responseExample, name string) []responseExample {
+func removeExample(in []responseExample, uid string) []responseExample {
 	out := in[:0]
 	for _, ex := range in {
-		if ex.Name != name {
+		if ex.UID != uid {
 			out = append(out, ex)
 		}
 	}

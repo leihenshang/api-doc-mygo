@@ -1,7 +1,6 @@
 package app
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 )
@@ -17,16 +16,16 @@ func TestResponseExamplesRoundTrip(t *testing.T) {
 			{Name: "Set-Cookie", Value: "sid=secret"},
 		},
 	}
-	ex, err := saveResponseExample(c, r, "created", res)
+	ex, err := saveResponseExample(c, r, "created", "", res)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if ex.Name != "created" {
 		t.Errorf("name = %q", ex.Name)
 	}
-	path := filepath.Join(dir, "examples", "folder", "req", "created.json")
-	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("example file missing: %v", err)
+	files, _ := filepath.Glob(filepath.Join(dir, "examples", "folder", "req", "*.json"))
+	if len(files) != 1 {
+		t.Fatalf("example file missing: %v", files)
 	}
 	loaded := loadResponseExamples(c, r)
 	if len(loaded) != 1 {

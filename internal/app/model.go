@@ -22,6 +22,7 @@ type tab struct {
 	xmlDoc        *xmlDoc         // colored XML response body
 	Res           *result
 	exampleName   string
+	exampleUID    string
 	formattedBody string // response body formatted in place; "" means original
 	formattedSrc  string // body the formatting was derived from (auto-invalidates)
 	formattedKind string // json | xml, for the toggle label

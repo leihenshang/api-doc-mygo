@@ -48,6 +48,11 @@ func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport) e
 		}
 		rep.Applied++
 		return nil
+	case "example":
+		if it.Op == "delete" || it.Deleted {
+			return a.applySyncExampleDelete(col, it, rep)
+		}
+		return a.applySyncExample(col, it, rep)
 	case "field_mapping":
 		fp, err := payloadOf(it)
 		if err != nil {
@@ -59,7 +64,7 @@ func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport) e
 		rep.Applied++
 		return nil
 	default:
-		// example / doc assets are outside this build's sync scope.
+		// doc assets are outside this build's sync scope.
 		rep.Skipped++
 		return nil
 	}

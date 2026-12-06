@@ -360,6 +360,60 @@ func TestSyncE2ELiveServer(t *testing.T) {
 		t.Errorf("[S15] recovery failed: %v", rep.Errors)
 	}
 
+	// S16 响应示例：多命名示例推送、服务端可见、删除后同步
+	exampleReq := e2eFindRequest(col, "登录")
+	if exampleReq == nil {
+		t.Fatalf("[S17] example request missing")
+	}
+	if _, err := saveResponseExample(col, exampleReq, "E2E 成功", "命名示例", &result{
+		Status: 200, StatusText: "OK", Body: `{"ok":true,"from":"example"}`, ContentType: "application/json",
+	}); err != nil {
+		t.Fatalf("[S17] save example: %v", err)
+	}
+	exPush := syncReport{}
+	if err := a.pushExamples(col, client, &col.Binding, &exPush); err != nil || exPush.hasErrors() {
+		t.Errorf("[S17] push example: %v %+v", err, exPush.Errors)
+	}
+	items = admin.list("/api/v1/item?project_id=%d&page_num=1&page_size=200", pid)
+	srvExampleAPI := findByName(items, "api_name", "登录")
+	if srvExampleAPI == nil {
+		t.Fatalf("[S17] server api for example missing")
+	}
+	apiID := uint64(srvExampleAPI["id"].(float64))
+	samples := admin.call("GET", fmt.Sprintf("/api/v1/item/samples?api_id=%d", apiID), nil).([]any)
+	if len(samples) != 1 || samples[0].(map[string]any)["name"] != "E2E 成功" {
+		t.Errorf("[S17] server samples = %+v", samples)
+	}
+	ex := findResponseExample(col, exampleReq, "E2E 成功")
+	if ex == nil {
+		t.Fatalf("[S17] local example missing")
+	}
+	if err := deleteResponseExample(col, exampleReq, ex.UID); err != nil {
+		t.Fatalf("[S17] delete example: %v", err)
+	}
+	exDel := syncReport{}
+	if err := a.pushExamples(col, client, &col.Binding, &exDel); err != nil || exDel.hasErrors() {
+		t.Errorf("[S17] push example delete: %v %+v", err, exDel.Errors)
+	}
+	samples = admin.call("GET", fmt.Sprintf("/api/v1/item/samples?api_id=%d", apiID), nil).([]any)
+	if len(samples) != 0 {
+		t.Errorf("[S17] server samples after delete = %+v", samples)
+	}
+	remote := admin.call("POST", "/api/v1/item/sample", map[string]any{
+		"api_id": apiID, "name": "服务端示例", "sample_text": `{"from":"server"}`, "status": 202, "content_type": "application/json",
+	}).(map[string]any)
+	if uid, _ := remote["ext_uid"].(string); uid == "" {
+		t.Fatalf("[S17] server sample = %+v", remote)
+	}
+	if rep := a.runSync(col, true, false); rep.hasErrors() {
+		t.Errorf("[S17] pull server example: %v", rep.Errors)
+	}
+	pulled := findResponseExample(col, exampleReq, "服务端示例")
+	if pulled == nil || pulled.Status != 202 || pulled.Body != `{"from":"server"}` {
+		t.Errorf("[S17] pulled example = %+v", pulled)
+	}
+	t.Logf("[S17] PASS examples push/delete/pull")
+
 	t.Logf("[SUMMARY] project=%d title=%s local=%s", pid, title, dir)
 }
 

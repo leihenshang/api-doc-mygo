@@ -56,6 +56,7 @@ func (a *app) dialogs(c *ui.Context) {
 	a.transferDialog(c)
 	a.runnerDialog(c)
 	a.saveAsDialog(c)
+	a.responseExampleDialog(c)
 	a.newDocDialog(c)
 	a.newFolderDialog(c)
 	a.renameDialog(c)
