@@ -237,7 +237,10 @@ func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
 			tabTag(c, tb)
 			ui.Text(c, title).FontSize(12.5).SingleLine().MaxWidth(190).Tooltip(title)
 			if tb.Dirty || (tb.Md != nil && tb.Md.dirty) {
-				ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0).Tooltip(T("未保存")).Label(T("未保存"))
+				// The dot and the close glyph sit on the text's optical centre, which is
+				// a little above the line box's centre: negative top margins keep them
+				// from looking low against CJK names.
+				ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0).Tooltip(T("未保存")).Label(T("未保存")).MarginTop(-1.5)
 			}
 		})
 		if body.Clicked() {
@@ -291,7 +294,7 @@ func tabCloseButton(c *ui.Context, label string, run func()) {
 		b.Background(t.Danger.Alpha(0.14))
 	}
 	b.Children(func() {
-		icon := ui.Icon(c, iconClose).FontSize(11)
+		icon := ui.Icon(c, iconClose).FontSize(11).MarginTop(-2)
 		if b.Hovered() {
 			icon.TextColor(t.Danger)
 		} else {
