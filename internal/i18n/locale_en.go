@@ -445,6 +445,8 @@ var enText = map[string]string{
 	"内置示例集合没有所在目录":                          "The built-in demo has no directory",
 	"内置示例集合没有目录，无法同步":                       "The built-in demo has no directory and cannot sync",
 	"内置示例集合没有目录，无法同步。":                      "The built-in demo has no directory and cannot sync.",
+	"内置字体": "Embedded font",
+	"内置字体缺少字符，且没有找到可用的系统 TrueType 字体": "The embedded font lacks some characters and no usable system TrueType font was found",
 	"写入":              "Write",
 	"写入 PDF 失败：%w":    "Failed to write the PDF: %w",
 	"写入 folder.yml":   "Write folder.yml",

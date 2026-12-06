@@ -2,7 +2,7 @@
 
 [← 任务清单](../01-任务清单.md) ｜ [文档首页](../README.md)
 
-> 共 36 项：已完成 35 ｜ 部分完成 0 ｜ 未开始 0 ｜ 阻塞 1
+> 共 36 项：已完成 36 ｜ 部分完成 0 ｜ 未开始 0 ｜ 阻塞 0
 >
 > 完成一项后，同时更新本表 `状态`/`证据`、`01-任务清单.md` 的汇总和 `08-进度记录.md`。
 
@@ -11,7 +11,7 @@
 | ID | 任务 | 状态 | 现状 | 优先级/依赖 | 实施方式 | 验收 | 证据 |
 |---|---|---|---|---|---|---|---|
 | W01 | 中英双语 i18n | 已完成 | `[已有]` 1308 条文案中英对照，中文原文即消息 id | P2 / A03/Q01 | `i18n.go` + `locale_en.go`：`T`/`Tf` 取词，缺项回退中文；设置「外观」加语言分段，写 `language`；`-lang` 覆盖；`static.sh` 跑缺 key/陈旧 key 检查 | 中英即时切换；无缺 key；弹窗/状态栏全覆盖 | `TestLanguageNormalization`/`TestTranslateSwitchesBothWays`/`TestNoMissingEnglishEntries`/`TestEnglishTableHasNoStaleKeys` |
-| W02 | 内置中文字体/子集 | 阻塞 | `[缺]` 系统字体；**暂缓，后期填坑** | P2 / A07 | [MyGo] 嵌入 MyGo 可用字体/子集；`Theme.Font` 配置；安装包体积控制 | 生僻字回退；无方块；包体可接受 | 阻塞点：PDF 走 fpdf，只吃 TrueType `.ttf`（`.ttc`/CFF `.otf` 均不行）；内置子集需要字体裁剪工具链、字体授权确认与包体预算（子集通常 3–8 MB）。当前用 `pdfFont` 设置 + 系统字体探测（`findPDFFont`）覆盖 Linux/Windows/macOS 常见 `.ttf`，缺字体时明确报错。解除条件：选定可再分发字体、确认裁剪方案与体积上限 |
+| W02 | 内置中文字体/子集 | 已完成 | `[已有]` 内置 HarmonyOS Sans SC 子集（约 7600 字，1.8 MB） | P2 / A07 | 复用 Wails 客户端同一份 WOFF2 子集，还原为 TrueType 后 `go:embed`；启动 `ui.RegisterFont` + 主题 family；PDF 优先内置字体，生僻字回退系统 `.ttf` | 无方块字；PDF 不依赖系统字体；包体增量 ≈1.8 MB | `TestEmbeddedFontRegisters`/`TestEmbeddedFontCoversUIStrings`/`TestEmbeddedFontServesPDFWithoutSystemFont`；`internal/app/assets/HarmonyOS_Sans_SC_Regular.ttf` |
 | W03 | 索引搜索/跨根搜索 | 已完成 | `[已有]` 命令面板跨根匹配名称/URL/方法/路径 | P2 / W09 | `internal/index` 建 URL/方法/路径索引；命令面板/树搜索复用；防抖 | 跨根命中 URL；输入最新结果胜出 | `TestPaletteSearchesURLAcrossRoots`；`TestSearchAllMatchesURLAndMethod` |
 | W04 | 生成接口文档/下载 .md | 已完成 | `[已有]` 单请求与整集合生成，预览/复制/保存 | P1 / H03/E24 | 新 `view_docgen.go`：参数/体/字段/响应/示例章节；预览/编辑/复制/下载/覆盖/追加 | 生成内容与请求/响应字段一致 | `TestRequestDocMarkdown`/`TestCollectionDocGroupsByFolder`/`TestDocGenDialogWritesFile` |
 | W05 | 只读分享链接浏览 | 已完成 | `[已有]` `/api/share/:token` → 内存树，只读详情面板 | P2 / P01 | `share.go`：链接解析（`/api/share/`、`/#/share/`、`?token=`）、32 MB 上限、分组树/请求/文档映射；`view_share.go`：只读详情、复制 cURL/URL、发送不写历史、刷新/关闭；树根显示「只读分享」徽标 | 不落盘、不入同步；发送结果只读展示 | `TestParseShareLink`/`TestFetchShareAndMapTree`/`TestShareRootIsReadOnly`/`TestSendSharedSkipsHistory`/`TestCloseShareDropsRoot` |

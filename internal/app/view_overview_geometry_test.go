@@ -111,9 +111,10 @@ func collectOverviewGeomDiffs(tt *ui.Tester, winW, winH int) []string {
 		if hi-lo > ovEqualTol {
 			add("[统计卡] 四卡宽度不一致：%.1f..%.1f（差 %.1f > %.0f）", lo, hi, hi-lo, ovEqualTol)
 		}
-		// 卡最小高：末张卡的 hint 底 − 卡顶
+		// 卡最小高：末张卡的 hint 底 − 卡顶。字体切换后行盒有 0.5 DIP 内的
+		// 取整差，容差吸收它，又不放过真正的塌陷。
 		if hint, ok := textRectExact(tt, "已打开的根"); ok && cardTop > 0 {
-			if got := hint.Y + hint.H - (cardTop - 10); got < ovStatMinH {
+			if got := hint.Y + hint.H - (cardTop - 10); got < ovStatMinH-0.5 {
 				add("[统计卡] 卡高约 %.1f DIP < %.0f（.stat min-height）", got, ovStatMinH)
 			}
 		}

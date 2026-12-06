@@ -79,16 +79,41 @@ func findPDFFont(preferred string) (string, error) {
 	return "", errors.New(T("没有找到可用的中文字体（TrueType .ttf）。请在设置里指定字体路径。"))
 }
 
-// exportPDF renders markdown into a PDF file at path. It returns the number of
-// pages written so the caller can report something more useful than "saved".
-func exportPDF(markdown, path, preferredFont string) (int, error) {
-	fontPath, err := findPDFFont(preferredFont)
+// pdfFontBytes picks the font to embed. The user's explicit choice wins; then
+// the embedded subset when it covers every rune in the document; then a system
+// TrueType font for the rare characters the subset lacks. The embedded family
+// is what makes PDF export work on a machine with no CJK fonts at all.
+func pdfFontBytes(markdown, preferred string) ([]byte, string, error) {
+	if p := strings.TrimSpace(preferred); p != "" {
+		if b, err := os.ReadFile(p); err == nil && len(b) > 0 {
+			return b, p, nil
+		}
+	}
+	if embeddedFontCovers(markdown) {
+		return embeddedFontTTF, T("内置字体"), nil
+	}
+	fontPath, err := findPDFFont("")
 	if err != nil {
-		return 0, err
+		missing := missingGlyphs(markdown)
+		if len(missing) > 20 {
+			missing = append(missing[:20], '…')
+		}
+		return nil, "", fmt.Errorf("%s：%s",
+			T("内置字体缺少字符，且没有找到可用的系统 TrueType 字体"), string(missing))
 	}
 	data, err := os.ReadFile(fontPath)
 	if err != nil {
-		return 0, fmt.Errorf(T("读取字体失败：%w"), err)
+		return nil, "", fmt.Errorf(T("读取字体失败：%w"), err)
+	}
+	return data, fontPath, nil
+}
+
+// exportPDF renders markdown into a PDF file at path. It returns the number of
+// pages written so the caller can report something more useful than "saved".
+func exportPDF(markdown, path, preferredFont string) (int, error) {
+	data, _, err := pdfFontBytes(markdown, preferredFont)
+	if err != nil {
+		return 0, err
 	}
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.SetMargins(pdfMarginX, pdfMarginTop, pdfMarginX)

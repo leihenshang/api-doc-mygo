@@ -26,7 +26,7 @@ func TestMarkdownToHTML(t *testing.T) {
 	for _, want := range []string{
 		"<h1>标题</h1>", "<strong>加粗</strong>", "<code>代码</code>",
 		"<ul>", "<li>一</li>", "<table>", "<th>名称</th>", "<td>b</td>",
-		"<pre><code>", "&#34;a&#34;:1",
+		"<pre><code class=\"language-json\">", "&#34;a&#34;:1",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("rendered HTML missing %q:\n%s", want, out)

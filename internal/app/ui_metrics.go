@@ -31,7 +31,7 @@ const (
 	// These three constants derive that padding, so tuning appControlHeight moves
 	// every single-line field with it instead of each call site re-guessing.
 	appControlFrame   float32 = 30.8 // measured frame of Height(appControlHeight)
-	appTextLineHeight float32 = 19.8 // measured line box of FontSize(12)
+	appTextLineHeight float32 = 18.7 // measured line box of FontSize(12), HarmonyOS Sans SC
 	appControlBorder  float32 = 1    // one side
 	appControlPadX    float32 = 8
 	appControlPadY    float32 = (appControlFrame - appTextLineHeight - 2*appControlBorder) / 2 // 4.5

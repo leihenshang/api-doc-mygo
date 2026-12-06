@@ -294,6 +294,11 @@ bash scripts/build-windows.sh --arch arm64
     `syncRootEnabled`，详情页的执行按钮同时禁用，树徽标改为「同步已暂停」。
     **全局设置里没有同步页**（`settingsSectionLabels` 只有 外观/网络/本地/关于）——同步属于集合。
 
+37. **字体只有一套**：界面与 PDF 共用 `internal/app/assets/HarmonyOS_Sans_SC_Regular.ttf`
+    （HarmonyOS Sans SC 子集，约 7600 字，1.8 MB），由 `ui.RegisterFont` 注册、`applyUIFont`
+    设为根字体；**不要按控件改 family**（`monospace` 的代码/编辑区除外）。子集缺生僻字时由
+    系统字体回退；新增界面文案若含生僻字，`TestEmbeddedFontCoversUIStrings` 会先红。
+
 ## 集合目录格式（外部契约，改动要同步文档）
 
 ```text

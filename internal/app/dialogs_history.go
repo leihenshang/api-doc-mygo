@@ -60,10 +60,11 @@ func (a *app) historyDialog(c *ui.Context) {
 		if bodyH > 0 {
 			body = body.Height(bodyH)
 		}
+
 		body.Children(func() {
-			a.historyList(c, t, rows, bodyH)
+			a.historyList(c, t, rows)
 			ui.Box(c).Width(1).FillHeight().Background(t.Border)
-			a.historyDetail(c, t, rows)
+			a.historyDetail(c, t, rows, bodyH)
 		})
 	})
 }
@@ -141,13 +142,8 @@ func historyScopeLabels(scopes []historyScope) []string {
 }
 
 // historyList draws the left column: day headers plus one 72-high row per entry.
-func (a *app) historyList(c *ui.Context, t *ui.Theme, rows []*result, bodyH float32) {
-	scroll := ui.Scroll(c).Width(392).MinHeight(120).Background(t.Surface).AlignItems(ui.Start)
-	if bodyH > 0 {
-		scroll = scroll.Height(bodyH)
-	} else {
-		scroll = scroll.MaxHeight(360)
-	}
+func (a *app) historyList(c *ui.Context, t *ui.Theme, rows []*result) {
+	scroll := ui.Scroll(c).Width(392).MinHeight(120).FillHeight().Background(t.Surface).AlignItems(ui.Start)
 	scroll.Children(func() {
 		if len(rows) == 0 {
 			ui.Text(c, T("没有匹配的记录")).FontSize(12).TextColor(t.TextMuted).Padding(32, 16)
@@ -228,7 +224,7 @@ func (a *app) historyList(c *ui.Context, t *ui.Theme, rows []*result, bodyH floa
 
 // historyDetail draws the right column: status line, URL, meta, then the
 // request info / body / headers sections and a bottom-pinned action row.
-func (a *app) historyDetail(c *ui.Context, t *ui.Theme, rows []*result) {
+func (a *app) historyDetail(c *ui.Context, t *ui.Theme, rows []*result, paneH float32) {
 	if len(rows) == 0 {
 		ui.Column(c).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, T("暂无记录")).FontSize(13).TextColor(t.TextMuted)
@@ -236,16 +232,27 @@ func (a *app) historyDetail(c *ui.Context, t *ui.Theme, rows []*result) {
 		return
 	}
 	h := rows[a.historySelected]
-	ui.Scroll(c).Grow(1).MinWidth(0).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(24).Gap(18).FillWidth().Children(func() {
-			a.historyDetailHead(c, t, h)
-			a.historyDetailInfo(c, t, h)
-			a.historyDetailURLs(c, t, h)
-			a.historyDetailParams(c, t, h)
-			a.historyDetailBody(c, t, h)
-			a.historyDetailAssertions(c, t, h)
-			a.historyDetailHeaders(c, t, h)
-			ui.Spacer(c).Grow(1)
+	// Actions are a fixed footer of a height-bounded column: long details scroll
+	// above them, and the footer can never be pushed past the card edge (where
+	// it used to draw over the status bar).
+	detail := ui.Column(c).Grow(1).MinWidth(0).MinHeight(0)
+	if paneH > 0 {
+		detail = detail.Height(paneH)
+	}
+	detail.Children(func() {
+		ui.Scroll(c).Grow(1).MinWidth(0).MinHeight(0).Children(func() {
+			ui.Column(c).Padding(24).Gap(18).FillWidth().Children(func() {
+				a.historyDetailHead(c, t, h)
+				a.historyDetailInfo(c, t, h)
+				a.historyDetailURLs(c, t, h)
+				a.historyDetailParams(c, t, h)
+				a.historyDetailBody(c, t, h)
+				a.historyDetailAssertions(c, t, h)
+				a.historyDetailHeaders(c, t, h)
+			})
+		})
+		ui.Box(c).FillWidth().Height(1).Background(t.Border)
+		ui.Row(c).FillWidth().Height(52).Padding(0, 24).Children(func() {
 			a.historyDetailActions(c, t, h)
 		})
 	})
