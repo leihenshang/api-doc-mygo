@@ -247,6 +247,11 @@ func spans(tokens []Token, dark bool) []ui.Span {
 	return out
 }
 
+// Color returns the draw color of a token kind for the given theme, so a
+// caller that builds its own rows (a collapsible tree) stays in step with the
+// flat renderer.
+func Color(kind Kind, dark bool) ui.Color { return tint(kind, dark) }
+
 // tint maps a token kind to its color, paired for light and dark themes.
 func tint(kind Kind, dark bool) ui.Color {
 	if dark {

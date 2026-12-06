@@ -20,7 +20,7 @@ func TestResponseJSONHighlightAndRawToggle(t *testing.T) {
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 
-	if !tt.HasText("\"code\": 0") || !tt.HasText("\n  \"msg\": \"ok\",\n") {
+	if !tt.HasText("\"code\": 0") || !tt.HasText("\"msg\": \"ok\"") {
 		t.Fatalf("formatted JSON is not shown:\n%q", tt.Texts())
 	}
 	doc, ok := tab.jsonTokens(tab.Res.Body)
@@ -36,8 +36,8 @@ func TestResponseJSONHighlightAndRawToggle(t *testing.T) {
 
 	tab.Raw = true
 	tt.Frame()
-	if tt.HasText("\n  \"msg\"") {
-		t.Error("raw view should not show the formatted indentation")
+	if tt.HasText("\"msg\": \"ok\"") {
+		t.Error("raw view should not show formatted key/value rows")
 	}
 	if !tt.HasText(`{"code":0,"msg":"ok"`) {
 		t.Errorf("raw body is not shown: %q", tt.Texts())

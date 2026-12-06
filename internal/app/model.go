@@ -16,7 +16,10 @@ type tab struct {
 	URLHL         *urlHighlight // experimental inline URL variable editor
 	jsonDoc       *jsonDoc      // formatted response body and its colored spans
 	jsonDepth     int           // 0 all, 1-3 collapse deeper containers
-	xmlDoc        *xmlDoc       // colored XML response body
+	jsonTree      *jsonTreeNode // parsed response tree, rebuilt when the body changes
+	jsonTreeBody  string
+	jsonCollapsed map[string]bool // paths the user collapsed by hand
+	xmlDoc        *xmlDoc         // colored XML response body
 	Res           *result
 	exampleName   string
 	formattedBody string // response body formatted in place; "" means original

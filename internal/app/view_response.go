@@ -137,6 +137,15 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 				ui.Text(c, T("命中 ")+"1"+T(" 处")).FontSize(11).TextColor(t.Warning)
 			}
 			if highlighted {
+				// While the find bar is open keep the flat, gutter-numbered
+				// body: its line ranges drive scrolling to a match. Otherwise
+				// draw the browser-style tree whose triangles fold one node.
+				if !(a.findOpen && a.findText != "") {
+					if tree, ok := tab.jsonTreeFor(body); ok {
+						a.jsonTreeView(c, tab, tree)
+						return
+					}
+				}
 				spans := doc.Spans(c.Theme().Dark)
 				if a.findScope == 0 && a.findOpen && a.findText != "" && len(matches) > 0 && current < len(matches) {
 					ls, le := lineRangeAt(text, matches[current][0])
