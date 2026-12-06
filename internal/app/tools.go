@@ -70,7 +70,7 @@ func toolHint(id string) string {
 	case toolHash:
 		return T("计算文本的 SHA-256 摘要（小写十六进制）。")
 	default:
-		return T("本地工具，内容不会上传。")
+		return ""
 	}
 }
 

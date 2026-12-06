@@ -102,10 +102,6 @@ func (a *app) toolsSidebar(c *ui.Context) ui.Element {
 				}
 			}
 		})
-		ui.Row(c).Height(24).Padding(0, 9).AlignItems(ui.Center).
-			BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-			ui.Text(c, T("本地工具 · 不上传")).FontSize(10).TextColor(t.TextMuted)
-		})
 	})
 }
 
