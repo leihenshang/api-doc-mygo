@@ -10,6 +10,7 @@ package app
 import (
 	"api-doc-mygo/internal/channel"
 	"log"
+	"math"
 	"strings"
 	"unicode"
 
@@ -94,6 +95,17 @@ type mdEditor struct {
 	dirty        bool   // 自上次保存以来有改动
 	splitPercent float32
 	onLayout     func(mode int, split float32)
+	// syncScroll makes the preview follow the source's scroll in split view,
+	// and onSync remembers that choice. Both panes scroll otherwise.
+	syncScroll bool
+	onSync     func(on bool)
+	// previewScroll is what the preview shows from: the scroll container writes
+	// it as the user scrolls, and splitSync writes it to follow the source.
+	// lastSourceY is the source offset it was last aligned to, so that a frame
+	// in which nothing moved writes nothing.
+	previewScroll ui.ScrollState
+	lastSourceY   float64
+	synced        bool
 	// loadImage resolves a Markdown image reference to bytes for the preview.
 	// Documents keep `/doc-assets/<hash>` and relative `./assets/…` references;
 	// both must read from the collection so a preview works offline.
@@ -121,7 +133,7 @@ func mdModeFromName(name string) int {
 }
 
 func newMDEditor(src string) *mdEditor {
-	e := &mdEditor{source: src, lastMode: mdDefaultMode, status: T("就绪"), showHints: true, splitPercent: 50}
+	e := &mdEditor{source: src, lastMode: mdDefaultMode, status: T("就绪"), showHints: true, splitPercent: 50, syncScroll: true}
 	// Mermaid fences render with native mygo painting; unsupported syntax
 	// falls back to the highlighted code block with an explanation. The same
 	// options serve the request-docs preview in view_request.go.
@@ -148,6 +160,10 @@ func (e *mdEditor) reload(src string) {
 	e.code = &editor.State{Buffer: buf, SoftWrap: true}
 	e.dirty = false
 	e.mode, e.lastMode = mdDefaultMode, mdDefaultMode
+	// A new document starts at its top: drop the offset the last one left in
+	// the preview, and make the next split frame align the two again.
+	e.previewScroll.Y = 0
+	e.lastSourceY, e.synced = 0, false
 }
 
 // currentSource 返回当前视图里的 Markdown 真相源：源码与分屏都从 buffer 取，
@@ -244,6 +260,11 @@ func (e *mdEditor) switchMode(from, to int) {
 	}
 	if to == modeSource {
 		e.code.Buffer.Reset(e.source)
+	}
+	if to == modeSplit {
+		// Align the preview as soon as the split shows, even when the source
+		// scroll has not moved since the last split was left.
+		e.synced = false
 	}
 	e.status = T("已切换到「") + modeLabels()[to] + T("」并同步")
 }
@@ -351,6 +372,11 @@ func (e *mdEditor) sourceView(c *ui.Context) {
 // the source updates the preview source on the same frame.
 func (e *mdEditor) splitView(c *ui.Context) {
 	t := c.Theme()
+	// Before either pane is built: the preview's scroll container adopts the
+	// offset written here while it builds, so both panes move in the same
+	// frame. The source offset is the one the last frame laid out, so the
+	// preview trails a typed reveal by at most one frame.
+	e.splitSync()
 	left := func() {
 		ui.Column(c).Fill().MinWidth(0).Border(1, t.Border).Radius(t.Radius).Children(func() {
 			v0 := e.code.Buffer.Version()
@@ -362,7 +388,8 @@ func (e *mdEditor) splitView(c *ui.Context) {
 		})
 	}
 	right := func() {
-		ui.Scroll(c).Fill().MinWidth(0).Border(1, t.Border).Radius(t.Radius).Background(t.Background).Children(func() {
+		ui.Scroll(c).Fill().MinWidth(0).Border(1, t.Border).Radius(t.Radius).Background(t.Background).
+			TrackScroll(&e.previewScroll).Children(func() {
 			ui.Column(c).Fill().Padding(10, 14).Children(func() {
 				markdown.View(c, e.code.Buffer.String(), &e.mdOpts)
 			})
@@ -374,6 +401,57 @@ func (e *mdEditor) splitView(c *ui.Context) {
 	if e.splitPercent != before && e.onLayout != nil {
 		e.onLayout(e.mode, e.splitPercent)
 	}
+}
+
+// splitSync aligns the preview with the source in split view.
+//
+// A line of Markdown is not a row of the rendering: ten lines of a mermaid
+// fence become a few hundred DIPs, one long paragraph becomes a single block.
+// So the panes follow the same proportion of what each can scroll rather than
+// the same offset. Both say how far they are through their own content, which
+// keeps a heading in view on the right while it is written on the left, short
+// of the drift that differing block heights cause by the end of a long one.
+//
+// Only the source drives it: the preview is read-only, and writing while the
+// user scrolls the preview (or while its own inertia runs) would fight them.
+// The write is skipped unless the source actually moved, because every write
+// stops the preview's inertia (ScrollState's beginMove and haltSnap).
+func (e *mdEditor) splitSync() {
+	if !e.syncScroll || e.mode != modeSplit {
+		return
+	}
+	y := e.code.ScrollY()
+	if e.synced && math.Abs(y-e.lastSourceY) < 0.5 {
+		return
+	}
+	maxY := e.previewScroll.MaxY
+	if maxY <= 0 {
+		// The preview has not been laid out yet: the next frame has its height
+		// and aligns them then.
+		return
+	}
+	e.previewScroll.Y = float32(e.sourceRatio(y) * float64(maxY))
+	e.lastSourceY, e.synced = y, true
+}
+
+// sourceRatio is how far the source is through the part it can scroll: 0 at
+// the top, 1 at the end. LineTop of the line count is the height of every
+// line; ViewportHeight is the part the editor shows. The editor scrolls its
+// last line up to the top (NoScrollPastEnd is off), so the end is a line
+// short of this: the ratio reaches 1 slightly early, which the container
+// clamps.
+func (e *mdEditor) sourceRatio(y float64) float64 {
+	span := e.code.LineTop(e.lineCount()) - e.code.ViewportHeight()
+	if span <= 1 {
+		return 0
+	}
+	return min(1, max(0, y/span))
+}
+
+// lineCount is the number of lines of the source, the one after the last
+// newline included, which LineTop measures as its height.
+func (e *mdEditor) lineCount() int {
+	return strings.Count(e.code.Buffer.String(), "\n") + 1
 }
 
 // previewView 是只读的 Markdown 渲染视图。
@@ -420,6 +498,16 @@ func (e *mdEditor) docStatusBar(c *ui.Context) {
 		}
 		lines := len(strings.Split(e.currentSource(), "\n"))
 		ui.Textf(c, T("%d 行 · %d 字%s · %s"), lines, words, mark, modeLabels()[e.mode]).FontSize(11).TextColor(t.TextMuted).Grow(1)
+		// Only the split view has two panes to sync; the others show nothing
+		// this switch could do.
+		if e.mode == modeSplit && ui.Checkbox(c, &e.syncScroll, T("同步滚动")).Label(T("同步滚动")).Changed() {
+			// Re-align at once when it is turned back on, rather than waiting
+			// for the source to scroll again.
+			e.synced = false
+			if e.onSync != nil {
+				e.onSync(e.syncScroll)
+			}
+		}
 		if controlButton(c, T("复制预览"), T("复制预览文本")).Clicked() {
 			c.Services().WriteClipboard(richtext.ParseMarkdown(e.currentSource()).PlainText())
 			e.status = T("已复制预览文本")
@@ -436,6 +524,9 @@ func (e *mdEditor) docStatusBar(c *ui.Context) {
 func (e *mdEditor) reset() {
 	e.source = mdDemoSource
 	e.code.Buffer.Reset(e.source)
+	// The source may still be scrolled where it was; the next split frame
+	// realigns the preview to it rather than leaving a stale offset.
+	e.synced = false
 	e.status = T("已载入示例文档")
 }
 

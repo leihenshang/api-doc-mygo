@@ -10,6 +10,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// docEditor builds an MD editor wired to the app's preferences: the split
+// sync switch follows settings.json, and toggling it is remembered.
+func (a *app) docEditor(src string) *mdEditor {
+	ed := newMDEditor(src)
+	ed.syncScroll = !a.prefs.NoSyncScroll
+	ed.onSync = func(on bool) {
+		a.prefs.NoSyncScroll = !on
+		a.remember()
+	}
+	return ed
+}
+
 func (a *app) openRequest(r *Request) {
 	if r.ReadOnly {
 		if a.share != nil {
@@ -64,7 +76,7 @@ func (a *app) openDoc(d *mdDoc) {
 		}
 	}
 	a.seq++
-	ed := newMDEditor(d.Content)
+	ed := a.docEditor(d.Content)
 	if col := a.currentCollection(); col != nil {
 		ed.setImageLoader(docImageLoader(col, d.Path))
 	}
