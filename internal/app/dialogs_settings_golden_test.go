@@ -9,14 +9,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 设置页五个分区的像素基线，补足 TestGoldenScreens 里只有一个 "settings"
-// 场景（默认外观页）的盲区：其余四个分区从未被截图锁定，间距/裁剪/边框
-// 退化不会被现有基线发现。
+// 设置页四个分区的像素基线，补足 TestGoldenScreens 里只有一个 "settings"
+// 场景（默认外观页）的盲区：其余三个分区从未被截图锁定，间距/裁剪/边框
+// 退化不会被现有基线发现。MCP 与同步已不在设置窗内：前者在状态栏面板，
+// 后者在集合概览的「同步设置」。
 //
 // 三模式：
-//   SETTINGS_GOLDEN_UPDATE=1 go test . -run TestSettingsSectionGolden
-//       # 生成 20 张基线（5 分区 × 2 尺寸 × 明暗双主题）
-//   SETTINGS_GOLDEN=1 go test . -run TestSettingsSectionGolden
+//   SETTINGS_GOLDEN_UPDATE=1 go test ./internal/app -run TestSettingsSectionGolden
+//       # 生成 16 张基线（4 分区 × 2 尺寸 × 明暗双主题）
+//   SETTINGS_GOLDEN=1 go test ./internal/app -run TestSettingsSectionGolden
 //       # 校验基线（实现落地后、CI 用）
 //   默认跳过，不阻塞日常 go test
 //
@@ -32,8 +33,7 @@ var settingsGoldenSections = []struct {
 	{0, "appearance"},
 	{1, "network"},
 	{2, "local"},
-	{3, "sync"},
-	{4, "about"},
+	{3, "about"},
 }
 
 func TestSettingsSectionGolden(t *testing.T) {
@@ -83,7 +83,7 @@ func TestSettingsSectionGolden(t *testing.T) {
 					}
 					want, err := readPNG(path)
 					if err != nil {
-						t.Fatalf("baseline missing (%v); run SETTINGS_GOLDEN_UPDATE=1 go test . -run TestSettingsSectionGolden first", err)
+						t.Fatalf("baseline missing (%v); run SETTINGS_GOLDEN_UPDATE=1 go test ./internal/app -run TestSettingsSectionGolden first", err)
 					}
 					if err := comparePNG(want, img, goldenTolerance); err != nil {
 						t.Errorf("%s: %v", name, err)

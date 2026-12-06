@@ -40,9 +40,6 @@ var settingsSpecFields = map[string][]string{
 		"自动保存", "自动保存间隔", "默认集合根", "集合排序模式",
 		"启动 Mock", "Mock 地址", "快捷键",
 	},
-	"同步": {
-		"更新/同步仓库", "上次集合", "活动集合序号", "最近集合",
-	},
 	"关于": {
 		"api-doc-mygo", "轻量的 API 文档与请求测试桌面客户端",
 		"github.com/owner/api-doc-go", "THIRD_PARTY_NOTICES.md",
@@ -60,9 +57,10 @@ var settingsSpecForbidden = []string{
 	"settings.json（0600，原子写）",
 }
 
-// settingsSpecSections 是左侧导航的五个分区。MCP 从设置窗移出，改用状态栏的
-// MCP 面板（那里的改动即时生效，与这个窗的「保存」语义冲突）。
-var settingsSpecSections = []string{"外观", "网络", "本地", "同步", "关于"}
+// settingsSpecSections 是左侧导航的四个分区。MCP 从设置窗移出，改用状态栏的
+// MCP 面板（那里的改动即时生效，与这个窗的「保存」语义冲突）；同步也没有全局页，
+// 它属于每个集合（底栏总览 + 集合概览的「同步设置」）。设计稿里那两页是旧版。
+var settingsSpecSections = []string{"外观", "网络", "本地", "关于"}
 
 // collectSettingsSpecDiffs 在已打开的设置页上逐分区校验字段契约，返回所有差距。
 // 抽成函数供 TestSettingsSpec 与一键验收 TestSettingsAcceptance 复用，避免两处
@@ -70,7 +68,7 @@ var settingsSpecSections = []string{"外观", "网络", "本地", "同步", "关
 func collectSettingsSpecDiffs(tt *ui.Tester) []string {
 	var diffs []string
 
-	// 1) 五个分区导航必须齐全
+	// 1) 四个分区导航必须齐全
 	for _, section := range settingsSpecSections {
 		if _, ok := tt.Find("设置分区：" + section); !ok {
 			diffs = append(diffs, fmt.Sprintf("[导航] 缺少分区 %q", section))

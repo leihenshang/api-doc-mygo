@@ -2,14 +2,14 @@
 package i18n
 
 var enText = map[string]string{
-	"同步已暂停": "Sync paused",
-	"关闭同步总览":                   "Close sync overview",
-	"内置示例，无目录":                 "Built-in demo, no directory",
+	"同步已暂停":    "Sync paused",
+	"关闭同步总览":   "Close sync overview",
+	"内置示例，无目录": "Built-in demo, no directory",
 	"参与同步 %d 个集合 · 其中已绑定 %d 个": "%d collections in sync · %d bound",
-	"同步启用 ":                    "Sync enabled ",
-	"同步总览":                     "Sync overview",
-	"未绑定":                      "Not bound",
-	"还没同步过":                    "never synced",
+	"同步启用 ": "Sync enabled ",
+	"同步总览":  "Sync overview",
+	"未绑定":   "Not bound",
+	"还没同步过": "never synced",
 	"这个集合的同步已暂停（在底栏「同步」总览里重新开启后才能执行）。":          "Sync is paused for this collection; re-enable it in the Sync overview to run again.",
 	"这里只管每个集合是否参与同步；服务器、项目、模式与令牌在集合概览的「同步设置」里。": "This only controls which collections take part in sync; server, project, mode and token are in the collection's Sync settings.",
 	"MD 编辑器 · 可行性实验": "MD editor · feasibility study",

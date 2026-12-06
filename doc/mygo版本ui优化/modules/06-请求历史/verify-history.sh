@@ -3,7 +3,7 @@
 # 用法：bash verify-history.sh
 set -euo pipefail
 
-. ~/.vfox-env.sh
+if [ -f "$HOME/.vfox-env.sh" ]; then . "$HOME/.vfox-env.sh"; fi
 export TMPDIR=/home/zq-deepin/.cache/pwtmp
 export GOTMPDIR="$TMPDIR"
 mkdir -p "$TMPDIR"

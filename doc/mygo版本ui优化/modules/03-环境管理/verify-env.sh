@@ -4,7 +4,7 @@
 set -euo pipefail
 
 # Go 由 vfox 管理，非交互 shell 需显式加载；/tmp 仅 10MB tmpfs，必须重定向。
-. ~/.vfox-env.sh
+if [ -f "$HOME/.vfox-env.sh" ]; then . "$HOME/.vfox-env.sh"; fi
 export TMPDIR=/home/zq-deepin/.cache/pwtmp
 export GOTMPDIR="$TMPDIR"
 mkdir -p "$TMPDIR"
@@ -22,16 +22,16 @@ echo "== [2/6] 基础测试（不回归） =="
 GOWORK=off go test -short ./... -count=1
 
 echo "== [3/6] P0 语义契约（两栏结构 / 表头文案 / 底栏按钮） =="
-GOWORK=off ENVUI_SPEC_ENFORCE=1 go test . -run '^TestEnvSpec$' -count=1
+GOWORK=off ENVUI_SPEC_ENFORCE=1 go test ./internal/app -run '^TestEnvSpec$' -count=1
 
 echo "== [4/6] P1 几何契约（内容宽 / 左栏 / 行高 / 不溢出） =="
-GOWORK=off ENVUI_GEOM_ENFORCE=1 go test . -run '^TestEnvGeometry$' -count=1
+GOWORK=off ENVUI_GEOM_ENFORCE=1 go test ./internal/app -run '^TestEnvGeometry$' -count=1
 
 echo "== [5/6] P2 视觉契约（选中项淡蓝底 / 表头浅灰底） =="
-GOWORK=off ENVUI_VISUAL_ENFORCE=1 go test . -run '^TestEnvVisual$' -count=1
+GOWORK=off ENVUI_VISUAL_ENFORCE=1 go test ./internal/app -run '^TestEnvVisual$' -count=1
 
 echo "== [6/6] 控件高度一致性（输入框/下拉/按钮同高 + 文字居中） =="
-GOWORK=off CTRLUI_GEOM_ENFORCE=1 go test . -run '^TestControlHeights$' -count=1
+GOWORK=off CTRLUI_GEOM_ENFORCE=1 go test ./internal/app -run '^TestControlHeights$' -count=1
 
 echo "== 全部通过 =="
 echo "提示：三层断言只覆盖结构与容器，改完务必导出 1180×800 与 1440×900 截图人工确认。"

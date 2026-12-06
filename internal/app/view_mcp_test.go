@@ -42,7 +42,7 @@ func TestMCPPanelRendersAndCloses(t *testing.T) {
 	}
 }
 
-func TestMCPServerStartsWith39Tools(t *testing.T) {
+func TestMCPServerStartsWith40Tools(t *testing.T) {
 	a := testApp()
 	a.prefs.MCPAddr = "127.0.0.1:0"
 	a.prefs.MCPConsentDisabled = true

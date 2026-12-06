@@ -24,7 +24,7 @@
 | B12 | 状态栏 | 已完成 | `[已有]` `statusBar` + 占位面板 | P1 / J/Q | 历史/Cookie/回收站/MCP/同步/设置入口；未接入项明确说明依赖 | 每个入口可打开；状态实时 | `TestStatusBarEntriesAndPlaceholders`；占位说明 J/P 系列 |
 | B13 | 无集合欢迎页 | 已完成 | `[已有]` `view_welcome.go` | P1 / B03 | 打开目录/使用示例/新建请求 | 无集合不闪退；可新建 | `TestWelcomeWithoutCollections` |
 | B14 | Modal 外壳 | 已完成 | `[已有]` `appModal` | P0 / — | 统一宽度/最大高度；保留 `ui.Modal` 焦点与 Esc | 800×520 下 footer 不被遮；Esc 关闭 | `TestModalFooterAndEscapeAtSmallWindow` |
-| B15 | 设置弹窗结构 | 已完成 | `[已有]` 左导航五分区 | P1 / Q01 | 左侧分区 + 右侧滚动表单；保存写 settings | 分区可切；修改持久化 | `TestSettingsSectionsSwitch` |
+| B15 | 设置弹窗结构 | 已完成 | `[已有]` 左导航四分区（MCP 独立面板、同步属于集合） | P1 / Q01 | 左侧分区 + 右侧滚动表单；保存写 settings | 分区可切；修改持久化 | `TestSettingsSectionsSwitch`；`TestSettingsSectionsWithoutSyncPage` |
 | B16 | 缩放/主题 | 已完成 | `[已有]` zoom/theme | P1 / A03 | 保留 90–200；补 80/125；明暗令牌全套 | 80/100/125 下无溢出；明暗截图 | `TestToggleThemeState`/`TestSettingsZoomOption`/`TestSettingsThemeAndTitlebarMode`；`testdata/golden/*` 32 张明暗截图 |
 | B17 | 设计令牌/尺寸常量 | 已完成 | `[已有]` `ui_metrics.go` | P0 / — | 260/44/38/30/28/圆角常量 | 改一处全站生效；不再散写魔法数 | `ui_metrics.go` |
 | B18 | 空/加载/错误态 | 已完成 | `[已有]` `ui_states.go` | P1 / B17 | 统一空/加载/错误助手 | 无内容不空白；错误可复制 | `TestEmptyWorkspaceState` |

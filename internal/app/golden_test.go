@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -163,7 +165,22 @@ func goldenCases() []goldenCase {
 			a.openMockSettings(a.collections[0])
 		}},
 		// Cookie Jar, the surface the response tab now shares its table with.
-		{name: "cookiejar", setup: func(a *app) { a.cookieOpen = true }},
+		// Seed a fixed jar: the app otherwise loads the developer's real
+		// cookies.json, so this baseline changed with whoever ran the test.
+		{name: "cookiejar", setup: func(a *app) {
+			a.cookieOpen = true
+			jar := newCookieJar(false)
+			u, err := url.Parse("http://127.0.0.1/")
+			if err != nil {
+				panic(err)
+			}
+			jar.SetCookies(u, []*http.Cookie{
+				{Name: "csrf_token", Value: "9c1f4a7e2b8d", Path: "/api"},
+				{Name: "session", Value: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI3In0.demo", Path: "/"},
+				{Name: "sid", Value: "abc", Path: "/"},
+			})
+			a.cookies = jar
+		}},
 	}
 }
 

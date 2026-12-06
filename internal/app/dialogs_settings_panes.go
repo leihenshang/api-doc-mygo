@@ -1,6 +1,7 @@
 package app
 
-// 设置弹窗的五个分区：外观、网络、本地、同步、关于。MCP 有自己的面板（状态栏 MCP 入口）。
+// 设置弹窗的四个分区：外观、网络、本地、关于。MCP 有自己的面板（状态栏 MCP 入口），
+// 同步属于每个集合（底栏总览 + 集合概览的「同步设置」），都不在这个窗里。
 
 import (
 	"github.com/egoist/mygo/ui"
@@ -14,7 +15,7 @@ import (
 // parent and a tall dialog simply grows past the window, drawing its footer
 // over the status bar. A concrete max height also makes the body's scroll area
 // shrinkable, which is what keeps the buttons on screen.
-// settingsSectionLabels are the six areas, in the order a.settingsSection
+// settingsSectionLabels are the four areas, in the order a.settingsSection
 // indexes them.
 // iconGitHub is the mark in front of the repository row on the about page.
 // mygo has no ui.SVG constructor: an icon is a parsed *ui.SVG drawn by ui.Icon,
