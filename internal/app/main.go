@@ -66,7 +66,9 @@ func Main() {
 	channel.Detect(os.Args[0])
 	appBrand = channel.Brand()
 	if v := strings.TrimSpace(mygo.App.Version()); v != "" {
-		appVersion = "v" + strings.TrimPrefix(v, "v")
+		appVersion = channel.Version(v)
+	} else {
+		appVersion = channel.Version(appVersion)
 	}
 	if !validPanel(*panelFlag) {
 		log.Fatalf("未知面板 %q（支持 mcp）", *panelFlag)

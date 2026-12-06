@@ -310,6 +310,8 @@ bash scripts/build-windows.sh --arch arm64
     各有配置目录、默认 Mock（2027/2028）和 MCP（3010/3011）端口；窗口状态键、Cookie、会话、历史、
     草稿、MCP 配置和托盘 ID 也按通道分开。**不要再写死 `api-doc-mygo` 配置路径或 2027/3010 端口**，
     否则两版同机运行会互相读写配置或抢监听。新装默认 `MockEnabled=false`、`MCPEnabled=false`。
+    通道识别还包括 `MYGO_ENV=development`（`mygo dev` 自动设置）；开发版版本号统一由
+    `channel.Version` 追加 `-dev`，品牌名保持 `api-doc-mygo`，不要另写一套。
 
 ## 集合目录格式（外部契约，改动要同步文档）
 

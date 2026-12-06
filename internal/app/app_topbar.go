@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"api-doc-mygo/internal/channel"
+
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -70,6 +72,10 @@ func (a *app) brandBlock(c *ui.Context) {
 			ui.Row(c).Padding(1, 5).Radius(4).Background(t.Surface).Shrink(0).Children(func() {
 				ui.Text(c, appVersion).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
 			})
+		} else if channel.IsDev() {
+			// The default 190 tree leaves no room for the chip, but a dev run
+			// must still show which channel it is.
+			ui.Text(c, appVersion).FontSize(10).TextColor(t.Accent).SingleLine().Shrink(0)
 		}
 		ui.Spacer(c).Grow(1)
 	})

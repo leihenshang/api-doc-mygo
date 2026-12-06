@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"api-doc-mygo/internal/channel"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestDevChannelUsesSeparatePathsAndPorts(t *testing.T) {
@@ -33,5 +35,23 @@ func TestDevChannelUsesSeparatePathsAndPorts(t *testing.T) {
 	}
 	if got := a.mcpClientConfig(); !strings.Contains(got, `"api-doc-mygo-dev"`) {
 		t.Errorf("mcp client config = %s", got)
+	}
+}
+
+func TestDevVersionShownInBrand(t *testing.T) {
+	t.Setenv("MYGO_ENV", "development")
+	channel.Detect("api-doc-mygo")
+	defer channel.Detect("api-doc-mygo")
+	oldVersion := appVersion
+	appVersion = channel.Version("0.1.1")
+	defer func() { appVersion = oldVersion }()
+	a := testApp()
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	if !tt.HasText("v0.1.1-dev") {
+		t.Fatalf("dev version missing from brand: %q", tt.Texts())
+	}
+	if !tt.HasText("api-doc-mygo") {
+		t.Fatal("brand name missing")
 	}
 }
