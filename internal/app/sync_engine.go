@@ -1,6 +1,7 @@
 package app
 
 import (
+	"api-doc-mygo/internal/channel"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -103,7 +104,7 @@ func (a *app) deviceName() string {
 	if host, err := osHostname(); err == nil && host != "" {
 		return host
 	}
-	return "api-doc-mygo"
+	return channel.Brand()
 }
 
 // runSync performs one pull and/or push. It is the single entry point used by

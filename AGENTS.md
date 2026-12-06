@@ -306,6 +306,11 @@ bash scripts/build-windows.sh --arch arm64
     **不要再写死 `appSidebarWidth` 布局、另画竖线，或把工具塞进集合树**；工具列表必须
     `Justify(ui.Start)` 左对齐，图标 16/14、活动按钮 32×30。
 
+39. **本地数据目录与端口走 `internal/channel`**：正式版 `api-doc-mygo`、开发版 `api-doc-mygo-dev`
+    各有配置目录、默认 Mock（2027/2028）和 MCP（3010/3011）端口；窗口状态键、Cookie、会话、历史、
+    草稿、MCP 配置和托盘 ID 也按通道分开。**不要再写死 `api-doc-mygo` 配置路径或 2027/3010 端口**，
+    否则两版同机运行会互相读写配置或抢监听。新装默认 `MockEnabled=false`、`MCPEnabled=false`。
+
 ## 集合目录格式（外部契约，改动要同步文档）
 
 ```text

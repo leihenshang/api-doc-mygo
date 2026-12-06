@@ -1,6 +1,7 @@
 package app
 
 import (
+	"api-doc-mygo/internal/settings"
 	"bufio"
 	"context"
 	"net/http"
@@ -52,5 +53,19 @@ func TestMockWebSocket(t *testing.T) {
 	}
 	if got != "echo: hello" {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestAutoStartMockDefaultsOff(t *testing.T) {
+	if autoStartMock(false, settings.Default()) {
+		t.Error("fresh install should not auto-start Mock")
+	}
+	on := settings.Default()
+	on.MockEnabled = true
+	if !autoStartMock(false, on) {
+		t.Error("enabled Mock should start on launch")
+	}
+	if autoStartMock(true, on) {
+		t.Error("-no-mock must win")
 	}
 }

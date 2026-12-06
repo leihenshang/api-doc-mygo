@@ -4,6 +4,7 @@ package app
 // 同步属于每个集合（底栏总览 + 集合概览的「同步设置」），都不在这个窗里。
 
 import (
+	"api-doc-mygo/internal/channel"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -228,7 +229,7 @@ func (a *app) settingsLocal(c *ui.Context) {
 				})
 			}, func() {
 				settingsField(c, T("Mock 地址"), func() {
-					singleLineInput(c, &a.prefs.MockAddr).Placeholder("127.0.0.1:2027").Background(t.Background).FillWidth().Label(T("Mock 地址"))
+					singleLineInput(c, &a.prefs.MockAddr).Placeholder(channel.DefaultMockAddr()).Background(t.Background).FillWidth().Label(T("Mock 地址"))
 				})
 			})
 			ui.Row(c).Gap(8).Children(func() {
@@ -268,7 +269,7 @@ func (a *app) settingsAbout(c *ui.Context) {
 				ui.Text(c, "AD").FontSize(14).Bold().TextColor(t.AccentText)
 			})
 			ui.Column(c).Gap(2).Children(func() {
-				ui.Text(c, "api-doc-mygo "+appVersion).FontSize(15).Bold()
+				ui.Text(c, appBrand+" "+appVersion).FontSize(15).Bold()
 				ui.Text(c, T("轻量的 API 文档与请求测试桌面客户端。")).FontSize(11).TextColor(t.TextMuted)
 			})
 		})
@@ -284,7 +285,7 @@ func (a *app) settingsAbout(c *ui.Context) {
 				ui.Text(c, T("THIRD_PARTY_NOTICES.md（第三方依赖、资源与发布许可）")).FontSize(11).Selectable()
 			})
 			settingsInfoRow(c, T("配置"), func() {
-				ui.Text(c, "~/.config/api-doc-mygo/settings.json").FontSize(11).TextColor(t.TextMuted).Selectable()
+				ui.Text(c, "~/.config/"+channel.AppDir()+"/settings.json").FontSize(11).TextColor(t.TextMuted).Selectable()
 			})
 			ui.Row(c).Gap(8).Children(func() {
 				if controlButton(c, T("检查更新"), T("检查更新")).Clicked() {

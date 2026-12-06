@@ -1,6 +1,7 @@
 package app
 
 import (
+	"api-doc-mygo/internal/channel"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -20,7 +21,7 @@ func draftDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "api-doc-mygo", "drafts"), nil
+	return filepath.Join(dir, channel.AppDir(), "drafts"), nil
 }
 
 func draftPath(c *collection, id string) (string, error) {

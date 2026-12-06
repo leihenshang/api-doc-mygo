@@ -90,9 +90,9 @@ func (a *app) toggleTray() {
 		return
 	}
 	tray, err := mygo.NewTray(mygo.TrayOptions{
-		ID:      "api-doc-mygo",
+		ID:      appBrand,
 		Icon:    icon,
-		ToolTip: "api-doc-mygo",
+		ToolTip: appBrand,
 		Menu: mygo.NewMenu([]*mygo.MenuItem{
 			{Label: "显示主窗口", Click: func(*mygo.MenuItem, *mygo.Window) { a.win.Show() }},
 			{Label: "启动 / 停止 Mock", Click: func(*mygo.MenuItem, *mygo.Window) { a.toggleMock() }},

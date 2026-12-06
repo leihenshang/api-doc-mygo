@@ -8,6 +8,7 @@
 package app
 
 import (
+	"api-doc-mygo/internal/channel"
 	"log"
 	"strings"
 	"unicode"
@@ -457,7 +458,7 @@ func runMDEditor(mode int) {
 			Height:    820,
 			MinWidth:  820,
 			MinHeight: 560,
-			StateKey:  "api-doc-mygo-mdeditor",
+			StateKey:  channel.AppDir() + "-mdeditor",
 			Content:   ui.View(e.view),
 		})
 	})

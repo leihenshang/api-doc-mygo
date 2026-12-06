@@ -1,6 +1,7 @@
 package Send
 
 import (
+	"api-doc-mygo/internal/channel"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -27,7 +28,7 @@ func CookiesPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "api-doc-mygo", "cookies.json"), nil
+	return filepath.Join(dir, channel.AppDir(), "cookies.json"), nil
 }
 
 func NewCookieJar(persist bool) *CookieJar {

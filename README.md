@@ -53,7 +53,8 @@
 - **设置与桌面**：外观 / 网络 / 本地 / 关于四个分区（MCP 独立面板）；中英双语；
   80%–200% 缩放；托盘、无边框标题栏、单实例、快捷键、命令面板。
 - **集合记忆与开箱即用**：上次集合目录、活动根、环境与缩放写入配置目录，下次启动恢复；
-  无参数启动时首次使用内置示例，并自动起本地 Mock；目录失效会跳过，全部不可用才回退示例。
+  无参数启动时首次使用内置示例；Mock/MCP 默认关闭，需在 Mock 总览或设置里手动开启。
+目录失效会跳过，全部不可用才回退示例。
 - **工程**：`scripts/check.sh` 串起 gofmt/build/vet/test/race/static/e2e；
   Linux（tar.gz/deb/rpm/PKGBUILD）与 Windows（amd64/arm64 + NSIS）打包。
 
@@ -130,13 +131,22 @@ GOWORK=off go tool mygo dev .
 GOWORK=off go tool mygo build .
 ```
 
+正式版与开发版共存（独立包名、配置目录、端口）：
+
+```bash
+bash scripts/build-linux.sh          # 正式版 deb
+bash scripts/build-linux.sh --dev    # 开发版 deb，可同时安装
+```
+
+完整说明见 [`doc/发布与开发版共存.md`](doc/发布与开发版共存.md)。
+
 ### 命令行参数
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
 | `-collection` | 空 | 集合目录，多个用逗号分隔；留空使用内置示例集合 |
 | `-env` | 空 | 启动时选中的环境名（集合里存在该环境才生效） |
-| `-no-mock` | `false` | 不自动启动 Mock 服务 |
+| `-no-mock` | `false` | 强制不自动启动 Mock（即使设置里已开启） |
 | `-no-watch` | `false` | 不监听集合目录的外部改动 |
 | `-md-editor` | `false` | 打开 MD 编辑器独立实验窗口（不加载集合） |
 | `-md-mode` | `split` | 实验窗口初始模式：`source` / `preview` / `split`（预览含 Mermaid 图表） |
@@ -149,7 +159,8 @@ GOWORK=off go tool mygo build .
 
 ### 内置 Mock
 
-内置示例集合默认监听 `127.0.0.1:2027`，可用底栏「Mock」总览或 `-no-mock` 控制；
+内置示例集合默认监听 `127.0.0.1:2027`，**新装默认不启动**；用底栏「Mock」总览或设置里的开关启动，
+`-no-mock` 可强制不自动启动；
 其他集合各自在概览「Mock 设置」里启停，并可编辑路由与请求级桩规则。
 
 | 路由 | 说明 |

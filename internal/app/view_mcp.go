@@ -1,6 +1,7 @@
 package app
 
 import (
+	"api-doc-mygo/internal/channel"
 	"fmt"
 	"strings"
 	"time"
@@ -242,7 +243,7 @@ func (a *app) mcpServiceGroup(c *ui.Context) {
 		// Committed on Enter or on leaving the field, not per keystroke: the
 		// listener is rebuilt from this value, and restarting it on every typed
 		// character would drop the port mid-address.
-		if singleLineInput(c, &a.prefs.MCPAddr).Placeholder("127.0.0.1:3010").
+		if singleLineInput(c, &a.prefs.MCPAddr).Placeholder(channel.DefaultMCPAddr()).
 			Font("monospace").FontSize(12).Grow(1).MinWidth(0).Label(T("MCP 地址")).
 			Tooltip("host:port").Changed() {
 			a.mcpApply()

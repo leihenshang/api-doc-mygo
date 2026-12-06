@@ -1,6 +1,7 @@
 package app
 
 import (
+	"api-doc-mygo/internal/channel"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -20,7 +21,7 @@ import (
 func demoCollection() *collection {
 	c := &collection{Name: T("示例集合"), Dir: "", Envs: map[string]*environment{}}
 	dev := &environment{Name: "dev", Vars: []KV{
-		{Name: "host", Value: "http://127.0.0.1:2027", Enabled: true},
+		{Name: "host", Value: "http://" + channel.DefaultMockAddr(), Enabled: true},
 		{Name: "token", Value: "demo-token", Enabled: true},
 	}}
 	c.Envs["dev"] = dev
@@ -29,7 +30,7 @@ func demoCollection() *collection {
 	c.Requests = []*Request{{
 		ID: "临时请求.yml", Name: "临时请求", Method: "GET", URL: "{{host}}/echo",
 		Params:   []KV{{Name: "source", Value: "mygo", Enabled: true}, {Enabled: true}},
-		Headers:  []KV{{Name: "X-Client", Value: "api-doc-mygo", Enabled: true}, {Enabled: true}},
+		Headers:  []KV{{Name: "X-Client", Value: channel.Brand(), Enabled: true}, {Enabled: true}},
 		BodyType: "none", AuthType: "none", Vars: []KV{{Enabled: true}}, TimeoutSec: 20,
 	}}
 
