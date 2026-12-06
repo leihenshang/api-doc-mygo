@@ -1047,6 +1047,7 @@ var enText = map[string]string{
 	"没有勾选任何请求或文档":          "No requests or documents are selected",
 	"没有匹配项":                "No matches",
 	"没有可保存的内容":             "Nothing to save",
+	"调整集合侧栏宽度":             "Resize the collection sidebar",
 	"一个集合只能绑定一个项目，请先解绑再换绑": "A collection can bind only one project; unbind it before switching",
 	"没有可保存的冲突副本":           "There is no conflict copy to save",
 	"没有可保存的响应":             "No response to save",

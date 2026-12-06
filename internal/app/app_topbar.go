@@ -50,7 +50,11 @@ func (a *app) toolbar(c *ui.Context) {
 // It was 20, which out-weighed every chip and field next to it.
 func (a *app) brandBlock(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Width(252).PaddingStart(13).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+	brandWidth := a.sidebarWidth - 8
+	if brandWidth < 120 {
+		brandWidth = 120
+	}
+	ui.Row(c).Width(brandWidth).PaddingStart(13).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 		if appIcon != nil {
 			ui.Image(c, appIcon).Size(20, 20).Shrink(0)
 		} else {

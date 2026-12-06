@@ -194,6 +194,8 @@ type app struct {
 
 	urlHighlight  bool             // experimental: inline {{var}} highlighting in the URL field
 	themeSource   mygo.ThemeSource // appearance override used by the toolbar toggle
+	sidebarWidth  float32          // collection tree width, draggable via the splitter
+	sidebarSaveAt time.Time        // debounce for persisting sidebarWidth
 	panePercent   float32          // request pane width, draggable via the splitter
 	paneVertical  float32          // request pane height in vertical split
 	splitVertical bool             // request above response instead of side by side
@@ -233,6 +235,7 @@ func newApp(collections []*collection) *app {
 		docSplits:      map[string]float32{},
 		urlHighlight:   true,
 		themeSource:    mygo.Theme.Source(),
+		sidebarWidth:   appSidebarWidth,
 		panePercent:    54,
 		paneVertical:   50,
 		zoom:           1.1, // a little larger than 100% on a default 1120px window
@@ -331,7 +334,6 @@ func (a *app) view(c *ui.Context) {
 	// times larger, so text and icons stay sharp instead of being upscaled.
 	c.SetZoom(a.zoom)
 	applyUIFont(c)
-	t := c.Theme()
 	a.trackUndo(a.activeRequestTab())
 	// Send is Ctrl/Cmd+Enter, as in the desktop client.
 	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyEnter) {
@@ -366,16 +368,26 @@ func (a *app) view(c *ui.Context) {
 	}
 	ui.Column(c).Fill().Children(func() {
 		a.toolbar(c)
-		ui.Row(c).Fill().MinHeight(0).Children(func() {
-			a.tree(c).Width(appSidebarWidth).MaxWidth(appSidebarWidth).MinWidth(appSidebarMin).Shrink(0).HeightPercent(100)
-			ui.Box(c).Width(1).HeightPercent(100).Background(t.Border)
-			// Fill the row's height: without this the row centers its children
-			// vertically, leaving a large blank band above the tab bar.
-			ui.Column(c).Grow(1).MinWidth(0).HeightPercent(100).Children(func() {
+		split := ui.Split(c, &a.sidebarWidth, func() {
+			a.tree(c).Fill().MinWidth(0).HeightPercent(100)
+		}, func() {
+			// Fill the pane's height: without this the column centers its
+			// children vertically, leaving a blank band above the tab bar.
+			ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Children(func() {
 				a.tabBar(c)
 				a.workspace(c)
 			})
-		})
+		}).Fill().MinHeight(0).SplitLimits(ui.SplitLimits{
+			FirstMin: appSidebarMin, FirstMax: appSidebarMax, SecondMin: 360,
+		}).SplitReset(appSidebarWidth).Label(T("调整集合侧栏宽度"))
+		if split.Changed() {
+			a.prefs.SidebarWidth = a.sidebarWidth
+			a.sidebarSaveAt = time.Now().Add(600 * time.Millisecond)
+		}
+		if !a.sidebarSaveAt.IsZero() && time.Now().After(a.sidebarSaveAt) {
+			a.sidebarSaveAt = time.Time{}
+			a.saveSettings()
+		}
 		a.statusBar(c)
 	})
 	a.dialogs(c)
@@ -481,6 +493,12 @@ func (a *app) workspace(c *ui.Context) {
 // applySplitSettings applies the persisted left/right preference to the
 // global default and every open request tab.
 func (a *app) applySplitSettings() {
+	w := a.prefs.SidebarWidth
+	if w < appSidebarMin || w > appSidebarMax {
+		w = appSidebarWidth
+	}
+	a.sidebarWidth = w
+	a.prefs.SidebarWidth = w
 	a.splitVertical = !a.prefs.SplitSideBySide
 	for _, tb := range a.tabs {
 		if tb != nil {

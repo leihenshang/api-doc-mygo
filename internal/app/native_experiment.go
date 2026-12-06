@@ -133,6 +133,8 @@ func (a *app) handleWindowClose(e *mygo.CloseEvent) {
 
 func (a *app) shutdown() {
 	a.stopFileWatch()
+	a.prefs.SidebarWidth = a.sidebarWidth
+	a.saveSettings()
 	if a.tray != nil {
 		a.tray.Destroy()
 		a.tray = nil
