@@ -1,6 +1,9 @@
 package app
 
 import (
+	"image"
+	"image/color"
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -48,6 +51,19 @@ func TestTabUnderlineAndDirtyMarkerGeometry(t *testing.T) {
 		t.Errorf("dirty dot at %.1f is not before the close button at %.1f", dot.X, closeRect.X)
 	}
 
+	// Rectangles centre on the line box; the glyphs inside them do not. Check
+	// the ink itself so a dot/close that sits low against CJK text fails.
+	img := tt.Image()
+	titleY, titleN := inkCenterY(img, int(body.X)+30, int(body.Y), int(dot.X)-2, int(body.Y+body.H), grayInk)
+	dotY, dotN := inkCenterY(img, int(dot.X), int(dot.Y), int(dot.X+dot.W)+1, int(dot.Y+dot.H)+1, blueInk)
+	closeY, closeN := inkCenterY(img, int(closeRect.X), int(closeRect.Y), int(closeRect.X+closeRect.W), int(maxf(closeRect.Y+closeRect.H, body.Y+body.H)), grayInk)
+	if titleN < 5 || dotN < 3 || closeN < 3 {
+		t.Fatalf("ink samples title/dot/close = %d/%d/%d", titleN, dotN, closeN)
+	}
+	if math.Abs(titleY-dotY) > 1.2 || math.Abs(titleY-closeY) > 1.2 {
+		t.Errorf("ink centres title/dot/close = %.1f/%.1f/%.1f", titleY, dotY, closeY)
+	}
+
 	if err := tt.Click("标签：概览"); err != nil {
 		t.Fatalf("select overview: %v", err)
 	}
@@ -58,4 +74,46 @@ func TestTabUnderlineAndDirtyMarkerGeometry(t *testing.T) {
 	if _, ok := tt.Find("选中标签下划线"); ok {
 		t.Error("tab underline survived when the overview is selected")
 	}
+}
+
+func maxf(a, b float32) float32 {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func grayInk(c color.Color) bool {
+	r, g, b, _ := c.RGBA()
+	r, g, b = r>>8, g>>8, b>>8
+	return r < 185 && absDiff(r, g) < 14 && absDiff(g, b) < 14
+}
+
+func blueInk(c color.Color) bool {
+	r, g, b, _ := c.RGBA()
+	r, g, b = r>>8, g>>8, b>>8
+	return b > r+25 && b > g+15
+}
+
+func absDiff(a, b uint32) uint32 {
+	if a > b {
+		return a - b
+	}
+	return b - a
+}
+
+func inkCenterY(img image.Image, x0, y0, x1, y1 int, keep func(color.Color) bool) (float64, int) {
+	sum, n := 0, 0
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			if keep(img.At(x, y)) {
+				sum += y
+				n++
+			}
+		}
+	}
+	if n == 0 {
+		return 0, 0
+	}
+	return float64(sum) / float64(n), n
 }
