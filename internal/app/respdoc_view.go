@@ -3,44 +3,12 @@ package app
 import (
 	"fmt"
 	"strings"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // maxSampleBytes caps the body stored as the response sample: a sample is
 // documentation, not a backup, and a 10 MB body would bloat the request file
 // and every sync payload built from it.
 const maxSampleBytes = 64 << 10
-
-// responseSampleView shows the documented sample when there is no live
-// response yet, so opening a collected request shows what it returns.
-func (a *app) responseSampleView(c *ui.Context, tab *tab) {
-	t := c.Theme()
-	doc := tab.Req.RespDoc
-	ui.Row(c).Gap(8).AlignItems(ui.Center).PaddingY(2).Children(func() {
-		ui.Badge(c, T("样例")).TextColor(t.Accent)
-		meta := respTypeName(doc.ContentType) + " · " + formatBytes(len(doc.Sample))
-		if doc.Status != 0 {
-			meta += fmt.Sprintf(T(" · 记录状态 %d"), doc.Status)
-		}
-		ui.Text(c, meta).FontSize(11).TextColor(t.TextMuted).Grow(1).MinWidth(0)
-		if controlButton(c, T("清除样例"), T("清除响应样例")).Shrink(0).Clicked() {
-			doc.Sample = ""
-			doc.Status = 0
-			doc.Headers = nil
-			tab.Dirty = true
-			a.setStatus(T("已清除响应样例，保存请求后生效"), false)
-		}
-	})
-	ui.Text(c, T("这是随请求保存的响应样例（未发送）。点「发送」获取实时响应。")).FontSize(11).TextColor(t.TextMuted)
-	ui.Scroll(c).Grow(1).Fill().Background(t.Surface).Radius(8).Padding(10).Children(func() {
-		body := doc.Sample
-		if len(body) > maxSampleBytes {
-			body = body[:maxSampleBytes] + "\n…（样例已截断）"
-		}
-		ui.Text(c, body).Font("monospace").FontSize(11.5).Selectable()
-	})
-}
 
 // saveResponseSample stores the last response as the request's sample, keeping
 // the response type consistent with the bytes actually received.
@@ -80,8 +48,7 @@ func (a *app) saveResponseSample(tab *tab) {
 	a.setStatus(msg, false)
 }
 
-// respDocSummary is the one-line description used by the overview and the
-// request settings panel.
+// respDocSummary is the one-line description used by the collection overview.
 func respDocSummary(doc *respDoc) string {
 	if doc == nil {
 		return ""
