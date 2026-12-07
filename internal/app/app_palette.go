@@ -86,6 +86,7 @@ func (a *app) paletteCommands() []command {
 	}
 	commands := []command{
 		{T("新建请求"), T("临时请求，保存时另存为"), "", a.newScratch},
+		{T("新建 gRPC 请求"), T("临时 gRPC 请求，保存时另存为"), "", func() { a.newScratchKind("grpc") }},
 		{T("新建文档"), T("docs/ 或当前分组"), "", func() {
 			a.newDocOpen = true
 			a.newDocName = ""

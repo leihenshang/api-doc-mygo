@@ -17,6 +17,9 @@ func TestTabBarAddAndCloseLeft(t *testing.T) {
 	if err := tt.Click("新建请求"); err != nil {
 		t.Fatalf("click tab plus: %v", err)
 	}
+	if err := tt.ChooseMenuItem("新建请求"); err != nil {
+		t.Fatalf("choose new HTTP request: %v", err)
+	}
 	if len(a.tabs) != 2 || a.active != 1 {
 		t.Fatalf("tabs after +: len=%d active=%d", len(a.tabs), a.active)
 	}
@@ -176,5 +179,40 @@ func TestOpenRequestDoesNotWritePathToStatus(t *testing.T) {
 	tt.Frame()
 	if tt.HasText("已打开 用户中心/用户列表") {
 		t.Error("status bar still shows the request path")
+	}
+}
+
+// The tab + menu exposes gRPC beside HTTP; the created tab opens the gRPC
+// editor rather than the URL/HTTP form.
+func TestTabAddCreatesGRPCRequest(t *testing.T) {
+	a := testApp()
+	tt := ui.NewTester(a.view, 1120, 760)
+	if err := tt.Click("新建请求"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("新建 gRPC 请求"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tb := a.activeTab()
+	if tb == nil || tb.Req == nil || tb.Req.Kind != "grpc" || tb.Req.GRPC == nil {
+		t.Fatalf("gRPC tab = %+v", tb)
+	}
+	if !tt.HasText("gRPC") || !tt.HasText("gRPC 地址") {
+		t.Errorf("gRPC editor not shown: %q", tt.Texts())
+	}
+}
+
+// Folder creation persists the gRPC kind, not only the tab label.
+func TestNewGRPCRequestInFolder(t *testing.T) {
+	c := testDiskCollection(t)
+	a := newApp([]*collection{c})
+	a.newRequestInFolderKind("", "grpc")
+	if len(a.collections) == 0 || len(a.collections[0].Requests) == 0 {
+		t.Fatal("gRPC request not created")
+	}
+	r := a.collections[0].Requests[0]
+	if r.Kind != "grpc" || r.GRPC == nil {
+		t.Fatalf("created request = %+v", r)
 	}
 }

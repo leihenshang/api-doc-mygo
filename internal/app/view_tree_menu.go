@@ -18,6 +18,9 @@ func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 	if m.Item(T("新建请求")).Chosen() {
 		a.newScratch()
 	}
+	if m.Item(T("新建 gRPC 请求")).Chosen() {
+		a.newScratchKind("grpc")
+	}
 	if m.Item(T("新建 MD 文档")).Chosen() {
 		a.newDocOpen = true
 		a.newDocName = ""
@@ -57,6 +60,9 @@ func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
 	}
 	if m.Item(T("在此新建请求")).Chosen() {
 		a.newRequestInFolder(f.Path)
+	}
+	if m.Item(T("在此新建 gRPC 请求")).Chosen() {
+		a.newRequestInFolderKind(f.Path, "grpc")
 	}
 	if m.Item(T("在此新建 MD 文档")).Chosen() {
 		a.newDocOpen = true
@@ -303,16 +309,32 @@ func (a *app) cloneFolderAt(f *folder) {
 	a.setStatus(T("已克隆分组到 ")+rel, false)
 }
 
-func (a *app) newRequestInFolder(folder string) {
+func (a *app) newRequestInFolder(folder string) { a.newRequestInFolderKind(folder, "http") }
+
+// newRequestInFolderKind creates a disk-backed request and saves its protocol
+// before opening it. The store's CreateRequest defaults to HTTP.
+func (a *app) newRequestInFolderKind(folder, kind string) {
 	c := a.currentCollection()
 	if c == nil || c.Dir == "" {
 		a.setStatus(T("请先打开磁盘集合再新建请求"), true)
 		return
 	}
-	r, err := createRequest(c, folder, T("新建请求"))
+	name := T("新建请求")
+	if kind == "grpc" {
+		name = T("新建 gRPC 请求")
+	}
+	r, err := createRequest(c, folder, name)
 	if err != nil {
 		a.setStatus(err.Error(), true)
 		return
+	}
+	if kind == "grpc" {
+		r.Kind = "grpc"
+		r.GRPC = &grpcConfig{Stream: "unary"}
+		if err := saveRequest(c, r); err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
 	}
 	a.reloadCollection(c)
 	nc := a.currentCollection()
