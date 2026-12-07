@@ -313,6 +313,10 @@ bash scripts/build-windows.sh --arch arm64
     通道识别还包括 `MYGO_ENV=development`（`mygo dev` 自动设置）；开发版版本号统一由
     `channel.Version` 追加 `-dev`，品牌名保持 `api-doc-mygo`，不要另写一套。
 
+40. **PowerShell 脚本固定 UTF-8 with BOM + CRLF**：Windows PowerShell 5.1 在无 BOM 时按
+    ANSI 代码页解析，中文会吞掉引号并报 `ParserError`。`scripts/build-windows.ps1` 由
+    `TestWindowsBuildScriptEncoding` 守住，编辑器另存时不要去掉 BOM 或改成 LF。
+
 ## 集合目录格式（外部契约，改动要同步文档）
 
 ```text

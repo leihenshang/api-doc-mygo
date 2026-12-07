@@ -294,6 +294,9 @@ bash scripts/build-windows.sh --no-installer   # 不调用 NSIS
 powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
 ```
 
+`build-windows.ps1` 固定保存为 **UTF-8 with BOM + CRLF**：Windows PowerShell 5.1 在无 BOM 时
+会按系统 ANSI 代码页读中文，引号会被吞掉并报 `ParserError`；编辑器另存时不要去掉 BOM。
+
 两个脚本都会设置 `GOWORK=off`，并使用 `go.mod` 里 pin 的 mygo 版本；没装 NSIS 时会跳过
 安装包并提示（Linux 可安装发行版的 `nsis` 包）。不要用 `GOOS=windows go build` 绕过
 mygo，否则图标、清单和版本资源会缺失。
