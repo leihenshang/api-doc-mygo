@@ -176,10 +176,20 @@ func (a *app) closeTab(i int) {
 	}
 }
 
-func (a *app) newScratch() {
+func (a *app) newScratch() { a.newScratchKind("http") }
+
+// newScratchKind opens an unsaved request of the given protocol. HTTP keeps
+// the existing label; gRPC starts with a unary config so its pane is ready.
+func (a *app) newScratchKind(kind string) {
 	a.seq++
 	r := newRequest()
-	r.Name = fmt.Sprintf(T("临时请求 %d"), a.seq)
+	r.Kind = kind
+	if kind == "grpc" {
+		r.Name = fmt.Sprintf(T("临时 gRPC 请求 %d"), a.seq)
+		r.GRPC = &grpcConfig{Stream: "unary"}
+	} else {
+		r.Name = fmt.Sprintf(T("临时请求 %d"), a.seq)
+	}
 	r.ID = ""
 	seedRequestDefaults(a.currentCollection(), r)
 	a.tabs = append(a.tabs, &tab{Req: r, Seq: a.seq, splitSet: true, splitVertical: a.splitVertical, panePercent: a.panePercent, paneVertical: a.paneVertical})
@@ -317,6 +327,11 @@ func tabTag(c *ui.Context, tb *tab) {
 			TextColor(ui.RGB(0x00, 0x78, 0xd4)).Shrink(0)
 		return
 	}
+	if tb.Req != nil && tb.Req.Kind == "grpc" {
+		ui.Text(c, "gRPC").FontSize(11.5).FontWeight(500).
+			TextColor(ui.RGB(0x7c, 0x3a, 0xed)).Shrink(0)
+		return
+	}
 	m := "GET"
 	if tb.Req != nil {
 		m = strings.ToUpper(strings.TrimSpace(tb.Req.Method))
@@ -414,7 +429,8 @@ func (a *app) tabListButton(c *ui.Context) {
 
 func (a *app) tabAddButton(c *ui.Context) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(T("新建请求")).Width(30).Height(appTabHeight).Padding(0).Radius(0).Shrink(0)
+	b := ui.ButtonBase(c).Label(T("新建请求")).Width(36).Height(appTabHeight).Padding(0).Gap(1).
+		Radius(0).Shrink(0).Tooltip(T("新建请求（HTTP / gRPC）"))
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
@@ -425,10 +441,16 @@ func (a *app) tabAddButton(c *ui.Context) {
 		} else {
 			icon.TextColor(t.TextMuted)
 		}
+		ui.Icon(c, iconChevron).FontSize(8).TextColor(t.TextMuted)
 	})
-	if b.Clicked() {
-		a.newScratch()
-	}
+	b.PopoverMenuButton(func(m *ui.Menu) {
+		if m.Item(T("新建请求")).Chosen() {
+			a.newScratch()
+		}
+		if m.Item(T("新建 gRPC 请求")).Chosen() {
+			a.newScratchKind("grpc")
+		}
+	})
 }
 
 func (a *app) tabMenu(m *ui.Menu, i int) {
