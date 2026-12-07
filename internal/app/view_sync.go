@@ -54,6 +54,7 @@ func (a *app) syncDialog(c *ui.Context) {
 		}
 		a.syncPassphraseForm(c)
 		a.syncReportCard(c)
+		a.syncConflictCard(c, col)
 		a.syncLogView(c)
 
 		closeRow()
