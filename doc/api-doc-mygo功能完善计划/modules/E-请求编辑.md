@@ -14,7 +14,7 @@
 | E02 | URL 栏/更多菜单/发送 | 已完成 | `[已有]` URL 栏 + 更多菜单 | P0 / B10 | 方法/地址/保存/另存/更多/发送；更多含代码生成、cURL、请求设置、撤销 | 窄窗输入框可收缩；更多菜单项可用 | `requestPane`；`go test ./...` |
 | E03 | 变量 chips（已移除） | 已完成 | `[已有]` `varChips` | P1 / G07 | URL 下方不再显示变量/值；变量统一在「变量」分段编辑，URL 内保留变量高亮与悬浮 | 请求头更紧凑 | `TestRequestHeaderHasNoVariableChips` |
 | E04 | 变量悬停/URL 补全 | 已完成 | `[已有]` hover + 自动补全 | P1 / G08 | 悬停值/来源；输入 `{{` 后按前缀列出请求变量、环境变量、内置变量；Tab/Enter 接受 | 未定义提示；补全可用 | `urlCompletionItems`；`TestURLCompletions`；`go test ./...` |
-| E05 | 参数/请求头表 | 已完成 | `[已有]` 可编辑行 + 上下移 | P0 / A04 | 启用、名称、值、说明、删除、上下移；保存保持顺序 | 移动后 YAML 顺序改变，其余字段不动 | `kvEditor`；`TestRequestTitleAndKVReorder`；`go test ./...` |
+| E05 | 参数/请求头表 | 已完成 | `[已有]` 可编辑行 + 上下移 + 列宽拖动 | P0 / A04 | 启用、名称、值、说明、删除、上下移；表头可拖动调整名称/值列宽（参数、请求头、表单、字段表同一套）；保存保持顺序 | 移动后 YAML 顺序改变；拖动后输入框跟随 | `kvTable`/`fieldTable`；`TestTableNameColumnResize`；`TestFieldTableNameColumnResize`；`go test ./...` |
 | E06 | 请求体类型 | 已完成 | `[已有]` none/json/text/raw/form/multipart | P0 / A05 | raw 原文、multipart 文本/文件路径；表单字段落盘 | 各类型 httptest 收到正确 body | `TestSendRawFormMultipart`；`go test ./...` |
 | E07 | 请求体字段表 | 已完成 | `[已有]` 可编辑字段表 | P0 / E06 | 五列编辑、增删、从 JSON 生成；保存往返 | 编辑/生成/保存往返 | `fieldTable`；`go test ./...` |
 | E08 | 认证 | 已完成 | `[已有]` inherit + 集合 defaults | P0 / P10 | inherit 继承集合公共认证；请求显式类型覆盖；公共请求头合并 | inherit 生效；覆盖优先级正确 | `TestCollectionDefaultsAndInheritAuth`；`go test ./...` |

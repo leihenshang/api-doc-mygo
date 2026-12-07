@@ -163,3 +163,18 @@ func TestTabMoveDuplicateAndCloseSides(t *testing.T) {
 		t.Fatalf("close all: len=%d active=%d", len(a.tabs), a.active)
 	}
 }
+
+// Opening a request is navigation, not an operation result; the status bar
+// must not show the request's folder/name path afterwards.
+func TestOpenRequestDoesNotWritePathToStatus(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Folders[0].Requests[0])
+	if a.status != "" {
+		t.Errorf("opening a request wrote status %q", a.status)
+	}
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	if tt.HasText("已打开 用户中心/用户列表") {
+		t.Error("status bar still shows the request path")
+	}
+}
