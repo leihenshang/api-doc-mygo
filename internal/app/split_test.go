@@ -69,7 +69,17 @@ func TestRequestResponseVerticalSplit(t *testing.T) {
 		t.Fatalf("tab did not switch to vertical split: %+v", tb)
 	}
 	before := tb.paneVertical
-	x, y := float32(800), requestDividerY(a, 760, before)
+	var split ui.Rect
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleSplitter && n.Bounds.W > 200 {
+			split = n.Bounds
+			break
+		}
+	}
+	if split.W == 0 {
+		t.Fatal("horizontal request/response splitter not found")
+	}
+	x, y := split.X+split.W/2, split.Y+split.H/2
 	tt.Press(x, y)
 	tt.Move(x, y+80)
 	tt.Release(x, y+80)
@@ -86,14 +96,6 @@ func requestDividerX(a *app, winW int, pct float32) float32 {
 	content := float32(winW) / a.zoom
 	rest := content - appActivityWidth - a.sidebarWidth - 1
 	return (appActivityWidth + a.sidebarWidth + 1 + rest*pct/100) * a.zoom
-}
-
-// requestDividerY is the same for the stacked split: toolbar, tab bar and
-// status bar come off the window height, the rest is split by *pct.
-func requestDividerY(a *app, winH int, pct float32) float32 {
-	content := float32(winH) / a.zoom
-	work := content - appToolbarHeight - appTabFrame - appControlFrame
-	return (appToolbarHeight + appTabFrame + work*pct/100) * a.zoom
 }
 
 // The collection tree divider widens/narrows the sidebar and stops at its
@@ -144,5 +146,35 @@ func TestSidebarWidthFromSettings(t *testing.T) {
 	a.applySplitSettings()
 	if a.sidebarWidth != appSidebarWidth {
 		t.Errorf("out-of-range width = %v, want default %v", a.sidebarWidth, appSidebarWidth)
+	}
+}
+
+// The HTTP URL row and section tabs are full width; the response starts below
+// them in the side-by-side layout instead of taking a full-height right column.
+func TestHTTPHeaderFullWidthAndResponseBelowTabs(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Requests[0])
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	url, ok := tt.Find("请求地址行")
+	if !ok {
+		t.Fatal("URL row missing")
+	}
+	tab, ok := tt.Find("参数")
+	if !ok {
+		t.Fatal("section tab missing")
+	}
+	resp, ok := tt.Find("响应")
+	if !ok {
+		t.Fatal("response pane missing")
+	}
+	// The workspace is about 866 DIP wide at this window; a half-width request
+	// pane used to leave the URL field around 330 DIP.
+	if url.W < 450 {
+		t.Errorf("URL field is %.1f wide, want a full-width header", url.W)
+	}
+	if resp.Y < tab.Y+tab.H+10 {
+		t.Errorf("response y=%.1f, section tab ends at %.1f; response must start below the tabs",
+			resp.Y, tab.Y+tab.H)
 	}
 }

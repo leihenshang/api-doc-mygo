@@ -191,12 +191,27 @@ func requestSectionTabWidth(c *ui.Context, tab *tab, i int) float32 {
 // where to break. It mirrors workspace: the tree and its rule come off the
 // window, then the split ratio — and the panes stack, giving the request the
 // whole width, both when the window is narrow and when the split is vertical.
+// isHTTPRequest reports whether the tab uses the shared full-width request
+// header and the section-content/response split. gRPC and stream tabs keep
+// their own editor layout.
+func isHTTPRequest(tb *tab) bool {
+	if tb == nil || tb.Req == nil {
+		return false
+	}
+	return tb.Req.Kind != "grpc" && tb.Req.Kind != "sse" && tb.Req.Kind != "websocket"
+}
+
 func (a *app) requestPaneWidth(c *ui.Context, tb *tab) float32 {
 	winW, _ := c.Size()
 	if winW <= 0 {
 		return 0
 	}
 	body := winW - a.sidebarWidth - 1
+	if isHTTPRequest(tb) {
+		// The HTTP header is always full width; only its 14-DIP side padding
+		// comes off before the segment row decides where to wrap.
+		return body - 28
+	}
 	if winW < appNarrowWidth || tb.splitVertical {
 		return body
 	}
@@ -301,7 +316,6 @@ func paramsSignature(rows []KV) string {
 
 func (a *app) requestPane(c *ui.Context, tab *tab) {
 	a.syncURLAndParams(tab)
-	t := c.Theme()
 	a.requestTitle(c, tab)
 	if tab.Req.Kind == "grpc" {
 		a.grpcRequestPane(c, tab)
@@ -311,6 +325,17 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 		a.streamRequestPane(c, tab)
 		return
 	}
+	a.httpRequestHead(c, tab)
+	a.httpRequestSection(c, tab)
+}
+
+// httpRequestHead is the full-width half of an HTTP tab: title, URL, variable
+// chips and section tabs. The request/response split starts below it, so the
+// URL and tabs stay readable across the whole workspace in both layouts.
+func (a *app) httpRequestHead(c *ui.Context, tab *tab) {
+	t := c.Theme()
+	a.syncURLAndParams(tab)
+	a.requestTitle(c, tab)
 	// The URL shrinks and the buttons keep their size, as the design has it: a
 	// wrapping row would let flexbox squeeze the URL down to its first token.
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(0, 2).Children(func() {
@@ -375,6 +400,11 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 	// Variable chips: highlight {{var}} and show its resolved value.
 	a.varChips(c, tab)
 	requestSectionTabs(c, tab, a.requestPaneWidth(c, tab))
+}
+
+// httpRequestSection is the selected request section (params, body, headers…)
+// without any of the header chrome above it.
+func (a *app) httpRequestSection(c *ui.Context, tab *tab) {
 	ui.Scroll(c).Grow(1).MinHeight(0).Padding(8, 2).Children(func() {
 		switch tab.Section {
 		case 0:
