@@ -2,6 +2,7 @@ package jsonview
 
 import (
 	"encoding/json"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -22,7 +23,7 @@ func TestParseTokens(t *testing.T) {
 	}
 
 	kinds := map[Kind][]string{}
-	for _, tok := range doc.Tokens {
+	for _, tok := range doc.Tokens() {
 		kinds[tok.Kind] = append(kinds[tok.Kind], tok.Text)
 	}
 	if !contains(kinds[Key], `"name"`) || !contains(kinds[Key], `"tags"`) {
@@ -48,7 +49,7 @@ func TestParseEscapes(t *testing.T) {
 		t.Fatal("valid JSON should be formatted")
 	}
 	found := false
-	for _, tok := range doc.Tokens {
+	for _, tok := range doc.Tokens() {
 		if tok.Text == "1" {
 			found = true
 			if tok.Kind != Number {
@@ -74,7 +75,7 @@ func TestParseRejectsNonJSON(t *testing.T) {
 		`"just a string"`,
 	} {
 		doc, ok := Parse(body)
-		if ok || doc == nil || doc.Text != "" || doc.Tokens != nil {
+		if ok || doc == nil || doc.Text != "" || doc.Tokens() != nil {
 			t.Errorf("%q should not be highlighted, got %+v", body, doc)
 		}
 	}
@@ -102,4 +103,59 @@ func contains(list []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// Parse keeps only the formatted text: the tokens and each theme's spans cost
+// nothing until a flat view asks. The tree view never asks, and it is what a
+// JSON response shows by default.
+func TestSpansAreLazy(t *testing.T) {
+	doc, ok := Parse(`{"a":1,"b":[true,null],"c":{"d":"e"}}`)
+	if !ok {
+		t.Fatal("valid JSON should be formatted")
+	}
+	if doc.tokens != nil || doc.light != nil || doc.dark != nil {
+		t.Error("Parse built tokens or spans")
+	}
+	if light := doc.Spans(false); len(light) == 0 {
+		t.Fatal("no light spans")
+	}
+	if doc.dark != nil {
+		t.Error("asking for the light theme built the dark one too")
+	}
+	if dark := doc.Spans(true); len(dark) == 0 {
+		t.Fatal("no dark spans")
+	}
+	if len(doc.Tokens()) == 0 {
+		t.Fatal("no tokens")
+	}
+}
+
+// A large body costs its text until a flat view asks for colors; asking for
+// one theme must not double it.
+func TestLargeBodyStaysSmall(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString(`{"data":[`)
+	for sb.Len() < 1<<20 {
+		sb.WriteString(`{"id":123,"name":"用户名称","tags":["x","y"],"active":true},`)
+	}
+	sb.WriteString(`{}]}`)
+	body := sb.String()
+
+	runtime.GC()
+	var before runtime.MemStats
+	runtime.ReadMemStats(&before)
+	doc, ok := Parse(body)
+	runtime.GC()
+	var after runtime.MemStats
+	runtime.ReadMemStats(&after)
+	if !ok {
+		t.Fatal("not json")
+	}
+	if grow := after.HeapAlloc - before.HeapAlloc; grow > 16<<20 {
+		t.Errorf("a 1MB body costs %.1fMB before any span is asked for", float64(grow)/1e6)
+	}
+	if doc.light != nil {
+		t.Error("spans were built without being asked for")
+	}
+	runtime.KeepAlive(doc)
 }

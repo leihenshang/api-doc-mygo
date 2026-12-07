@@ -13,7 +13,7 @@ type jsonDoc = jsonview.Doc
 // body; ok is false for non-JSON bodies, which the caller draws as plain text.
 func (t *tab) jsonTokens(body string) (*jsonDoc, bool) {
 	if t.jsonDoc != nil && t.jsonDoc.Body == body && t.jsonDoc.Depth == t.jsonDepth {
-		return t.jsonDoc, len(t.jsonDoc.Tokens) > 0
+		return t.jsonDoc, t.jsonDoc.OK
 	}
 	doc, ok := jsonview.ParseDepth(body, t.jsonDepth)
 	t.jsonDoc = doc
@@ -24,7 +24,7 @@ type xmlDoc = xmlview.Doc
 
 func (t *tab) xmlTokens(body string) (*xmlDoc, bool) {
 	if t.xmlDoc != nil && t.xmlDoc.Body == body && t.xmlDoc.Depth == t.jsonDepth {
-		return t.xmlDoc, len(t.xmlDoc.Tokens) > 0
+		return t.xmlDoc, t.xmlDoc.OK
 	}
 	doc, ok := xmlview.ParseDepth(body, t.jsonDepth)
 	t.xmlDoc = doc
