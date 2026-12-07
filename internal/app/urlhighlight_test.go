@@ -124,15 +124,13 @@ func TestURLVariableHover(t *testing.T) {
 		t.Fatalf("URL has no host variable: %q", src)
 	}
 	info, ok := a.urlVarAt(tb, src, inside)
-	if !ok || info.Name != "host" || !info.OK || info.Source != "环境 dev" {
+	if !ok || info.Name != "host" || !info.OK {
 		t.Fatalf("var info = %+v ok=%v", info, ok)
 	}
 
 	tb.URLHL.state.OnHover(editor.HoverRequest{Offset: inside})
-	if !strings.Contains(tb.URLHL.hoverText, "host") ||
-		!strings.Contains(tb.URLHL.hoverText, "环境 dev") ||
-		!strings.Contains(tb.URLHL.hoverText, info.Value) {
-		t.Errorf("hover text = %q", tb.URLHL.hoverText)
+	if tb.URLHL.hoverText != info.Value {
+		t.Errorf("hover text = %q, want just the environment value %q", tb.URLHL.hoverText, info.Value)
 	}
 
 	outside := strings.Index(src, "/echo")
@@ -159,8 +157,30 @@ func TestURLVariableHoverUndefined(t *testing.T) {
 	tb.Req.URL = "{{missingForHover}}"
 	tt.Frame()
 	tb.URLHL.state.OnHover(editor.HoverRequest{Offset: 3})
-	if !strings.Contains(tb.URLHL.hoverText, "missingForHover") || !strings.Contains(tb.URLHL.hoverText, "未定义") {
+	if tb.URLHL.hoverText != "未匹配到变量" {
 		t.Errorf("undefined hover = %q", tb.URLHL.hoverText)
+	}
+}
+
+// Only the selected environment counts for the URL hover and the red marker;
+// a request variable with the same name is not a substitute.
+func TestURLVariableHoverUsesSelectedEnvironmentOnly(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Requests[0])
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+
+	tb := a.activeTab()
+	tb.Req.URL = "{{onlyInRequest}}"
+	tb.Req.Vars = []KV{{Name: "onlyInRequest", Value: "from-request", Enabled: true}}
+	tt.Frame()
+	info, ok := a.urlVarAt(tb, tb.Req.URL, 3)
+	if !ok || info.OK {
+		t.Fatalf("request variable should not satisfy an env-only hover: %+v", info)
+	}
+	tb.URLHL.state.OnHover(editor.HoverRequest{Offset: 3})
+	if tb.URLHL.hoverText != "未匹配到变量" {
+		t.Errorf("hover = %q", tb.URLHL.hoverText)
 	}
 }
 
@@ -181,5 +201,34 @@ func TestViewToggleURLHighlight(t *testing.T) {
 	tt.Frame()
 	if !a.urlHighlight {
 		t.Error("toggle should turn highlighting back on")
+	}
+}
+
+// Missing environment variables are TokenInvalid, which the URL theme paints
+// danger red; variables the selected environment defines stay TokenVariable.
+func TestURLVariableTokensMarkMissingAsInvalid(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Requests[0])
+	tb := a.activeTab()
+	line := "{{host}}/{{missingForToken}}"
+	tokens, _ := a.urlVarLanguageFor(tb).Tokenizer.Tokenize(line, 0, nil)
+	want := []struct {
+		text string
+		kind editor.TokenKind
+	}{
+		{"{{host}}", editor.TokenVariable},
+		{"/", editor.TokenText},
+		{"{{missingForToken}}", editor.TokenInvalid},
+	}
+	pos := 0
+	for i, w := range want {
+		if i >= len(tokens) {
+			t.Fatalf("tokens = %+v, missing %q", tokens, w.text)
+		}
+		end := pos + len(w.text)
+		if tokens[i].End != end || tokens[i].Kind != w.kind {
+			t.Errorf("token %d = %+v, want end=%d kind=%d", i, tokens[i], end, w.kind)
+		}
+		pos = end
 	}
 }

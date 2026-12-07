@@ -17,7 +17,7 @@
 | G05 | 请求级变量 | 已完成 | `[已有]` | P0 / E09 | 保留；覆盖环境 | 优先级正确 | `TestResolveEnvAndRequestVars`/`TestSendRejectsEmptyAndMissingVars` |
 | G06 | 全局变量 | 已完成 | `[已有]` globals.yml 只读镜像 | P2 / P01 | 集合根 globals.yml 读取；底栏入口/环境弹窗只读展示 | 可查看；不可误写 | `TestGlobalsMirrorReadOnly` |
 | G07 | 变量解析 | 已完成 | `[已有]` 递归解析 + 循环检测 | P0 / A05 | 值内二次解析；缺变量点名；循环不递归 | 嵌套/循环/缺失用例 | `TestNestedVariablesAndCycle` |
-| G08 | 变量悬停 | 已完成 | `[已有]` 请求全段变量 chips | P1 / G07 | 扫描 URL/参数/头/请求体/认证/脚本/断言；值+来源+未定义 tooltip | 折行/超宽边界可用 | `TestVarChipsCollectsAllRequestSections` |
+| G08 | URL 变量悬停 | 已完成 | `[已有]` 请求全段 chips → URL 局部高亮 | P1 / G07 | 只读当前选中环境：命中直接显示该值；缺失用 `TokenInvalid` 标红，悬停提示「未匹配到变量」 | 不展示请求/全局变量来源；未匹配可见 | `TestURLVariableHover`/`TestURLVariableTokensMarkMissingAsInvalid` |
 | G09 | goja 脚本引擎 | 已完成 | `[已有]` goja 引擎 | P1 / A05 | `bru.*`、5s 中断、前后脚本 | 前后脚本/超时/异常测试 | `internal/scripts`；`TestRunTimeout`；`TestPreScriptAndJSAssertion` |
 | G10 | 断言引擎 | 已完成 | `[已有]` JS 断言 | P1 / G09 | 已知表达式直判；其余 goja `response.*`；失败明细 | 断言语义符合规范 | `TestPreScriptAndJSAssertion` |
 | G11 | 环境文件往返 | 已完成 | `[已有]` 环境文件往返 | P0 / A04 | 保留未知顶层字段；secret 合并；主文件不写密文 | RT：只改目标字段 | `TestEnvironmentCRUDAndSecretRoundTrip` |

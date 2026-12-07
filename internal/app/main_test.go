@@ -68,8 +68,10 @@ func TestSendRejectsEmptyAndMissingVars(t *testing.T) {
 	if tab.Res == nil || tab.Res.Err == nil || !strings.Contains(tab.Res.Err.Error(), "地址不能为空") {
 		t.Fatalf("empty URL should be rejected, got %+v", tab.Res)
 	}
-	if !a.statusErr {
-		t.Error("empty URL should set an error status")
+	a.setStatus("旧状态", false)
+	a.send()
+	if a.statusErr || a.status != "旧状态" {
+		t.Errorf("request failure leaked into the status bar: status=%q err=%v", a.status, a.statusErr)
 	}
 
 	tab.Req.URL = "http://127.0.0.1:2027/{{missingVar}}"
@@ -475,5 +477,26 @@ func TestViewSectionsAndEnvEdit(t *testing.T) {
 	tt.Type("http://localhost")
 	if v, ok := a.currentEnv().Value("baseUrl"); !ok || v != "http://localhost" {
 		t.Errorf("env var after edit = %q %v", v, ok)
+	}
+}
+
+// A network failure belongs to the response pane; the bottom status line must
+// not repeat the same error.
+func TestRequestErrorStaysOutOfStatusBar(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	url := srv.URL
+	srv.Close()
+
+	a := testApp()
+	a.openRequest(a.collections[0].Requests[0])
+	tab := a.activeTab()
+	tab.Req.URL = url
+	a.setStatus("就绪", false)
+	a.send()
+	if tab.Res == nil || tab.Res.Err == nil {
+		t.Fatalf("closed server should fail: %+v", tab.Res)
+	}
+	if a.statusErr || a.status != "就绪" {
+		t.Errorf("network error leaked into status: status=%q err=%v", a.status, a.statusErr)
 	}
 }
