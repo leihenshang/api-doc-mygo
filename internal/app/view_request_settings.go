@@ -103,23 +103,6 @@ func (a *app) requestSettingsPane(c *ui.Context, tab *tab) {
 				})
 			})
 		})
-		ui.Spacer(c).Height(14)
-		readOnlyLine(c, T("生命周期"), lifecycleLine(r))
-		if summary := respDocSummary(r.RespDoc); summary != "" {
-			readOnlyLine(c, T("响应文档"), summary)
-		} else {
-			readOnlyLine(c, T("响应文档"), T("未设置"))
-		}
-	})
-}
-
-// readOnlyLine is one of the settings page's two mirror lines: a bold label and
-// the value the server keeps, which the app shows but never writes.
-func readOnlyLine(c *ui.Context, label, value string) {
-	t := c.Theme()
-	ui.Row(c).Gap(8).AlignItems(ui.Start).Padding(0, 2, 4, 2).Children(func() {
-		ui.Text(c, label).FontSize(11).Bold().Width(104).Shrink(0)
-		ui.Text(c, value).FontSize(11).TextColor(t.TextMuted).Grow(1).Selectable()
 	})
 }
 

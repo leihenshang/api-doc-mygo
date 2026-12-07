@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -113,5 +114,50 @@ func TestResponseExampleDialogSavesNamed(t *testing.T) {
 	}
 	if len(tab.Req.Examples) != 1 || tab.Req.Examples[0].Name != "创建成功" || tab.exampleUID == "" {
 		t.Fatalf("examples = %+v, selected = %q", tab.Req.Examples, tab.exampleUID)
+	}
+}
+
+// The response menu is grouped: example selection, example management, then
+// saving/deriving actions, with separators between the three.
+func TestResponseExampleMenuGroups(t *testing.T) {
+	c, r := exampleFixture(t)
+	if _, err := saveResponseExample(c, r, "好", "", &result{Status: 200, Body: `{"ok":true}`}); err != nil {
+		t.Fatal(err)
+	}
+	a := newApp([]*collection{c})
+	a.openRequest(r)
+	tab := a.activeTab()
+	tab.Res = &result{Status: 200, Body: `{"ok":true}`, ContentType: "application/json"}
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	if err := tt.Click("响应示例菜单"); err != nil {
+		t.Fatal(err)
+	}
+	menu := tt.Menu()
+	idx := func(label string) int {
+		for i, v := range menu {
+			if strings.Contains(v, label) {
+				return i
+			}
+		}
+		return -1
+	}
+	sep1, sep2 := -1, -1
+	for i, v := range menu {
+		if v != "-" {
+			continue
+		}
+		if sep1 < 0 {
+			sep1 = i
+		} else {
+			sep2 = i
+		}
+	}
+	if sep1 < 0 || sep2 < 0 {
+		t.Fatalf("menu groups missing separators: %q", menu)
+	}
+	item, manage, action := idx("好"), idx("删除当前示例"), idx("存为示例…")
+	if !(item >= 0 && item < sep1 && manage > sep1 && manage < sep2 && action > sep2) {
+		t.Fatalf("menu groups out of order: %q", menu)
 	}
 }

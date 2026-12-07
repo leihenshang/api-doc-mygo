@@ -228,3 +228,21 @@ func TestRequestHeaderHasNoVariableChips(t *testing.T) {
 		t.Error("变量 section tab disappeared")
 	}
 }
+
+// Request settings keep only editable controls: the lifecycle and response-doc
+// mirror lines were removed.
+func TestRequestSettingsDropsReadOnlyLifecycleAndRespDoc(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Requests[0])
+	a.activeTab().Section = 9
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	for _, gone := range []string{"生命周期", "响应文档"} {
+		if tt.HasText(gone) {
+			t.Errorf("request settings still show %q", gone)
+		}
+	}
+	if !tt.HasText("证书校验") {
+		t.Error("editable settings disappeared too")
+	}
+}

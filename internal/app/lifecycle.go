@@ -74,25 +74,6 @@ func lifecycleTooltip(r *Request) string {
 	return tip
 }
 
-// lifecycleLine is the read-only summary shown in the request settings dialog.
-func lifecycleLine(r *Request) string {
-	label, _ := lifecycleLabel(r)
-	if label == "" && r.Version == "" {
-		return T("未标记（本地请求；发布/废弃状态由服务端维护）")
-	}
-	out := label
-	if out == "" {
-		out = T("未标记")
-	}
-	if r.Version != "" {
-		out += " · 版本 " + r.Version
-	}
-	if r.DeprecatedAt != "" {
-		out += " · 废弃于 " + r.DeprecatedAt
-	}
-	return out
-}
-
 // applyLifecycle copies server-side lifecycle metadata onto a request. A zero
 // value means "the server said nothing", so it must not clear a local mirror:
 // a partial payload would otherwise erase the badge.
