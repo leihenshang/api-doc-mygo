@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"api-doc-mygo/internal/explorer"
@@ -15,8 +16,10 @@ import (
 
 // osHostname is a variable so tests can pin the device name.
 // applySyncItem dispatches one item. Unknown types are counted, not failed:
-// a newer server may add entities this build ignores.
-func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport) error {
+// a newer server may add entities this build ignores. The binding is what a
+// pull needs to tell an untouched local file from one edited since the last
+// push, so api and doc items get it.
+func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport, b *syncBinding) error {
 	switch it.Type {
 	case "group":
 		if it.Op == "delete" || it.Deleted {
@@ -28,12 +31,12 @@ func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport) e
 		if it.Op == "delete" || it.Deleted {
 			return a.applySyncAPIDelete(col, it, rep)
 		}
-		return a.applySyncAPI(col, it, rep)
+		return a.applySyncAPI(col, it, rep, b)
 	case "doc":
 		if it.Op == "delete" || it.Deleted {
 			return a.applySyncDocDelete(col, it, rep)
 		}
-		return a.applySyncDoc(col, it, rep)
+		return a.applySyncDoc(col, it, rep, b)
 	case "variable_env":
 		return a.applySyncEnv(col, it)
 	case "variable":
@@ -124,26 +127,26 @@ func (a *app) applySyncGroup(col *collection, it syncing.Item) error {
 // applySyncAPI creates or updates a request. Creation derives the file name
 // from the server name; updates keep the local file (the path is the tree's
 // identity) and only rewrite content.
-func (a *app) applySyncAPI(col *collection, it syncing.Item, rep *syncReport) error {
+//
+// An update never overwrites edits this device has not pushed yet: those would
+// vanish with no copy anywhere, because a pull is not a conflict. The local
+// file stays, and the server's version is saved beside it for a manual merge.
+func (a *app) applySyncAPI(col *collection, it syncing.Item, rep *syncReport, b *syncBinding) error {
 	p, err := payloadOf(it)
 	if err != nil {
 		return err
 	}
 	if r := findRequestByUID(col, it.UID); r != nil {
-		if p.Name != "" {
-			r.Name = p.Name
+		if !requestDiffers(r, p) {
+			// The server version says nothing the local file does not already
+			// have: rewriting it would only touch the mtime.
+			return nil
 		}
-		if p.Method != "" {
-			r.Method = strings.ToUpper(p.Method)
+		if requestDirty(r, b) {
+			return a.keepLocalRequest(col, r, p, b, rep)
 		}
-		if p.URL != "" {
-			r.URL = p.URL
-		}
-		// Lifecycle is server-owned: copy it down, never push it back.
-		applyLifecycle(r, p.ApiStatus, p.Version, p.DeprecatedAt)
-		applyRequestExtra(r, p.Extra)
-		if err := saveRequest(col, r); err != nil {
-			return fmt.Errorf("%s：%w", r.Name, err)
+		if err := a.overwriteRequestFromPayload(col, r, p); err != nil {
+			return err
 		}
 		rep.Applied++
 		a.reloadCollectionQuiet(col)
@@ -178,6 +181,46 @@ func (a *app) applySyncAPI(col *collection, it syncing.Item, rep *syncReport) er
 	return nil
 }
 
+// overwriteRequestFromPayload writes the server's fields into r and saves it. A
+// pull does this to a file nobody edited here; the conflict panel does it when
+// the user picks the server's side.
+func (a *app) overwriteRequestFromPayload(col *collection, r *Request, p syncing.Payload) error {
+	if r == nil {
+		return nil
+	}
+	if p.Name != "" {
+		r.Name = p.Name
+	}
+	if p.Method != "" {
+		r.Method = strings.ToUpper(p.Method)
+	}
+	if p.URL != "" {
+		r.URL = p.URL
+	}
+	// Lifecycle is server-owned: copy it down, never push it back.
+	applyLifecycle(r, p.ApiStatus, p.Version, p.DeprecatedAt)
+	applyRequestExtra(r, p.Extra)
+	if err := saveRequest(col, r); err != nil {
+		return fmt.Errorf("%s：%w", r.Name, err)
+	}
+	return nil
+}
+
+// overwriteDocFromPayload is overwriteRequestFromPayload for a document.
+func (a *app) overwriteDocFromPayload(col *collection, d *mdDoc, p syncing.Payload) error {
+	if d == nil {
+		return nil
+	}
+	if p.Content != "" {
+		d.Content = p.Content
+	}
+	if p.DocSeq != 0 {
+		d.Seq = p.DocSeq
+	}
+	return saveDoc(col, d)
+}
+
+// applySyncAPIDelete removes a request the server deleted.
 func (a *app) applySyncAPIDelete(col *collection, it syncing.Item, rep *syncReport) error {
 	r := findRequestByUID(col, it.UID)
 	if r == nil {
@@ -193,29 +236,27 @@ func (a *app) applySyncAPIDelete(col *collection, it syncing.Item, rep *syncRepo
 }
 
 // applySyncDoc creates or updates a markdown document. The uid is the
-// document's ID (frontmatter uid), so the same rule applies as for requests.
-func (a *app) applySyncDoc(col *collection, it syncing.Item, rep *syncReport) error {
+// document's ID (frontmatter uid), so the same rule applies as for requests:
+// an update never overwrites local edits that were never pushed.
+func (a *app) applySyncDoc(col *collection, it syncing.Item, rep *syncReport, b *syncBinding) error {
 	p, err := payloadOf(it)
 	if err != nil {
 		return err
 	}
 	if d := findDocByUID(col, it.UID); d != nil {
-		changed := false
-		if p.Content != "" && p.Content != d.Content {
-			d.Content = p.Content
-			changed = true
+		contentChanged := p.Content != "" && p.Content != d.Content
+		seqChanged := p.DocSeq != 0 && p.DocSeq != d.Seq
+		if !contentChanged && !seqChanged {
+			return nil
 		}
-		if p.DocSeq != 0 && p.DocSeq != d.Seq {
-			d.Seq = p.DocSeq
-			changed = true
+		if docDirty(col, d, b) {
+			return a.keepLocalDoc(col, d, p, b, rep)
 		}
-		if changed {
-			if err := saveDoc(col, d); err != nil {
-				return err
-			}
-			rep.Applied++
-			a.reloadCollectionQuiet(col)
+		if err := a.overwriteDocFromPayload(col, d, p); err != nil {
+			return err
 		}
+		rep.Applied++
+		a.reloadCollectionQuiet(col)
 		return nil
 	}
 	name := strings.TrimSpace(p.Title)
@@ -576,4 +617,129 @@ func (a *app) applySyncFieldMapping(col *collection, it syncing.Item, p syncing.
 		return err
 	}
 	return saveFieldMappings(col.Dir, items)
+}
+
+// requestDiffers reports whether the server's payload would change the local
+// file. Only the fields the server owns are compared, so a partial payload
+// never counts as a difference and never triggers a pointless rewrite.
+func requestDiffers(r *Request, p syncing.Payload) bool {
+	if r == nil {
+		return true
+	}
+	if p.Name != "" && p.Name != r.Name {
+		return true
+	}
+	if p.Method != "" && strings.ToUpper(p.Method) != r.Method {
+		return true
+	}
+	if p.URL != "" && p.URL != r.URL {
+		return true
+	}
+	if p.ApiStatus != 0 && p.ApiStatus != r.LifecycleStatus {
+		return true
+	}
+	if p.Version != "" && p.Version != r.Version {
+		return true
+	}
+	if p.DeprecatedAt != "" && p.DeprecatedAt != r.DeprecatedAt {
+		return true
+	}
+	return extraDiffers(p.Extra, syncExtraValues(r))
+}
+
+// extraDiffers reports whether the aggregate JSON says something the local
+// request does not. Keys the payload omits keep their local value, so only the
+// keys it carries are compared.
+func extraDiffers(serverExtra string, local map[string]any) bool {
+	raw := strings.TrimSpace(serverExtra)
+	if raw == "" {
+		return false
+	}
+	var m map[string]any
+	if json.Unmarshal([]byte(raw), &m) != nil {
+		return true // unreadable: treat it as newer rather than guess
+	}
+	for k, v := range m {
+		sv, okS := v.(string)
+		lv, okL := local[k].(string)
+		if !okS || !okL || sv != lv {
+			return true
+		}
+	}
+	return false
+}
+
+// requestDirty reports whether the local file changed since this device last
+// pushed it. Without a pushed hash there is no baseline — a fresh clone, or an
+// item this device only ever pulled — so it counts as clean and the server
+// version wins, exactly as it did before this check existed.
+func requestDirty(r *Request, b *syncBinding) bool {
+	if r == nil || b == nil || b.Pushed == nil {
+		return false
+	}
+	pushed, ok := b.Pushed[r.UID]
+	return ok && pushed != syncRequestHash(r)
+}
+
+// docDirty is requestDirty for a document, hashed the way pushDocs hashes it.
+func docDirty(c *collection, d *mdDoc, b *syncBinding) bool {
+	if d == nil || b == nil || b.Pushed == nil {
+		return false
+	}
+	pushed, ok := b.Pushed["doc:"+d.ID]
+	if !ok {
+		return false
+	}
+	folderUID := folderUIDForPath(c, d.Folder)
+	return pushed != syncVarHash(d.ID, d.Content, strconv.Itoa(d.Seq), d.Name, folderUID)
+}
+
+// keepLocalRequest leaves a request this device edited but never pushed, and
+// saves the server's version beside it: a pull must not silently swallow an
+// edit, and there is no conflict report to fall back on here.
+func (a *app) keepLocalRequest(col *collection, r *Request, p syncing.Payload, b *syncBinding, rep *syncReport) error {
+	rep.Kept++
+	cf := syncConflict{Kind: "api", UID: r.UID, Name: conflictName(r.Name, r.UID), FromPull: true, Payload: p}
+	if payload, err := syncPayloadFor(col, r); err == nil {
+		cf.Local = prettyJSON(payload)
+	}
+	data, _ := json.Marshal(p)
+	cf.Server = prettyJSON(data)
+	path, err := saveServerAPIConflict(col, r, p, bindingSourceID(b))
+	if err != nil {
+		cf.Reason = err.Error()
+		rep.Errors = append(rep.Errors, Tf("拉取冲突：%s 本地有未推送的修改，已保留本地（服务端版本未能保存：%v）", r.Name, err))
+		recordConflict(rep, cf)
+		return nil
+	}
+	cf.Copy, cf.Reason = path, T("本地有未推送的修改")
+	rep.Errors = append(rep.Errors, Tf("拉取冲突：%s 本地有未推送的修改，已保留本地；服务端版本存于 %s", r.Name, path))
+	recordConflict(rep, cf)
+	return nil
+}
+
+// keepLocalDoc is keepLocalRequest for a document.
+func (a *app) keepLocalDoc(col *collection, d *mdDoc, p syncing.Payload, b *syncBinding, rep *syncReport) error {
+	rep.Kept++
+	cf := syncConflict{Kind: "doc", UID: d.ID, Name: conflictName(d.Name, d.ID), Local: d.Content, Server: p.Content, FromPull: true, Payload: p}
+	path, err := saveServerDocConflict(col, d, p, bindingSourceID(b))
+	if err != nil {
+		cf.Reason = err.Error()
+		rep.Errors = append(rep.Errors, Tf("拉取冲突：%s 本地有未推送的修改，已保留本地（服务端版本未能保存：%v）", d.Name, err))
+		recordConflict(rep, cf)
+		return nil
+	}
+	cf.Copy, cf.Reason = path, T("本地有未推送的修改")
+	rep.Errors = append(rep.Errors, Tf("拉取冲突：%s 本地有未推送的修改，已保留本地；服务端版本存于 %s", d.Name, path))
+	recordConflict(rep, cf)
+	return nil
+}
+
+// bindingSourceID is the binding's id, empty when a test applies items without
+// one. It dereferences because the model's syncSourceID takes the value.
+func bindingSourceID(b *syncBinding) string {
+	if b == nil {
+		return ""
+	}
+	return syncSourceID(*b)
 }

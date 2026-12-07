@@ -145,17 +145,20 @@ type app struct {
 	mcpConfirmDeadline time.Time
 	placeholderOpen    bool
 	// 只读分享：session 持有当前打开的链接，输入框与错误跨帧保留。
-	share            *shareSession
-	shareOpen        bool
-	shareInput       string
-	shareErr         string
-	shareSection     int
-	syncOpen         bool
-	syncLastCheck    time.Time
-	syncLog          []string    // newest run summaries, shown in the sync panel
-	lastSyncReport   *syncReport // report card of the last run
-	syncBusy         bool        // a run is in flight
-	syncServerDraft  string      // binding form values
+	share          *shareSession
+	shareOpen      bool
+	shareInput     string
+	shareErr       string
+	shareSection   int
+	syncOpen       bool
+	syncLastCheck  time.Time
+	syncLog        []string    // newest run summaries, shown in the sync panel
+	lastSyncReport *syncReport // report card of the last run
+	syncBusy       bool        // a run is in flight
+	// syncConflictOpen is the conflict row whose diff is shown, as
+	// "kind:uid"; empty when none is expanded.
+	syncConflictOpen string
+	syncServerDraft  string // binding form values
 	syncTokenDraft   string
 	syncProjectDraft string
 	syncModeDraft    string
