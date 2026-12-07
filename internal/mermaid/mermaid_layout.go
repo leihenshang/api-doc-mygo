@@ -39,6 +39,9 @@ func measureLines(c *ui.Context, s string, size float32) (w, h float32) {
 }
 
 func flowNodeSize(c *ui.Context, n *flowNode) (w, h float32) {
+	if n.FixedW > 0 && n.FixedH > 0 {
+		return n.FixedW, n.FixedH
+	}
 	tw, th := measureLines(c, n.Label, flowFont)
 	w, h = tw+24, th+16
 	if w < 52 {
@@ -95,6 +98,13 @@ type flowFrame struct {
 // polylines. It intentionally avoids a full Sugiyama implementation: one
 // forward and one backward median sweep remove the worst crossings.
 func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
+	// A graph with top-level subgraphs is laid out group by group: each block
+	// gets its own layout (and its own direction), then the blocks are placed
+	// as single boxes. That is what keeps their frames apart and lets a block
+	// lay its members out sideways while the diagram flows downwards.
+	if l := layoutGrouped(c, f); l != nil {
+		return l
+	}
 	out := map[string][]*flowEdge{}
 	indeg := map[string]int{}
 	for _, n := range f.Nodes {
