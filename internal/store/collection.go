@@ -360,8 +360,11 @@ func LoadRequestFile(path, folderPath, root string) *Request {
 	}
 	if settings := rf.Settings; settings != nil {
 		r.TimeoutSec = settings.TimeoutSec
-		if settings.InsecureSSL != nil {
-			r.InsecureSSL = *settings.InsecureSSL
+		// nil/false both mean "follow the global TLS setting": the request only
+		// stores an explicit opt-in to ignoring certificates.
+		if settings.InsecureSSL != nil && *settings.InsecureSSL {
+			v := true
+			r.InsecureSSL = &v
 		}
 		r.FollowRedirects = settings.FollowRedirects
 		r.MaxRedirects = settings.MaxRedirects
@@ -422,7 +425,6 @@ func SaveRequest(c *collection, r *Request) error {
 			return fmt.Errorf(i18n.T("文件已被其他程序修改，已拒绝覆盖：%s"), r.ID)
 		}
 	}
-	insecure := r.InsecureSSL
 	kind := r.Kind
 	if kind == "" {
 		kind = "http"
@@ -444,7 +446,7 @@ func SaveRequest(c *collection, r *Request) error {
 		},
 		Settings: &explorer.RequestSettings{
 			TimeoutSec:      r.TimeoutSec,
-			InsecureSSL:     &insecure,
+			InsecureSSL:     r.InsecureSSL,
 			FollowRedirects: r.FollowRedirects,
 			MaxRedirects:    r.MaxRedirects,
 			EncodeURL:       r.EncodeURL,

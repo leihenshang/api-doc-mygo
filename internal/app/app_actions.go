@@ -26,6 +26,14 @@ func (a *app) send() {
 	t.sendCancel = cancel
 	seq := t.Seq
 	r := t.Req.Clone()
+	// The request only stores an ignore-certificates opt-in; nil follows the
+	// global setting. HTTP and SSE already use the shared client built from
+	// that setting, so do not turn the global switch into a per-request
+	// transport override (which would lose proxy/mTLS). WSS builds its own TLS
+	// config and gets the resolved value below.
+	if r.InsecureSSL != nil && !*r.InsecureSSL {
+		r.InsecureSSL = nil
+	}
 	// The root is fixed now: the environment and collection defaults used by
 	// this send come from it, even if the user switches roots while it runs.
 	root, rootName := r.Root, ""
@@ -65,7 +73,12 @@ func (a *app) send() {
 		case "sse":
 			res = sendSSE(ctx, r, env, a.client, emit)
 		case "websocket":
-			res = sendWebSocket(ctx, r, env, emit)
+			wr := r
+			if a.prefs.InsecureSSL && (wr.InsecureSSL == nil || !*wr.InsecureSSL) {
+				v := true
+				wr.InsecureSSL = &v
+			}
+			res = sendWebSocket(ctx, wr, env, emit)
 		default:
 			res = send(ctx, r, env, a.client)
 		}

@@ -485,7 +485,13 @@ func applyRequestExtra(r *Request, extraJSON string) {
 			Encode      *bool `json:"encodeUrl"`
 		}
 		if json.Unmarshal([]byte(v), &st) == nil {
-			r.TimeoutSec, r.MaxRedirects, r.InsecureSSL = st.Timeout, st.MaxRedirect, st.Insecure
+			r.TimeoutSec, r.MaxRedirects = st.Timeout, st.MaxRedirect
+			if st.Insecure {
+				v := true
+				r.InsecureSSL = &v
+			} else {
+				r.InsecureSSL = nil
+			}
 		}
 	}
 	if v, ok := m["script"].(string); ok && v != "" {

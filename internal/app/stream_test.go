@@ -113,7 +113,8 @@ func TestWebSocketSecureInsecureOptIn(t *testing.T) {
 	wssCtx, wssCancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer wssCancel()
 	var events []StreamEvent
-	res := sendWebSocket(wssCtx, &Request{Kind: "websocket", URL: httpsURL, BodyRaw: "hi", InsecureSSL: true}, nil, func(ev StreamEvent) {
+	insecure := true
+	res := sendWebSocket(wssCtx, &Request{Kind: "websocket", URL: httpsURL, BodyRaw: "hi", InsecureSSL: &insecure}, nil, func(ev StreamEvent) {
 		events = append(events, ev)
 		if ev.Name == "message" {
 			wssCancel()

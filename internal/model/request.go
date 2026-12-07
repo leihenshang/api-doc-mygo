@@ -35,7 +35,7 @@ type Request struct {
 	Assertions      []Assertion
 	Docs            string
 	TimeoutSec      int
-	InsecureSSL     bool
+	InsecureSSL     *bool // nil follows the global setting; true ignores certs
 	FollowRedirects *bool
 	MaxRedirects    int
 	// ReadOnly requests come from a share link: they can be sent and copied as
@@ -80,6 +80,10 @@ func (r *Request) Clone() *Request {
 	c.Vars = cloneKVs(r.Vars)
 	c.Fields = append([]Field(nil), r.Fields...)
 	c.Assertions = append([]Assertion(nil), r.Assertions...)
+	if r.InsecureSSL != nil {
+		v := *r.InsecureSSL
+		c.InsecureSSL = &v
+	}
 	c.RespDoc = r.RespDoc.Clone()
 	if r.GRPC != nil {
 		g := *r.GRPC

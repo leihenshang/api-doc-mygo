@@ -81,10 +81,26 @@ func (a *app) requestSettingsPane(c *ui.Context, tab *tab) {
 				}
 			})
 			formRow(c, T("证书校验"), func() {
-				if ui.Checkbox(c, &r.InsecureSSL, T("忽略校验（仅调试自签证书时使用）")).
-					Label(T("请求忽略证书校验")).Changed() {
-					tab.Dirty = true
+				mode := T("跟随全局")
+				if r.InsecureSSL != nil && *r.InsecureSSL {
+					mode = T("忽略校验")
 				}
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					if picked, changed := selectString(c, mode, []string{T("跟随全局"), T("忽略校验")}, T("证书校验")); changed {
+						if picked == T("忽略校验") {
+							v := true
+							r.InsecureSSL = &v
+						} else {
+							r.InsecureSSL = nil
+						}
+						tab.Dirty = true
+					}
+					global := T("校验")
+					if a.prefs.InsecureSSL {
+						global = T("忽略校验")
+					}
+					ui.Text(c, T("全局：")+global).FontSize(11).TextColor(t.TextMuted)
+				})
 			})
 		})
 		ui.Spacer(c).Height(14)

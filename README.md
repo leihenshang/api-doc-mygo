@@ -19,7 +19,8 @@
 - **变量与环境**：请求变量 > 环境变量 > 全局变量；支持 `{{name:默认}}`；敏感值 AES-256-GCM
   加密、界面打码；环境管理为左列表 + 右变量表。
 - **真实发送**：`none/json/text/form/multipart` 请求体、Basic / Bearer / API Key、
-  代理、mTLS、重定向与超时开关。
+  代理、mTLS、重定向与超时开关；证书校验默认跟随全局（全局忽略对 HTTPS/SSE/WSS 生效），
+  请求可单独选择忽略。
 - **响应区**：正文 / 响应头 / Cookie / 断言四分段；状态行 pill、三张同款表格；正文格式化、
   行号、查找、1–200 MiB 可调上限、二进制按 base64 展示并可保存原始字节。
 - **断言**：`response.status`、`response.json.<路径>` 比较、`response.body/text contains`；

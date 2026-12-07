@@ -22,7 +22,7 @@
 | E10 | 前置/后置脚本 | 已完成 | `[已有]` goja 前置/后置脚本 | P1 / A05/G09 | `bru.setVar/getVar/setEnvVar`；后置读取 response；5s 中断 | 脚本改变量/读响应；超时中止 | `internal/scripts`；`TestRunSetsVariablesAndReadsResponse`；`TestRunTimeout`；`TestPreScriptAndJSAssertion` |
 | E11 | 断言编辑/示例 | 已完成 | `[已有]` 表达式 + JS 断言 | P1 / G10 | 示例一键填充；已知表达式直判；其余走 goja `response.*`；失败明细最多 5 条 | 单发即判定；JS 断言可用 | `assertEditor`；`TestPreScriptAndJSAssertion`；`go test ./...` |
 | E12 | 请求文档 | 已完成 | `[已有]` 编辑/预览 | P1 / H | 复用 `view_docs.go`；Mermaid | 编辑/预览/保存 | `TestMCPDocSlicingAndOutline`/`TestRequestDocsPreviewMermaid`/`TestExportSelectionFiltersRequestsAndDocs` |
-| E13 | 请求级设置 | 已完成 | `[已有]` 请求设置弹窗 | P0 / A05 | 超时/最大重定向/跟随/TLS/URL 编码；跟随全局为 nil 不写文件 | 显式值优先；三态可保存 | `TestRequestRedirectSettings`；`go test ./...` |
+| E13 | 请求级设置 | 已完成 | `[已有]` 请求设置弹窗 | P0 / A05 | 超时/最大重定向/跟随/TLS/URL 编码；证书校验为「跟随全局 / 忽略校验」，nil 不写文件；HTTP 用全局客户端，WSS 解析全局值 | 显式 opt-in 优先；全局开关生效 | `TestRequestInsecureSSLFollowsGlobal`/`TestRequestInsecureSSLOverride`；`go test ./...` |
 | E14 | 公共参数 | 已完成 | `[已有]` 集合 defaults + 新请求继承 | P1 / E08 | 读取 defaults 请求头/认证；新临时请求带入默认头并 inherit 认证；请求可覆盖 | 新请求自动带默认；可覆盖 | `applyCollectionDefaults`；`newScratch`；`TestCollectionDefaultsAndInheritAuth` |
 | E15 | 代理/mTLS/全局 TLS | 已完成 | `[已有]` settings.proxy/clientCert/clientKey/insecureSsl | P1 / A05 | 全局代理、mTLS、TLS 与 Cookie jar；设置保存后重建客户端 | 代理/证书路径生效；错误提示 | `TestHTTPClientRedirectAndProxySettings`；`TestHTTPClientKeepsCookies` |
 | E16 | cURL 导入/导出 | 已完成 | `[已有]` cURL 导入/导出 | P1 / E05 | 地址栏更多菜单导出/导入；支持 -X/-H/-d/-u | 常见 Chrome/Postman cURL 往返 | `TestCurlRoundTrip`；`go test ./...` |
