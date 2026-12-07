@@ -13,6 +13,10 @@ const (
 	flowGapY    float32 = 46
 	flowFont    float32 = 12.5
 	flowLineGap float32 = 4
+	// framePad and frameTitleH are the room a subgraph frame takes around its
+	// members: an inset on every side, plus a strip for its title.
+	framePad    float32 = 8
+	frameTitleH float32 = 16
 )
 
 // measureLines measures a label that may contain newlines, as <br/> becomes.
@@ -76,6 +80,14 @@ type flowLayout struct {
 	Nodes    map[string]ui.Rect
 	NodeList []flowNodeBox
 	Edges    []flowEdgePath
+	// Frames are the subgraph boxes, outermost first, under everything else.
+	Frames []flowFrame
+}
+
+// flowFrame is one subgraph drawn around its members.
+type flowFrame struct {
+	Group *flowGroup
+	Rect  ui.Rect
 }
 
 // layoutFlowchart places nodes on layers along the flow direction (longest
@@ -187,6 +199,29 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 		})
 	}
 
+	// Subgraph members stay next to each other within a layer: otherwise one
+	// frame wraps around another group's nodes and the drawing reads as boxes
+	// crossing instead of nesting.
+	if len(f.Groups) > 0 {
+		order := map[string]int{}
+		for i, g := range f.Groups {
+			order[g.ID] = i
+		}
+		groupOf := func(n *flowNode) int {
+			if id := f.GroupOf[n.ID]; id != "" {
+				if i, ok := order[id]; ok {
+					return i
+				}
+			}
+			return len(f.Groups) // ungrouped nodes go after the groups
+		}
+		for r := range layers {
+			sort.SliceStable(layers[r], func(i, j int) bool {
+				return groupOf(layers[r][i]) < groupOf(layers[r][j])
+			})
+		}
+	}
+
 	sizes := map[string]ui.Point{}
 	layerW := make([]float32, len(layers))
 	layerH := make([]float32, len(layers))
@@ -204,6 +239,13 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 	}
 
 	horizontal := f.Direction == "LR" || f.Direction == "RL"
+	// A frame takes a title strip above its top row, so two frames on
+	// neighbouring layers would touch at the default gap. One extra title
+	// height of room keeps a visible seam between them.
+	layerGapY := flowGapY
+	if len(f.Groups) > 0 {
+		layerGapY += frameTitleH
+	}
 	rects := map[string]ui.Rect{}
 	var totalW, totalH float32
 	if horizontal {
@@ -221,7 +263,7 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 			}
 		}
 	} else {
-		totalH = flowGapY * float32(len(layers)-1)
+		totalH = layerGapY * float32(len(layers)-1)
 		for _, h := range layerH {
 			totalH += h
 		}
@@ -251,7 +293,7 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 		w := flowLayerWidth(layer, sizes)
 		y := flowPad
 		for _, h := range layerH[:r] {
-			y += h + flowGapY
+			y += h + layerGapY
 		}
 		cx := flowPad + (totalW-w)/2
 		for _, n := range layer {
@@ -276,6 +318,59 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 	}
 
 	layout := &flowLayout{W: totalW + flowPad*2, H: totalH + flowPad*2, Nodes: rects}
+	layout.Frames = flowGroupFrames(c, f, rects)
+	// A frame reaches outside the padding the nodes were placed in. Shift
+	// everything inward and grow the drawing, rather than clipping the box.
+	var minX, minY float32
+	first := true
+	consider := func(r ui.Rect) {
+		if first {
+			minX, minY, first = r.X, r.Y, false
+			return
+		}
+		if r.X < minX {
+			minX = r.X
+		}
+		if r.Y < minY {
+			minY = r.Y
+		}
+	}
+	for _, r := range rects {
+		consider(r)
+	}
+	for _, fr := range layout.Frames {
+		consider(fr.Rect)
+	}
+	var dx, dy float32
+	if !first {
+		if minX < flowPad {
+			dx = flowPad - minX
+		}
+		if minY < flowPad {
+			dy = flowPad - minY
+		}
+	}
+	if dx > 0 || dy > 0 {
+		for id, r := range rects {
+			r.X += dx
+			r.Y += dy
+			rects[id] = r
+		}
+		for i := range layout.Frames {
+			layout.Frames[i].Rect.X += dx
+			layout.Frames[i].Rect.Y += dy
+		}
+		layout.W += dx
+		layout.H += dy
+	}
+	for _, fr := range layout.Frames {
+		if x := fr.Rect.X + fr.Rect.W + flowPad; x > layout.W {
+			layout.W = x
+		}
+		if y := fr.Rect.Y + fr.Rect.H + flowPad; y > layout.H {
+			layout.H = y
+		}
+	}
 	for _, n := range f.Nodes {
 		if r, ok := rects[n.ID]; ok {
 			layout.NodeList = append(layout.NodeList, flowNodeBox{Node: n, Rect: r})
@@ -329,6 +424,111 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 		layout.Edges = append(layout.Edges, ep)
 	}
 	return layout
+}
+
+// flowGroupFrames boxes every subgraph around its members. Groups nest, so the
+// frames are built leaves first: a parent wraps its children's frames as well
+// as the nodes listed in it directly. A frame also has to be wide enough for
+// its title, which is often longer than the nodes under it.
+func flowGroupFrames(c *ui.Context, f *flowchart, rects map[string]ui.Rect) []flowFrame {
+	if len(f.Groups) == 0 {
+		return nil
+	}
+	byID := map[string]*flowGroup{}
+	children := map[string][]string{}
+	for _, g := range f.Groups {
+		byID[g.ID] = g
+		if g.Parent != "" {
+			children[g.Parent] = append(children[g.Parent], g.ID)
+		}
+	}
+	boxes := map[string]ui.Rect{}
+	var build func(id string)
+	build = func(id string) {
+		if _, done := boxes[id]; done {
+			return
+		}
+		var box ui.Rect
+		has := false
+		add := func(r ui.Rect) {
+			if !has {
+				box, has = r, true
+				return
+			}
+			x, y := minFloat(box.X, r.X), minFloat(box.Y, r.Y)
+			box = ui.Rect{
+				X: x, Y: y,
+				W: maxFloat(box.X+box.W, r.X+r.W) - x,
+				H: maxFloat(box.Y+box.H, r.Y+r.H) - y,
+			}
+		}
+		for nid, gid := range f.GroupOf {
+			if gid != id {
+				continue
+			}
+			if r, ok := rects[nid]; ok {
+				add(r)
+			}
+		}
+		for _, cid := range children[id] {
+			build(cid)
+			if r, ok := boxes[cid]; ok {
+				add(r)
+			}
+		}
+		if !has {
+			return
+		}
+		box.X -= framePad
+		box.Y -= framePad + frameTitleH
+		box.W += framePad * 2
+		box.H += framePad*2 + frameTitleH
+		if g := byID[id]; g != nil && g.Label != "" {
+			if tw, _ := measureLines(c, g.Label, 11); box.W < tw+framePad*2+8 {
+				// Grow around the members instead of to one side, so a wide
+				// title does not push the frame into its neighbour.
+				need := tw + framePad*2 + 8
+				box.X -= (need - box.W) / 2
+				box.W = need
+			}
+		}
+		boxes[id] = box
+	}
+	for _, g := range f.Groups {
+		if g.Parent == "" {
+			build(g.ID)
+		}
+	}
+	out := make([]flowFrame, 0, len(boxes))
+	for _, g := range f.Groups {
+		if r, ok := boxes[g.ID]; ok {
+			out = append(out, flowFrame{Group: g, Rect: r})
+		}
+	}
+	// Outermost first, so an inner frame is filled over its parent's wash.
+	sort.SliceStable(out, func(i, j int) bool {
+		return flowGroupDepth(byID, out[i].Group.ID) < flowGroupDepth(byID, out[j].Group.ID)
+	})
+	return out
+}
+
+// flowGroupDepth is how many parents a group sits inside; 0 for a top-level one.
+func flowGroupDepth(byID map[string]*flowGroup, id string) int {
+	depth := 0
+	for g := byID[id]; g != nil && g.Parent != ""; g = byID[g.Parent] {
+		depth++
+		if depth > len(byID) {
+			break // a cycle in Parent, which the parser cannot produce
+		}
+	}
+	return depth
+}
+
+func minFloat(a, b float32) float32 {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 func flowLayerWidth(layer []*flowNode, sizes map[string]ui.Point) float32 {

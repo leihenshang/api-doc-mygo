@@ -100,12 +100,13 @@ GOWORK=off go run . -md-editor -md-mode preview
 
 - **flowchart / graph**：`TD/TB/LR/RL/BT`；矩形 `[]`、圆角 `()`、菱形 `{}`、圆形 `(())`；
   `-->`、`---`、`-.->`、`==>`、`--x`、`--o`；边标签 `-->|文本|` 与 `-- 文本 -->`；
-  `A --> B & C` 多目标；`<br/>` 换行；反向边从图的外侧绕行。
+  `A --> B & C` 多目标；`<br/>` 换行；反向边从图的外侧绕行；
+  `subgraph id["标题"]`（或裸标题）分组框，可嵌套，框住其成员节点。
 - **sequenceDiagram**：`participant/actor`、`->>`、`-->>`、`->`、`-->`、`-x` 等消息、
   `Note over/left of/right of`、`alt/else`、`loop/opt/par/critical/break/rect` 框。
 
 不支持时**不画半张图**：保留原始代码块，并在上方显示「Mermaid 渲染失败：原因」。目前明确不支持
-`subgraph`、双向箭头 `<-->`、HTML 标签；`classDef/style/click/direction` 这类纯样式指令会被忽略，
+双向箭头 `<-->`、HTML 标签；`classDef/style/click/direction` 这类纯样式指令会被忽略，
 `sequenceDiagram` 的 `autonumber/activate/deactivate/title` 也会被忽略（不改变布局）。
 
 ```mermaid
@@ -371,8 +372,9 @@ main.go
 - **文档编辑器只有源码 / 预览 / 分屏**：mygo 的 `richtext` 不保存围栏代码块语言，
   「富文本 → Markdown」会把 ```` ```mermaid ```` 洗成 ```` ``` ````，因此富文本整体移除，
   也一并失去了「粘贴截图插入文档」；图片仍可通过资源文件与 Markdown 语法引用。
-- **Mermaid 是轻量子集**：不支持 `subgraph`、双向箭头、HTML 标签与主题指令；
-  超长边标签不自动换行，复杂图可能出现边交叉；不支持时回退为代码块并说明原因。
+- **Mermaid 是轻量子集**：不支持双向箭头、HTML 标签与主题指令；`subgraph` 只画成员框并让同层成员相邻，
+  不作为独立子图参与分层（跨组的边会穿过框边）；超长边标签不自动换行，复杂图可能出现边交叉；
+  不支持时回退为代码块并说明原因。
 - **PDF 字体**：内置 HarmonyOS Sans SC 子集覆盖约 7600 个常用字，导出不再依赖系统字体；
   生僻字（如「龘」）回退系统 TrueType，系统也没有时明确报出缺字。`pdfFont` 仍可指定第三方 `.ttf`。
 - **同步**：删除不自动推断为 tombstone；一次同步只跑活动源；PAT 用本机 0600 密钥封存
