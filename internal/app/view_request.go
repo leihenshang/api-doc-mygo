@@ -454,6 +454,7 @@ func (a *app) urlInput(c *ui.Context, tab *tab) {
 		h.state.LineNumbers = editor.LineNumbersOff
 	}
 	h.sync(tab)
+	h.applyLanguage(a, tab)
 	h.state.OnInput = func(ev ui.InputEvent) bool {
 		if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEnter && ev.Mods == 0 {
 			h.sync(tab)
@@ -561,6 +562,37 @@ func (a *app) urlCompletionItems(tab *tab, prefix string) []editor.Completion {
 		add(name, "内置变量")
 	}
 	return out
+}
+
+// envVarValue resolves a variable against the selected environment only:
+// URL hovers and the red missing marker deliberately ignore request/global
+// variables, so the user sees what the chosen environment will actually give.
+func (a *app) envVarValue(name string) (string, bool) {
+	env := a.currentEnv()
+	if env == nil {
+		return "", false
+	}
+	return env.Value(name)
+}
+
+// envSignature changes when the selected environment, or one of its values,
+// changes; the URL tokenizer uses it to rebuild invalid-variable colors.
+func (a *app) envSignature() string {
+	env := a.currentEnv()
+	if env == nil {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(env.Name)
+	for _, v := range env.Vars {
+		if v.Enabled {
+			b.WriteByte('\x00')
+			b.WriteString(v.Name)
+			b.WriteByte('=')
+			b.WriteString(v.Value)
+		}
+	}
+	return b.String()
 }
 
 func (a *app) varValueWithSource(tab *tab, name string) (string, bool, string) {

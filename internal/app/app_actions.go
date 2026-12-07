@@ -84,9 +84,9 @@ func (a *app) send() {
 			target.Sending = false
 			target.sendCancel = nil
 			target.Res = res
-			if res.Err != nil {
-				a.setStatus(res.Err.Error(), true)
-			} else {
+			// Request failures are reported in the response pane; repeating
+			// them in the bottom status bar made the same error appear twice.
+			if res.Err == nil {
 				a.setStatus(res.Summary(), false)
 				a.addHistory(res)
 			}
