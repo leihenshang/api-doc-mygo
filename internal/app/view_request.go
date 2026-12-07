@@ -397,8 +397,6 @@ func (a *app) httpRequestHead(c *ui.Context, tab *tab) {
 			a.send()
 		}
 	})
-	// Variable chips: highlight {{var}} and show its resolved value.
-	a.varChips(c, tab)
 	requestSectionTabs(c, tab, a.requestPaneWidth(c, tab))
 }
 
@@ -495,36 +493,6 @@ func (a *app) formatRequestURL(tab *tab) {
 	}
 	a.pushUndoSnapshot(tab, prev)
 	a.setStatus(T("已格式化 URL（可撤销）"), false)
-}
-
-func (a *app) varChips(c *ui.Context, tab *tab) {
-	t := c.Theme()
-	names := requestVarNames(tab)
-	if len(names) == 0 {
-		return
-	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Padding(0, 2).Children(func() {
-		ui.Text(c, T("变量")).FontSize(11).TextColor(t.TextMuted)
-		shown := 0
-		for _, name := range names {
-			if shown >= 4 {
-				break
-			}
-			value, ok, source := a.varValueWithSource(tab, name)
-			label := name + " = " + value
-			if !ok {
-				label = name + " = 未定义"
-				source = T("请求变量和环境里都没有")
-			}
-			ui.Text(c, label).FontSize(11).Padding(3, 8).Background(t.Surface).Radius(10).TextColor(t.TextMuted).
-				Tooltip(T("来源：") + source + T("\n值：") + value)
-			shown++
-		}
-		if len(names) > shown {
-			ui.Textf(c, "+%d", len(names)-shown).FontSize(11).TextColor(t.TextMuted).
-				Tooltip(strings.Join(names[shown:], ", "))
-		}
-	})
 }
 
 // requestVarNames lists {{var}} references across the request, not just the

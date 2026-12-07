@@ -211,3 +211,20 @@ func TestVarChipsCollectsAllRequestSections(t *testing.T) {
 		}
 	}
 }
+
+// The request header no longer repeats resolved variables under the URL; the
+// 变量 section still exists for editing them.
+func TestRequestHeaderHasNoVariableChips(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Requests[0])
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	for _, text := range tt.Texts() {
+		if strings.Contains(text, "host =") || strings.Contains(text, "token =") {
+			t.Errorf("resolved variable chip still visible: %q", text)
+		}
+	}
+	if !tt.HasText("变量") {
+		t.Error("变量 section tab disappeared")
+	}
+}
