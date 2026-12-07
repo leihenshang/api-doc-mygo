@@ -455,8 +455,11 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 			ui.Text(c, f.Name).FontSize(12.5).SingleLine().Tooltip(f.Name)
 		})
 		ui.Spacer(c).Grow(1)
-		if row.Hovered() {
-			rowMoreButton(c, T("分组菜单 ")+f.Name, func(m *ui.Menu) { a.folderMenu(m, col, f) })
+		more := rowMoreButton(c, T("分组菜单 ")+f.Name, func(m *ui.Menu) { a.folderMenu(m, col, f) })
+		// Keep the node alive when the pointer leaves the row: removing it
+		// closes the menu the pointer is heading into. Fade it instead.
+		if !row.Hovered() {
+			more.Opacity(0).IgnoreInput(true)
 		}
 	})
 	if _, over := ui.DragOver[treeDrag](row); over {

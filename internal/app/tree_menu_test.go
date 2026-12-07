@@ -268,3 +268,50 @@ func TestOpenCollectionCancelled(t *testing.T) {
 		t.Errorf("cancel added a collection: %d", len(a.collections))
 	}
 }
+
+// The folder ··· menu must survive the pointer leaving the row for the menu,
+// and its protocol entries must create the right kind.
+func TestFolderMenuStaysOpenAndCreatesGRPC(t *testing.T) {
+	c := testDiskCollection(t)
+	if _, err := createFolder(c, "", "用户"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp([]*collection{c})
+	a.expandAll()
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	row, ok := tt.Find("分组行 用户")
+	if !ok {
+		t.Fatal("folder row missing")
+	}
+	tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	tt.Frame()
+	if err := tt.Click("分组菜单 用户"); err != nil {
+		t.Fatal(err)
+	}
+	// Leaving the row must not close the menu: the ··· node stays alive.
+	tt.Move(760, 480)
+	tt.Frame()
+	if len(tt.Menu()) == 0 {
+		t.Fatal("folder menu closed when the pointer left the row")
+	}
+	if err := tt.ChooseMenuItem("在此新建 gRPC 请求"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	found := false
+	for _, f := range a.collections[0].Folders {
+		for _, r := range f.Requests {
+			if r.Kind == "grpc" {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Error("folder menu did not create a gRPC request")
+	}
+}
