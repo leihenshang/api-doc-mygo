@@ -171,6 +171,6 @@ func authToMap(r *Request) map[string]string {
 func settingsToMap(r *Request) map[string]any {
 	return map[string]any{
 		"timeout": r.TimeoutSec, "followRedirects": r.FollowRedirects,
-		"maxRedirects": r.MaxRedirects, "insecureSsl": r.InsecureSSL, "encodeUrl": r.EncodeURL,
+		"maxRedirects": r.MaxRedirects, "insecureSsl": r.InsecureSSL != nil && *r.InsecureSSL, "encodeUrl": r.EncodeURL,
 	}
 }

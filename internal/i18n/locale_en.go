@@ -882,7 +882,6 @@ var enText = map[string]string{
 	"彻底删除 ":                   "Delete permanently ",
 	"必填":                      "Required",
 	"快捷键":                     "Shortcuts",
-	"忽略校验（仅调试自签证书时使用）":        "Skip verification (only for debugging self-signed certificates)",
 	"忽略证书校验":                  "Skip certificate verification",
 	"恢复":                      "Restore",
 	"恢复 ":                     "Restore ",
@@ -1301,7 +1300,6 @@ var enText = map[string]string{
 	"请求头部":               "Request headers",
 	"请求字段已在字典中，或请求没有字段表": "The request fields are already in the dictionary, or the request has no field table",
 	"请求已不存在":                   "The request no longer exists",
-	"请求忽略证书校验":                 "The request skips certificate verification",
 	"请求文件缺少 info.name":         "The request file has no info.name",
 	"请求方法":                     "Request method",
 	"请求更多":                     "More request actions",
@@ -1517,4 +1515,6 @@ var enText = map[string]string{
 	"推送响应示例失败：":   "Push response examples failed: ",
 	"选中标签下划线":     "Selected tab underline",
 	"未匹配到变量":      "No matching variable",
+	"全局：":         "Global: ",
+	"忽略校验":        "Ignore verification",
 }

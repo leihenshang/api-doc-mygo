@@ -228,7 +228,7 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 	if cli == nil {
 		cli = &http.Client{Timeout: time.Duration(timeout) * time.Second}
 	}
-	if r.InsecureSSL {
+	if r.InsecureSSL != nil && *r.InsecureSSL {
 		// A copy keeps the caller's client unchanged; insecure is opt-in per
 		// request, exactly like the checklist's request-level setting.
 		cp := *cli
