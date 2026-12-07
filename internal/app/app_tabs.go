@@ -444,8 +444,8 @@ func (a *app) tabListButton(c *ui.Context) {
 
 func (a *app) tabAddButton(c *ui.Context) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(T("新建请求")).Width(36).Height(appTabHeight).Padding(0).Gap(1).
-		Radius(0).Shrink(0).Tooltip(T("新建请求（HTTP / gRPC）"))
+	b := ui.ButtonBase(c).Label(T("新建请求")).Width(30).Height(appTabHeight).Padding(0).
+		Radius(0).Shrink(0).Tooltip(T("新建请求（HTTP / gRPC / WS / SSE）"))
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
@@ -456,7 +456,6 @@ func (a *app) tabAddButton(c *ui.Context) {
 		} else {
 			icon.TextColor(t.TextMuted)
 		}
-		ui.Icon(c, iconChevron).FontSize(8).TextColor(t.TextMuted)
 	})
 	b.PopoverMenuButton(func(m *ui.Menu) {
 		if m.Item(T("新建请求")).Chosen() {

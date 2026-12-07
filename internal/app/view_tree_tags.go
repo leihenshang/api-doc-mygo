@@ -76,7 +76,7 @@ func docTag(c *ui.Context) {
 
 // rowMoreButton is the compact "···" that opens a row's menu. It has no border
 // or permanent background: it sits in the row and shows a chip while hovered.
-func rowMoreButton(c *ui.Context, label string, menu func(*ui.Menu)) {
+func rowMoreButton(c *ui.Context, label string, menu func(*ui.Menu)) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Label(label).Width(20).Height(20).Padding(1).Radius(t.Radius).Shrink(0)
 	switch {
@@ -91,5 +91,5 @@ func rowMoreButton(c *ui.Context, label string, menu func(*ui.Menu)) {
 	// Use the system menu for tree rows: their menu button lives inside the
 	// scrollable tree, and an in-window popover could close as the pointer
 	// leaves the row on its way into the menu.
-	b.Menu(menu)
+	return b.Menu(menu)
 }
