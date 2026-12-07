@@ -29,23 +29,48 @@ type Token struct {
 	Kind Kind
 }
 
-// Doc is a response body formatted once: the tokenizer and the light/dark
-// span lists are made when the body arrives, not on every frame.
+// Doc is a response body formatted once. The formatted text is what a large
+// body actually costs until a flat view or the find bar asks for colors: the
+// tokens and the two span lists are built on first use, and each theme's list
+// only when that theme is shown. The tree view never asks for either, and it is
+// the default for JSON.
 type Doc struct {
-	Body   string
-	Text   string // the formatted body, for search
-	Tokens []Token
-	Light  []ui.Span
-	Dark   []ui.Span
-	Depth  int
+	Body string
+	Text string // the formatted body, for search
+	// OK tells that Body parsed as JSON; a body that did not is drawn as plain
+	// text, and asking it for tokens or spans gives none.
+	OK    bool
+	Depth int
+
+	tokens      []Token
+	light, dark []ui.Span
 }
 
-// Spans returns the drawable spans for the current theme.
-func (d *Doc) Spans(dark bool) []ui.Span {
-	if dark {
-		return d.Dark
+// Tokens returns the body's tokens, splitting the formatted text on first use.
+func (d *Doc) Tokens() []Token {
+	if d.tokens == nil && d.OK {
+		d.tokens = tokenizeJSON(d.Text)
 	}
-	return d.Light
+	return d.tokens
+}
+
+// Spans returns the drawable spans for the theme, making that theme's list on
+// first use. The other theme is not built until something asks for it, which
+// halves the cost of viewing a body in one theme.
+func (d *Doc) Spans(dark bool) []ui.Span {
+	if !d.OK {
+		return nil
+	}
+	if dark {
+		if d.dark == nil {
+			d.dark = spans(d.Tokens(), true)
+		}
+		return d.dark
+	}
+	if d.light == nil {
+		d.light = spans(d.Tokens(), false)
+	}
+	return d.light
 }
 
 // Parse formats a JSON object or array with two spaces and builds its spans.
@@ -58,18 +83,12 @@ func Parse(body string) (*Doc, bool) {
 // keeps every level; depth 1/2/3 replaces deeper objects and arrays with
 // {…}/[…], which keeps very large responses cheap to draw.
 func ParseDepth(body string, depth int) (*Doc, bool) {
-	doc := &Doc{Body: body, Depth: depth}
 	var v any
 	trimmed := strings.TrimSpace(body)
 	if trimmed == "" || (trimmed[0] != '{' && trimmed[0] != '[') || json.Unmarshal([]byte(trimmed), &v) != nil {
-		return doc, false
+		return &Doc{Body: body, Depth: depth}, false
 	}
-	text := pretty(v, 0, depth)
-	doc.Tokens = tokenizeJSON(text)
-	doc.Text = text
-	doc.Light = spans(doc.Tokens, false)
-	doc.Dark = spans(doc.Tokens, true)
-	return doc, true
+	return &Doc{Body: body, Text: pretty(v, 0, depth), Depth: depth, OK: true}, true
 }
 
 func pretty(v any, level, max int) string {
@@ -223,15 +242,6 @@ func readJSONString(src string, start int) (end int, kind Kind) {
 		kind = Key
 	}
 	return end, kind
-}
-
-// tokensText joins tokens back into the formatted body.
-func tokensText(tokens []Token) string {
-	var b strings.Builder
-	for _, tok := range tokens {
-		b.WriteString(tok.Text)
-	}
-	return b.String()
 }
 
 // spans turns tokens into spans; whitespace keeps the text's own color.

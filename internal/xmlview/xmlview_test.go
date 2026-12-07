@@ -10,7 +10,7 @@ func TestParseXML(t *testing.T) {
 	if doc.Text != `<root id="1"><name>demo</name></root>` {
 		t.Errorf("text changed: %q", doc.Text)
 	}
-	if len(doc.Light) == 0 || len(doc.Dark) == 0 {
+	if len(doc.Spans(false)) == 0 || len(doc.Spans(true)) == 0 {
 		t.Error("spans not built")
 	}
 }

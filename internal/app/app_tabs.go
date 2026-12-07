@@ -4,6 +4,7 @@ package app
 
 import (
 	"fmt"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -116,11 +117,49 @@ func (a *app) openDoc(d *mdDoc) {
 
 // closeTab removes a tab; document drafts that are dirty are still discarded
 // here (the save button is explicit in this verification build).
+// cacheTrimBytes is the body size above which a hidden tab lets go of its
+// derived views. Below it rebuilding costs more than keeping, so small
+// responses stay warm.
+const cacheTrimBytes = 256 << 10
+
+// tabHoldsLargeBody tells whether closing a tab is worth a forced collection.
+func tabHoldsLargeBody(t *tab) bool {
+	if t == nil {
+		return false
+	}
+	if t.Res != nil && len(t.Res.Body) >= cacheTrimBytes {
+		return true
+	}
+	return t.Md != nil && len(t.Md.source) >= cacheTrimBytes
+}
+
+// trimInactiveResponseCaches drops the derived body views of every tab but the
+// one on screen. The body itself stays: tokens, spans and the JSON tree are
+// rebuilt from it when the tab comes back, so a dozen large responses no longer
+// hold a dozen parsed copies at once.
+func (a *app) trimInactiveResponseCaches(active *tab) {
+	for _, t := range a.tabs {
+		if t == nil || t == active || t.Res == nil || len(t.Res.Body) < cacheTrimBytes {
+			continue
+		}
+		t.jsonDoc, t.jsonTree, t.jsonTreeBody = nil, nil, ""
+		t.jsonCollapsed = nil
+		t.xmlDoc = nil
+		t.formattedBody, t.formattedSrc, t.formattedKind = "", "", ""
+	}
+}
+
 func (a *app) closeTab(i int) {
 	if i < 0 || i >= len(a.tabs) {
 		return
 	}
+	closed := a.tabs[i]
 	a.tabs = append(a.tabs[:i], a.tabs[i+1:]...)
+	// A big body just went out of reach; hand its pages back now instead of
+	// waiting for Go's next cycle, which the process would hold in the meantime.
+	if tabHoldsLargeBody(closed) {
+		debug.FreeOSMemory()
+	}
 	switch {
 	case len(a.tabs) == 0:
 		a.active = -1

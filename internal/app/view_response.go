@@ -73,9 +73,15 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			FontSize(11).TextColor(t.Warning)
 	}
 	streamEventsView(c, tab)
-	searchText := a.responseSearchText()
-	matches := findMatches(searchText, a.findText, a.findCase, a.findRegex)
-	current := a.findIndex
+	// Searching needs the flat, colored body, which a large response should not
+	// pay for unless the find bar is actually in use.
+	var matches [][2]int
+	current := 0
+	if a.findOpen || a.findText != "" {
+		searchText := a.responseSearchText()
+		matches = findMatches(searchText, a.findText, a.findCase, a.findRegex)
+		current = a.findIndex
+	}
 	if len(matches) == 0 {
 		current = 0
 	} else if current >= len(matches) {
@@ -124,6 +130,16 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 				ui.Text(c, T("响应体为空")).TextColor(t.TextMuted)
 				return
 			}
+			// The tree view is what a JSON response shows by default, so try it
+			// before parsing colors: a large body then costs its text, not its
+			// tokens and spans. The find bar needs the flat body instead, whose
+			// lines drive scrolling to a match.
+			if !tab.Raw && !(a.findOpen && a.findText != "") {
+				if tree, ok := tab.jsonTreeFor(body); ok {
+					a.jsonTreeView(c, tab, tree)
+					return
+				}
+			}
 			var doc *jsonDoc
 			var highlighted bool
 			if !tab.Raw {
@@ -137,15 +153,6 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 				ui.Text(c, T("命中 ")+"1"+T(" 处")).FontSize(11).TextColor(t.Warning)
 			}
 			if highlighted {
-				// While the find bar is open keep the flat, gutter-numbered
-				// body: its line ranges drive scrolling to a match. Otherwise
-				// draw the browser-style tree whose triangles fold one node.
-				if !(a.findOpen && a.findText != "") {
-					if tree, ok := tab.jsonTreeFor(body); ok {
-						a.jsonTreeView(c, tab, tree)
-						return
-					}
-				}
 				spans := doc.Spans(c.Theme().Dark)
 				if a.findScope == 0 && a.findOpen && a.findText != "" && len(matches) > 0 && current < len(matches) {
 					ls, le := lineRangeAt(text, matches[current][0])

@@ -14,7 +14,7 @@ type tab struct {
 	Doc           *mdDoc
 	Md            *mdEditor
 	URLHL         *urlHighlight // experimental inline URL variable editor
-	jsonDoc       *jsonDoc      // formatted response body and its colored spans
+	jsonDoc       *jsonDoc      // formatted body; its tokens and spans are built on demand
 	jsonDepth     int           // 0 all, 1-3 collapse deeper containers
 	jsonTree      *jsonTreeNode // parsed response tree, rebuilt when the body changes
 	jsonTreeBody  string

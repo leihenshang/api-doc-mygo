@@ -24,13 +24,45 @@ type Token struct {
 	Kind Kind
 }
 
+// Doc is an XML body kept for drawing. The text is what a large body costs
+// until a flat view asks for colors: the tokens and the two span lists are made
+// on first use, and each theme's list only when that theme is shown.
 type Doc struct {
-	Body   string
-	Text   string
-	Tokens []Token
-	Light  []ui.Span
-	Dark   []ui.Span
-	Depth  int
+	Body string
+	Text string
+	// OK tells that Body parsed as XML; a body that did not is drawn as plain
+	// text, and asking it for tokens or spans gives none.
+	OK    bool
+	Depth int
+
+	tokens      []Token
+	light, dark []ui.Span
+}
+
+// Tokens returns the body's tokens, splitting the text on first use.
+func (d *Doc) Tokens() []Token {
+	if d.tokens == nil && d.OK {
+		d.tokens = tokenize(d.Text)
+	}
+	return d.tokens
+}
+
+// Spans returns the drawable spans for the theme, making that theme's list on
+// first use.
+func (d *Doc) Spans(dark bool) []ui.Span {
+	if !d.OK {
+		return nil
+	}
+	if dark {
+		if d.dark == nil {
+			d.dark = spans(d.Tokens(), true)
+		}
+		return d.dark
+	}
+	if d.light == nil {
+		d.light = spans(d.Tokens(), false)
+	}
+	return d.light
 }
 
 func Parse(body string) (*Doc, bool) {
@@ -48,23 +80,11 @@ func ParseDepth(body string, depth int) (*Doc, bool) {
 	}
 	trimmed := strings.TrimSpace(src)
 	if !strings.HasPrefix(trimmed, "<") || !strings.Contains(trimmed, ">") {
-		return &Doc{Body: body}, false
+		return &Doc{Body: body, Depth: depth}, false
 	}
-	tokens := tokenize(src)
-	if len(tokens) == 0 {
-		return &Doc{Body: body}, false
-	}
-	doc := &Doc{Body: body, Tokens: tokens, Text: tokensText(tokens), Depth: depth}
-	doc.Light = spans(tokens, false)
-	doc.Dark = spans(tokens, true)
-	return doc, true
-}
-
-func (d *Doc) Spans(dark bool) []ui.Span {
-	if dark {
-		return d.Dark
-	}
-	return d.Light
+	// The text is the source itself: tokenize only splits it, and joining the
+	// tokens gives the same bytes back.
+	return &Doc{Body: body, Text: src, Depth: depth, OK: true}, true
 }
 
 func tokenize(src string) []Token {

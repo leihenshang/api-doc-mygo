@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"runtime/debug"
 	"time"
 
 	"api-doc-mygo/internal/channel"
@@ -233,6 +234,11 @@ type app struct {
 }
 
 func newApp(collections []*collection) *app {
+	// A backstop, not a target: with a few large documents and responses alive,
+	// Go's default goal of twice the live set lets the process reach gigabytes
+	// before it collects hard. Two gibibytes is far above ordinary use and still
+	// keeps a pathological body from taking the machine down.
+	debug.SetMemoryLimit(2 << 30)
 	registerUIFont()
 	a := &app{
 		collections:    collections,
@@ -452,6 +458,10 @@ func (a *app) workspace(c *ui.Context) {
 		emptyState(c, T("还没有打开的内容"), T("从左侧集合树点一条请求或文档，或点「新建请求 / 新建文档」。"))
 		return
 	}
+	// Tabs off screen give up their derived response views: tokens, spans and
+	// the JSON tree rebuild from the body on the next visit, and holding a
+	// parsed copy of every large response is what costs hundreds of megabytes.
+	a.trimInactiveResponseCaches(tb)
 	if tb.isDoc() {
 		// Document tabs use the embedded MD editor across the whole workspace.
 		if tb.Md == nil {
