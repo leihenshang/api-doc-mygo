@@ -469,6 +469,18 @@ func (a *app) workspace(c *ui.Context) {
 	}
 	// Each request tab remembers its own direction and ratio. The toolbar
 	// toggles both the current tab and the default for newly opened tabs.
+	width, _ := c.Size()
+	narrow := width > 0 && width < appNarrowWidth
+	// A narrow window stacks the panes; padding and gaps shrink so the segment
+	// row, which takes two lines there, does not clip a short pane.
+	pad, gap := float32(12), float32(10)
+	if narrow {
+		pad, gap = 8, 6
+	}
+	if isHTTPRequest(tb) {
+		a.httpWorkspace(c, tb, pad, gap, narrow)
+		return
+	}
 	pct := tb.panePercent
 	if !tb.splitSet || pct <= 0 {
 		pct = a.panePercent
@@ -476,13 +488,6 @@ func (a *app) workspace(c *ui.Context) {
 	verticalPct := tb.paneVertical
 	if verticalPct <= 0 {
 		verticalPct = a.paneVertical
-	}
-	// A narrow window stacks the panes, so the request pane is about half the
-	// height and has to give up 24 DIP of padding and gaps: the segment row
-	// takes two lines there, and a short pane would otherwise clip its second.
-	pad, gap := float32(12), float32(10)
-	if width, _ := c.Size(); width > 0 && width < appNarrowWidth {
-		pad, gap = 8, 6
 	}
 	request := func() {
 		ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Padding(pad, 14).Gap(gap).Children(func() {
@@ -494,8 +499,6 @@ func (a *app) workspace(c *ui.Context) {
 			a.responsePane(c, tb)
 		})
 	}
-	width, _ := c.Size()
-	narrow := width > 0 && width < appNarrowWidth
 	if tb.splitVertical || narrow {
 		v := tb.paneVertical
 		if v <= 0 {
@@ -515,6 +518,51 @@ func (a *app) workspace(c *ui.Context) {
 	tb.panePercent = pct
 	ui.SplitPercent(c, &tb.panePercent, request, response).
 		Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 260, SecondMin: 240})
+}
+
+// httpWorkspace keeps the HTTP request's title, URL, variables and section
+// tabs full width, then splits only the section content against the response.
+// In the side-by-side layout the response therefore starts below the tabs
+// instead of occupying a full-height right column beside the URL row.
+func (a *app) httpWorkspace(c *ui.Context, tb *tab, pad, gap float32, narrow bool) {
+	pct := tb.panePercent
+	if !tb.splitSet || pct <= 0 {
+		pct = a.panePercent
+	}
+	if pct <= 0 {
+		pct = 54
+	}
+	v := tb.paneVertical
+	if v <= 0 {
+		v = a.paneVertical
+	}
+	request := func() {
+		ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Padding(8, 14).Children(func() {
+			a.httpRequestSection(c, tb)
+		})
+	}
+	response := func() {
+		ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Padding(12, 14).Children(func() {
+			a.responsePane(c, tb)
+		})
+	}
+	ui.Column(c).Fill().MinHeight(0).Children(func() {
+		ui.Column(c).Padding(pad, 14, 8, 14).Gap(gap).Children(func() {
+			a.httpRequestHead(c, tb)
+		})
+		if tb.splitVertical || narrow {
+			if narrow && v == 50 {
+				v = 45
+			}
+			tb.paneVertical = v
+			ui.SplitVerticalPercent(c, &tb.paneVertical, request, response).
+				Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 100, SecondMin: 120})
+			return
+		}
+		tb.panePercent = pct
+		ui.SplitPercent(c, &tb.panePercent, request, response).
+			Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 260, SecondMin: 240})
+	})
 }
 
 // applySplitSettings applies the persisted left/right preference to the

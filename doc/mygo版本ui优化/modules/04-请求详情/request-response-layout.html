@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>请求 / 响应分栏预览 · api-doc-mygo</title>
+<style>
+:root{
+  --brand:#2563eb; --brand-soft:#eff6ff; --brand-line:#bfdbfe;
+  --ink:#1f2329; --ink-2:#4b5563; --ink-3:#8a9099;
+  --line:#e6e8eb; --line-2:#d8dbe0;
+  --bg:#eceef2; --panel:#fff; --soft:#f7f8fa; --soft-2:#f2f4f7;
+  --ok:#0f9d6e;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font:12.5px var(--sans);color:var(--ink);
+  display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer}
+svg{display:block}
+
+.page-head{width:1120px;display:flex;align-items:center;gap:14px}
+.page-title{font-size:14px;font-weight:650}
+.page-sub{font-size:11.5px;color:var(--ink-3);margin-top:2px}
+.hint{font-size:11px;color:var(--ink-3);white-space:nowrap}
+.seg{display:flex;gap:2px;background:#e2e5ea;border-radius:8px;padding:3px;margin-left:auto}
+.seg button{height:26px;padding:0 11px;border-radius:6px;color:var(--ink-2);font-size:11.5px}
+.seg button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(20,24,32,.12)}
+
+.win{width:1120px;height:760px;background:var(--panel);border:1px solid var(--line-2);border-radius:12px;
+  box-shadow:0 12px 32px rgba(20,24,32,.14);display:flex;flex-direction:column;overflow:hidden}
+.titlebar{height:48px;flex:none;display:flex;align-items:center;gap:9px;padding:0 12px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:7px;width:196px;flex:none}
+.logo{width:21px;height:21px;border-radius:6px;background:linear-gradient(135deg,#3b82f6,#1d4ed8);display:grid;place-items:center;color:#fff;font-size:10.5px;font-weight:700}
+.brand-name{font-size:14.5px;font-weight:650;white-space:nowrap}
+.ver{font:500 9.5px var(--mono);color:var(--brand);background:var(--brand-soft);padding:2px 5px;border-radius:4px}
+.chip{height:30px;border:1px solid var(--line-2);border-radius:7px;background:var(--soft);display:flex;align-items:center;gap:6px;padding:0 9px;color:var(--ink-2);white-space:nowrap}
+.chip b{font-weight:500;color:var(--ink)}
+.chip.sel{background:#fff}
+.search{margin-left:6px;flex:1;max-width:340px;height:30px;border:1px solid var(--line-2);border-radius:7px;background:var(--soft);display:flex;align-items:center;gap:7px;padding:0 9px;color:var(--ink-3);font-size:11.5px}
+.search kbd{margin-left:auto;font:10px var(--mono);background:#fff;border:1px solid var(--line);border-radius:4px;padding:1px 4px}
+.tb-actions{margin-left:auto;display:flex;gap:3px;color:var(--ink-3)}
+.icon-btn{width:30px;height:30px;border-radius:6px;display:grid;place-items:center;color:var(--ink-3);border:1px solid transparent}
+.icon-btn:hover{background:var(--soft-2)}
+
+.body{flex:1;display:flex;min-height:0}
+.rail{width:42px;flex:none;border-right:1px solid var(--line);background:var(--soft);display:flex;flex-direction:column;align-items:center;padding:9px 0;gap:4px}
+.rail button{width:30px;height:30px;border-radius:7px;display:grid;place-items:center;color:var(--ink-3)}
+.rail button.on{background:var(--brand-soft);color:var(--brand)}
+.tree{width:190px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column}
+.tree-top{height:34px;display:flex;align-items:center;gap:4px;padding:0 8px;border-bottom:1px solid var(--line)}
+.tree-top .t{font-size:11.5px;color:var(--ink-3);margin-right:auto}
+.tiny-btn{width:22px;height:22px;border-radius:5px;display:grid;place-items:center;color:var(--ink-3)}
+.filter{margin:8px;height:28px;border:1px solid var(--line);border-radius:6px;background:var(--soft);display:flex;align-items:center;padding:0 8px;color:var(--ink-3);font-size:11.5px}
+.tree-list{padding:2px 6px;font-size:12px;color:var(--ink-2)}
+.tree-row{height:28px;display:flex;align-items:center;gap:6px;padding:0 6px;border-radius:5px;white-space:nowrap}
+.tree-row.root{color:var(--ink);font-weight:500}
+.tree-row.sel{background:var(--brand-soft);color:var(--brand)}
+.tree-row .m{font-size:9.5px;font-weight:700;color:var(--ink-3);width:20px}
+.tree-row.sel .m{color:var(--brand)}
+.tree-indent{padding-left:20px}
+.chev{color:var(--ink-3);font-size:9px;width:10px}
+
+.work{flex:1;min-width:0;display:flex;flex-direction:column}
+.tabbar{height:38px;flex:none;display:flex;align-items:stretch;gap:1px;padding:0 8px;background:var(--soft);border-bottom:1px solid var(--line);overflow:hidden}
+.tab{display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:2px solid transparent;color:var(--ink-2);font-size:12px;white-space:nowrap;max-width:200px}
+.tab:hover{background:rgba(0,0,0,.03)}
+.tab.active{background:var(--panel);color:var(--ink);border-bottom-color:var(--brand);font-weight:600}
+.tab .m{font-size:9.5px;font-weight:700;color:var(--ink-3)}
+.tab.active .m{color:var(--brand)}
+.tab .nm{overflow:hidden;text-overflow:ellipsis}
+.tab .dot{width:6px;height:6px;border-radius:50%;background:var(--brand);flex:none}
+.tab .x{width:16px;height:16px;border-radius:4px;display:grid;place-items:center;color:var(--ink-3);font-size:11px}
+.tab .x:hover{background:rgba(0,0,0,.08);color:var(--ink)}
+.tab-add{align-self:center;width:26px;height:26px;border-radius:6px;color:var(--ink-3);display:grid;place-items:center;font-size:15px;margin-left:4px}
+
+/* 共享请求头：全宽，不参与左右/上下分栏 */
+.req-shared{flex:none;padding:12px 14px 0;min-width:0}
+.req-head h1{margin:0;font-size:14px;font-weight:650}
+.req-head p{margin:3px 0 0;font-size:11.5px;color:var(--ink-3)}
+.urlrow{display:flex;align-items:center;gap:7px;margin-top:11px}
+.method{width:74px;height:32px;border:1px solid var(--line-2);border-radius:7px;background:var(--soft);display:flex;align-items:center;justify-content:space-between;padding:0 9px;font-size:11.5px;font-weight:700;color:var(--ok)}
+.url{flex:1;min-width:0;height:32px;border:1px solid var(--line-2);border-radius:7px;background:#fff;display:flex;align-items:center;padding:0 10px;font:12px var(--mono);white-space:nowrap;overflow:hidden;color:var(--ink-2)}
+.url .var{color:var(--brand);background:var(--brand-soft);border-radius:3px;padding:1px 3px}
+.send{height:32px;padding:0 14px;border-radius:7px;background:var(--brand);color:#fff;font-weight:600}
+.vars{display:flex;gap:12px;margin-top:7px;font:10.5px var(--mono);color:var(--ink-3);white-space:nowrap;overflow:hidden}
+.vars b{color:var(--ink-2);font-weight:500}
+.sections{display:flex;align-items:center;gap:18px;margin-top:10px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden}
+.sec{height:30px;display:flex;align-items:center;gap:5px;color:var(--ink-2);font-size:11.5px;border-bottom:2px solid transparent}
+.sec.on{color:var(--brand);font-weight:600;border-bottom-color:var(--brand)}
+.sec .i{font-size:7px;color:var(--brand)}
+
+/* 只有内容区参与分栏 */
+.stage{flex:1;min-height:0;display:flex;position:relative;background:var(--panel)}
+.stage.side{flex-direction:row}
+.stage.stacked{flex-direction:column}
+.request-content{display:flex;flex-direction:column;min-width:0;min-height:0;padding:12px 14px}
+.stage.side .request-content{width:54%}
+.stage.stacked .request-content{height:52%}
+.response{display:flex;flex-direction:column;min-width:0;min-height:0;padding:12px 14px}
+.stage.side .response{flex:1}
+.stage.stacked .response{flex:1}
+.req-body-head{display:flex;align-items:center;margin-bottom:7px;flex:none}
+.req-body-head b{font-size:11.5px;font-weight:600}
+.req-body-head .add{margin-left:auto;color:var(--brand);font-size:11.5px}
+.kv{border:1px solid var(--line);border-radius:7px;overflow:hidden;background:#fff}
+.kv-head,.kv-row{display:grid;grid-template-columns:26px 96px 1.2fr 1.4fr;align-items:center}
+.kv-head{height:26px;background:var(--soft);color:var(--ink-3);font-size:10.5px;border-bottom:1px solid var(--line)}
+.kv-head span,.kv-row span{padding:0 8px}
+.kv-row{height:30px;border-bottom:1px solid var(--line);font:11px var(--mono)}
+.kv-row:last-child{border-bottom:0}
+.cb{width:13px;height:13px;border-radius:3px;background:var(--brand);display:grid;place-items:center;color:#fff;font-size:9px;margin:auto}
+.cb.off{background:#fff;border:1px solid var(--line-2);color:transparent}
+.kv input{border:0;background:transparent;width:100%;font:11px var(--mono);outline:none;padding:0 8px}
+.addrow{color:var(--brand);font-size:11.5px;margin-top:8px;display:inline-block}
+
+.splitter{flex:none;background:var(--soft-2);display:flex;align-items:center;justify-content:center;user-select:none}
+.stage.side .splitter{width:7px;cursor:col-resize;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.stage.stacked .splitter{height:7px;cursor:row-resize;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.splitter::after{content:"";width:34px;height:3px;border-radius:3px;background:#c3c8d0}
+.stage.side .splitter::after{width:3px;height:34px}
+.splitter:hover::after,.splitter.drag::after{background:var(--brand)}
+
+.resp-head{height:30px;flex:none;display:flex;align-items:center;gap:9px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.resp-title{font-size:12.5px;font-weight:650}
+.pill{height:20px;border-radius:10px;padding:0 8px;display:flex;align-items:center;font-size:10.5px;font-weight:600;background:#ecfdf5;color:var(--ok);border:1px solid #b7ebd5}
+.meta{font-size:10.5px;color:var(--ink-3);font-family:var(--mono)}
+.resp-tools{height:34px;flex:none;display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--line);font-size:11.5px;color:var(--ink-2)}
+.resp-tools .on{color:var(--brand);font-weight:600}
+.resp-tools .right{margin-left:auto;display:flex;gap:10px;color:var(--ink-3)}
+.resp-body{flex:1;min-height:0;padding-top:11px;overflow:hidden}
+.code{font:11.5px/1.72 var(--mono);white-space:pre;color:var(--ink-2);margin:0}
+.code .k{color:#7c3aed}.code .s{color:#0f766e}.code .n{color:#b45309}.code .p{color:#94a3b8}
+.code .ln{display:inline-block;width:24px;color:#b9bec7;text-align:right;margin-right:12px;user-select:none}
+.callout{position:absolute;right:14px;top:8px;background:#fff;border:1px solid var(--brand-line);box-shadow:0 5px 16px rgba(37,99,235,.12);
+  border-radius:7px;padding:5px 8px;font-size:10.5px;color:var(--brand);pointer-events:none;z-index:2}
+.stage.stacked .callout{right:14px;top:10px}
+
+.status{height:30px;flex:none;display:flex;align-items:center;gap:14px;padding:0 12px;background:var(--soft);border-top:1px solid var(--line);color:var(--ink-3);font-size:10.5px}
+.status .left{display:flex;align-items:center;gap:6px}
+.status .ok{width:6px;height:6px;border-radius:50%;background:var(--ok)}
+.status .right{margin-left:auto;display:flex;gap:14px;white-space:nowrap}
+@media(max-width:1180px){body{align-items:flex-start}.page-head,.win{min-width:860px}}
+</style>
+</head>
+<body>
+<div class="page-head">
+  <div>
+    <div class="page-title">请求 / 响应分栏预览</div>
+    <div class="page-sub">URL 和分段 tab 全宽；只有内容区参与左右 / 上下分栏，右侧响应从 tab 下方开始。</div>
+  </div>
+  <div class="hint">拖动分隔条调整内容区比例</div>
+  <div class="seg">
+    <button id="btnSide" class="on" onclick="setMode('side')">左右分栏</button>
+    <button id="btnStacked" onclick="setMode('stacked')">上下分栏</button>
+  </div>
+</div>
+
+<div class="win">
+  <header class="titlebar">
+    <div class="brand"><div class="logo">AD</div><div class="brand-name">api-doc-mygo</div><div class="ver">v0.1.2</div></div>
+    <div class="chip"><span>▣</span> 示例集合 <span>⌄</span></div>
+    <div class="chip sel"><span>◒</span> <b>dev</b> <span>⌄</span></div>
+    <div class="search"><span>⌕</span> 搜索请求、环境、命令 <kbd>Ctrl K</kbd></div>
+    <div class="tb-actions"><button class="icon-btn">▥</button><button class="icon-btn">☼</button><button class="icon-btn">⚙</button></div>
+  </header>
+
+  <div class="body">
+    <aside class="rail"><button class="on">◫</button><button>⌘</button><div style="flex:1"></div><button>‹</button></aside>
+    <aside class="tree">
+      <div class="tree-top"><span class="t">集合</span><button class="tiny-btn">＋</button><button class="tiny-btn">▱</button><button class="tiny-btn">⇅</button></div>
+      <div class="filter">⌕ 搜索请求…</div>
+      <div class="tree-list">
+        <div class="tree-row root"><span class="chev">▾</span><span>▣</span> 示例集合</div>
+        <div class="tree-row tree-indent"><span class="chev">▸</span> 用户中心</div>
+        <div class="tree-row tree-indent sel" style="padding-left:40px"><span class="m">GET</span> 用户列表</div>
+        <div class="tree-row tree-indent" style="padding-left:40px"><span class="m">POST</span> 创建用户</div>
+        <div class="tree-row tree-indent"><span class="chev">▸</span> 订单中心</div>
+      </div>
+    </aside>
+
+    <main class="work">
+      <div class="tabbar">
+        <div class="tab"><span>▱</span><span class="nm">概览</span></div>
+        <div class="tab active"><span class="m">GET</span><span class="nm">用户列表</span><span class="dot"></span><span class="x">×</span></div>
+        <div class="tab"><span class="m" style="color:#0078d4">MD</span><span class="nm">接口说明</span><span class="x">×</span></div>
+        <button class="tab-add">＋</button>
+        <div style="flex:1"></div><button class="tiny-btn">‹</button><button class="tiny-btn">⋯</button><button class="tiny-btn">›</button>
+      </div>
+
+      <!-- 全宽共享请求头 -->
+      <div class="req-shared">
+        <div class="req-head"><h1>用户列表</h1><p>分页查询用户，支持按名称过滤。</p></div>
+        <div class="urlrow">
+          <div class="method">GET <span style="font-size:9px">▾</span></div>
+          <div class="url"><span class="var">{{host}}</span>&nbsp;/api/users?page=1&amp;size=10</div>
+          <button class="send">发送</button>
+          <button class="icon-btn">⋯</button>
+        </div>
+        <div class="vars"><span><b>变量</b> host = http://127.0.0.1:2027</span><span>token = demo-token</span></div>
+        <div class="sections">
+          <div class="sec on"><span class="i">●</span>参数</div><div class="sec"><span class="i">●</span>请求体</div>
+          <div class="sec"><span class="i">●</span>请求头</div><div class="sec"><span class="i">●</span>认证</div>
+          <div class="sec"><span class="i">●</span>响应字段</div><div class="sec"><span class="i">●</span>变量</div>
+          <div class="sec"><span class="i">●</span>脚本</div><div class="sec"><span class="i">●</span>断言</div>
+          <div class="sec"><span class="i">●</span>文档</div><div class="sec"><span class="i">●</span>设置</div>
+        </div>
+      </div>
+
+      <!-- 内容区：左右 / 上下 -->
+      <div class="stage side" id="stage">
+        <section class="request-content">
+          <div class="req-body-head"><b>Query 参数</b><span class="add">批量编辑</span></div>
+          <div class="kv">
+            <div class="kv-head"><span></span><span>名称</span><span>值</span><span>说明</span></div>
+            <div class="kv-row"><span><i class="cb">✓</i></span><input value="page"><input value="1"><input value="页码"></div>
+            <div class="kv-row"><span><i class="cb">✓</i></span><input value="size"><input value="10"><input value="每页条数"></div>
+            <div class="kv-row"><span><i class="cb off">✓</i></span><input placeholder=""><input placeholder=""><input placeholder=""></div>
+          </div>
+          <a class="addrow">＋ 添加一行</a>
+        </section>
+
+        <div class="splitter" id="splitter" title="拖动调整内容比例"></div>
+
+        <section class="response">
+          <div class="callout" id="callout">响应：在 URL 与分段 tab 下方</div>
+          <div class="resp-head"><span class="resp-title">响应</span><span class="pill">200 OK</span><span class="meta">12 ms · 1.2 KB · HTTP/1.1</span>
+            <span style="margin-left:auto;color:var(--ink-3);font-size:11px">已自动格式化</span></div>
+          <div class="resp-tools"><span class="on">正文</span><span>响应头</span><span>Cookie</span><span>断言 <b style="color:var(--ok)">3/3</b></span>
+            <span class="right"><span>复制</span><span>查找</span><span>格式化</span><span>⋯</span></span></div>
+          <div class="resp-body">
+<pre class="code"><span class="ln">1</span><span class="p">{</span>
+<span class="ln">2</span>  <span class="k">"code"</span><span class="p">:</span> <span class="n">0</span><span class="p">,</span>
+<span class="ln">3</span>  <span class="k">"msg"</span><span class="p">:</span> <span class="s">"ok"</span><span class="p">,</span>
+<span class="ln">4</span>  <span class="k">"data"</span><span class="p">:</span> <span class="p">{</span>
+<span class="ln">5</span>    <span class="k">"total"</span><span class="p">:</span> <span class="n">128</span><span class="p">,</span>
+<span class="ln">6</span>    <span class="k">"list"</span><span class="p">:</span> <span class="p">[</span>
+<span class="ln">7</span>      <span class="p">{</span><span class="k">"id"</span><span class="p">:</span> <span class="n">1</span><span class="p">,</span> <span class="k">"name"</span><span class="p">:</span> <span class="s">"Alice"</span><span class="p">},</span>
+<span class="ln">8</span>      <span class="p">{</span><span class="k">"id"</span><span class="p">:</span> <span class="n">2</span><span class="p">,</span> <span class="k">"name"</span><span class="p">:</span> <span class="s">"Bob"</span><span class="p">}</span>
+<span class="ln">9</span>    <span class="p">]</span>
+<span class="ln">10</span>  <span class="p">}</span>
+<span class="ln">11</span><span class="p">}</span></pre>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <footer class="status"><div class="left"><span class="ok"></span><span>已打开 用户中心 / 用户列表</span></div>
+    <div class="right"><span>请求历史</span><span>同步</span><span>Mock</span><span>MCP</span><span>Cookie</span><span>回收站</span></div></footer>
+</div>
+
+<script>
+const stage=document.getElementById('stage'), content=document.querySelector('.request-content');
+const splitter=document.getElementById('splitter'), callout=document.getElementById('callout');
+const btnSide=document.getElementById('btnSide'), btnStacked=document.getElementById('btnStacked');
+let mode='side', size=54;
+
+function applySize(){
+  if(mode==='side'){ content.style.width=size+'%'; content.style.height=''; }
+  else { content.style.height=size+'%'; content.style.width=''; }
+}
+function setMode(next){
+  mode=next;
+  stage.classList.toggle('side',next==='side');
+  stage.classList.toggle('stacked',next==='stacked');
+  btnSide.classList.toggle('on',next==='side');
+  btnStacked.classList.toggle('on',next==='stacked');
+  size=next==='side'?54:52;
+  callout.textContent = next==='side' ? '响应：在 URL 与分段 tab 下方' : '响应：在请求内容下方';
+  applySize();
+}
+let drag=false;
+splitter.addEventListener('pointerdown',e=>{drag=true;splitter.classList.add('drag');splitter.setPointerCapture(e.pointerId)});
+splitter.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const b=stage.getBoundingClientRect();
+  const p=mode==='side'?((e.clientX-b.left)/b.width)*100:((e.clientY-b.top)/b.height)*100;
+  size=Math.max(28,Math.min(72,p)); applySize();
+});
+splitter.addEventListener('pointerup',()=>{drag=false;splitter.classList.remove('drag')});
+splitter.addEventListener('dblclick',()=>{size=mode==='side'?54:52;applySize()});
+</script>
+</body>
+</html>
