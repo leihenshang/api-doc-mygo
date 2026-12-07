@@ -88,3 +88,19 @@ func TestUnsentResponseHistorySwitcher(t *testing.T) {
 		t.Error("section row did not appear after switching to history")
 	}
 }
+
+// Sending a request clears any selected example/history, so the response
+// dropdown goes back to its empty, unselected state.
+func TestSendClearsResponseSelection(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Requests[0])
+	tab := a.activeTab()
+	tab.Req.URL = ""
+	tab.exampleName = "旧示例"
+	tab.exampleUID = "example-1"
+	tab.Res = &result{Status: 200, Body: `{"old":true}`}
+	a.send()
+	if tab.exampleName != "" || tab.exampleUID != "" {
+		t.Fatalf("send kept response selection: name=%q uid=%q", tab.exampleName, tab.exampleUID)
+	}
+}
