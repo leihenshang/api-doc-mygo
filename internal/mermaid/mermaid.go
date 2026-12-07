@@ -115,13 +115,20 @@ func parseFlowHeader(lines []string) (dir string, rest []string, err error) {
 	if len(fields) > 1 {
 		dir = strings.ToUpper(fields[1])
 	}
-	switch dir {
-	case "TD", "TB", "LR", "RL", "BT":
-	default:
+	if !validFlowDirection(dir) {
 		return "", nil, fmt.Errorf("不支持的方向 %q（可用 TD/TB/LR/RL/BT）", fields[1])
 	}
 	rest = append(rest, lines[1:]...)
 	return dir, rest, nil
+}
+
+// validFlowDirection reports whether d is a direction the layout understands.
+func validFlowDirection(d string) bool {
+	switch d {
+	case "TD", "TB", "LR", "RL", "BT":
+		return true
+	}
+	return false
 }
 
 func firstWord(s string) string {
@@ -185,6 +192,9 @@ type flowNode struct {
 	Label string
 	Shape flowShape
 	Order int
+	// FixedW and FixedH size a node that stands for something else, as a whole
+	// subgraph does in the outer layout; zero measures it from its label.
+	FixedW, FixedH float32
 }
 
 type flowEdgeStyle int
@@ -220,6 +230,9 @@ type flowGroup struct {
 	Label  string
 	Parent string
 	Order  int
+	// Direction is a `direction LR` written inside the block. Empty means the
+	// diagram's own direction.
+	Direction string
 }
 
 type flowchart struct {
@@ -265,9 +278,18 @@ func parseFlowchart(lines []string) (*flowchart, error) {
 					f.curGroup = stack[len(stack)-1].ID
 				}
 				continue
+			case strings.HasPrefix(lower, "direction "):
+				// A direction inside a subgraph is that block's own; outside
+				// one it would contradict the header, so it is ignored.
+				if len(stack) > 0 {
+					if dir := strings.ToUpper(strings.TrimSpace(stmt[len("direction "):])); validFlowDirection(dir) {
+						stack[len(stack)-1].Direction = dir
+					}
+				}
+				continue
 			case strings.HasPrefix(lower, "style "), strings.HasPrefix(lower, "classdef "),
 				strings.HasPrefix(lower, "class "), strings.HasPrefix(lower, "linkstyle "),
-				strings.HasPrefix(lower, "click "), strings.HasPrefix(lower, "direction "):
+				strings.HasPrefix(lower, "click "):
 				// Cosmetic directives: the graph still renders correctly
 				// without them, so ignore rather than fail the block.
 				continue
@@ -283,7 +305,33 @@ func parseFlowchart(lines []string) (*flowchart, error) {
 	if len(f.Nodes) == 0 {
 		return nil, fmt.Errorf("流程图里没有节点")
 	}
+	f.resolveGroupRefs()
+	if len(f.Nodes) == 0 {
+		return nil, fmt.Errorf("流程图里没有节点")
+	}
 	return f, nil
+}
+
+// resolveGroupRefs drops a node that exists only because an edge named a
+// subgraph: in `R --> SET`, where SET is a block, the id names the block, not
+// a node. The edge keeps that id and the layout connects it to the block's box.
+//
+// A node with the same id as a block and no label of its own is the ambiguous
+// case; the block wins, which is what Mermaid draws too.
+func (f *flowchart) resolveGroupRefs() {
+	kept := make([]*flowNode, 0, len(f.Nodes))
+	for _, n := range f.Nodes {
+		if f.groupByID(n.ID) != nil && n.Label == n.ID && n.Shape == flowRect {
+			delete(f.ByID, n.ID)
+			delete(f.GroupOf, n.ID)
+			continue
+		}
+		kept = append(kept, n)
+	}
+	f.Nodes = kept
+	for i, n := range f.Nodes {
+		n.Order = i
+	}
 }
 
 // addGroup appends a group, giving it a unique id when the source repeats one.
@@ -563,6 +611,16 @@ func parseFlowEdge(s string) (edgeOp, string, bool, error) {
 	}
 	body := s[len(prefix):]
 	if body == "" || !unicode.IsSpace(rune(body[0])) {
+		// "-.text.->" and "==text==>": Mermaid normally wants spaces around
+		// the label, but writing it tight is common enough to accept.
+		if body != "" {
+			for _, c := range candidates {
+				if i := strings.Index(body, c); i > 0 {
+					op := edgeOp{Label: normalizeEdgeLabel(body[:i]), Style: edgeStyleOf(c), Head: edgeHeadOf(c)}
+					return op, strings.TrimSpace(body[i+len(c):]), true, nil
+				}
+			}
+		}
 		if strings.HasPrefix(s, "-") || strings.HasPrefix(s, "=") {
 			return edgeOp{}, "", false, fmt.Errorf("无法识别的边运算符 %q", s)
 		}
@@ -579,26 +637,31 @@ func parseFlowEdge(s string) (edgeOp, string, bool, error) {
 	}
 	label := normalizeEdgeLabel(body[:at])
 	rest := strings.TrimSpace(body[at+len(best):])
-	op := edgeOp{Label: label}
+	return edgeOp{Label: label, Style: edgeStyleOf(best), Head: edgeHeadOf(best)}, rest, true, nil
+}
+
+// edgeStyleOf reads the line style off a complete edge token.
+func edgeStyleOf(tok string) flowEdgeStyle {
 	switch {
-	case strings.HasPrefix(best, "=="):
-		op.Style = flowThick
-	case strings.HasPrefix(best, "."):
-		op.Style = flowDashed
-	default:
-		op.Style = flowSolid
+	case strings.HasPrefix(tok, "=="):
+		return flowThick
+	case strings.HasPrefix(tok, "."):
+		return flowDashed
 	}
+	return flowSolid
+}
+
+// edgeHeadOf reads the end marker off a complete edge token.
+func edgeHeadOf(tok string) flowHead {
 	switch {
-	case strings.HasSuffix(best, ">"):
-		op.Head = flowArrow
-	case strings.HasSuffix(best, "x"):
-		op.Head = flowCross
-	case strings.HasSuffix(best, "o"):
-		op.Head = flowCircleHead
-	default:
-		op.Head = flowNone
+	case strings.HasSuffix(tok, ">"):
+		return flowArrow
+	case strings.HasSuffix(tok, "x"):
+		return flowCross
+	case strings.HasSuffix(tok, "o"):
+		return flowCircleHead
 	}
-	return op, rest, true, nil
+	return flowNone
 }
 
 func normalizeEdgeLabel(s string) string {

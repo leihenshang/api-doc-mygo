@@ -282,6 +282,95 @@ func rectContains(outer, inner ui.Rect) bool {
 		inner.Y+inner.H <= outer.Y+outer.H+tol
 }
 
+// A block lays its own members out with its own direction, and blocks are
+// placed as boxes: this is the case where a later frame used to be missing and
+// the earlier ones overlapped, because each layer was centred on its own.
+func TestLayoutGroupsAreBoxes(t *testing.T) {
+	src := `flowchart TB
+subgraph PRE["PREROUTING"]
+direction LR
+P1["raw"] --> P2["mangle"] --> P3["nat"]
+end
+subgraph POST["POSTROUTING"]
+direction LR
+S1["mangle"] --> S2["nat"]
+end
+`
+	d, err := parseMermaid(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var l *flowLayout
+	ui.NewTester(func(c *ui.Context) {
+		l = layoutFlowchart(c, d.Flow)
+		ui.Box(c).Size(1, 1)
+	}, 800, 400).Frame()
+
+	frames := map[string]ui.Rect{}
+	for _, fr := range l.Frames {
+		frames[fr.Group.ID] = fr.Rect
+	}
+	if len(frames) != 2 {
+		t.Fatalf("frames = %+v", l.Frames)
+	}
+	if rectsOverlap(frames["PRE"], frames["POST"]) {
+		t.Errorf("frames overlap: PRE %+v POST %+v", frames["PRE"], frames["POST"])
+	}
+	for id, gid := range d.Flow.GroupOf {
+		if !rectContains(frames[gid], l.Nodes[id]) {
+			t.Errorf("%s %+v is outside %s %+v", id, l.Nodes[id], gid, frames[gid])
+		}
+	}
+	// direction LR inside the block: its members sit in a row, left to right.
+	p1, p2, p3 := l.Nodes["P1"], l.Nodes["P2"], l.Nodes["P3"]
+	if absF(p1.Y-p2.Y) > 1 || absF(p2.Y-p3.Y) > 1 {
+		t.Errorf("PREROUTING members are not on one row: %+v %+v %+v", p1, p2, p3)
+	}
+	if !(p1.X < p2.X && p2.X < p3.X) {
+		t.Errorf("PREROUTING members are not left to right: %+v %+v %+v", p1, p2, p3)
+	}
+}
+
+// `R -.查找.-> SET` is a dashed labelled edge whose ends are a node and a whole
+// block: the block's name must not become a stray node.
+func TestParseDashEdgeToSubgraph(t *testing.T) {
+	d, err := parseMermaid("flowchart LR\n subgraph SET[\"内核 ipset\"]\n E1[\"1.2.3.4\"]\n end\n R[\"规则\"] -.查找.-> SET\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := d.Flow
+	if f.ByID["SET"] != nil {
+		t.Error("the block name became a node")
+	}
+	if len(f.Nodes) != 2 {
+		t.Errorf("nodes = %+v", f.Nodes)
+	}
+	var e *flowEdge
+	for _, cand := range f.Edges {
+		if cand.From == "R" {
+			e = cand
+		}
+	}
+	if e == nil || e.To != "SET" || e.Label != "查找" || e.Style != flowDashed || e.Head != flowArrow {
+		t.Fatalf("edge = %+v", e)
+	}
+
+	// And it renders: the line ends on the block's box.
+	var l *flowLayout
+	ui.NewTester(func(c *ui.Context) {
+		l = layoutFlowchart(c, f)
+		ui.Box(c).Size(1, 1)
+	}, 700, 400).Frame()
+	if len(l.Edges) != 1 || len(l.Frames) != 1 {
+		t.Fatalf("layout edges=%+v frames=%+v", l.Edges, l.Frames)
+	}
+	end := l.Edges[0].Pts[len(l.Edges[0].Pts)-1]
+	frame := l.Frames[0].Rect
+	if end.X < frame.X-2 || end.X > frame.X+frame.W+2 {
+		t.Errorf("edge ends at %+v, away from the block box %+v", end, frame)
+	}
+}
+
 func TestLayoutFlowchartDirectionsAndOverlap(t *testing.T) {
 	src := "flowchart TD\n A[开始] --> B{判断} --> C[结束]\n A --> C\n"
 	d, err := parseMermaid(src)
