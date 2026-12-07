@@ -4,10 +4,11 @@
 //
 // 支持范围（刻意做成可失败的子集）：
 //   - flowchart / graph：TD/TB/LR/RL/BT，矩形/圆角/菱形/圆形节点，
-//     实线/虚线/粗线，箭头/无箭头/x/o 端点，边标签，`&` 多目标；
+//     实线/虚线/粗线，箭头/无箭头/x/o 端点，边标签，`&` 多目标，
+//     subgraph（含嵌套，框住成员节点）；
 //   - sequenceDiagram：participant/actor、消息、Note、alt/loop/opt/par 等块。
 //
-// subgraph、双向箭头等不属于本次可行性验证，解析时明确报错并回退；style/classDef
+// 双向箭头不属于本次可行性验证，解析时明确报错并回退；style/classDef
 // 这类纯样式指令忽略，不影响图形结构。
 package mermaid
 
@@ -212,15 +213,32 @@ type flowEdge struct {
 	Head  flowHead
 }
 
+// flowGroup is one subgraph: the frame drawn around its members. Groups nest,
+// so Parent names the group this one sits in.
+type flowGroup struct {
+	ID     string
+	Label  string
+	Parent string
+	Order  int
+}
+
 type flowchart struct {
 	Direction string
 	Nodes     []*flowNode
 	ByID      map[string]*flowNode
 	Edges     []*flowEdge
+	Groups    []*flowGroup
+	// GroupOf maps a node to the group that mentioned it last. A node written
+	// outside and then connected inside a subgraph belongs to that subgraph,
+	// which is what the graph means even though the source order differs.
+	GroupOf map[string]string
+	// curGroup is the subgraph being read, empty at the top level.
+	curGroup string
 }
 
 func parseFlowchart(lines []string) (*flowchart, error) {
-	f := &flowchart{ByID: map[string]*flowNode{}}
+	f := &flowchart{ByID: map[string]*flowNode{}, GroupOf: map[string]string{}}
+	var stack []*flowGroup
 	for _, raw := range lines {
 		for _, part := range splitFlowStatements(raw) {
 			stmt := strings.TrimSpace(part)
@@ -229,28 +247,95 @@ func parseFlowchart(lines []string) (*flowchart, error) {
 			}
 			lower := strings.ToLower(stmt)
 			switch {
-			case strings.HasPrefix(lower, "subgraph"), lower == "end",
-				strings.HasPrefix(lower, "style "), strings.HasPrefix(lower, "classdef "),
+			case strings.HasPrefix(lower, "subgraph"):
+				g := f.addGroup(parseSubgraph(stmt, len(f.Groups)))
+				if len(stack) > 0 {
+					g.Parent = stack[len(stack)-1].ID
+				}
+				stack = append(stack, g)
+				f.curGroup = g.ID
+				continue
+			case lower == "end":
+				if len(stack) == 0 {
+					return nil, fmt.Errorf("多余的 end（第 %q 行）", stmt)
+				}
+				stack = stack[:len(stack)-1]
+				f.curGroup = ""
+				if len(stack) > 0 {
+					f.curGroup = stack[len(stack)-1].ID
+				}
+				continue
+			case strings.HasPrefix(lower, "style "), strings.HasPrefix(lower, "classdef "),
 				strings.HasPrefix(lower, "class "), strings.HasPrefix(lower, "linkstyle "),
 				strings.HasPrefix(lower, "click "), strings.HasPrefix(lower, "direction "):
-				if strings.HasPrefix(lower, "style ") || strings.HasPrefix(lower, "classdef ") ||
-					strings.HasPrefix(lower, "class ") || strings.HasPrefix(lower, "linkstyle ") ||
-					strings.HasPrefix(lower, "click ") || strings.HasPrefix(lower, "direction ") {
-					// Cosmetic directives: the graph still renders correctly
-					// without them, so ignore rather than fail the block.
-					continue
-				}
-				return nil, fmt.Errorf("暂不支持 subgraph/end（第 %q 行）", stmt)
+				// Cosmetic directives: the graph still renders correctly
+				// without them, so ignore rather than fail the block.
+				continue
 			}
 			if err := f.statement(stmt); err != nil {
 				return nil, err
 			}
 		}
 	}
+	if len(stack) > 0 {
+		return nil, fmt.Errorf("subgraph %q 缺少 end", stack[len(stack)-1].Label)
+	}
 	if len(f.Nodes) == 0 {
 		return nil, fmt.Errorf("流程图里没有节点")
 	}
 	return f, nil
+}
+
+// addGroup appends a group, giving it a unique id when the source repeats one.
+func (f *flowchart) addGroup(g *flowGroup) *flowGroup {
+	base := g.ID
+	for n := 2; f.groupByID(g.ID) != nil; n++ {
+		g.ID = fmt.Sprintf("%s-%d", base, n)
+	}
+	f.Groups = append(f.Groups, g)
+	return g
+}
+
+func (f *flowchart) groupByID(id string) *flowGroup {
+	for _, g := range f.Groups {
+		if g.ID == id {
+			return g
+		}
+	}
+	return nil
+}
+
+// parseSubgraph reads a subgraph header. Mermaid accepts a bare title, "id
+// [title]" and `id["title"]`; the id addresses the group, the title shows in
+// the frame.
+func parseSubgraph(stmt string, order int) *flowGroup {
+	rest := strings.TrimSpace(stmt[len("subgraph"):])
+	g := &flowGroup{Order: order}
+	if rest == "" {
+		g.ID = fmt.Sprintf("subgraph-%d", order)
+		g.Label = g.ID
+		return g
+	}
+	if id, after := scanFlowID(rest); id != "" && strings.HasPrefix(strings.TrimSpace(after), "[") {
+		after = strings.TrimSpace(after)
+		if label, _, ok := readShapeLabel(after, "[", "]"); ok {
+			g.ID = id
+			if l := normalizeFlowLabel(label); l != "" {
+				g.Label = l
+			} else {
+				g.Label = id
+			}
+			return g
+		}
+	}
+	// A bare title is both: "subgraph one" and "subgraph 预处理" name a group
+	// that edges refer to by the same text.
+	g.Label = normalizeFlowLabel(rest)
+	g.ID = g.Label
+	if g.ID == "" {
+		g.ID = fmt.Sprintf("subgraph-%d", order)
+	}
+	return g
 }
 
 func (f *flowchart) statement(stmt string) error {
@@ -297,11 +382,17 @@ func (f *flowchart) addNode(n *flowNode) *flowNode {
 		if n.Label != n.ID || n.Shape != flowRect {
 			ex.Label, ex.Shape = n.Label, n.Shape
 		}
+		if f.curGroup != "" {
+			f.GroupOf[n.ID] = f.curGroup
+		}
 		return ex
 	}
 	n.Order = len(f.Nodes)
 	f.Nodes = append(f.Nodes, n)
 	f.ByID[n.ID] = n
+	if f.curGroup != "" {
+		f.GroupOf[n.ID] = f.curGroup
+	}
 	return n
 }
 
@@ -311,10 +402,10 @@ func (f *flowchart) addEdge(from, to *flowNode, op edgeOp) {
 	})
 }
 
-// parseFlowNode reads "A", "A[Label]", "A(Label)", "A{Label}", "A((Label))"
-// and their quoted-label forms. It returns what follows the node.
-func parseFlowNode(s string) (*flowNode, string, error) {
-	s = strings.TrimSpace(s)
+// scanFlowID reads a node or group ID off the front of s: letters, digits,
+// '_', '.', and '-' when it does not start an edge. It returns the ID and what
+// follows it.
+func scanFlowID(s string) (id, rest string) {
 	i := 0
 	for i < len(s) {
 		r, size := decodeRune(s[i:])
@@ -329,12 +420,19 @@ func parseFlowNode(s string) (*flowNode, string, error) {
 		}
 		i += size
 	}
-	if i == 0 {
+	return s[:i], s[i:]
+}
+
+// parseFlowNode reads "A", "A[Label]", "A(Label)", "A{Label}", "A((Label))"
+// and their quoted-label forms. It returns what follows the node.
+func parseFlowNode(s string) (*flowNode, string, error) {
+	s = strings.TrimSpace(s)
+	id, rest := scanFlowID(s)
+	if id == "" {
 		return nil, "", fmt.Errorf("节点缺少 ID：%q", s)
 	}
-	id := s[:i]
 	n := &flowNode{ID: id, Label: id, Shape: flowRect}
-	rest := strings.TrimSpace(s[i:])
+	rest = strings.TrimSpace(rest)
 	if rest == "" {
 		return n, "", nil
 	}

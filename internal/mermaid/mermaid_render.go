@@ -114,6 +114,16 @@ func drawFlow(p *ui.Painter, r ui.Rect, l *flowLayout, t *ui.Theme) {
 	box := func(b ui.Rect) ui.Rect {
 		return ui.Rect{X: r.X + b.X, Y: r.Y + b.Y, W: b.W, H: b.H}
 	}
+	// Subgraph frames go down first: edges and nodes read on top of the wash,
+	// which is what makes a crossing edge legible.
+	for _, frame := range l.Frames {
+		fr := box(frame.Rect)
+		p.Fill(fr, t.Accent.Alpha(0.05), 8)
+		p.Stroke(fr, t.Border, 8, 1)
+		if label := frame.Group.Label; label != "" {
+			p.RichText(fr.X+10, fr.Y+3, fr.W-20, ui.Span{Text: label, Size: 11, Color: t.TextMuted})
+		}
+	}
 	for _, e := range l.Edges {
 		pts := make([]ui.Point, len(e.Pts))
 		for i, q := range e.Pts {

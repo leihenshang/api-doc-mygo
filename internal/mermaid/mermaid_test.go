@@ -136,13 +136,150 @@ func TestParseMermaidHeaderAndOpenArrow(t *testing.T) {
 
 func TestParseMermaidRejectsUnsupported(t *testing.T) {
 	for _, src := range []string{
-		"flowchart TD\n subgraph one\n A-->B\n end",
 		"sequenceDiagram\n alt x\n A->>B: hi",
+		"flowchart TD\n A[开始] -->|",
 	} {
 		if _, err := parseMermaid(src); err == nil {
 			t.Errorf("expected error for %q", src)
 		}
 	}
+}
+
+// A subgraph with an id and a bracketed title, as network diagrams write them:
+// `subgraph PRE["PREROUTING"]`. The id addresses the group, the title is what
+// the frame shows, and its nodes belong to it.
+func TestParseMermaidSubgraph(t *testing.T) {
+	src := `flowchart TD
+  subgraph PRE["PREROUTING"]
+    A[包进入] --> B{目标?}
+  end
+  subgraph POST["POSTROUTING"]
+    C[转发] --> D[出口]
+  end
+  B -->|是| C
+`
+	d, err := parseMermaid(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := d.Flow
+	if len(f.Groups) != 2 {
+		t.Fatalf("groups = %+v", f.Groups)
+	}
+	if f.Groups[0].ID != "PRE" || f.Groups[0].Label != "PREROUTING" {
+		t.Errorf("PRE group = %+v", f.Groups[0])
+	}
+	if f.Groups[1].ID != "POST" || f.Groups[1].Label != "POSTROUTING" {
+		t.Errorf("POST group = %+v", f.Groups[1])
+	}
+	for id, want := range map[string]string{"A": "PRE", "B": "PRE", "C": "POST", "D": "POST"} {
+		if got := f.GroupOf[id]; got != want {
+			t.Errorf("%s in group %q, want %q", id, got, want)
+		}
+	}
+	// The end lines are not nodes, and the edge between the groups survives.
+	if len(f.Nodes) != 4 || len(f.Edges) != 3 {
+		t.Errorf("nodes=%d edges=%d", len(f.Nodes), len(f.Edges))
+	}
+
+	// "id [title]" with a space, and an unquoted title, are the same group.
+	d2, err := parseMermaid("flowchart TD\n subgraph PRE [PREROUTING]\n A --> B\n end\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := d2.Flow.Groups[0]; g.ID != "PRE" || g.Label != "PREROUTING" {
+		t.Errorf("spaced header = %+v", g)
+	}
+}
+
+// A bare title is both the id and the label, and a subgraph may nest.
+func TestParseMermaidSubgraphBareAndNested(t *testing.T) {
+	d, err := parseMermaid("flowchart TD\n subgraph 预处理\n A --> B\n subgraph 内层\n B --> C\n end\n end\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := d.Flow
+	if len(f.Groups) != 2 {
+		t.Fatalf("groups = %+v", f.Groups)
+	}
+	if f.Groups[0].Label != "预处理" || f.Groups[0].ID != "预处理" || f.Groups[0].Parent != "" {
+		t.Errorf("outer = %+v", f.Groups[0])
+	}
+	if f.Groups[1].Parent != f.Groups[0].ID {
+		t.Errorf("inner parent = %q, want %q", f.Groups[1].Parent, f.Groups[0].ID)
+	}
+	// B is mentioned inside the inner group, so that is where it belongs.
+	if got := f.GroupOf["B"]; got != f.Groups[1].ID {
+		t.Errorf("B in group %q, want the inner one", got)
+	}
+}
+
+// A missing end is a real syntax error and must not render a misleading graph.
+func TestParseMermaidSubgraphNeedsEnd(t *testing.T) {
+	if _, err := parseMermaid("flowchart TD\n subgraph X\n A --> B\n"); err == nil {
+		t.Fatal("want an error for a subgraph without end")
+	}
+	if _, err := parseMermaid("flowchart TD\n A --> B\n end\n"); err == nil {
+		t.Fatal("want an error for a stray end")
+	}
+}
+
+// Every member sits inside its frame, nested frames sit inside their parent,
+// and nothing leaves the drawing.
+func TestLayoutSubgraphFrames(t *testing.T) {
+	src := `flowchart TD
+  subgraph OUT["外层"]
+    A[开始] --> B{判断}
+    subgraph IN["内层"]
+      B --> C[结束]
+    end
+  end
+  D[旁路] --> A
+`
+	d, err := parseMermaid(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var l *flowLayout
+	ui.NewTester(func(c *ui.Context) {
+		l = layoutFlowchart(c, d.Flow)
+		ui.Box(c).Size(1, 1)
+	}, 800, 600).Frame()
+	if l == nil || len(l.Frames) != 2 {
+		t.Fatalf("frames = %+v", l)
+	}
+
+	frames := map[string]ui.Rect{}
+	for _, fr := range l.Frames {
+		frames[fr.Group.ID] = fr.Rect
+		if fr.Rect.X < 0 || fr.Rect.Y < 0 || fr.Rect.X+fr.Rect.W > l.W+1 || fr.Rect.Y+fr.Rect.H > l.H+1 {
+			t.Errorf("frame %s outside the drawing: %+v in %gx%g", fr.Group.ID, fr.Rect, l.W, l.H)
+		}
+	}
+	for id, gid := range d.Flow.GroupOf {
+		r, ok := l.Nodes[id]
+		if !ok {
+			t.Fatalf("node %s has no rect", id)
+		}
+		fr, ok := frames[gid]
+		if !ok {
+			t.Fatalf("group %q has no frame", gid)
+		}
+		if !rectContains(fr, r) {
+			t.Errorf("%s %+v is not inside %s %+v", id, r, gid, fr)
+		}
+	}
+	inner, outer := frames["IN"], frames["OUT"]
+	if !rectContains(outer, inner) {
+		t.Errorf("inner frame %+v is not inside outer %+v", inner, outer)
+	}
+}
+
+func rectContains(outer, inner ui.Rect) bool {
+	const tol = 1
+	return inner.X >= outer.X-tol && inner.Y >= outer.Y-tol &&
+		inner.X+inner.W <= outer.X+outer.W+tol &&
+		inner.Y+inner.H <= outer.Y+outer.H+tol
 }
 
 func TestLayoutFlowchartDirectionsAndOverlap(t *testing.T) {
