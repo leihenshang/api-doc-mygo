@@ -52,7 +52,11 @@ func (a *app) openRequest(r *Request) {
 	a.active = len(a.tabs) - 1
 	a.tabScrollSeq = a.seq
 	a.selected = r.ID
-	a.setStatus(T("已打开 ")+displayName(r), false)
+	// Opening a tab is navigation, not an operation result: do not put the
+	// request's folder/name path in the status bar. The base readiness line
+	// (or the previous action's result) stays there instead.
+	a.status = ""
+	a.statusErr = false
 }
 
 // openDoc opens a markdown document in a tab. An already-open document is
@@ -106,7 +110,8 @@ func (a *app) openDoc(d *mdDoc) {
 	a.active = len(a.tabs) - 1
 	a.tabScrollSeq = a.seq
 	a.selected = d.ID
-	a.setStatus(T("已打开文档 ")+d.Name, false)
+	a.status = ""
+	a.statusErr = false
 }
 
 // closeTab removes a tab; document drafts that are dirty are still discarded

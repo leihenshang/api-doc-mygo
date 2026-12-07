@@ -115,11 +115,19 @@ func fieldTable(c *ui.Context, fields *[]Field, tab *tab) {
 	ui.Column(c).FillWidth().Gap(0).Border(1, t.Border).Radius(10).Children(func() {
 		ui.Row(c).Height(30).Padding(0, 10).Gap(8).AlignItems(ui.Center).
 			Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-			ui.Text(c, T("字段名")).Grow(1).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, T("类型")).Width(110).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, T("必填")).Width(48).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, T("示例")).Grow(1).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, T("说明")).Grow(1).FontSize(11).TextColor(t.TextMuted)
+			nameWidth := tableNameWidth(tab, "fields", 150)
+			ui.Split(c, nameWidth, func() {
+				ui.Row(c).HeightPercent(100).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, T("字段名")).FillWidth().FontSize(11).TextColor(t.TextMuted)
+				})
+			}, func() {
+				ui.Row(c).HeightPercent(100).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, T("类型")).Width(110).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(c, T("必填")).Width(48).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(c, T("示例")).Grow(1).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(c, T("说明")).Grow(1).FontSize(11).TextColor(t.TextMuted)
+				})
+			}).Grow(1).HeightPercent(100).SplitLimits(ui.SplitLimits{FirstMin: 110, SecondMin: 160})
 			ui.Box(c).Width(20)
 		})
 		ui.Scroll(c).FillWidth().Height(240).Children(func() {
@@ -139,7 +147,7 @@ func fieldTable(c *ui.Context, fields *[]Field, tab *tab) {
 					row.Background(t.Surface)
 				}
 				row.Children(func() {
-					kvField(c, &(*fields)[i].Name, 0, fmt.Sprintf(T("字段名 %d"), i+1))
+					kvField(c, &(*fields)[i].Name, *tableNameWidth(tab, "fields", 150), fmt.Sprintf(T("字段名 %d"), i+1))
 					ui.Row(c).Width(110).Children(func() {
 						kvField(c, &(*fields)[i].Type, 0, fmt.Sprintf(T("字段类型 %d"), i+1))
 					})

@@ -52,6 +52,9 @@ type tab struct {
 	splitVertical  bool
 	panePercent    float32
 	paneVertical   float32
+	// tableWidths keeps the draggable name-column width of each request table
+	// (query/header/form/fields…), in DIPs, for this tab.
+	tableWidths map[string]*float32
 }
 
 func (t *tab) isDoc() bool { return t != nil && t.Doc != nil }

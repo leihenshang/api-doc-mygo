@@ -33,14 +33,22 @@ func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 			ui.Row(c).Width(34).Justify(ui.Center).Children(func() {
 				ui.Text(c, T("启用")).FontSize(10.5).TextColor(t.TextMuted)
 			})
-			ui.Text(c, T("名称")).Width(150).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, T("值")).Grow(1).FontSize(11).TextColor(t.TextMuted)
-			if withFiles {
-				ui.Text(c, T("文件")).Width(64).FontSize(11).TextColor(t.TextMuted)
-			}
-			if opts.withDesc {
-				ui.Text(c, T("说明")).Width(130).FontSize(11).TextColor(t.TextMuted)
-			}
+			nameWidth := tableNameWidth(tab, opts.key, 110)
+			ui.Split(c, nameWidth, func() {
+				ui.Row(c).HeightPercent(100).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, T("名称")).FillWidth().FontSize(11).TextColor(t.TextMuted)
+				})
+			}, func() {
+				ui.Row(c).HeightPercent(100).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, T("值")).Grow(1).FontSize(11).TextColor(t.TextMuted)
+					if withFiles {
+						ui.Text(c, T("文件")).Width(64).FontSize(11).TextColor(t.TextMuted)
+					}
+					if opts.withDesc {
+						ui.Text(c, T("说明")).Width(110).FontSize(11).TextColor(t.TextMuted)
+					}
+				})
+			}).Grow(1).HeightPercent(100).SplitLimits(ui.SplitLimits{FirstMin: 80, SecondMin: 100})
 			// The row's own controls keep their room while hidden, so the
 			// columns do not shift as the pointer crosses a row.
 			ui.Box(c).Width(40)
@@ -67,7 +75,7 @@ func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 				// The name and description columns give way as the pane narrows;
 				// the value column keeps a floor, since a value cut to nothing
 				// is the one column that cannot be read at all.
-				kvFieldShrink(c, &(*rows)[i].Name, 150, 90, fmt.Sprintf(T("%s 名称 %d"), opts.key, i+1))
+				kvField(c, &(*rows)[i].Name, *tableNameWidth(tab, opts.key, 110), fmt.Sprintf(T("%s 名称 %d"), opts.key, i+1))
 				kvField(c, &(*rows)[i].Value, 0, fmt.Sprintf(T("%s 值 %d"), opts.key, i+1))
 				if withFiles {
 					ui.Row(c).Width(64).Children(func() {
@@ -85,7 +93,7 @@ func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 					})
 				}
 				if opts.withDesc {
-					kvFieldShrink(c, &(*rows)[i].Description, 130, 70, fmt.Sprintf(T("%s 说明 %d"), opts.key, i+1))
+					kvFieldShrink(c, &(*rows)[i].Description, 110, 55, fmt.Sprintf(T("%s 说明 %d"), opts.key, i+1))
 				}
 				ui.Row(c).Width(40).Gap(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 					kvOrderButton(c, "↑", fmt.Sprintf(T("上移%s%d"), opts.key, i+1), hovered && i > 0, func() {
@@ -142,6 +150,24 @@ func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 	})
 }
 
+// tableNameWidth is the draggable width of a table's name column. It lives on
+// the tab so each request remembers how the user sized its own tables.
+func tableNameWidth(tab *tab, key string, def float32) *float32 {
+	if tab == nil {
+		w := def
+		return &w
+	}
+	if tab.tableWidths == nil {
+		tab.tableWidths = map[string]*float32{}
+	}
+	k := key + ":name"
+	if _, ok := tab.tableWidths[k]; !ok {
+		w := def
+		tab.tableWidths[k] = &w
+	}
+	return tab.tableWidths[k]
+}
+
 // kvOrderButton is one reorder arrow: it keeps its 20 DIP of room whether or
 // not it shows, and takes no press until the row is hovered.
 func kvOrderButton(c *ui.Context, glyph, label string, show bool, run func(), exists bool) {
@@ -178,7 +204,7 @@ func kvField(c *ui.Context, v *string, w float32, label string) {
 	in := ui.TextInput(c, v).Label(label).FontSize(11.5).Height(26).Padding(2, 8).
 		Background(t.Background).Border(1.5, t.Border).MinWidth(0)
 	if w > 0 {
-		in.Width(w)
+		in.Width(w).Shrink(0)
 	} else {
 		in.Grow(1).MinWidth(100)
 	}
