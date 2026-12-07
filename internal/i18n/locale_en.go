@@ -1507,4 +1507,5 @@ var enText = map[string]string{
 	"未匹配到变量":      "No matching variable",
 	"全局：":         "Global: ",
 	"忽略校验":        "Ignore verification",
+	"响应历史":        "Response history",
 }
