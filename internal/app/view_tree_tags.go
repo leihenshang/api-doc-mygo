@@ -88,5 +88,8 @@ func rowMoreButton(c *ui.Context, label string, menu func(*ui.Menu)) {
 	b.Children(func() {
 		ui.Icon(c, iconMore).FontSize(11).TextColor(t.TextMuted)
 	})
-	b.PopoverMenuButton(menu)
+	// Use the system menu for tree rows: their menu button lives inside the
+	// scrollable tree, and an in-window popover could close as the pointer
+	// leaves the row on its way into the menu.
+	b.Menu(menu)
 }
