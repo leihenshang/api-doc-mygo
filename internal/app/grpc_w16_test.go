@@ -71,3 +71,36 @@ func TestGrpcurlCommand(t *testing.T) {
 		t.Errorf("incomplete request produced %q", cmd)
 	}
 }
+
+// Importing a .proto copies it into the collection, compiles it and fills the
+// service/method from the first RPC.
+func TestImportProtoFillsGRPCMethod(t *testing.T) {
+	c := testDiskCollection(t)
+	src := filepath.Join(t.TempDir(), "greeter.proto")
+	if err := os.WriteFile(src, []byte(w16Proto), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	orig := pickProtoFile
+	pickProtoFile = func() (string, error) { return src, nil }
+	t.Cleanup(func() { pickProtoFile = orig })
+
+	a := newApp([]*collection{c})
+	r := &Request{ID: "grpc.yml", Name: "grpc", Kind: "grpc", Root: c.Dir, GRPC: &grpcConfig{Stream: "unary"}}
+	tb := &tab{Req: r}
+	a.importProto(tb)
+	if r.GRPC.Proto != "protos/greeter.proto" {
+		t.Errorf("proto = %q, want a portable protos/ path", r.GRPC.Proto)
+	}
+	if _, err := os.Stat(filepath.Join(c.Dir, "protos", "greeter.proto")); err != nil {
+		t.Errorf("proto was not copied into the collection: %v", err)
+	}
+	if r.GRPC.Service != "demo.Greeter" || r.GRPC.Method != "SayHello" {
+		t.Errorf("method = %s/%s", r.GRPC.Service, r.GRPC.Method)
+	}
+	if len(a.grpcMethods) != 1 || a.grpcMethods[0] != "demo.Greeter/SayHello" {
+		t.Errorf("methods = %v", a.grpcMethods)
+	}
+	if !tb.Dirty {
+		t.Error("import should mark the tab dirty")
+	}
+}

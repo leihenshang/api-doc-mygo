@@ -184,10 +184,15 @@ func (a *app) newScratchKind(kind string) {
 	a.seq++
 	r := newRequest()
 	r.Kind = kind
-	if kind == "grpc" {
+	switch kind {
+	case "grpc":
 		r.Name = fmt.Sprintf(T("临时 gRPC 请求 %d"), a.seq)
 		r.GRPC = &grpcConfig{Stream: "unary"}
-	} else {
+	case "websocket":
+		r.Name = fmt.Sprintf(T("临时 WebSocket 请求 %d"), a.seq)
+	case "sse":
+		r.Name = fmt.Sprintf(T("临时 SSE 请求 %d"), a.seq)
+	default:
 		r.Name = fmt.Sprintf(T("临时请求 %d"), a.seq)
 	}
 	r.ID = ""
@@ -332,6 +337,16 @@ func tabTag(c *ui.Context, tb *tab) {
 			TextColor(ui.RGB(0x7c, 0x3a, 0xed)).Shrink(0)
 		return
 	}
+	if tb.Req != nil && tb.Req.Kind == "websocket" {
+		ui.Text(c, "WS").FontSize(11.5).FontWeight(500).
+			TextColor(ui.RGB(0x0f, 0x9d, 0x6e)).Shrink(0)
+		return
+	}
+	if tb.Req != nil && tb.Req.Kind == "sse" {
+		ui.Text(c, "SSE").FontSize(11.5).FontWeight(500).
+			TextColor(ui.RGB(0x0f, 0x9d, 0x6e)).Shrink(0)
+		return
+	}
 	m := "GET"
 	if tb.Req != nil {
 		m = strings.ToUpper(strings.TrimSpace(tb.Req.Method))
@@ -449,6 +464,12 @@ func (a *app) tabAddButton(c *ui.Context) {
 		}
 		if m.Item(T("新建 gRPC 请求")).Chosen() {
 			a.newScratchKind("grpc")
+		}
+		if m.Item(T("新建 WebSocket 请求")).Chosen() {
+			a.newScratchKind("websocket")
+		}
+		if m.Item(T("新建 SSE 请求")).Chosen() {
+			a.newScratchKind("sse")
 		}
 	})
 }

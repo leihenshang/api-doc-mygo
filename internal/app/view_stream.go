@@ -14,6 +14,8 @@ func (a *app) streamRequestPane(c *ui.Context, tab *tab) {
 	if kind == "websocket" {
 		label = "WebSocket"
 	}
+	// Keep the URL full-width: the action buttons go on the next row so the
+	// method picker and badge cannot squeeze it down to a couple of letters.
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Badge(c, label).TextColor(t.Accent)
 		method := tab.Req.Method
@@ -27,6 +29,8 @@ func (a *app) streamRequestPane(c *ui.Context, tab *tab) {
 			tab.Dirty = true
 		}
 		a.urlInput(c, tab)
+	})
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if tab.Sending {
 			if controlButton(c, T("停止"), T("停止流请求")).Clicked() && tab.sendCancel != nil {
 				tab.sendCancel()
@@ -38,8 +42,6 @@ func (a *app) streamRequestPane(c *ui.Context, tab *tab) {
 		if controlButton(c, T("保存"), T("保存流请求")).Clicked() {
 			a.saveActive()
 		}
-	})
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Textf(c, T("事件 %d 条"), len(tab.StreamEvents)).FontSize(11).TextColor(t.TextMuted).Grow(1)
 		if controlButton(c, T("清空事件"), T("清空流事件")).Clicked() {
 			tab.StreamEvents = nil

@@ -9,6 +9,18 @@ import (
 
 var grpcStreams = []string{"unary", "server"}
 
+// pickProtoFile is a variable so headless tests can answer without a dialog.
+var pickProtoFile = func() (string, error) {
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Title:   T("选择 .proto 文件"),
+		Filters: []mygo.FileFilter{{Name: "Proto", Extensions: []string{"proto"}}},
+	})
+	if err != nil || len(paths) == 0 {
+		return "", err
+	}
+	return paths[0], nil
+}
+
 func (a *app) grpcRequestPane(c *ui.Context, tab *tab) {
 	t := c.Theme()
 	if tab.Req.GRPC == nil {
@@ -52,6 +64,9 @@ func (a *app) grpcRequestPane(c *ui.Context, tab *tab) {
 				}
 			})
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				if controlButton(c, T("导入 .proto"), T("选择 .proto 并生成方法")).Clicked() {
+					a.importProto(tab)
+				}
 				if controlButton(c, T("方法清单"), T("读取 gRPC 方法清单")).Clicked() {
 					a.loadGRPCMethods(tab.Req)
 				}
@@ -71,7 +86,9 @@ func (a *app) grpcRequestPane(c *ui.Context, tab *tab) {
 			if len(a.grpcMethods) > 0 {
 				ui.Scroll(c).MaxHeight(120).Border(1, t.Border).Padding(6).Children(func() {
 					for _, m := range a.grpcMethods {
-						ui.Text(c, m).Font("monospace").FontSize(11).Selectable()
+						if controlButton(c, m, T("使用 gRPC 方法 ")+m).Clicked() {
+							a.applyGRPCMethod(tab, m)
+						}
 					}
 				})
 			}
