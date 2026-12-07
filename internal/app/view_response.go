@@ -44,10 +44,6 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			streamEventsView(c, tab)
 			return
 		}
-		if tab.Req != nil && tab.Req.RespDoc != nil && strings.TrimSpace(tab.Req.RespDoc.Sample) != "" {
-			a.responseSampleView(c, tab)
-			return
-		}
 		emptyState(c, T("尚未发送"), T("点地址栏右侧「发送」，或按 Ctrl/Cmd+Shift+Enter。"))
 		return
 	}
@@ -55,7 +51,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 	// Same underline row as the request page, at the same height: ui.Tabs drew
 	// these three 41.8 DIP tall with no way to shrink them.
 	tabs := respSectionLabels()
-	ui.Row(c).Gap(2).Padding(0, 12).Height(appTabHeight).
+	ui.Row(c).Gap(2).Padding(0, 12).Height(appTabHeight).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 		for i, label := range tabs {
 			i, label := i, label
@@ -66,6 +62,8 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 				onPick:   func() { tab.RespSection = i },
 			})
 		}
+		ui.Spacer(c).Grow(1)
+		a.responseActionButtons(c, tab, res)
 	})
 	a.responseToolRow(c, tab, res)
 	if res.Truncated {

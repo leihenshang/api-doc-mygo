@@ -14,40 +14,47 @@ import (
 // a status row that only reports, a tool row with three controls, and one
 // table style shared by 响应头 / Cookie / 断言.
 
-// responseStatusRow reports the outcome. Actions are ghost icons on the right,
-// so the row reads as "what came back" first and "what I can do" second.
+// responseStatusRow reports the outcome and carries the example switcher on
+// the right. The 正文/响应头 row below it holds the response-level gestures.
 func (a *app) responseStatusRow(c *ui.Context, tab *tab) {
 	t := c.Theme()
 	ui.Row(c).Gap(8).AlignItems(ui.Center).PaddingY(4).Children(func() {
 		ui.Text(c, T("响应")).Bold().FontSize(12).Shrink(0)
 		if tab.Res == nil {
 			ui.Text(c, T("尚未发送")).FontSize(11).TextColor(t.TextMuted)
-			return
-		}
-		res := tab.Res
-		color := statusColor(res.Status, res.Err != nil, t.Danger, t.Success, t.Text)
-		switch {
-		case res.Code != "":
-			statusPill(c, t, "gRPC "+res.Code, color)
-			ui.Text(c, res.Timing()).FontSize(11).TextColor(t.TextMuted)
-		case res.Status > 0:
-			statusPill(c, t, fmt.Sprintf("%d %s", res.Status, res.StatusText), color)
-			ui.Text(c, res.Timing()).FontSize(11).TextColor(t.TextMuted)
-		default:
-			ui.Text(c, res.Summary()).FontSize(11).TextColor(color)
-		}
-		// The content type chip doubles as the documented-type hint the old
-		// responseTypeBar drew; the sample size moved into the tooltip.
-		if doc := respDocOf(tab); doc != nil {
-			if hint := contentTypeHint(res, doc); hint != "" {
-				ui.Row(c).Height(20).Padding(0, 7).Radius(4).Background(t.Surface).
-					Border(1, t.Border).AlignItems(ui.Center).Shrink(0).Children(func() {
-					ui.Text(c, hint).FontSize(10).TextColor(t.TextMuted)
-				})
+		} else {
+			res := tab.Res
+			color := statusColor(res.Status, res.Err != nil, t.Danger, t.Success, t.Text)
+			switch {
+			case res.Code != "":
+				statusPill(c, t, "gRPC "+res.Code, color)
+				ui.Text(c, res.Timing()).FontSize(11).TextColor(t.TextMuted)
+			case res.Status > 0:
+				statusPill(c, t, fmt.Sprintf("%d %s", res.Status, res.StatusText), color)
+				ui.Text(c, res.Timing()).FontSize(11).TextColor(t.TextMuted)
+			default:
+				ui.Text(c, res.Summary()).FontSize(11).TextColor(color)
+			}
+			// The content type chip doubles as the documented-type hint the old
+			// responseTypeBar drew; the sample size moved into the tooltip.
+			if doc := respDocOf(tab); doc != nil {
+				if hint := contentTypeHint(res, doc); hint != "" {
+					ui.Row(c).Height(20).Padding(0, 7).Radius(4).Background(t.Surface).
+						Border(1, t.Border).AlignItems(ui.Center).Shrink(0).Children(func() {
+						ui.Text(c, hint).FontSize(10).TextColor(t.TextMuted)
+					})
+				}
 			}
 		}
 		ui.Spacer(c).Grow(1)
+		a.responseExamplesMenu(c, tab)
+	})
+}
 
+// responseActionButtons are the response-level actions. They sit at the end of
+// the 正文/响应头 row, after the section tabs, as the toolbar's right side.
+func (a *app) responseActionButtons(c *ui.Context, tab *tab, res *result) {
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if iconbuttonGhost(c, iconCopy, T("复制响应正文"), T("复制")).Clicked() {
 			a.copyResponse(tab)
 		}
@@ -118,9 +125,9 @@ func statusPill(c *ui.Context, t *ui.Theme, text string, color ui.Color) {
 	})
 }
 
-// responseToolRow keeps three controls: 原文, the fold level and the example
-// menu. The old row had seven — two of them checkboxes the reader had to parse,
-// and three text buttons that ate the width a body needs.
+// responseToolRow keeps the body controls: 原文 and the fold level. Example
+// switching moved above the section tabs; copy/search/format/more sit at the
+// end of the tab row.
 func (a *app) responseToolRow(c *ui.Context, tab *tab, res *result) {
 	t := c.Theme()
 	ui.Row(c).Gap(10).AlignItems(ui.Center).PaddingY(4).Children(func() {
@@ -138,8 +145,6 @@ func (a *app) responseToolRow(c *ui.Context, tab *tab, res *result) {
 				}
 			}
 		}
-		ui.Spacer(c).Grow(1)
-		a.responseExamplesMenu(c, tab)
 	})
 }
 
@@ -148,6 +153,9 @@ func (a *app) responseToolRow(c *ui.Context, tab *tab, res *result) {
 // and saving a doc sample.
 func (a *app) responseExamplesMenu(c *ui.Context, tab *tab) {
 	t := c.Theme()
+	if tab.Req == nil || (len(tab.Req.Examples) == 0 && tab.Res == nil) {
+		return
+	}
 	b := ui.ButtonBase(c).Label(T("响应示例菜单")).Height(appControlHeight).Padding(0, 8).Gap(5).
 		Radius(appControlRadius).Border(1, t.Border).Shrink(0)
 	switch {
@@ -221,7 +229,7 @@ func (a *app) responseExamplesMenu(c *ui.Context, tab *tab) {
 	})
 }
 
-// copyResponse is the 复制 action shared by the status row and the menu.
+// copyResponse is the 复制 action shared by the section row and the menu.
 func (a *app) copyResponse(tab *tab) {
 	if tab == nil || tab.Res == nil {
 		return

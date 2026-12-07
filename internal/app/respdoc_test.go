@@ -190,24 +190,23 @@ func TestSaveResponseSample(t *testing.T) {
 	}
 }
 
-// With no live response, a stored sample is what the response pane shows.
-func TestResponseSampleShownBeforeSending(t *testing.T) {
+// A stored sample is documentation, not a default response: an unsent request
+// shows the empty state until the user sends or picks an example.
+func TestResponseSampleHiddenBeforeSending(t *testing.T) {
 	a := testApp()
 	r := a.collections[0].Folders[0].Requests[0]
 	r.RespDoc = &respDoc{ContentType: respTypeJSON, Sample: `{"sample":true}`, Status: 200}
 	a.openRequest(r)
 	tt := ui.NewTester(a.view, 1120, 760)
 	joined := strings.Join(tt.Texts(), "\n")
-	if !strings.Contains(joined, `{"sample":true}`) {
-		t.Errorf("sample not rendered: %q", joined)
+	if strings.Contains(joined, `{"sample":true}`) {
+		t.Errorf("stored sample must not be shown before sending: %q", joined)
 	}
-	if !strings.Contains(joined, "这是随请求保存的响应样例") {
-		t.Errorf("sample hint missing: %q", joined)
+	if !strings.Contains(joined, "尚未发送") {
+		t.Errorf("unsent empty state missing: %q", joined)
 	}
-	// The response pane shows the stored type as a badge; editing it lives in
-	// the request's 响应字段 segment, so there is one editable control, not two.
-	if !tt.HasText("JSON") {
-		t.Errorf("response type badge missing: %q", tt.Texts())
+	if strings.Contains(joined, "这是随请求保存的响应样例") {
+		t.Errorf("removed sample hint still visible: %q", joined)
 	}
 	tb := a.activeTab()
 	tb.Section = 4
