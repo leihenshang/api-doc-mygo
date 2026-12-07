@@ -1,3 +1,5 @@
+﻿# 本文件必须保存为 UTF-8 with BOM + CRLF；Windows PowerShell 5.1 在无 BOM 时
+# 会按系统 ANSI 代码页解析中文，导致引号被吞、脚本出现 ParserError。
 <#
 .SYNOPSIS
   构建 Windows 版（原生 Windows / PowerShell）。
