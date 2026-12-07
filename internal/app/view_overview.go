@@ -328,6 +328,12 @@ func (a *app) overviewActions(c *ui.Context) {
 		if controlButton(c, T("新建 gRPC 请求"), T("概览新建 gRPC 请求")).Clicked() {
 			a.newScratchKind("grpc")
 		}
+		if controlButton(c, T("新建 WebSocket 请求"), T("概览新建 WebSocket 请求")).Clicked() {
+			a.newScratchKind("websocket")
+		}
+		if controlButton(c, T("新建 SSE 请求"), T("概览新建 SSE 请求")).Clicked() {
+			a.newScratchKind("sse")
+		}
 		if controlButton(c, T("新建文档"), T("概览新建文档")).Clicked() {
 			a.newDocOpen = true
 			a.newDocName = ""

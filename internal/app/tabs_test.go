@@ -216,3 +216,24 @@ func TestNewGRPCRequestInFolder(t *testing.T) {
 		t.Fatalf("created request = %+v", r)
 	}
 }
+
+// WebSocket is a first-class creation choice, not only a file that happens to
+// have kind: websocket.
+func TestTabAddCreatesWebSocketRequest(t *testing.T) {
+	a := testApp()
+	tt := ui.NewTester(a.view, 1120, 760)
+	if err := tt.Click("新建请求"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("新建 WebSocket 请求"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tb := a.activeTab()
+	if tb == nil || tb.Req == nil || tb.Req.Kind != "websocket" {
+		t.Fatalf("WebSocket tab = %+v", tb)
+	}
+	if !tt.HasText("WebSocket") {
+		t.Errorf("WebSocket editor not shown: %q", tt.Texts())
+	}
+}

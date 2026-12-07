@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -179,6 +180,86 @@ func grpcurlCommand(r *Request) string {
 	}
 	args = append(args, r.GRPC.Target, full)
 	return strings.Join(args, " ")
+}
+
+// importProto copies a chosen .proto into the collection's protos/ directory
+// (when the request belongs to a disk collection), compiles it, and fills the
+// service/method from the first RPC. The file path is kept relative so the
+// request stays portable with the collection.
+func (a *app) importProto(tab *tab) {
+	if tab == nil || tab.Req == nil || tab.Req.Kind != "grpc" || tab.Req.GRPC == nil {
+		a.setStatus(T("当前不是 gRPC 请求"), true)
+		return
+	}
+	src, err := pickProtoFile()
+	if err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
+	if src == "" {
+		return
+	}
+	root := tab.Req.Root
+	if root == "" {
+		if c := a.currentCollection(); c != nil {
+			root = c.Dir
+		}
+	}
+	dst, display := src, src
+	if root != "" {
+		rel := filepath.ToSlash(filepath.Join("protos", filepath.Base(src)))
+		dst = filepath.Join(root, filepath.FromSlash(rel))
+		display = rel
+		if filepath.Clean(src) != filepath.Clean(dst) {
+			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+				a.setStatus(T("创建 protos 目录失败：")+err.Error(), true)
+				return
+			}
+			data, err := os.ReadFile(src)
+			if err != nil {
+				a.setStatus(T("读取 proto 失败：")+err.Error(), true)
+				return
+			}
+			if err := os.WriteFile(dst, data, 0o644); err != nil {
+				a.setStatus(T("复制 proto 失败：")+err.Error(), true)
+				return
+			}
+		}
+	}
+	g := tab.Req.GRPC
+	g.Proto = display
+	tab.Dirty = true
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	l, err := grpcx.Load(ctx, absAgainst(root, g.Proto), g.Imports)
+	if err != nil {
+		a.grpcMethods = nil
+		a.grpcSchemaMsg = T("编译 proto 失败：") + err.Error()
+		a.setStatus(a.grpcSchemaMsg, true)
+		return
+	}
+	a.grpcMethods = l.MethodNames()
+	if len(a.grpcMethods) > 0 {
+		a.applyGRPCMethod(tab, a.grpcMethods[0])
+	}
+	a.grpcSchemaMsg = fmt.Sprintf(T("共 %d 个方法"), len(a.grpcMethods))
+	a.setStatus(T("已导入 proto：")+display, false)
+}
+
+// applyGRPCMethod fills Service/Method from the "package.Service/Method"
+// spelling listed by the proto compiler.
+func (a *app) applyGRPCMethod(tab *tab, name string) {
+	if tab == nil || tab.Req == nil || tab.Req.GRPC == nil {
+		return
+	}
+	i := strings.LastIndex(name, "/")
+	if i <= 0 || i == len(name)-1 {
+		return
+	}
+	tab.Req.GRPC.Service = name[:i]
+	tab.Req.GRPC.Method = name[i+1:]
+	tab.Dirty = true
+	a.setStatus(T("已选择方法 ")+name, false)
 }
 
 // loadGRPCMethods compiles the proto and lists its RPCs. Compiling on demand

@@ -21,6 +21,12 @@ func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 	if m.Item(T("新建 gRPC 请求")).Chosen() {
 		a.newScratchKind("grpc")
 	}
+	if m.Item(T("新建 WebSocket 请求")).Chosen() {
+		a.newScratchKind("websocket")
+	}
+	if m.Item(T("新建 SSE 请求")).Chosen() {
+		a.newScratchKind("sse")
+	}
 	if m.Item(T("新建 MD 文档")).Chosen() {
 		a.newDocOpen = true
 		a.newDocName = ""
@@ -63,6 +69,12 @@ func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
 	}
 	if m.Item(T("在此新建 gRPC 请求")).Chosen() {
 		a.newRequestInFolderKind(f.Path, "grpc")
+	}
+	if m.Item(T("在此新建 WebSocket 请求")).Chosen() {
+		a.newRequestInFolderKind(f.Path, "websocket")
+	}
+	if m.Item(T("在此新建 SSE 请求")).Chosen() {
+		a.newRequestInFolderKind(f.Path, "sse")
 	}
 	if m.Item(T("在此新建 MD 文档")).Chosen() {
 		a.newDocOpen = true
@@ -320,17 +332,24 @@ func (a *app) newRequestInFolderKind(folder, kind string) {
 		return
 	}
 	name := T("新建请求")
-	if kind == "grpc" {
+	switch kind {
+	case "grpc":
 		name = T("新建 gRPC 请求")
+	case "websocket":
+		name = T("新建 WebSocket 请求")
+	case "sse":
+		name = T("新建 SSE 请求")
 	}
 	r, err := createRequest(c, folder, name)
 	if err != nil {
 		a.setStatus(err.Error(), true)
 		return
 	}
-	if kind == "grpc" {
-		r.Kind = "grpc"
-		r.GRPC = &grpcConfig{Stream: "unary"}
+	if kind != "http" {
+		r.Kind = kind
+		if kind == "grpc" {
+			r.GRPC = &grpcConfig{Stream: "unary"}
+		}
 		if err := saveRequest(c, r); err != nil {
 			a.setStatus(err.Error(), true)
 			return
