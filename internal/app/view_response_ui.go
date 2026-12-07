@@ -153,7 +153,17 @@ func (a *app) responseToolRow(c *ui.Context, tab *tab, res *result) {
 // and saving a doc sample.
 func (a *app) responseExamplesMenu(c *ui.Context, tab *tab) {
 	t := c.Theme()
-	if tab.Req == nil || (len(tab.Req.Examples) == 0 && tab.Res == nil) {
+	if tab.Req == nil {
+		return
+	}
+	// Unsent requests still need a way back to an earlier response. Saved
+	// examples cover the documented ones; history covers the rest.
+	recent := []*result(nil)
+	if tab.Res == nil {
+		recent = a.recentResponsesFor(tab, 8)
+	}
+	hasExamples := len(tab.Req.Examples) > 0
+	if !hasExamples && len(recent) == 0 && tab.Res == nil {
 		return
 	}
 	b := ui.ButtonBase(c).Label(T("响应示例菜单")).Height(appControlHeight).Padding(0, 8).Gap(5).
@@ -168,6 +178,8 @@ func (a *app) responseExamplesMenu(c *ui.Context, tab *tab) {
 		label := T("示例")
 		if tab.exampleName != "" {
 			label = T("示例：") + tab.exampleName
+		} else if tab.Res == nil && !hasExamples && len(recent) > 0 {
+			label = T("响应历史")
 		}
 		ui.Text(c, label).FontSize(11.5).TextColor(t.Text).SingleLine().MaxWidth(180)
 		ui.Icon(c, iconChevron).FontSize(10).TextColor(t.TextMuted)
@@ -187,6 +199,20 @@ func (a *app) responseExamplesMenu(c *ui.Context, tab *tab) {
 				tab.exampleName, tab.exampleUID = ex.Name, ex.UID
 				tab.Res = exampleResult(ex)
 				tab.Raw = false
+			}
+		}
+		if len(recent) > 0 {
+			if len(tab.Req.Examples) > 0 {
+				m.Separator()
+			}
+			for _, h := range recent {
+				h := h
+				if m.Item(recentResponseLabel(h)).Chosen() {
+					tab.Res = h
+					tab.RespSection = 0
+					tab.Raw = false
+					tab.exampleName, tab.exampleUID = "", ""
+				}
 			}
 		}
 		if len(tab.Req.Examples) > 0 {
@@ -214,7 +240,7 @@ func (a *app) responseExamplesMenu(c *ui.Context, tab *tab) {
 		if tab.Res == nil {
 			return
 		}
-		if len(tab.Req.Examples) > 0 {
+		if len(tab.Req.Examples) > 0 || len(recent) > 0 {
 			m.Separator()
 		}
 		if m.Item(T("存为示例…")).Chosen() {
@@ -227,6 +253,51 @@ func (a *app) responseExamplesMenu(c *ui.Context, tab *tab) {
 			a.saveResponseSample(tab)
 		}
 	})
+}
+
+// recentResponsesFor returns the latest history rows that belong to this
+// request, newest first. It is what makes an unsent request able to switch
+// back to a response it received earlier.
+func (a *app) recentResponsesFor(tab *tab, limit int) []*result {
+	if tab == nil || tab.Req == nil || tab.Req.ID == "" {
+		return nil
+	}
+	root := tab.Req.Root
+	out := make([]*result, 0, limit)
+	for i := len(a.history) - 1; i >= 0 && len(out) < limit; i-- {
+		h := a.history[i]
+		if h == nil || h.Batch() || h.ReqID != tab.Req.ID {
+			continue
+		}
+		if root != "" && h.Root != "" && h.Root != root {
+			continue
+		}
+		out = append(out, h)
+	}
+	return out
+}
+
+// recentResponseLabel keeps history entries apart by outcome and time.
+func recentResponseLabel(h *result) string {
+	status := T("失败")
+	if h != nil && h.Err == nil {
+		switch {
+		case h.Code != "":
+			status = "gRPC " + h.Code
+		case h.Status > 0:
+			status = fmt.Sprintf("%d %s", h.Status, h.StatusText)
+		default:
+			status = h.Summary()
+		}
+	}
+	when := ""
+	if h != nil && !h.At.IsZero() {
+		when = h.At.Local().Format("01-02 15:04")
+	}
+	if when == "" {
+		return status
+	}
+	return status + " · " + when
 }
 
 // copyResponse is the 复制 action shared by the section row and the menu.

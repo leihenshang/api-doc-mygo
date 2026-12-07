@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -47,5 +48,43 @@ func TestResponseChromePlacement(t *testing.T) {
 	}
 	if d := (copyBtn.Y + copyBtn.H/2) - (first.Y + first.H/2); d > 1 || d < -1 {
 		t.Errorf("copy centre y=%.1f, want on the tab row centre y=%.1f", copyBtn.Y+copyBtn.H/2, first.Y+first.H/2)
+	}
+}
+
+// An unsent request with earlier history still exposes the switcher and can
+// restore that response without sending again.
+func TestUnsentResponseHistorySwitcher(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Requests[0])
+	tab := a.activeTab()
+	tab.Res = nil
+	tab.Req.Examples = nil
+	a.history = []*result{{
+		Status: 200, StatusText: "OK", Body: `{"old":true}`,
+		ReqID: tab.Req.ID, Root: tab.Req.Root,
+		At: time.Date(2026, 12, 7, 18, 30, 0, 0, time.Local),
+	}}
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+
+	if _, ok := tt.Find("响应示例菜单"); !ok {
+		t.Fatal("unsent request with history has no response switcher")
+	}
+	if err := tt.Click("响应示例菜单"); err != nil {
+		t.Fatal(err)
+	}
+	menu := tt.Menu()
+	if len(menu) == 0 || menu[0] == "-" {
+		t.Fatalf("history menu empty: %q", menu)
+	}
+	if err := tt.ChooseMenuItem(menu[0]); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tab.Res == nil || tab.Res.Status != 200 || tab.Res.Body != `{"old":true}` {
+		t.Fatalf("history response not restored: %+v", tab.Res)
+	}
+	if c, ok := tt.Find("响应分段：正文"); !ok || c.Y <= 0 {
+		t.Error("section row did not appear after switching to history")
 	}
 }
