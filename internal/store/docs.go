@@ -124,6 +124,43 @@ func LoadDocsIn(dir, folderPath, root string) []*mdDoc {
 	return out
 }
 
+// docExtensions are the suffixes a document may be named with. Documents are
+// always written as ".md", so a caller that passes "readme.md" must not end up
+// with "readme.md.md" on disk.
+var docExtensions = []string{".md", ".markdown"}
+
+// TrimDocExt removes a trailing markdown extension from a user-entered
+// document name. The name is a display name; the writer adds the extension.
+func TrimDocExt(name string) string {
+	name = strings.TrimSpace(name)
+	for _, ext := range docExtensions {
+		if len(name) >= len(ext) && strings.EqualFold(name[len(name)-len(ext):], ext) {
+			return strings.TrimSpace(name[:len(name)-len(ext)])
+		}
+	}
+	return name
+}
+
+// DocHasFrontmatter reports whether a .md file starts with the uid/name/seq
+// header this client writes. It is what tells a document the app created from
+// a repository README that merely happens to be called README.md.
+func DocHasFrontmatter(path string) bool {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	head, _, ok := SplitFrontmatter(string(b))
+	if !ok {
+		return false
+	}
+	for _, line := range strings.Split(head, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "uid:") {
+			return true
+		}
+	}
+	return false
+}
+
 // CreateDoc writes a new, empty document into a collection and returns it.
 // folder "" means the docs/ directory (api-doc-go's default location);
 // folder "." means the collection root.
@@ -131,7 +168,7 @@ func CreateDoc(c *collection, folder, name string) (*mdDoc, error) {
 	if c == nil || c.Dir == "" {
 		return nil, errors.New(i18n.T("请先打开一个磁盘集合再新建文档"))
 	}
-	name = strings.TrimSpace(name)
+	name = TrimDocExt(name)
 	if name == "" {
 		return nil, errors.New(i18n.T("文档名不能为空"))
 	}
@@ -392,13 +429,15 @@ func RenameDocFile(c *collection, d *mdDoc, newName string) error {
 	if c == nil || c.Dir == "" || d == nil {
 		return errors.New(i18n.T("文档没有关联的磁盘集合"))
 	}
-	newName = strings.TrimSpace(newName)
-	if err := ValidEntryName(newName); err != nil {
-		return err
-	}
 	rel := DocRelPath(d)
 	if rel == "" {
 		return errors.New(i18n.T("找不到文档的磁盘路径"))
+	}
+	// The name is a display name: a user who types "说明.md" in the rename
+	// dialog gets 说明.md, not 说明.md.md.
+	newName = TrimDocExt(newName)
+	if err := ValidEntryName(newName); err != nil {
+		return err
 	}
 	oldPath := filepath.Join(c.Dir, filepath.FromSlash(rel))
 	newPath := filepath.Join(filepath.Dir(oldPath), newName+".md")

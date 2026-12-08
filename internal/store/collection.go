@@ -186,7 +186,7 @@ func LoadCollection(dir string) (*collection, error) {
 				continue
 			}
 			// docs/ is an ordinary folder in the tree, as in the desktop client.
-			root.Children = append(root.Children, LoadFolder(abs, e.Name(), ""))
+			root.Children = append(root.Children, LoadFolder(abs, e.Name(), "", abs))
 			continue
 		}
 		// A .md at the collection root is a document; other .yml are requests.
@@ -238,7 +238,15 @@ func SortDocs(in []*mdDoc) []*mdDoc {
 	return out
 }
 
-func LoadFolder(base, name, prefix string) *folder {
+// LoadFolder reads one folder directory. base is the directory to scan, prefix
+// is the folder's path from the collection root, and root is the collection
+// root itself.
+//
+// root must stay the collection root on recursion, never the parent directory:
+// request and document IDs are relative to it. Passing the parent made every
+// folder below the first level lose its first segment ("a/x.yml" instead of
+// "_mcp_probe/a/x.yml"), so the ID a writer returned no longer resolved.
+func LoadFolder(base, name, prefix, root string) *folder {
 	path := filepath.Join(base, name)
 	full := name
 	if prefix != "" {
@@ -261,22 +269,25 @@ func LoadFolder(base, name, prefix string) *folder {
 			if strings.HasPrefix(e.Name(), ".") || e.Name() == "assets" {
 				continue
 			}
-			f.Children = append(f.Children, LoadFolder(path, e.Name(), full))
+			f.Children = append(f.Children, LoadFolder(path, e.Name(), full, root))
 			continue
 		}
 		if strings.HasSuffix(e.Name(), ".md") || strings.HasSuffix(e.Name(), ".markdown") {
-			// Only the collection-root README is a document. A README inside a
-			// folder is repository documentation (install notes, conventions),
-			// not part of the API spec, and the desktop client hides it too.
-			if strings.EqualFold(e.Name(), "README.md") {
+			// A README without our frontmatter is repository documentation
+			// (install notes, conventions), not part of the API spec, and the
+			// desktop client hides it too. One that carries the uid/name/seq
+			// header was created by this app, so it stays visible: hiding it
+			// made create_doc report success and the document then vanish
+			// from list_docs/get_doc after the next reload.
+			if strings.EqualFold(e.Name(), "README.md") && !DocHasFrontmatter(filepath.Join(path, e.Name())) {
 				continue
 			}
-			if d := LoadDocFile(filepath.Join(path, e.Name()), full, base); d != nil {
+			if d := LoadDocFile(filepath.Join(path, e.Name()), full, root); d != nil {
 				f.Docs = append(f.Docs, d)
 			}
 			continue
 		}
-		if r := LoadRequestFile(filepath.Join(path, e.Name()), full, base); r != nil {
+		if r := LoadRequestFile(filepath.Join(path, e.Name()), full, root); r != nil {
 			f.Requests = append(f.Requests, r)
 		}
 	}
