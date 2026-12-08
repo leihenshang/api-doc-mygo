@@ -35,7 +35,7 @@ func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 				ui.Text(c, T("启用")).FontSize(10.5).TextColor(t.TextMuted)
 			})
 			tableCols(c, widths, cols, 0, func(c *ui.Context, i int) {
-				tableHeadCell(c, cols[i], i == len(cols)-1)
+				tableHeadCell(c, cols[i])
 			})
 			// The row's own controls keep their room while hidden, so the
 			// columns do not shift as the pointer crosses a row.
@@ -221,15 +221,13 @@ func tableCols(c *ui.Context, widths []*float32, cols []tableCol, i int, cell fu
 		SplitGap(tableColGap).SplitLimits(lim)
 }
 
-// tableHeadCell is one column label. The rule on its right edge is the column
-// boundary, so the header's vertical lines follow the columns as they are
-// dragged; the last column has none.
-func tableHeadCell(c *ui.Context, col tableCol, last bool) {
+// tableHeadCell is one column label. It draws no rule of its own: the column
+// boundary is the split's divider, whose accent line the pointer brings out
+// when it is over the boundary (see tableCols), so a table at rest reads as
+// labels over inputs instead of a grid of vertical lines.
+func tableHeadCell(c *ui.Context, col tableCol) {
 	t := c.Theme()
 	e := ui.Row(c).HeightPercent(100).Padding(0, 4).AlignItems(ui.Center)
-	if !last {
-		e = e.BorderWidth(0, 1, 0, 0).BorderColor(t.Border)
-	}
 	if col.center {
 		e = e.Justify(ui.Center)
 	}

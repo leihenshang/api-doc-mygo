@@ -131,7 +131,7 @@ func fieldTable(c *ui.Context, fields *[]Field, tab *tab) {
 		ui.Row(c).Height(30).Padding(0, 10).Gap(8).AlignItems(ui.Center).
 			Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 			tableCols(c, widths, cols, 0, func(c *ui.Context, i int) {
-				tableHeadCell(c, cols[i], i == len(cols)-1)
+				tableHeadCell(c, cols[i])
 			})
 			ui.Box(c).Width(20)
 		})
