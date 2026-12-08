@@ -217,6 +217,30 @@ func TestNewGRPCRequestInFolder(t *testing.T) {
 	}
 }
 
+// 页签过多时，滚轮在页签条上会把它横向滚动（方案 A：纵向滚轮映射为横向）。
+func TestTabBarWheelScrollsHorizontally(t *testing.T) {
+	a := testApp()
+	for i := 0; i < 12; i++ {
+		a.newScratch()
+	}
+	tt := ui.NewTester(a.view, 520, 760)
+	tt.Frame()
+
+	title := a.tabs[0].title()
+	r, ok := tt.Find("标签：" + title)
+	if !ok {
+		t.Fatalf("first tab not found; texts %q", tt.Texts())
+	}
+	// 从条首开始，避免活动页签的 ScrollIntoView 已把它推到末尾。
+	a.tabScroll.X = 0
+	tt.Frame()
+	before := a.tabScroll.X
+	tt.Wheel(r.X+r.W/2, r.Y+r.H/2, 0, 120)
+	if a.tabScroll.X <= before {
+		t.Fatalf("wheel did not scroll the strip: X %v -> %v", before, a.tabScroll.X)
+	}
+}
+
 // WebSocket is a first-class creation choice, not only a file that happens to
 // have kind: websocket.
 func TestTabAddCreatesWebSocketRequest(t *testing.T) {
