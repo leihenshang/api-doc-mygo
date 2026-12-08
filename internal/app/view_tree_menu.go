@@ -123,8 +123,7 @@ func (a *app) requestMenu(m *ui.Menu, r *Request) {
 		if tb := a.activeTab(); tb == nil || tb.Req != r {
 			a.openRequest(r)
 		}
-		a.saveAsName = r.Name
-		a.saveAsOpen = true
+		a.openSaveAs(a.activeTab())
 	}
 	if m.Item(T("删除…")).Chosen() {
 		a.confirmDeleteRequest(r)
