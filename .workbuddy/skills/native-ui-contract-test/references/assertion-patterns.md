@@ -295,11 +295,11 @@ set -e
 export TMPDIR=/home/zq-deepin/.cache/pwtmp GOTMPDIR=$TMPDIR
 cd "$(dirname "$0")/../../../.."   # 按实际目录层级回退到模块根
 
-echo "[1/5] 编译";       GOWORK=off go build ./...
-echo "[2/5] 基础测试";   GOWORK=off go test ./... -count=1
-echo "[3/5] 语义契约";   GOWORK=off go test . -run '^TestXxxSpec$' -count=1
-echo "[4/5] 几何契约";   GOWORK=off go test . -run '^TestXxxGeometry' -count=1
-echo "[5/5] 汇总";       GOWORK=off SETTINGS_ACCEPT=1 go test . -run '^TestAcceptance$' -count=1
+echo "[1/5] 编译";       go build ./...
+echo "[2/5] 基础测试";   go test ./... -count=1
+echo "[3/5] 语义契约";   go test . -run '^TestXxxSpec$' -count=1
+echo "[4/5] 几何契约";   go test . -run '^TestXxxGeometry' -count=1
+echo "[5/5] 汇总";       SETTINGS_ACCEPT=1 go test . -run '^TestAcceptance$' -count=1
 ```
 
 脚本放 `doc/<模块>/modules/<编号>-<名称>/` 时，回退层级要按实际深度算，并用 `test -f "$D/go.mod"` 验证定位正确。

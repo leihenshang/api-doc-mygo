@@ -61,21 +61,22 @@
   **UI 相关的约定就落在这三个 skill 里**（控件高度口径、输入框轮廓、断言模式等），
   改约定必须同步它们，否则下次生成规格/测试会照旧结论走。
   ⚠️ 与上面 `.agents/skills/`（上游拷贝、只读）不是一回事，别混。
-- **有 `doc/` 目录**：先读 [`doc/README.md`](doc/README.md)（文档导航，说明五个子目录各管什么）。
+- **有 `doc/` 目录**：先读 [`doc/README.md`](doc/README.md)（文档导航，说明六个子目录各管什么）。
   `doc/api-doc-mygo任务清单/api-doc-mygo功能完善计划/` 是功能完善计划的唯一来源（总览、任务清单、
   19 个模块明细、验收与进度记录）；需要留设计记录时按模块放到该目录，**不要为一次性调查新建 md**。
-  五个子目录按用途分开，**新文档必须归到其中一个，不要堆在 `doc/` 根下**：
+  六个子目录按用途分开，**新文档必须归到其中一个，不要堆在 `doc/` 根下**：
 
   | 目录 | 放什么 |
   |---|---|
+  | `api-doc-mygo使用手册/` | **怎么用**：命令行参数、打包、Mock 路由、集合目录格式、Mermaid 支持范围、界面与快捷键。根 README 只放亮点与功能清单，细节都在这 |
   | `api-doc-mygo设计文档/` | **技术架构**：设立目标、技术选型（对比过哪些、优劣、为什么选它）、架构方案、关键技术方案。要求说人话、不绕弯子，拿不准就标「待定」 |
   | `api-doc-mygo任务清单/` | **开发任务**：功能模块、优先级、里程碑、bug 修复。要能看出准备做什么 / 在做什么 / 完成了什么，任务必须有编号、状态、验收标准 |
   | `api-doc-mygo操作手册/` | **对 AI 的工作要求**：能做什么、不能做什么（含为什么）、踩过的坑（现象→根因→改法）。按日期 `YYYYMMDD.md`，**越用越厚** |
   | `api-doc-mygo测试记录/` | 测试结果与用例：`历史记录/` 放已完成的报告，`问题记录/` 放当次缺陷与结论 |
   | `api-doc-mygo优化记录/` | 性能优化与上游 issue（`内存占用分析与优化.md`、`代码解耦度评估与重构.md`、issue 草案） |
 
-  三个核心目录的边界最容易混：**设计文档写「当初为什么这么定」，操作手册写「以后别再这么干」，
-  任务清单写「还没做 / 正在做 / 做完了」**。
+  三个核心目录的边界最容易混：**使用手册写「怎么操作」，设计文档写「当初为什么这么定」，
+  操作手册写「以后别再这么干」，任务清单写「还没做 / 正在做 / 做完了」**。
 
   ⚠️ `操作手册/` 需要**主动维护**：每次返工、每次被用户纠正，都要把结论写进当天的
   `YYYYMMDD.md`（不要指望 harness 自动记）；开工前先翻最近几条。过期的规则要删掉。
@@ -90,29 +91,28 @@
 ```bash
 # 若 go 不在 PATH，先把 Go 的 bin 目录加进 PATH
 
-GOWORK=off go build ./... && GOWORK=off go vet ./... && GOWORK=off go test ./...
+go build ./... && go vet ./... && go test ./...
 bash scripts/check.sh            # 统一门禁（含 static、e2e 截图基线）
 bash scripts/static.sh           # 只跑 gofmt/遗留标记/文档一致性
-GOWORK=off go test -run 'TestE2E|TestGoldenScreens' -count=1 .   # 场景与截图门禁
-UPDATE_GOLDEN=1 GOWORK=off go test -run TestGoldenScreens -count=1 .  # 重建截图基线（需人工复核）
-GOWORK=off GOOS=windows GOARCH=amd64 go build ./...  # 交叉编译（sqlite 为纯 Go 实现）
+go test -run 'TestE2E|TestGoldenScreens' -count=1 .   # 场景与截图门禁
+UPDATE_GOLDEN=1 go test -run TestGoldenScreens -count=1 .  # 重建截图基线（需人工复核）
+GOOS=windows GOARCH=amd64 go build ./...  # 交叉编译（sqlite 为纯 Go 实现）
 # 或手动：gofmt -l . 应为空；格式化用 gofmt -w .
-GOWORK=off go tool mygo vet .   # 检查存进结构体的 build 值、goroutine 捕获（go.mod 里已 pin tool）
-GOWORK=off go tool mygo dev .   # 热重载开发窗口，产物在 .mygo/dev/<os>-<arch>/
-GOWORK=off go tool mygo build . # 打包到 build/
-GOWORK=off go test -race ./...  # 改动共享状态（app/tab）时
+go tool mygo vet .   # 检查存进结构体的 build 值、goroutine 捕获（go.mod 里已 pin tool）
+go tool mygo dev .   # 热重载开发窗口，产物在 .mygo/dev/<os>-<arch>/
+go tool mygo build . # 打包到 build/
+go test -race ./...  # 改动共享状态（app/tab）时
 
 # 只跑界面/文档相关用例
-GOWORK=off go test -run 'TestView|TestDoc|TestURL|TestMD|TestMermaid' ./...
+go test -run 'TestView|TestDoc|TestURL|TestMD|TestMermaid' ./...
 
-# Windows 交叉编译 + 打包（脚本内部 GOWORK=off；无 NSIS 时只出 exe/zip）
+# Windows 交叉编译 + 打包（无 NSIS 时只出 exe/zip）
 bash scripts/build-windows.sh
 bash scripts/build-windows.sh --arch arm64
 ```
 
-父目录 `../go.work` 由 share 脚本生成，只 `use` 了 share/server/client，**没有包含本模块**；
-在本目录直接跑 `go` 会报 `not one of the workspace modules`。所以命令统一加 `GOWORK=off`
-（或临时 `go work use .`，但不要提交自动生成的 `go.work`）。
+`go.work` 不入库：若父目录存在 `go.work` 且未 `use` 本模块，`go` 会报
+`not one of the workspace modules`，此时用 `GOWORK=off` 或临时 `go work use .` 即可。
 
 ## 文件地图
 
