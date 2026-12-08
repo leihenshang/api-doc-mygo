@@ -29,9 +29,10 @@ type app struct {
 	activeCol     int // index into collections shown by the top bar
 	tabs          []*tab
 	active        int
-	overview      bool   // overview tab selected instead of activeTab
-	tabScrollSeq  int    // tab to reveal in the strip on the next build
-	tabAction     func() // close/reorder requested while the strip is built
+	overview      bool           // overview tab selected instead of activeTab
+	tabScrollSeq  int            // tab to reveal in the strip on the next build
+	tabScroll     ui.ScrollState // horizontal offset of the tab strip (wheel-mapped)
+	tabAction     func()         // close/reorder requested while the strip is built
 	seq           int
 	selected      string             // ID of the request selected in the tree
 	selectedIDs   map[string]bool    // multi-select keys: req|id / doc|path

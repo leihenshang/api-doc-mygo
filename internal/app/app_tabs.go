@@ -262,7 +262,24 @@ func (a *app) tabBar(c *ui.Context) {
 			ui.Text(c, T("没有打开的标签 — 从左侧树打开，或点右侧 + 新建请求")).
 				FontSize(11.5).TextColor(t.TextMuted).Grow(1).SingleLine()
 		} else {
-			ui.ScrollHorizontal(c).Grow(1).MinWidth(0).ScrollbarAxes(false, false).Gap(2).Children(func() {
+			ui.ScrollHorizontal(c).Grow(1).MinWidth(0).ScrollbarAxes(false, false).Gap(2).
+				TrackScroll(&a.tabScroll).
+				HandleInput(func(ev ui.InputEvent) bool {
+					if ev.Kind != ui.InputScroll {
+						return false
+					}
+					// Shift or a touchpad's horizontal delta already scrolls
+					// the strip sideways; only a plain wheel's vertical notch
+					// maps onto it.
+					if ev.Mods&ui.Shift != 0 || ev.DX != 0 {
+						return false
+					}
+					if ev.DY == 0 {
+						return false
+					}
+					a.tabScroll.X += ev.DY
+					return true
+				}).Children(func() {
 				for i, tb := range a.tabs {
 					a.tabItem(c, tb, i)
 				}
