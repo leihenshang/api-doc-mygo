@@ -44,28 +44,40 @@ func softField(c *ui.Context, value *string, label, placeholder string, size, gr
 	return in
 }
 
-// requestTitle draws the request header as two lines: the name on its own, then
-// the summary underneath. They used to share one row with the request's file
-// path, which made the summary a cramped second column and put a
+// requestTitle draws the request header on one row: the name takes the left
+// third, the summary the rest. They used to share one row with the request's
+// file path, which made the summary a cramped second column and put a
 // "folder/name.yml" label in the header where nobody needs it — the tree already
 // shows where the request lives, so the path is kept as the name's tooltip only.
 func (a *app) requestTitle(c *ui.Context, tab *tab) {
 	if tab.Req == nil {
 		return
 	}
-	ui.Column(c).Gap(1).Padding(0, 2).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			// Bold: the name is the page's title; at 13 regular next to an 11
-			// summary the two read as sibling fields rather than title/subtitle.
-			name := softField(c, &tab.Req.Name, T("请求名称"), T("请求名称"), 13, 1).Bold()
-			if tab.Req.ID != "" {
-				name.Tooltip(tab.Req.ID)
+	ui.Row(c).Gap(8).Padding(0, 2).AlignItems(ui.Center).Children(func() {
+		// Bold: the name is the page's title; at 13 regular next to an 11
+		// summary the two read as sibling fields rather than title/subtitle.
+		// Grow(1) vs Grow(2) puts the name on the left third and the summary on
+		// the remaining two thirds. Both stay editable; a value longer than the
+		// field clips inside it, and the tooltip shows the full text.
+		name := softField(c, &tab.Req.Name, T("请求名称"), T("请求名称"), 13, 1).Bold()
+		tip := tab.Req.Name
+		if tab.Req.ID != "" {
+			if tip != "" {
+				tip += "\n" + tab.Req.ID
+			} else {
+				tip = tab.Req.ID
 			}
-			if name.Changed() {
-				tab.Dirty = true
-			}
-		})
-		summary := softField(c, &tab.Req.Summary, T("请求概述"), T("添加概要…"), 11, 1)
+		}
+		if tip != "" {
+			name.Tooltip(tip)
+		}
+		if name.Changed() {
+			tab.Dirty = true
+		}
+		summary := softField(c, &tab.Req.Summary, T("请求概述"), T("添加概要…"), 11, 2)
+		if tab.Req.Summary != "" {
+			summary.Tooltip(tab.Req.Summary)
+		}
 		if summary.Changed() {
 			tab.Dirty = true
 		}
