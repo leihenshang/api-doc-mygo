@@ -161,7 +161,7 @@ func collectReqSpecDiffs(t *testing.T, tt *ui.Tester) []string {
 		add("[分段] 分段数 %d，应为 %d（缺少「设置」——原弹窗已改为内联分段）；实际=%v", len(tabs), len(reqWantTabs), tabs)
 	}
 
-	// ①b 标题区：名称一行、概要另起一行；路径（.yml）不再展示
+	// ①b 标题区：名称与概要同行（名称左 1/3、概要右 2/3）；路径（.yml）不再展示
 	var nameBox, sumBox ui.Rect
 	var nameOk, sumOk bool
 	for _, ai := range tt.AccessAll() {
@@ -181,11 +181,17 @@ func collectReqSpecDiffs(t *testing.T, tt *ui.Tester) []string {
 	case !sumOk:
 		add("[标题区] 找不到「请求概述」输入框")
 	default:
-		if d := sumBox.Y - nameBox.Y; d < 12 {
-			add("[标题区] 名称与概要在同一行（Y 差 %.1f）—— 概要应另起一行放在名称下方", d)
+		if d := sumBox.Y - nameBox.Y; d > 0.7 || d < -0.7 {
+			add("[标题区] 名称与概要不同行（Y 差 %.1f）—— 名称与概要应并排在同一行", d)
 		}
-		if d := nameBox.X - sumBox.X; d > 2 || d < -2 {
-			add("[标题区] 名称与概要左缘不齐（X %.1f vs %.1f）", nameBox.X, sumBox.X)
+		if sumBox.X <= nameBox.X {
+			add("[标题区] 概述不在名称右侧（名称 X=%.1f，概述 X=%.1f）", nameBox.X, sumBox.X)
+		}
+		// 名称占左侧约 1/3，概述占右侧约 2/3（留出间距与边距的容差）。
+		nameW := nameBox.W
+		sumW := sumBox.W
+		if ratio := sumW / nameW; ratio < 1.5 {
+			add("[标题区] 概述宽度 %.1f 约为名称 %.1f 的 %.2f 倍，应约为 2 倍（左 1/3 + 右 2/3）", sumW, nameW, ratio)
 		}
 	}
 	for _, ai := range tt.AccessAll() {
