@@ -107,27 +107,32 @@ func (a *app) bodyEditor(c *ui.Context, tab *tab) {
 	})
 }
 
+// fieldTableCols is the column list of the field table: 字段名, 类型, 必填,
+// 示例 and 说明, with 说明 taking the rest of the room.
+func fieldTableCols() []tableCol {
+	return []tableCol{
+		{slot: "name", def: 110, min: 55, head: T("字段名")},
+		{slot: "type", def: 80, min: 50, head: T("类型")},
+		{slot: "required", def: 44, min: 40, head: T("必填"), center: true},
+		// 示例与说明按比例分剩下的宽度：窄窗里等比收缩，不会把说明挤没。
+		{slot: "example", def: 45, pct: 45, min: 50, head: T("示例")},
+		{slot: "desc", min: 50, head: T("说明")},
+	}
+}
+
 // fieldTable edits the request body's field list. It keeps the heading row and
 // the add button outside the scroll region, so a long list scrolls under a
 // fixed header.
 func fieldTable(c *ui.Context, fields *[]Field, tab *tab) {
 	t := c.Theme()
+	cols := fieldTableCols()
+	widths := tableColWidths(tab, "fields", cols)
 	ui.Column(c).FillWidth().Gap(0).Border(1, t.Border).Radius(10).Children(func() {
 		ui.Row(c).Height(30).Padding(0, 10).Gap(8).AlignItems(ui.Center).
 			Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-			nameWidth := tableNameWidth(tab, "fields", 150)
-			ui.Split(c, nameWidth, func() {
-				ui.Row(c).HeightPercent(100).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, T("字段名")).FillWidth().FontSize(11).TextColor(t.TextMuted)
-				})
-			}, func() {
-				ui.Row(c).HeightPercent(100).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, T("类型")).Width(110).FontSize(11).TextColor(t.TextMuted)
-					ui.Text(c, T("必填")).Width(48).FontSize(11).TextColor(t.TextMuted)
-					ui.Text(c, T("示例")).Grow(1).FontSize(11).TextColor(t.TextMuted)
-					ui.Text(c, T("说明")).Grow(1).FontSize(11).TextColor(t.TextMuted)
-				})
-			}).Grow(1).HeightPercent(100).SplitLimits(ui.SplitLimits{FirstMin: 110, SecondMin: 160})
+			tableCols(c, widths, cols, 0, func(c *ui.Context, i int) {
+				tableHeadCell(c, cols[i], i == len(cols)-1)
+			})
 			ui.Box(c).Width(20)
 		})
 		ui.Scroll(c).FillWidth().Height(240).Children(func() {
@@ -147,18 +152,23 @@ func fieldTable(c *ui.Context, fields *[]Field, tab *tab) {
 					row.Background(t.Surface)
 				}
 				row.Children(func() {
-					kvField(c, &(*fields)[i].Name, *tableNameWidth(tab, "fields", 150), fmt.Sprintf(T("字段名 %d"), i+1))
-					ui.Row(c).Width(110).Children(func() {
-						kvField(c, &(*fields)[i].Type, 0, fmt.Sprintf(T("字段类型 %d"), i+1))
-					})
-					ui.Row(c).Width(48).Justify(ui.Center).Children(func() {
-						ui.Checkbox(c, &(*fields)[i].Required, "").Label(fmt.Sprintf(T("字段必填 %d"), i+1))
-					})
-					ui.Row(c).Grow(1).MinWidth(80).Children(func() {
-						kvField(c, &(*fields)[i].Example, 0, fmt.Sprintf(T("字段示例 %d"), i+1))
-					})
-					ui.Row(c).Grow(1).MinWidth(80).Children(func() {
-						kvField(c, &(*fields)[i].Description, 0, fmt.Sprintf(T("字段说明 %d"), i+1))
+					tableCols(c, widths, cols, 0, func(c *ui.Context, ci int) {
+						tableBodyCell(c, func() {
+							switch cols[ci].slot {
+							case "name":
+								kvFieldFill(c, &(*fields)[i].Name, fmt.Sprintf(T("字段名 %d"), i+1))
+							case "type":
+								kvFieldFill(c, &(*fields)[i].Type, fmt.Sprintf(T("字段类型 %d"), i+1))
+							case "required":
+								ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
+									ui.Checkbox(c, &(*fields)[i].Required, "").Label(fmt.Sprintf(T("字段必填 %d"), i+1))
+								})
+							case "example":
+								kvFieldFill(c, &(*fields)[i].Example, fmt.Sprintf(T("字段示例 %d"), i+1))
+							case "desc":
+								kvFieldFill(c, &(*fields)[i].Description, fmt.Sprintf(T("字段说明 %d"), i+1))
+							}
+						})
 					})
 					del := ui.ButtonBase(c).Label(fmt.Sprintf(T("删除字段%d"), i+1)).Width(20).Height(20).
 						Radius(5).Justify(ui.Center).AlignItems(ui.Center).IgnoreInput(!hovered)

@@ -12,9 +12,6 @@ import (
 // requestSectionLabels are the request pane's segments, in the order
 // tab.Section indexes them. 设置 is last: it used to be a dialog behind the ⋯
 // menu, and the design makes it a segment of its own.
-// requestSectionLabels are the request pane's segments, in the order
-// tab.Section indexes them. 设置 is last: it used to be a dialog behind the ⋯
-// menu, and the design makes it a segment of its own.
 func requestSectionLabels() []string {
 	return []string{
 		T("参数"), T("请求体"), T("请求头部"), T("认证"), T("响应字段"),

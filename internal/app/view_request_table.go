@@ -23,7 +23,8 @@ type kvTableOpts struct {
 // use it, so they line up with each other and with the design.
 func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 	t := c.Theme()
-	withFiles := opts.files
+	cols := kvTableCols(opts)
+	widths := tableColWidths(tab, opts.key, cols)
 	ui.Column(c).Gap(0).Border(1, t.Border).Radius(10).Children(func() {
 		ui.Row(c).Height(30).Padding(0, 10).Gap(8).AlignItems(ui.Center).
 			Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
@@ -33,22 +34,9 @@ func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 			ui.Row(c).Width(34).Justify(ui.Center).Children(func() {
 				ui.Text(c, T("启用")).FontSize(10.5).TextColor(t.TextMuted)
 			})
-			nameWidth := tableNameWidth(tab, opts.key, 110)
-			ui.Split(c, nameWidth, func() {
-				ui.Row(c).HeightPercent(100).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, T("名称")).FillWidth().FontSize(11).TextColor(t.TextMuted)
-				})
-			}, func() {
-				ui.Row(c).HeightPercent(100).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, T("值")).Grow(1).FontSize(11).TextColor(t.TextMuted)
-					if withFiles {
-						ui.Text(c, T("文件")).Width(64).FontSize(11).TextColor(t.TextMuted)
-					}
-					if opts.withDesc {
-						ui.Text(c, T("说明")).Width(110).FontSize(11).TextColor(t.TextMuted)
-					}
-				})
-			}).Grow(1).HeightPercent(100).SplitLimits(ui.SplitLimits{FirstMin: 80, SecondMin: 100})
+			tableCols(c, widths, cols, 0, func(c *ui.Context, i int) {
+				tableHeadCell(c, cols[i], i == len(cols)-1)
+			})
 			// The row's own controls keep their room while hidden, so the
 			// columns do not shift as the pointer crosses a row.
 			ui.Box(c).Width(40)
@@ -72,29 +60,30 @@ func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 				ui.Row(c).Width(34).Justify(ui.Center).Children(func() {
 					ui.Checkbox(c, &(*rows)[i].Enabled, "").Label(fmt.Sprintf(T("%s 启用 %d"), opts.key, i+1))
 				})
-				// The name and description columns give way as the pane narrows;
-				// the value column keeps a floor, since a value cut to nothing
-				// is the one column that cannot be read at all.
-				kvField(c, &(*rows)[i].Name, *tableNameWidth(tab, opts.key, 110), fmt.Sprintf(T("%s 名称 %d"), opts.key, i+1))
-				kvField(c, &(*rows)[i].Value, 0, fmt.Sprintf(T("%s 值 %d"), opts.key, i+1))
-				if withFiles {
-					ui.Row(c).Width(64).Children(func() {
-						isFile := (*rows)[i].Type == "file"
-						if ui.Checkbox(c, &isFile, T("文件")).Label(fmt.Sprintf(T("%s 文件 %d"), opts.key, i+1)).Changed() {
-							if isFile {
-								(*rows)[i].Type = "file"
-							} else {
-								(*rows)[i].Type = ""
+				tableCols(c, widths, cols, 0, func(c *ui.Context, ci int) {
+					tableBodyCell(c, func() {
+						switch cols[ci].slot {
+						case "name":
+							kvFieldFill(c, &(*rows)[i].Name, fmt.Sprintf(T("%s 名称 %d"), opts.key, i+1))
+						case "value":
+							kvFieldFill(c, &(*rows)[i].Value, fmt.Sprintf(T("%s 值 %d"), opts.key, i+1))
+						case "file":
+							isFile := (*rows)[i].Type == "file"
+							if ui.Checkbox(c, &isFile, T("文件")).Label(fmt.Sprintf(T("%s 文件 %d"), opts.key, i+1)).Changed() {
+								if isFile {
+									(*rows)[i].Type = "file"
+								} else {
+									(*rows)[i].Type = ""
+								}
+								if tab != nil {
+									tab.Dirty = true
+								}
 							}
-							if tab != nil {
-								tab.Dirty = true
-							}
+						case "desc":
+							kvFieldFill(c, &(*rows)[i].Description, fmt.Sprintf(T("%s 说明 %d"), opts.key, i+1))
 						}
 					})
-				}
-				if opts.withDesc {
-					kvFieldShrink(c, &(*rows)[i].Description, 110, 55, fmt.Sprintf(T("%s 说明 %d"), opts.key, i+1))
-				}
+				})
 				ui.Row(c).Width(40).Gap(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 					kvOrderButton(c, "↑", fmt.Sprintf(T("上移%s%d"), opts.key, i+1), hovered && i > 0, func() {
 						(*rows)[i-1], (*rows)[i] = (*rows)[i], (*rows)[i-1]
@@ -150,9 +139,39 @@ func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 	})
 }
 
-// tableNameWidth is the draggable width of a table's name column. It lives on
-// the tab so each request remembers how the user sized its own tables.
-func tableNameWidth(tab *tab, key string, def float32) *float32 {
+// tableColGap is the room the split leaves between two columns. 0 keeps the
+// panes flush, so the header rule (drawn on the cell's right edge) sits exactly
+// on the boundary, and each cell's own padding makes the visual gap.
+const tableColGap = 0
+
+// tableCol is one column of a request table: the width rule the user drags and
+// the label above it. A column is measured in DIPs (def), or as a share of the
+// room it sits in (pct) so the table keeps its proportions when the pane
+// narrows instead of crushing its last column; the last column takes the rest.
+type tableCol struct {
+	slot   string // width slot on the tab, so each request remembers its own
+	def    float32
+	pct    float32 // >0: def is a percentage of this split's room
+	min    float32
+	head   string
+	center bool // a label over a checkbox column, centred like its tick
+}
+
+// tableColWidths resolves the draggable width of every column but the last.
+func tableColWidths(tab *tab, key string, cols []tableCol) []*float32 {
+	out := make([]*float32, len(cols))
+	for i, col := range cols {
+		if i == len(cols)-1 {
+			continue
+		}
+		out[i] = tableColWidth(tab, key, col.slot, col.def)
+	}
+	return out
+}
+
+// tableColWidth is the stored width of one column. It lives on the tab so each
+// request remembers how the user sized its own tables.
+func tableColWidth(tab *tab, key, slot string, def float32) *float32 {
 	if tab == nil {
 		w := def
 		return &w
@@ -160,12 +179,94 @@ func tableNameWidth(tab *tab, key string, def float32) *float32 {
 	if tab.tableWidths == nil {
 		tab.tableWidths = map[string]*float32{}
 	}
-	k := key + ":name"
+	k := key + ":" + slot
 	if _, ok := tab.tableWidths[k]; !ok {
 		w := def
 		tab.tableWidths[k] = &w
 	}
 	return tab.tableWidths[k]
+}
+
+// tableNameWidth is the name column of a table; kept as its own name because
+// every table has one and the resize tests look it up.
+func tableNameWidth(tab *tab, key string, def float32) *float32 {
+	return tableColWidth(tab, key, "name", def)
+}
+
+// tableCols lays one table row out as a chain of draggable splits and calls
+// cell for each column. The header and every body row build the same chain from
+// the same widths, so a drag moves the header rule, its label and the input of
+// that column together — the misalignment before came from laying the header
+// out with fixed widths and the body with gaps.
+func tableCols(c *ui.Context, widths []*float32, cols []tableCol, i int, cell func(*ui.Context, int)) {
+	if i >= len(cols)-1 {
+		cell(c, i) // 最后一列占满剩余
+		return
+	}
+	first := func() { cell(c, i) }
+	rest := func() { tableCols(c, widths, cols, i+1, cell) }
+	minSecond := float32(0)
+	for _, col := range cols[i+1:] {
+		minSecond += col.min
+	}
+	lim := ui.SplitLimits{FirstMin: cols[i].min, SecondMin: minSecond}
+	if cols[i].pct > 0 {
+		// 按比例分的列：拖动改的是占比，窗口变窄时整表等比收缩，
+		// 最后一列不会被挤成一条缝。
+		ui.SplitPercent(c, widths[i], first, rest).Grow(1).HeightPercent(100).
+			SplitGap(tableColGap).SplitLimits(lim)
+		return
+	}
+	ui.Split(c, widths[i], first, rest).Grow(1).HeightPercent(100).
+		SplitGap(tableColGap).SplitLimits(lim)
+}
+
+// tableHeadCell is one column label. The rule on its right edge is the column
+// boundary, so the header's vertical lines follow the columns as they are
+// dragged; the last column has none.
+func tableHeadCell(c *ui.Context, col tableCol, last bool) {
+	t := c.Theme()
+	e := ui.Row(c).HeightPercent(100).Padding(0, 4).AlignItems(ui.Center)
+	if !last {
+		e = e.BorderWidth(0, 1, 0, 0).BorderColor(t.Border)
+	}
+	if col.center {
+		e = e.Justify(ui.Center)
+	}
+	e.Children(func() {
+		ui.Text(c, col.head).FontSize(11).TextColor(t.TextMuted).SingleLine()
+	})
+}
+
+// tableBodyCell wraps one column's control with the padding that keeps the
+// inputs of two columns apart while the panes themselves stay flush.
+func tableBodyCell(c *ui.Context, body func()) {
+	ui.Row(c).HeightPercent(100).Padding(0, 4).AlignItems(ui.Center).Children(body)
+}
+
+// kvTableCols is the column list of a kv table: 名称, then 值, then the
+// optional 文件 / 说明 columns. 值 absorbs the room unless it has neighbours.
+func kvTableCols(opts kvTableOpts) []tableCol {
+	// 最小值只保证「拖到底还剩一点可读」，别给太大：面板只有 250–350 DIP 时，
+	// 两个大最小值加起来会把拖动钳死，看起来像拖不动。
+	cols := []tableCol{{slot: "name", def: 110, min: 50, head: T("名称")}}
+	switch {
+	case opts.files:
+		// 值 与 (文件|说明) 按比例分；文件是勾选列，给固定宽度。
+		cols = append(cols,
+			tableCol{slot: "value", def: 45, pct: 45, min: 50, head: T("值")},
+			tableCol{slot: "file", def: 56, min: 48, head: T("文件")})
+		if opts.withDesc {
+			cols = append(cols, tableCol{slot: "desc", min: 50, head: T("说明")})
+		}
+	case opts.withDesc:
+		cols = append(cols,
+			tableCol{slot: "value", def: 50, pct: 50, min: 50, head: T("值")},
+			tableCol{slot: "desc", min: 50, head: T("说明")})
+	default:
+		cols = append(cols, tableCol{slot: "value", min: 60, head: T("值")})
+	}
+	return cols
 }
 
 // kvOrderButton is one reorder arrow: it keeps its 20 DIP of room whether or
@@ -199,6 +300,14 @@ func kvOrderButton(c *ui.Context, glyph, label string, show bool, run func(), ex
 // kvField is one text cell of a kv table. The outline is there at rest: a
 // table of borderless inputs reads as plain text, and the whole point of the
 // table is that its values can be edited.
+// kvFieldFill is a table cell's input: it fills the column the split gave it,
+// so a dragged boundary moves the input with the header rule above it.
+func kvFieldFill(c *ui.Context, v *string, label string) {
+	t := c.Theme()
+	ui.TextInput(c, v).Label(label).FontSize(11.5).Height(26).Padding(2, 8).
+		Background(t.Background).Border(1.5, t.Border).MinWidth(0).Grow(1).Shrink(1)
+}
+
 func kvField(c *ui.Context, v *string, w float32, label string) {
 	t := c.Theme()
 	in := ui.TextInput(c, v).Label(label).FontSize(11.5).Height(26).Padding(2, 8).
@@ -208,15 +317,6 @@ func kvField(c *ui.Context, v *string, w float32, label string) {
 	} else {
 		in.Grow(1).MinWidth(100)
 	}
-}
-
-// kvFieldShrink is a fixed-width cell that may give way: the tables sit in a
-// pane that is 390 DIP wide at the minimum window, and two fixed columns plus
-// the value there add up to more than the pane has.
-func kvFieldShrink(c *ui.Context, v *string, w, min float32, label string) {
-	t := c.Theme()
-	ui.TextInput(c, v).Label(label).FontSize(11.5).Height(26).Padding(2, 8).
-		Background(t.Background).Border(1.5, t.Border).Width(w).MinWidth(min).Shrink(1)
 }
 
 // tableHead is the heading row above a table: the section's own title on the
