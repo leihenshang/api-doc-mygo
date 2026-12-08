@@ -10,7 +10,7 @@
 
 | ID | 任务 | 状态 | 现状 | 优先级/依赖 | 实施方式 | 验收 | 证据 |
 |---|---|---|---|---|---|---|---|
-| O01 | MCP 服务（基础 30 工具） | 已完成 | `[已有]` HTTP JSON-RPC MCP 服务 | P2 / A04/A05/G09 | initialize/tools/list/tools/call；40 个工具（含 W17/W21 扩展，`mcpToolCount=40`）；多集合与逐集合只读 | 工具清单 40 | `TestMCPToolRegistryAndCRUD`；`TestMCPServerStartsWith40Tools`（断言 `mcpToolCount=40`） |
+| O01 | MCP 服务（基础 30 工具） | 已完成 | `[已有]` HTTP JSON-RPC MCP 服务 | P2 / A04/A05/G09 | initialize/tools/list/tools/call；**42 个工具**（W17/W21 扩到 40，M06 增 `upsert_request`/`import_requests`，`mcpToolCount=42`）；多集合与逐集合只读 | 工具清单 42 | `TestMCPToolRegistryAndCRUD`；`TestMCPServerStartsWithRegisteredTools`（断言 `mcpToolCount`）；`TestMCPToolContractShape` |
 | O02 | 只读/工具组权限 | 已完成 | `[已有]` 只读/工具组/白名单 | P2 / O01 | ReadOnly 隐藏写工具；MCPGroups/MCPAllow 过滤 | 只读不暴露写 | `TestReadOnlyGroupsAndAllowTools` |
 | O03 | 集合白名单/可写/Origin | 已完成 | `[已有]` 集合白名单/可写/Origin | P2 / O01 | MCPRoots 过滤；writable 开关；Origin 拒绝 | 未授权根不可见 | `TestMCPWhitelistHidesUnapprovedRoot`；`TestAuthOriginAndToolsList` |
 | O04 | Token/配置 JSON | 已完成 | `[已有]` Token 与客户端配置 | P2 / O03 | 生成/编辑/复制 Bearer；复制 mcpServers JSON；mcp.json 0600 | 客户端可连 | `TestMCPTokenAndConfirmation`；`TestMCPExportAndConfigJSON` |

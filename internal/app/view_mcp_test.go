@@ -42,7 +42,7 @@ func TestMCPPanelRendersAndCloses(t *testing.T) {
 	}
 }
 
-func TestMCPServerStartsWith40Tools(t *testing.T) {
+func TestMCPServerStartsWithRegisteredTools(t *testing.T) {
 	a := testApp()
 	a.prefs.MCPAddr = "127.0.0.1:0"
 	a.prefs.MCPConsentDisabled = true
@@ -50,8 +50,9 @@ func TestMCPServerStartsWith40Tools(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.stopMCP()
-	if got := len(a.mcpToolNames()); got < 39 {
-		t.Fatalf("tools = %d, want at least 39", got)
+	// 与常量对齐，而不是写死一个数字：加工具时只改 mcpToolCount 一处。
+	if got := len(a.mcpToolNames()); got != mcpToolCount {
+		t.Fatalf("tools = %d, want %d", got, mcpToolCount)
 	}
 	if !a.mcpOn || a.mcpAddr() == "" {
 		t.Fatalf("server not running: %+v", a.mcpStatus())

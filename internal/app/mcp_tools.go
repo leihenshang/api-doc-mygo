@@ -14,131 +14,7 @@ import (
 
 // mcpToolCount is the number of registered tools. It is asserted by tests so a
 // tool added without updating this constant (and the panel text) fails loudly.
-// mcpToolCount is the number of registered tools. It is asserted by tests so a
-// tool added without updating this constant (and the panel text) fails loudly.
-const mcpToolCount = 40
-
-func (a *app) mcpCollection(name string) (*collection, error) {
-	if name == "" {
-		c := a.currentCollection()
-		if c == nil {
-			return nil, errors.New(T("没有打开的集合"))
-		}
-		if !a.mcpRootAllowed(c) {
-			return nil, fmt.Errorf(T("集合未授权：%s"), c.Name)
-		}
-		return c, nil
-	}
-	// 多个集合可能同名（或同名目录）：静默取第一个会让调用方改到别的集合上，
-	// 所以先收集候选，出现多个就报错并要求用目录区分。
-	var matches []*collection
-	for _, c := range a.collections {
-		if c.Name == name || c.Dir == name || filepath.Base(c.Dir) == name {
-			matches = append(matches, c)
-		}
-	}
-	if len(matches) == 0 {
-		return nil, fmt.Errorf(T("集合不存在：%s"), name)
-	}
-	if len(matches) > 1 {
-		// 不按「当前集合优先」猜：同一个名字在不同时刻可能落到不同集合上，
-		// 调用方看到的将是随机的行为。要当前集合就别传 collection。
-		dirs := make([]string, 0, len(matches))
-		for _, c := range matches {
-			dirs = append(dirs, c.Dir)
-		}
-		return nil, fmt.Errorf(T("集合名不唯一：%s 对应 %d 个集合，请用目录指定：%s"),
-			name, len(matches), strings.Join(dirs, "、"))
-	}
-	c := matches[0]
-	if !a.mcpRootAllowed(c) {
-		return nil, fmt.Errorf(T("集合未授权：%s"), name)
-	}
-	return c, nil
-}
-
-func (a *app) mcpRequest(c *collection, id string) (*Request, error) {
-	if id == "" {
-		return nil, errors.New(T("缺少请求 id"))
-	}
-	for _, r := range allRequests(c) {
-		if r.ID == id || r.Name == id {
-			return r, nil
-		}
-	}
-	return nil, fmt.Errorf(T("请求不存在：%s"), id)
-}
-
-func (a *app) mcpDoc(c *collection, id string) (*mdDoc, error) {
-	if id == "" {
-		return nil, errors.New(T("缺少文档 id"))
-	}
-	// 按名字兜底只在唯一时成立：两个分组各有一个「说明」时，静默取第一个
-	// 会让 update_doc 改到另一篇文档上。
-	var named []*mdDoc
-	for _, d := range allDocs(c) {
-		if d.ID == id || d.Path == id {
-			return d, nil
-		}
-		if d.Name == id {
-			named = append(named, d)
-		}
-	}
-	switch len(named) {
-	case 1:
-		return named[0], nil
-	case 0:
-		return nil, fmt.Errorf(T("文档不存在：%s"), id)
-	default:
-		paths := make([]string, 0, len(named))
-		for _, d := range named {
-			paths = append(paths, d.Path)
-		}
-		return nil, fmt.Errorf(T("文档名不唯一：%s 对应 %d 个文档，请用路径指定：%s"),
-			id, len(named), strings.Join(paths, "、"))
-	}
-}
-
-func (a *app) requireWritable() error {
-	if !a.mcpWritable {
-		return errors.New(T("MCP 集合写入未启用"))
-	}
-	return nil
-}
-
-// mcpCollectionReadOnly reports whether c is marked read-only. An empty list
-// means every accessible collection may be written.
-func (a *app) mcpCollectionReadOnly(c *collection) bool {
-	if c == nil || len(a.mcpReadOnly) == 0 {
-		return false
-	}
-	for _, root := range a.mcpReadOnly {
-		root = strings.TrimSpace(root)
-		if root == "" {
-			continue
-		}
-		if root == c.Name || root == c.Dir || (c.Dir != "" && filepath.Base(c.Dir) == root) {
-			return true
-		}
-	}
-	return false
-}
-
-// requireWritableCollection is the per-collection half of the write switch:
-// the global one says "MCP may write at all", this one says "not this
-// collection". It runs in the write(...) wrapper so no tool can forget it.
-func (a *app) requireWritableCollection(args map[string]any) error {
-	name := mcpArgString(args, "collection")
-	c, err := a.mcpCollection(name)
-	if err != nil {
-		// 解析失败留给 Handler 报更贴合工具的错误（有些工具允许空集合）。
-		return err
-	}
-	if a.mcpCollectionReadOnly(c) {
-		return fmt.Errorf(T("集合 %s 被设为只读，MCP 不能写入"), c.Name)
-	}
-	return nil
-}
+const mcpToolCount = 42
 
 func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 	collection := mcpProp("string", T("集合名称或目录；留空为当前集合"))
@@ -180,7 +56,16 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 		"example":     mcpProp("string", "示例值"),
 		"description": mcpProp("string", "说明"),
 	}, "name")
-	fieldList := map[string]any{"type": "array", "description": "响应字段说明；传数组即整体替换", "items": fieldItem}
+	fieldList := map[string]any{"type": "array", "description": "请求体字段表（请求体 JSON 的结构）；传数组即整体替换", "items": fieldItem}
+	// 响应文档：UI 的「响应字段」页读的是 respdoc 块，不是请求体字段表。
+	respProps := map[string]any{
+		"status":      mcpProp("number", "示例状态码"),
+		"contentType": mcpProp("string", "响应类型，如 application/json"),
+		"type":        mcpProp("string", "JSON 根类型：object / array"),
+		"sample":      mcpProp("string", "响应示例原文"),
+		"headers":     kvList("响应头；传数组即整体替换"),
+		"fields":      map[string]any{"type": "array", "description": "响应字段表；传数组即整体替换", "items": fieldItem},
+	}
 	reqProps := map[string]any{
 		"collection": collection,
 		"id":         id,
@@ -199,6 +84,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 		"bodyForm":   kvList("表单字段；传数组即整体替换"),
 		"vars":       kvList("请求变量；传数组即整体替换"),
 		"fields":     fieldList,
+		"response":   map[string]any{"type": "object", "description": "响应文档（UI「响应字段」）", "properties": respProps},
 		"timeoutSec": mcpProp("number", "超时秒数"),
 	}
 
@@ -206,6 +92,13 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 	// 更新用的 schema 必须把可改字段全列出来：只暴露 id/collection 时，
 	// 客户端静态校验会拒掉 headers，而服务端其实接受（声明与实现不一致）。
 	reqUpdateSchema := mcpSchema(reqProps, "id")
+	// upsert 与批量导入用同一组字段，只是把 id 换成 url + dryRun：
+	// 「目录 + 方法 + URL」才是接口的身份，id 是文件路径的副产品。
+	upsertProps := make(map[string]any, len(reqProps)+1)
+	for k, v := range reqProps {
+		upsertProps[k] = v
+	}
+	upsertProps["dryRun"] = mcpProp("boolean", "只校验不写入，返回将要执行的动作")
 
 	tools := []mcp.Tool{
 		read("list_collections", "列出当前工作区中已授权的集合；writable 表示此刻能否写入", "read", mcpSchema(map[string]any{}), func(map[string]any) (string, error) {
@@ -420,6 +313,68 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"id": r.ID, "name": r.Name})
 		}),
+		write("upsert_request", "按「目录 + 方法 + URL」创建或更新请求；dryRun 只校验", "write",
+			mcpSchema(upsertProps, "url"), func(args map[string]any) (string, error) {
+				c, err := a.mcpCollection(mcpArgString(args, "collection"))
+				if err != nil {
+					return "", err
+				}
+				dry := mcpArgBool(args, "dryRun")
+				res, err := a.mcpUpsertOne(c, args, dry)
+				if err != nil {
+					return "", err
+				}
+				if !dry && res.Action != "unchanged" {
+					a.mcpReload(c)
+				}
+				return mcpJSON(map[string]any{"action": res.Action, "id": res.ID, "dryRun": dry})
+			}),
+		write("import_requests", "批量 upsert 请求（同 upsert_request，逐条返回动作与错误）", "write",
+			mcpSchema(map[string]any{
+				"collection": collection,
+				"requests": map[string]any{"type": "array", "description": "请求对象数组，字段同 upsert_request",
+					"items": upsertProps},
+				"dryRun": mcpProp("boolean", "只校验不写入"),
+			}, "requests"), func(args map[string]any) (string, error) {
+				c, err := a.mcpCollection(mcpArgString(args, "collection"))
+				if err != nil {
+					return "", err
+				}
+				rows := mcpRows(args["requests"])
+				if len(rows) == 0 {
+					return "", errors.New(T("缺少 requests：至少要有一条"))
+				}
+				if len(rows) > mcpImportLimit {
+					return "", fmt.Errorf(T("一次最多导入 %d 条，本次 %d 条"), mcpImportLimit, len(rows))
+				}
+				dry := mcpArgBool(args, "dryRun")
+				items := make([]map[string]any, 0, len(rows))
+				created, updated, unchanged, failed := 0, 0, 0, 0
+				for i, row := range rows {
+					res, uerr := a.mcpUpsertOne(c, row, dry)
+					item := map[string]any{"index": i, "action": res.Action, "id": res.ID}
+					switch {
+					case uerr != nil:
+						// 一条失败不该中断整批：把错误带回给调用方，其余继续。
+						item["error"] = uerr.Error()
+						failed++
+					case res.Action == "created":
+						created++
+					case res.Action == "updated":
+						updated++
+					default:
+						unchanged++
+					}
+					items = append(items, item)
+				}
+				if !dry && created+updated > 0 {
+					a.mcpReload(c)
+				}
+				return mcpJSON(map[string]any{
+					"dryRun": dry, "created": created, "updated": updated,
+					"unchanged": unchanged, "failed": failed, "items": items,
+				})
+			}),
 		write("update_request", "修改请求字段（只覆盖传入的字段；数组整体替换）", "write", reqUpdateSchema, func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
