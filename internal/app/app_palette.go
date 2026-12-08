@@ -100,7 +100,7 @@ func (a *app) paletteCommands() []command {
 			a.newFolderParent = ""
 		}},
 		{T("打开集合…"), T("选择含 opencollection.yml 的目录"), "", func() { a.chooseCollectionDir(nil) }},
-		{T("导入 / 导出…"), "Postman / OpenAPI / Markdown", "", func() { a.transferOpen = true; a.transferMode = "import" }},
+		{T("导入 / 导出…"), "Postman / OpenAPI / Markdown", "", func() { a.openTransfer(transferImport) }},
 		{T("打开分享链接…"), T("只读浏览服务端分享的项目"), "", func() { a.shareOpen = true; a.shareErr = "" }},
 		{"Runner…", T("批量顺序执行与 JUnit"), "", func() { a.runnerOpen = true; a.initRunnerSelection() }},
 		{hl, "地址栏 {{var}} 行内高亮", "", func() { a.urlHighlight = !a.urlHighlight }},

@@ -51,6 +51,19 @@ func importFormatFromLabel(label string) string {
 	return fmtAuto
 }
 
+// openTransfer opens the import/export dialog in the requested mode. All
+// visible entries (tree toolbar, collection menu, overview, palette) go
+// through it so they cannot drift into different default modes.
+func (a *app) openTransfer(mode string) {
+	a.transferOpen = true
+	if mode == transferExport {
+		a.transferMode = transferExport
+	} else {
+		a.transferMode = transferImport
+	}
+	a.transferMsg = ""
+}
+
 func (a *app) transferDialog(c *ui.Context) {
 	if !a.transferOpen {
 		return
