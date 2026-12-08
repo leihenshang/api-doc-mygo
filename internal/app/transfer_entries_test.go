@@ -47,3 +47,37 @@ func TestTransferEntriesOpenDialog(t *testing.T) {
 		t.Errorf("export controls not shown: %q", tt.Texts())
 	}
 }
+
+// The export scope is a checkbox tree: no 全选/清空 buttons remain, and the
+// root checkbox drives every group.
+func TestExportScopeUsesCheckboxTree(t *testing.T) {
+	a := testApp()
+	a.transferOpen = true
+	a.transferMode = transferExport
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	for _, gone := range []string{"导出清空", "导出全选", "分组全选"} {
+		if _, ok := tt.Find(gone); ok {
+			t.Errorf("old button %q still present", gone)
+		}
+	}
+	if _, ok := tt.Find("导出全选勾选"); !ok {
+		t.Fatalf("root checkbox missing: %q", tt.Texts())
+	}
+	if err := tt.Click("导出全选勾选"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	reqs, docs := a.selectedExport(a.currentCollection())
+	if len(reqs) != 0 || len(docs) != 0 {
+		t.Fatalf("root uncheck did not clear: reqs=%d docs=%d", len(reqs), len(docs))
+	}
+	if err := tt.Click("导出全选勾选"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	reqs, docs = a.selectedExport(a.currentCollection())
+	if len(reqs) == 0 && len(docs) == 0 {
+		t.Fatal("root check did not select the tree")
+	}
+}

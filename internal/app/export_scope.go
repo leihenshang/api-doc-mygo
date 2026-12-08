@@ -63,6 +63,57 @@ func (a *app) setAllExportSelected(c *collection, selected bool) {
 	}
 }
 
+func (a *app) setExportGroupSelected(c *collection, group string, selected bool) {
+	if c == nil {
+		return
+	}
+	for _, r := range allRequests(c) {
+		if strings.Trim(r.Folder, "/") == group {
+			a.exportSelected[exportRequestKey(r)] = selected
+		}
+	}
+	for _, d := range allDocs(c) {
+		if strings.Trim(d.Folder, "/") == group {
+			a.exportSelected[exportDocKey(d)] = selected
+		}
+	}
+}
+
+// exportGroupCounts returns how many items of one folder are selected.
+func (a *app) exportGroupCounts(c *collection, group string) (selected, total int) {
+	for _, r := range allRequests(c) {
+		if strings.Trim(r.Folder, "/") != group {
+			continue
+		}
+		total++
+		if a.exportSelected[exportRequestKey(r)] {
+			selected++
+		}
+	}
+	for _, d := range allDocs(c) {
+		if strings.Trim(d.Folder, "/") != group {
+			continue
+		}
+		total++
+		if a.exportSelected[exportDocKey(d)] {
+			selected++
+		}
+	}
+	return selected, total
+}
+
+// exportCheckState maps selected/total to the three-state check box.
+func exportCheckState(selected, total int) ui.CheckState {
+	switch {
+	case total > 0 && selected == total:
+		return ui.CheckOn
+	case selected > 0:
+		return ui.CheckMixed
+	default:
+		return ui.CheckOff
+	}
+}
+
 func (a *app) selectedExport(c *collection) ([]*Request, []*mdDoc) {
 	a.ensureExportSelection(c)
 	var reqs []*Request
@@ -99,14 +150,15 @@ func exportGroupNames(c *collection) []string {
 func (a *app) exportScopeTree(c *ui.Context, col *collection) {
 	t := c.Theme()
 	reqs, docs := a.selectedExport(col)
-	ui.Textf(c, T("已选 %d/%d 个请求 · %d/%d 个文档"), len(reqs), len(allRequests(col)), len(docs), len(allDocs(col))).FontSize(11).TextColor(t.TextMuted)
+	allReq, allDoc := len(allRequests(col)), len(allDocs(col))
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if controlButton(c, T("全选"), T("导出全选")).Clicked() {
-			a.setAllExportSelected(col, true)
+		total := allReq + allDoc
+		state := exportCheckState(len(reqs)+len(docs), total)
+		cb := ui.CheckboxState(c, &state, T("全选")).Label(T("导出全选勾选")).FontSize(11.5)
+		if cb.Changed() {
+			a.setAllExportSelected(col, state == ui.CheckOn)
 		}
-		if controlButton(c, T("清空"), T("导出清空")).Clicked() {
-			a.setAllExportSelected(col, false)
-		}
+		ui.Textf(c, T("已选 %d/%d 个请求 · %d/%d 个文档"), len(reqs), allReq, len(docs), allDoc).FontSize(11).TextColor(t.TextMuted).Grow(1)
 	})
 	ui.Scroll(c).MinHeight(120).MaxHeight(240).Border(1, t.Border).Radius(t.Radius).Padding(6).Children(func() {
 		for _, group := range exportGroupNames(col) {
@@ -116,31 +168,13 @@ func (a *app) exportScopeTree(c *ui.Context, col *collection) {
 				label = group
 			}
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, label).Bold().FontSize(11).Grow(1)
-				if controlButton(c, T("分组全选"), T("分组全选 ")+label).Clicked() {
-					for _, r := range allRequests(col) {
-						if strings.Trim(r.Folder, "/") == group {
-							a.exportSelected[exportRequestKey(r)] = true
-						}
-					}
-					for _, d := range allDocs(col) {
-						if strings.Trim(d.Folder, "/") == group {
-							a.exportSelected[exportDocKey(d)] = true
-						}
-					}
+				selectedInGroup, totalInGroup := a.exportGroupCounts(col, group)
+				state := exportCheckState(selectedInGroup, totalInGroup)
+				cb := ui.CheckboxState(c, &state, label).Label(T("导出分组 ") + label).FontSize(11.5)
+				if cb.Changed() {
+					a.setExportGroupSelected(col, group, state == ui.CheckOn)
 				}
-				if controlButton(c, T("分组清空"), T("分组清空 ")+label).Clicked() {
-					for _, r := range allRequests(col) {
-						if strings.Trim(r.Folder, "/") == group {
-							a.exportSelected[exportRequestKey(r)] = false
-						}
-					}
-					for _, d := range allDocs(col) {
-						if strings.Trim(d.Folder, "/") == group {
-							a.exportSelected[exportDocKey(d)] = false
-						}
-					}
-				}
+				ui.Textf(c, "%d/%d", selectedInGroup, totalInGroup).FontSize(10.5).TextColor(t.TextMuted)
 			})
 			for _, r := range allRequests(col) {
 				if strings.Trim(r.Folder, "/") != group {
