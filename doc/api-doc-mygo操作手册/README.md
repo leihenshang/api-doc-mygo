@@ -177,8 +177,11 @@ internal/settings       设置字段、路径、原子写
 
 - 列宽状态放在 `tab`（每 tab/每表独立），不要放全局；槽位是 `表key:列slot`。
 - **表头与表体必须用同一条列链**：`tableCols(c, widths, cols, 0, cell)`。
-  表头格子用 `tableHeadCell`（右边缘那道竖线就是列边界），表体格子用
-  `tableBodyCell` + `kvFieldFill`。两边各画一套 Row/Gap 就是错位的来源。
+  表头格子用 `tableHeadCell`，表体格子用 `tableBodyCell` + `kvFieldFill`。
+  两边各画一套 Row/Gap 就是错位的来源。
+- **列分隔线不画在格子上**：表头格子不再自带右边框，边界就是 split 的分隔条
+  ——指针压上去才由框架画一条 accent 线（`handle.Draw`，`div.paintFn == nil`
+  时生效，所以这条链必须 `SplitGap(0)`）。静止时表格只有标签和输入框。
 - 列规格用 `tableCol`：`def` 是 DIP 宽（拖出来是固定像素），`pct` 是占剩余空间的
   百分比（窗口变窄时整表等比收缩，最后一列不会被挤成一条缝）。一列只能用一种。
 - 最后一列不设宽度，它吃掉剩下的空间；因此想让中间某列吸收剩余宽度，
@@ -186,7 +189,9 @@ internal/settings       设置字段、路径、原子写
 - `SplitLimits` 的最小值别贪大：面板只有 250–350 DIP 时，两个大最小值加起来
   会把分隔条钳死，表现就是「拖不动」。当前取值 50–60 起步。
 - 补拖动测试：拖分隔条 → `tableColWidth` 变化 → 输入框宽度跟随；
-  再补一条「表头标签 x ≈ 输入框 x」，错位靠它兜住。
+  再补一条「表头标签 x ≈ 输入框 x」，错位靠它兜住；再加一条像素检查
+  「静止时边界上没有 accent 线、hover 时才有」（`TestColumnRuleShowsOnlyOnHover`），
+  否则很容易被某次样式改动悄悄加回一条常驻竖线。
 
 ### 改响应区
 

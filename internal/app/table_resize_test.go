@@ -156,7 +156,7 @@ func TestFieldTableHeaderAlignsWithColumns(t *testing.T) {
 		}
 	}
 
-	// 表头的竖线在列边界上：最后一条分隔条的 x 应该落在「说明」输入框左侧附近。
+	// 拖动把手就落在列边界上：最后一条分隔条的 x 应该落在「说明」输入框左侧附近。
 	splits := tableSplitters(tt)
 	if len(splits) < 4 {
 		t.Fatalf("分隔条 = %d，应为 4", len(splits))
@@ -168,6 +168,77 @@ func TestFieldTableHeaderAlignsWithColumns(t *testing.T) {
 	last := splits[len(splits)-1]
 	if last.X+last.W > desc.X+2 {
 		t.Errorf("示例|说明 的分隔条 x=%.1f 越过了说明列起点 %.1f", last.X+last.W, desc.X)
+	}
+}
+
+// 列分隔线平时不画，指针压在边界上才出现（accent），移开就消失：表格静止时
+// 只有「标签 + 输入框」，不是一张竖线网格。
+func TestColumnRuleShowsOnlyOnHover(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Folders[0].Requests[0])
+	tb := a.activeTab()
+	tb.Req.Fields = []Field{{Name: "page_num", Type: "integer", Example: "1", Description: "可选，页码"}}
+	tb.Section, tb.BodyMode = 1, 1
+
+	var theme *ui.Theme
+	view := func(c *ui.Context) {
+		theme = c.Theme()
+		a.view(c)
+	}
+	tt := ui.NewTesterWith(view, 1120, 760, ui.TesterOptions{})
+	tt.Frame()
+	if theme == nil {
+		t.Fatal("没拿到主题")
+	}
+	ar, ag, ab := theme.Accent.R, theme.Accent.G, theme.Accent.B
+
+	// 表头那一条链：分隔条里 y 最小的那一组。
+	var header []ui.Rect
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleSplitter && n.Bounds.H > 25 && n.Bounds.H < 45 && n.Bounds.W < 20 {
+			header = append(header, n.Bounds)
+		}
+	}
+	if len(header) == 0 {
+		t.Fatal("没有列分隔条")
+	}
+	sort.Slice(header, func(i, j int) bool { return header[i].Y < header[j].Y })
+	top := header[0].Y
+	var band []ui.Rect
+	for _, r := range header {
+		if r.Y == top {
+			band = append(band, r)
+		}
+	}
+	sort.Slice(band, func(i, j int) bool { return band[i].X < band[j].X })
+
+	// 静止：每条边界上都没有 accent 竖线。
+	img := tt.Image()
+	for _, r := range band {
+		x, y := r.X+r.W/2, r.Y+r.H/2
+		if cr, cg, cb := visColorAt(img, x, y); visNearColor(cr, cg, cb, ar, ag, ab, 24) {
+			t.Errorf("静止时 x=%.1f 处还有分隔线：rgb(%d,%d,%d)", x, cr, cg, cb)
+		}
+	}
+
+	// 指针压到第二条边界（类型 | 必填）上：只有这一条亮起来。
+	target := band[1]
+	tx, ty := target.X+target.W/2, target.Y+target.H/2
+	tt.Move(tx, ty)
+	img = tt.Image()
+	if cr, cg, cb := visColorAt(img, tx, ty); !visNearColor(cr, cg, cb, ar, ag, ab, 40) {
+		t.Errorf("hover 后 x=%.1f 处没有 accent 分隔线：rgb(%d,%d,%d)，accent=rgb(%d,%d,%d)",
+			tx, cr, cg, cb, ar, ag, ab)
+	}
+	if cr, cg, cb := visColorAt(img, band[0].X+band[0].W/2, band[0].Y+band[0].H/2); visNearColor(cr, cg, cb, ar, ag, ab, 24) {
+		t.Errorf("hover 第二条边界时，第一条也跟着亮了")
+	}
+
+	// 移开：又消失。
+	tt.Move(band[0].X-60, ty)
+	img = tt.Image()
+	if cr, cg, cb := visColorAt(img, tx, ty); visNearColor(cr, cg, cb, ar, ag, ab, 24) {
+		t.Errorf("指针移开后分隔线还在：rgb(%d,%d,%d)", cr, cg, cb)
 	}
 }
 
