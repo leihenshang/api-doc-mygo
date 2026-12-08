@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"api-doc-mygo/internal/mcp"
+
+	"github.com/egoist/mygo"
 )
 
 func (a *app) mcpConfigPath() string {
@@ -261,7 +263,12 @@ func (a *app) answerMCPConfirmWithScope(ok bool, scope string) {
 // reload runs on the UI thread; headless tests reload directly.
 func (a *app) mcpReload(c *collection) {
 	if a.win != nil {
-		a.win.Update(func() { a.reloadCollection(c); a.refreshTabsAfterMCP(c.Dir) })
+		// 写工具返回后调用方通常立刻回读（list_docs / list_requests /
+		// get_request）。Window.Update 只是把 fn 排进主线程队列、不等待执行，
+		// 用它就会出现「刚创建的请求第一次查不到、过一会儿又能查到」。
+		// 这里必须同步跑完重载，再请求一次重画。
+		mygo.RunOnMain(func() { a.reloadCollection(c); a.refreshTabsAfterMCP(c.Dir) })
+		a.win.Update(func() {})
 		return
 	}
 	a.reloadCollection(c)

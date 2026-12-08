@@ -98,6 +98,7 @@ var (
 	toKVs                        = store.ToKVs
 	trashEntries                 = store.TrashEntries
 	trashOrigin                  = store.TrashOrigin
+	trimDocExt                   = store.TrimDocExt
 	upsertGlobal                 = store.UpsertGlobal
 	validEntryName               = store.ValidEntryName
 	validEnvName                 = store.ValidEnvName

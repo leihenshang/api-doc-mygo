@@ -5,6 +5,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 )
 
@@ -52,48 +53,102 @@ func mcpJSON(v any) (string, error) {
 	return string(b), err
 }
 
+// mcpLookup reads one key from a tool argument map, exact match first and then
+// case-insensitively. get_request returns KV rows with Go field names
+// (Name/Value/Description/Enabled — model.KV has no json tags), so a client
+// that feeds a read structure straight back into update_request would
+// otherwise write empty rows without any error.
+func mcpLookup(m map[string]any, key string) (any, bool) {
+	if v, ok := m[key]; ok {
+		return v, true
+	}
+	for k, v := range m {
+		if strings.EqualFold(k, key) {
+			return v, true
+		}
+	}
+	return nil, false
+}
+
+func mcpLookupString(m map[string]any, key string) string {
+	v, ok := mcpLookup(m, key)
+	if !ok {
+		return ""
+	}
+	if s, ok := v.(string); ok {
+		return strings.TrimSpace(s)
+	}
+	return ""
+}
+
+func mcpLookupBool(m map[string]any, key string, def bool) bool {
+	v, ok := mcpLookup(m, key)
+	if !ok {
+		return def
+	}
+	if b, ok := v.(bool); ok {
+		return b
+	}
+	return def
+}
+
 func mcpKVs(v any) []KV {
-	list, _ := v.([]any)
-	out := make([]KV, 0, len(list))
-	for _, item := range list {
-		m, _ := item.(map[string]any)
-		if m == nil {
+	rows := mcpRows(v)
+	out := make([]KV, 0, len(rows))
+	for _, m := range rows {
+		name := mcpLookupString(m, "name")
+		if name == "" {
+			// A row without a key is a draft line in the UI table, not a
+			// header: writing it would put an empty header on the wire.
 			continue
 		}
-		enabled := true
-		if b, ok := m["enabled"].(bool); ok {
-			enabled = b
-		}
 		out = append(out, KV{
-			Name: mcpArgString(m, "name"), Value: mcpArgString(m, "value"),
-			Description: mcpArgString(m, "description"), Type: mcpArgString(m, "type"),
-			Enabled: enabled,
+			Name: name, Value: mcpLookupString(m, "value"),
+			Description: mcpLookupString(m, "description"), Type: mcpLookupString(m, "type"),
+			Enabled: mcpLookupBool(m, "enabled", true),
 		})
 	}
 	return out
 }
 
 func mcpFields(v any) []Field {
-	list, _ := v.([]any)
-	out := make([]Field, 0, len(list))
-	for _, item := range list {
-		m, _ := item.(map[string]any)
-		if m == nil {
+	rows := mcpRows(v)
+	out := make([]Field, 0, len(rows))
+	for _, m := range rows {
+		name := mcpLookupString(m, "name")
+		if name == "" {
 			continue
 		}
-		required, _ := m["required"].(bool)
 		out = append(out, Field{
-			Name: mcpArgString(m, "name"), Type: mcpArgString(m, "type"),
-			Example: mcpArgString(m, "example"), Description: mcpArgString(m, "description"),
-			Required: required,
+			Name: name, Type: mcpLookupString(m, "type"),
+			Example: mcpLookupString(m, "example"), Description: mcpLookupString(m, "description"),
+			Required: mcpLookupBool(m, "required", false),
 		})
+	}
+	return out
+}
+
+// mcpRows normalizes an argument that should be an array of objects. A JSON-RPC
+// client sends []any, but an in-process caller can hand over a typed slice
+// ([]map[string]any). Type-asserting to []any alone dropped every row of the
+// latter without an error — the same "silent empty headers" failure.
+func mcpRows(v any) []map[string]any {
+	rv := reflect.ValueOf(v)
+	if !rv.IsValid() || rv.Kind() != reflect.Slice {
+		return nil
+	}
+	out := make([]map[string]any, 0, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		if m, ok := rv.Index(i).Interface().(map[string]any); ok {
+			out = append(out, m)
+		}
 	}
 	return out
 }
 
 func applyRequestArgs(r *Request, args map[string]any) {
 	set := func(name string, dst *string) {
-		if v, ok := args[name]; ok {
+		if v, ok := mcpLookup(args, name); ok {
 			*dst = fmt.Sprint(v)
 		}
 	}
@@ -107,22 +162,22 @@ func applyRequestArgs(r *Request, args map[string]any) {
 	set("docs", &r.Docs)
 	set("authType", &r.AuthType)
 	set("authToken", &r.AuthToken)
-	if v, ok := args["timeoutSec"]; ok {
+	if v, ok := mcpLookup(args, "timeoutSec"); ok {
 		r.TimeoutSec = mcpArgInt(map[string]any{"v": v}, "v")
 	}
-	if v, ok := args["headers"]; ok {
+	if v, ok := mcpLookup(args, "headers"); ok {
 		r.Headers = mcpKVs(v)
 	}
-	if v, ok := args["params"]; ok {
+	if v, ok := mcpLookup(args, "params"); ok {
 		r.Params = mcpKVs(v)
 	}
-	if v, ok := args["bodyForm"]; ok {
+	if v, ok := mcpLookup(args, "bodyForm"); ok {
 		r.BodyForm = mcpKVs(v)
 	}
-	if v, ok := args["vars"]; ok {
+	if v, ok := mcpLookup(args, "vars"); ok {
 		r.Vars = mcpKVs(v)
 	}
-	if v, ok := args["fields"]; ok {
+	if v, ok := mcpLookup(args, "fields"); ok {
 		r.Fields = mcpFields(v)
 	}
 	if r.Method == "" {
@@ -139,15 +194,46 @@ func applyRequestArgs(r *Request, args map[string]any) {
 func requestMap(r *Request) map[string]any {
 	out := map[string]any{
 		"id": r.ID, "name": r.Name, "folder": r.Folder, "method": r.Method,
-		"url": r.URL, "summary": r.Summary, "headers": r.Headers, "params": r.Params,
-		"bodyType": r.BodyType, "bodyRaw": r.BodyRaw, "bodyForm": r.BodyForm,
-		"vars": r.Vars, "docs": r.Docs, "assertions": r.Assertions,
+		"url": r.URL, "summary": r.Summary,
+		"headers": nonBlankKVs(r.Headers), "params": nonBlankKVs(r.Params),
+		"bodyType": r.BodyType, "bodyRaw": r.BodyRaw, "bodyForm": nonBlankKVs(r.BodyForm),
+		"vars": nonBlankKVs(r.Vars), "fields": r.Fields, "docs": r.Docs,
+		"authType": r.AuthType, "assertions": r.Assertions,
 		"timeoutSec": r.TimeoutSec, "kind": r.Kind,
 	}
 	if r.GRPC != nil {
 		out["grpc"] = r.GRPC
 	}
 	return out
+}
+
+// nonBlankKVs drops the editor's draft rows (no name, no value). The UI keeps
+// one such row in every table so the user has something to type into, and older
+// files have it persisted; an agent reading them sees a header with no name.
+func nonBlankKVs(in []KV) []KV {
+	out := make([]KV, 0, len(in))
+	for _, kv := range in {
+		if kv.Name == "" && kv.Value == "" {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
+// compactRequestMap drops the bulk fields an agent rarely needs before it has
+// decided the request is worth reading. The omitted keys are listed so a
+// client can tell "empty" from "not fetched".
+func compactRequestMap(m map[string]any) map[string]any {
+	omitted := make([]string, 0, 4)
+	for _, key := range []string{"bodyRaw", "bodyForm", "vars", "docs"} {
+		if _, ok := m[key]; ok {
+			delete(m, key)
+			omitted = append(omitted, key)
+		}
+	}
+	m["omitted"] = omitted
+	return m
 }
 
 func docMap(d *mdDoc) map[string]any {
