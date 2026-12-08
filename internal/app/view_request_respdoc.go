@@ -82,16 +82,24 @@ func (a *app) responseFieldsPane(c *ui.Context, tab *tab) {
 
 // respParamsTable edits the documented response fields. respParam is not Field:
 // it carries the field name under another key and no sample column, so it gets
-// its own table rather than a conversion in both directions.
+// its own column list — but the same chain of splits, so every column here can
+// be dragged and the header rules sit on the column boundaries exactly as they
+// do in the request tables.
 func (a *app) respParamsTable(c *ui.Context, tab *tab, doc *respDoc) {
 	t := c.Theme()
+	cols := []tableCol{
+		{slot: "name", def: 40, pct: 40, min: 55, head: T("字段名")},
+		{slot: "type", def: 76, min: 50, head: T("类型")},
+		{slot: "required", def: 44, min: 40, head: T("必填"), center: true},
+		{slot: "desc", min: 50, head: T("说明")},
+	}
+	widths := tableColWidths(tab, "respfields", cols)
 	ui.Column(c).Gap(0).Border(1, t.Border).Radius(10).Children(func() {
 		ui.Row(c).Height(30).Padding(0, 10).Gap(8).AlignItems(ui.Center).
 			Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-			ui.Text(c, T("字段名")).Grow(1).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, T("类型")).Width(110).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, T("必填")).Width(48).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, T("说明")).Grow(1).FontSize(11).TextColor(t.TextMuted)
+			tableCols(c, widths, cols, 0, func(c *ui.Context, i int) {
+				tableHeadCell(c, cols[i], i == len(cols)-1)
+			})
 			ui.Box(c).Width(20)
 		})
 		if len(doc.Params) == 0 {
@@ -109,15 +117,21 @@ func (a *app) respParamsTable(c *ui.Context, tab *tab, doc *respDoc) {
 				row.Background(t.Surface)
 			}
 			row.Children(func() {
-				kvField(c, &doc.Params[i].FieldName, 0, fmt.Sprintf(T("响应字段名 %d"), i+1))
-				ui.Row(c).Width(110).Children(func() {
-					kvField(c, &doc.Params[i].Type, 0, fmt.Sprintf(T("响应字段类型 %d"), i+1))
-				})
-				ui.Row(c).Width(48).Justify(ui.Center).Children(func() {
-					ui.Checkbox(c, &doc.Params[i].Required, "").Label(fmt.Sprintf(T("响应字段必填 %d"), i+1))
-				})
-				ui.Row(c).Grow(1).MinWidth(0).Children(func() {
-					kvField(c, &doc.Params[i].Description, 0, fmt.Sprintf(T("响应字段说明 %d"), i+1))
+				tableCols(c, widths, cols, 0, func(c *ui.Context, ci int) {
+					tableBodyCell(c, func() {
+						switch cols[ci].slot {
+						case "name":
+							kvFieldFill(c, &doc.Params[i].FieldName, fmt.Sprintf(T("响应字段名 %d"), i+1))
+						case "type":
+							kvFieldFill(c, &doc.Params[i].Type, fmt.Sprintf(T("响应字段类型 %d"), i+1))
+						case "required":
+							ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
+								ui.Checkbox(c, &doc.Params[i].Required, "").Label(fmt.Sprintf(T("响应字段必填 %d"), i+1))
+							})
+						case "desc":
+							kvFieldFill(c, &doc.Params[i].Description, fmt.Sprintf(T("响应字段说明 %d"), i+1))
+						}
+					})
 				})
 				del := ui.ButtonBase(c).Label(fmt.Sprintf(T("删除响应字段%d"), i+1)).Width(20).Height(20).
 					Radius(5).Justify(ui.Center).AlignItems(ui.Center).IgnoreInput(!hovered)
