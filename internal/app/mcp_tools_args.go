@@ -194,14 +194,29 @@ func applyRequestArgs(r *Request, args map[string]any) {
 func requestMap(r *Request) map[string]any {
 	out := map[string]any{
 		"id": r.ID, "name": r.Name, "folder": r.Folder, "method": r.Method,
-		"url": r.URL, "summary": r.Summary, "headers": r.Headers, "params": r.Params,
-		"bodyType": r.BodyType, "bodyRaw": r.BodyRaw, "bodyForm": r.BodyForm,
-		"vars": r.Vars, "fields": r.Fields, "docs": r.Docs,
+		"url": r.URL, "summary": r.Summary,
+		"headers": nonBlankKVs(r.Headers), "params": nonBlankKVs(r.Params),
+		"bodyType": r.BodyType, "bodyRaw": r.BodyRaw, "bodyForm": nonBlankKVs(r.BodyForm),
+		"vars": nonBlankKVs(r.Vars), "fields": r.Fields, "docs": r.Docs,
 		"authType": r.AuthType, "assertions": r.Assertions,
 		"timeoutSec": r.TimeoutSec, "kind": r.Kind,
 	}
 	if r.GRPC != nil {
 		out["grpc"] = r.GRPC
+	}
+	return out
+}
+
+// nonBlankKVs drops the editor's draft rows (no name, no value). The UI keeps
+// one such row in every table so the user has something to type into, and older
+// files have it persisted; an agent reading them sees a header with no name.
+func nonBlankKVs(in []KV) []KV {
+	out := make([]KV, 0, len(in))
+	for _, kv := range in {
+		if kv.Name == "" && kv.Value == "" {
+			continue
+		}
+		out = append(out, kv)
 	}
 	return out
 }

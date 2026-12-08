@@ -335,6 +335,84 @@ func TestMCPGetRequestCompact(t *testing.T) {
 	}
 }
 
+// create_request 落盘不能带编辑器的草稿行，uid 也不能是空串：
+// 空行会被回读成「没有名字的请求头」，空 uid 在同步里是二等公民。
+func TestMCPCreateRequestWritesCleanFile(t *testing.T) {
+	a, tools := mcpToolsFor(t)
+	c := a.collections[0]
+	if _, err := mcpInvoke(t, tools, "create_request", map[string]any{
+		"name": "clean", "method": "GET", "url": "http://example.test/clean",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(c.Dir, "clean.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `name: ""`) {
+		t.Errorf("文件里写进了空行：\n%s", raw)
+	}
+	if strings.Contains(string(raw), `uid: ""`) {
+		t.Errorf("uid 是空串：\n%s", raw)
+	}
+
+	out, err := mcpInvoke(t, tools, "get_request", map[string]any{"id": "clean.yml"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(out), &obj); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"headers", "params", "vars", "bodyForm"} {
+		if list, ok := obj[key].([]any); !ok || len(list) != 0 {
+			t.Errorf("%s = %v，应为空数组", key, obj[key])
+		}
+	}
+}
+
+// 二级分组里创建的东西，用创建返回的 path/id 必须能回读：这是实测里
+// 「create 成功、get 报不存在」的完整闭环。
+func TestMCPNestedFolderRoundTrip(t *testing.T) {
+	_, tools := mcpToolsFor(t)
+
+	out, err := mcpInvoke(t, tools, "create_doc", map[string]any{"name": "说明", "folder": "a/b", "content": "# n\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Path string `json:"path"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Path != "a/b/说明.md" {
+		t.Fatalf("文档 path = %q，应为 a/b/说明.md", doc.Path)
+	}
+	if _, err := mcpInvoke(t, tools, "get_doc", map[string]any{"id": doc.Path}); err != nil {
+		t.Fatalf("用创建返回的 path 读不到：%v", err)
+	}
+
+	out, err = mcpInvoke(t, tools, "create_request", map[string]any{
+		"name": "nested", "method": "GET", "url": "http://example.test/n", "folder": "a/b",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(out), &req); err != nil {
+		t.Fatal(err)
+	}
+	if req.ID != "a/b/nested.yml" {
+		t.Fatalf("请求 id = %q，应为 a/b/nested.yml", req.ID)
+	}
+	if _, err := mcpInvoke(t, tools, "get_request", map[string]any{"id": req.ID}); err != nil {
+		t.Fatalf("用创建返回的 id 读不到：%v", err)
+	}
+}
+
 // 同名文档不能静默取第一篇：按名字操作必须唯一，否则会改到别的文档上。
 func TestMCPDocNameAmbiguity(t *testing.T) {
 	_, tools := mcpToolsFor(t)

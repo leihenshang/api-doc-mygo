@@ -406,7 +406,12 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
+			// newRequest 预置的空行是编辑器的草稿行；直接落盘就是垃圾数据，
+			// 回读时还会变成一条「没有名字的请求头」。MCP 只写调用方给的字段。
 			r := newRequest()
+			r.Params, r.Headers, r.Vars = nil, nil, nil
+			// 与 CreateRequest 一致：没有 uid 的请求在同步里是二等公民。
+			r.UID = newPackageUID("request")
 			r.Name = "MCP Request"
 			applyRequestArgs(r, args)
 			if err := writeImportedRequest(c, r); err != nil {
