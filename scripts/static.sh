@@ -43,8 +43,25 @@ if ! graph="$(go list -f '{{.ImportPath}}{{range .Imports}} {{.}}{{end}}' ./inte
   echo "$graph"
   exit 1
 fi
-if bad="$(printf '%s\n' "$graph" | grep -E 'internal/(model|store|send|i18n)$ ' | grep 'api-doc-mygo/internal/app' || true)"; [ -n "$bad" ]; then
+# Anchored at the start of the line: a graph line is "importPath dep dep…".
+# The old pattern put "$ " after the package name, which can never match, so the
+# gate had been letting every reverse edge through.
+if bad="$(printf '%s\n' "$graph" | grep -E '^api-doc-mygo/internal/(model|store|send|i18n) ' | grep 'api-doc-mygo/internal/app' || true)"; [ -n "$bad" ]; then
   echo "the domain layer must stay UI-free:"
+  echo "$bad"
+  exit 1
+fi
+
+# Two boundaries the decoupling pulled apart on purpose; without a gate they
+# grow back the moment a caller finds them convenient.
+# See doc/api-doc-mygo优化记录/代码解耦度评估与重构.md §6.
+if bad="$(printf '%s\n' "$graph" | grep -E '^api-doc-mygo/internal/model ' | grep -E 'api-doc-mygo/internal/(syncing|secretbox)( |$)' || true)"; [ -n "$bad" ]; then
+  echo "internal/model must stay a value layer: no encryption implementation:"
+  echo "$bad"
+  exit 1
+fi
+if bad="$(printf '%s\n' "$graph" | grep -E '^api-doc-mygo/internal/send ' | grep -E 'api-doc-mygo/internal/(channel|settings)( |$)' || true)"; [ -n "$bad" ]; then
+  echo "internal/send must stay a network layer: no channel or settings:"
   echo "$bad"
   exit 1
 fi
