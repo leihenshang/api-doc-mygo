@@ -89,7 +89,7 @@ func TestTreeDragOntoSameFolderIsNoop(t *testing.T) {
 	a := newApp([]*collection{col})
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
-	for _, label := range []string{"集合行 示例集合", "分组行 用户中心", "分组行 工具"} {
+	for _, label := range []string{"集合行 示例集合", "分组名称 用户中心", "分组名称 工具"} {
 		if err := tt.Click(label); err != nil {
 			t.Fatalf("%s: %v", label, err)
 		}

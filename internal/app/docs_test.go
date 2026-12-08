@@ -247,7 +247,7 @@ func TestViewClickRequestWithDocTabPresent(t *testing.T) {
 	if err := tt.Click("集合行 示例集合"); err != nil {
 		t.Fatalf("expand demo root: %v", err)
 	}
-	if err := tt.Click("分组行 用户中心"); err != nil {
+	if err := tt.Click("分组名称 用户中心"); err != nil {
 		t.Fatalf("expand demo folder: %v", err)
 	}
 	if err := tt.Click("用户列表"); err != nil {

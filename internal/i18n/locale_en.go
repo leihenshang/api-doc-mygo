@@ -722,7 +722,7 @@ var enText = map[string]string{
 	"导出 CURL":        "Export cURL",
 	"导出 JUnit":       "Export JUnit",
 	"导出 MCP 审计到文件":   "Export the MCP audit to a file",
-	"导出…":            "Export…",
+	"导出类型":           "Export type",
 	"导出审计失败：":        "Failed to export the audit: ",
 	"导出文档":           "Export documents",
 	"导出文档 ":          "Export documents ",

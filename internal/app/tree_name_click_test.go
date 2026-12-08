@@ -72,3 +72,25 @@ func TestRequestNameStillOpensContent(t *testing.T) {
 		t.Fatalf("request click opened %d tabs, want %d", len(a.tabs), before+1)
 	}
 }
+
+// Clicking the collection row itself toggles it: expanded roots can collapse
+// without hunting for the small chevron.
+func TestTreeRootRowCollapses(t *testing.T) {
+	a := testApp()
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	if err := tt.Click("集合行 示例集合"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("请求行 临时请求"); !ok {
+		t.Fatal("root did not expand")
+	}
+	if err := tt.Click("集合行 示例集合"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("请求行 临时请求"); ok {
+		t.Error("root row did not collapse")
+	}
+}
