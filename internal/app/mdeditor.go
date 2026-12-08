@@ -10,7 +10,7 @@ package app
 import (
 	"api-doc-mygo/internal/channel"
 	"log"
-	"math"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -20,6 +20,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/egoist/mygo/ui/richtext"
 )
 
@@ -100,12 +101,22 @@ type mdEditor struct {
 	syncScroll bool
 	onSync     func(on bool)
 	// previewScroll is what the preview shows from: the scroll container writes
-	// it as the user scrolls, and splitSync writes it to follow the source.
-	// lastSourceY is the source offset it was last aligned to, so that a frame
-	// in which nothing moved writes nothing.
+	// it as the user scrolls, and splitSync follows the source through an
+	// anchor rather than by writing it.
 	previewScroll ui.ScrollState
-	lastSourceY   float64
-	synced        bool
+	// anchor is the block the source's top line falls in, as "#L<line>": the
+	// view scrolls that block to the top when it changes, which is what keeps
+	// the two panes together where block heights differ.
+	anchor string
+	// anchorLine is the line the anchor names, so a frame that does not move
+	// the top line writes nothing.
+	anchorLine int
+	// blocks maps a source line to the block starting at or before it, so the
+	// anchor names a block the view can find with AnchorBlock. It is rebuilt
+	// only when the source's block structure changes.
+	blocks   []mdBlock
+	blocksOf string
+	synced   bool
 	// loadImage resolves a Markdown image reference to bytes for the preview.
 	// Documents keep `/doc-assets/<hash>` and relative `./assets/…` references;
 	// both must read from the collection so a preview works offline.
@@ -139,9 +150,47 @@ func newMDEditor(src string) *mdEditor {
 	// options serve the request-docs preview in view_request.go.
 	e.mdOpts = *mermaid.Options()
 	e.mdOpts.LoadImage = e.loadImage
+	// AnchorBlock resolves "#L<line>" to the block starting at or before that
+	// line, of the same parse splitSync took the line from: a heading at the
+	// source's top scrolls that heading into view.
+	e.mdOpts.AnchorBlock = func(d *parser.Document, name string) int {
+		line, ok := mdAnchorLine(name)
+		if !ok {
+			return -1
+		}
+		src := d.Source()
+		best := -1
+		for i := 1; i < d.Len(); i++ {
+			b := d.Block(i)
+			if b.Parent != 0 {
+				continue
+			}
+			if mdLineOf(src, b.Start) <= line {
+				best = i
+			} else {
+				break
+			}
+		}
+		return best
+	}
 	e.reload(src)
 	e.mode, e.lastMode = mdDefaultMode, mdDefaultMode
 	return e
+}
+
+// mdAnchorLine reads the line an anchor names, as splitSync writes it: "#L" and
+// the line from 1. It reports false for any other anchor, which then falls back
+// to the heading of that slug.
+func mdAnchorLine(name string) (int, bool) {
+	rest, ok := strings.CutPrefix(strings.TrimPrefix(name, "#"), "L")
+	if !ok || rest == "" {
+		return 0, false
+	}
+	n, err := strconv.Atoi(rest)
+	if err != nil || n < 1 {
+		return 0, false
+	}
+	return n - 1, true
 }
 
 // setImageLoader points the preview at the collection's assets. It is set when
@@ -163,7 +212,8 @@ func (e *mdEditor) reload(src string) {
 	// A new document starts at its top: drop the offset the last one left in
 	// the preview, and make the next split frame align the two again.
 	e.previewScroll.Y = 0
-	e.lastSourceY, e.synced = 0, false
+	e.anchor, e.anchorLine, e.synced = "", 0, false
+	e.blocks, e.blocksOf = nil, ""
 }
 
 // currentSource 返回当前视图里的 Markdown 真相源：源码与分屏都从 buffer 取，
@@ -377,6 +427,10 @@ func (e *mdEditor) splitView(c *ui.Context) {
 	// frame. The source offset is the one the last frame laid out, so the
 	// preview trails a typed reveal by at most one frame.
 	e.splitSync()
+	// The anchor is the alignment: the view scrolls the block it names into
+	// view when it changes, and leaving it empty keeps the preview where the
+	// user put it (the switch off, or a mode without a source pane).
+	e.mdOpts.Anchor = e.anchor
 	left := func() {
 		ui.Column(c).Fill().MinWidth(0).Border(1, t.Border).Radius(t.Radius).Children(func() {
 			v0 := e.code.Buffer.Version()
@@ -403,49 +457,119 @@ func (e *mdEditor) splitView(c *ui.Context) {
 	}
 }
 
+// mdBlock is a top-level block of the source: the line it starts on, from 0,
+// and its index among the document's blocks.
+type mdBlock struct {
+	line  int
+	index int
+}
+
+// blockAtLine returns the block starting at or before line, from 0: the block
+// the preview shows at its top when the source is scrolled to that line.
+//
+// The document is parsed here rather than read from the view, which keeps no
+// handle out: anchoring is asked by line, and the view finds the block back
+// through AnchorBlock from the same parse.
+func (e *mdEditor) blockAtLine(line int) mdBlock {
+	src := e.code.Buffer.String()
+	if e.blocksOf != src {
+		e.blocks, e.blocksOf = mdBlocks(src), src
+	}
+	// The last block starting at or before the line: a heading at the top
+	// names itself, and a line inside a paragraph names that paragraph.
+	best := mdBlock{}
+	for _, b := range e.blocks {
+		if b.line > line {
+			break
+		}
+		best = b
+	}
+	return best
+}
+
+// mdBlocks returns the top-level blocks of src, in order, with the line each
+// starts on.
+//
+// A block's first line is what the preview can align to: a fence's ten lines
+// are one block, so every line inside it resolves to the fence.
+func mdBlocks(src string) []mdBlock {
+	d := parser.New(parser.Default)
+	d.Set(src)
+	out := make([]mdBlock, 0, d.Len())
+	for i := 1; i < d.Len(); i++ {
+		// Top-level blocks only: an item of a list scrolls its list, as the
+		// view folds a table's rows into its table.
+		b := d.Block(i)
+		if b.Parent != 0 {
+			continue
+		}
+		out = append(out, mdBlock{line: mdLineOf(src, b.Start), index: i})
+	}
+	return out
+}
+
+// mdLineOf returns the line of src, from 0, the byte off starts on.
+//
+// The document keeps a block's start offset but not its line, and the view
+// needs a line so the source's top one can name the block it falls in. Counting
+// the newlines before off is what the offsets allow.
+func mdLineOf(src string, off int) int {
+	if off > len(src) {
+		off = len(src)
+	}
+	return strings.Count(src[:off], "\n")
+}
+
 // splitSync aligns the preview with the source in split view.
 //
 // A line of Markdown is not a row of the rendering: ten lines of a mermaid
 // fence become a few hundred DIPs, one long paragraph becomes a single block.
-// So the panes follow the same proportion of what each can scroll rather than
-// the same offset. Both say how far they are through their own content, which
-// keeps a heading in view on the right while it is written on the left, short
-// of the drift that differing block heights cause by the end of a long one.
+// Following the same proportion of each pane's scroll drifts by the end of a
+// long document, so this follows the block the source's top line falls in
+// instead: the view scrolls that block into view, and ScrollIntoView's
+// nearest alignment puts a block above the viewport back at its top, which is
+// where the source's top line is.
 //
-// Only the source drives it: the preview is read-only, and writing while the
-// user scrolls the preview (or while its own inertia runs) would fight them.
-// The write is skipped unless the source actually moved, because every write
-// stops the preview's inertia (ScrollState's beginMove and haltSnap).
+// Only the source drives it: the preview is read-only, and scrolling it while
+// the user drags it would fight them. Nothing is written unless the top block
+// changes, so a frame that moves within one block changes nothing.
 func (e *mdEditor) splitSync() {
-	if !e.syncScroll || e.mode != modeSplit {
+	if e.mode != modeSplit {
 		return
 	}
-	y := e.code.ScrollY()
-	if e.synced && math.Abs(y-e.lastSourceY) < 0.5 {
+	if !e.syncScroll {
+		// Off: an anchor left over from before would still scroll the preview
+		// when the view next builds, so it is dropped here rather than kept.
+		e.anchor, e.synced = "", false
 		return
 	}
-	maxY := e.previewScroll.MaxY
-	if maxY <= 0 {
-		// The preview has not been laid out yet: the next frame has its height
-		// and aligns them then.
+	line := e.topSourceLine()
+	b := e.blockAtLine(line)
+	if e.synced && b.line == e.anchorLine {
 		return
 	}
-	e.previewScroll.Y = float32(e.sourceRatio(y) * float64(maxY))
-	e.lastSourceY, e.synced = y, true
+	e.anchorLine, e.synced = b.line, true
+	e.anchor = "#L" + itoa(b.line+1)
 }
 
-// sourceRatio is how far the source is through the part it can scroll: 0 at
-// the top, 1 at the end. LineTop of the line count is the height of every
-// line; ViewportHeight is the part the editor shows. The editor scrolls its
-// last line up to the top (NoScrollPastEnd is off), so the end is a line
-// short of this: the ratio reaches 1 slightly early, which the container
-// clamps.
-func (e *mdEditor) sourceRatio(y float64) float64 {
-	span := e.code.LineTop(e.lineCount()) - e.code.ViewportHeight()
-	if span <= 1 {
-		return 0
+// topSourceLine returns the source line at the top of the editor, from 0.
+//
+// LineTop is the top of a line in DIPs below the first, as the last frame laid
+// the lines out, so the top line is the last one starting at or above the
+// offset. Binary search: LineTop rises with the line, and a long document has
+// thousands of them.
+func (e *mdEditor) topSourceLine() int {
+	y := e.code.ScrollY()
+	lo, hi := 0, e.lineCount()-1
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		if e.code.LineTop(mid) <= y {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
 	}
-	return min(1, max(0, y/span))
+	return lo
 }
 
 // lineCount is the number of lines of the source, the one after the last
