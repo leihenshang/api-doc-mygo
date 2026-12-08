@@ -265,10 +265,13 @@ func LoadFolder(base, name, prefix string) *folder {
 			continue
 		}
 		if strings.HasSuffix(e.Name(), ".md") || strings.HasSuffix(e.Name(), ".markdown") {
-			// Only the collection-root README is a document. A README inside a
-			// folder is repository documentation (install notes, conventions),
-			// not part of the API spec, and the desktop client hides it too.
-			if strings.EqualFold(e.Name(), "README.md") {
+			// A README without our frontmatter is repository documentation
+			// (install notes, conventions), not part of the API spec, and the
+			// desktop client hides it too. One that carries the uid/name/seq
+			// header was created by this app, so it stays visible: hiding it
+			// made create_doc report success and the document then vanish
+			// from list_docs/get_doc after the next reload.
+			if strings.EqualFold(e.Name(), "README.md") && !DocHasFrontmatter(filepath.Join(path, e.Name())) {
 				continue
 			}
 			if d := LoadDocFile(filepath.Join(path, e.Name()), full, base); d != nil {

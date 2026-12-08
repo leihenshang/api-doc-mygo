@@ -1533,4 +1533,6 @@ var enText = map[string]string{
 	"读取 proto 失败：":                 "Read proto: ",
 	"选择 .proto 并生成方法":              "Choose a .proto and fill its method",
 	"选择 .proto 文件":                 "Choose a .proto file",
+
+	"文档名不唯一：%s 对应 %d 个文档，请用路径指定：%s": "Ambiguous document name: %s matches %d documents; pass the path instead: %s",
 }
