@@ -17,7 +17,7 @@ func TestRequestInsecureSSLFollowsGlobal(t *testing.T) {
 
 	a := testApp()
 	a.prefs.InsecureSSL = true
-	cli, err := newHTTPClient(a.prefs)
+	cli, err := newHTTPClient(clientOptions(a.prefs))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestRequestInsecureSSLOverride(t *testing.T) {
 
 	a := testApp()
 	a.prefs.InsecureSSL = false
-	cli, err := newHTTPClient(a.prefs)
+	cli, err := newHTTPClient(clientOptions(a.prefs))
 	if err != nil {
 		t.Fatal(err)
 	}

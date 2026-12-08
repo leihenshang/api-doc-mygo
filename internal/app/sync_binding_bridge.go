@@ -1,6 +1,10 @@
 package app
 
-import "api-doc-mygo/internal/model"
+import (
+	"api-doc-mygo/internal/model"
+	"api-doc-mygo/internal/store"
+	"api-doc-mygo/internal/syncing"
+)
 
 type syncBinding = model.SyncBinding
 
@@ -19,9 +23,15 @@ var (
 	syncSourceID     = model.SyncSourceID
 	shortSourceID    = model.ShortSourceID
 	normalizeBinding = model.NormalizeBinding
-	loadSyncBinding  = model.LoadSyncBinding
+	loadSyncBinding  = store.LoadSyncBinding
 	saveSyncBinding  = model.SaveSyncBinding
 	clearSyncBinding = model.ClearSyncBinding
-	tokenLocked      = model.TokenLocked
 	syncBadge        = model.SyncBadge
 )
+
+// tokenLocked reports whether a bound root's token cannot be decrypted here:
+// the binding was copied from another machine and its local key is missing. The
+// judgement lives in syncing, beside the envelope it knows about.
+func tokenLocked(b syncBinding) bool {
+	return b.IsBound() && syncing.TokenLocked(b.TokenEnc)
+}

@@ -1,7 +1,6 @@
 package Send
 
 import (
-	"api-doc-mygo/internal/channel"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -23,21 +22,12 @@ type CookieJar struct {
 	items   map[string]*http.Cookie
 }
 
-func CookiesPath() (string, error) {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, channel.AppDir(), "cookies.json"), nil
-}
-
-func NewCookieJar(persist bool) *CookieJar {
+// NewCookieJar keeps cookies in memory, and on disk when persist is set: path
+// is where, worked out by the caller so this package does not need to know the
+// app's config directory.
+func NewCookieJar(persist bool, path string) *CookieJar {
 	j := &CookieJar{persist: persist, items: map[string]*http.Cookie{}}
-	if !persist {
-		return j
-	}
-	path, err := CookiesPath()
-	if err != nil {
+	if !persist || path == "" {
 		return j
 	}
 	j.path = path

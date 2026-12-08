@@ -159,14 +159,14 @@ func Main() {
 		a.panel = *panelFlag
 		a.panelOpen = true
 	}
-	if client, err := newHTTPClient(prefs); err != nil {
+	if client, err := newHTTPClient(clientOptions(prefs)); err != nil {
 		log.Println("HTTP 客户端设置：", err)
 	} else {
 		a.client = client
 		a.cookies, _ = client.Jar.(*cookieJar)
 	}
 	if a.cookies == nil {
-		a.cookies = newCookieJar(!prefs.NoCookiePersist)
+		a.cookies = newCookieJar(!prefs.NoCookiePersist, cookiesPath())
 	}
 	if savedZoom >= 0.5 && savedZoom <= 2 {
 		a.zoom = savedZoom

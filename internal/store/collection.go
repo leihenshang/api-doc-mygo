@@ -118,7 +118,7 @@ func LoadCollection(dir string) (*collection, error) {
 		name = filepath.Base(abs)
 	}
 	c := &collection{Name: name, Dir: abs, Envs: map[string]*environment{}}
-	c.Binding = model.LoadSyncBinding(abs)
+	c.Binding = LoadSyncBinding(abs)
 	// A missing version means a file from before the field existed: it is
 	// 1.0.0 by definition. A newer major still loads, with a warning, because
 	// unknown fields are preserved and refusing to open would hide the data.

@@ -134,7 +134,7 @@ func (a *app) settingsDialog(c *ui.Context) {
 		ui.Row(c).Height(frame(appSettingsFooter)).AlignItems(ui.Center).Justify(ui.End).Padding(0, frame(14)).Gap(8).Children(func() {
 			if controlButton(c, T("保存"), T("保存设置")).Clicked() {
 				a.saveSettings()
-				if client, err := newHTTPClient(a.prefs); err == nil {
+				if client, err := newHTTPClient(clientOptions(a.prefs)); err == nil {
 					a.client = client
 				}
 				a.setStatus(T("设置已保存"), false)

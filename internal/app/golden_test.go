@@ -169,7 +169,7 @@ func goldenCases() []goldenCase {
 		// cookies.json, so this baseline changed with whoever ran the test.
 		{name: "cookiejar", setup: func(a *app) {
 			a.cookieOpen = true
-			jar := newCookieJar(false)
+			jar := newCookieJar(false, "")
 			u, err := url.Parse("http://127.0.0.1/")
 			if err != nil {
 				panic(err)
