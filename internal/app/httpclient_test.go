@@ -21,7 +21,7 @@ func TestHTTPClientKeepsCookies(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client, err := newHTTPClient(settings.Default())
+	client, err := newHTTPClient(clientOptions(settings.Default()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestHTTPClientRedirectAndProxySettings(t *testing.T) {
 	prefs := settings.Default()
 	prefs.NoFollowRedirects = true
 	prefs.Proxy = "http://127.0.0.1:7890"
-	client, err := newHTTPClient(prefs)
+	client, err := newHTTPClient(clientOptions(prefs))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestHTTPClientRedirectAndProxySettings(t *testing.T) {
 
 	prefs = settings.Default()
 	prefs.ClientCert = "/tmp/only-cert.pem"
-	if _, err := newHTTPClient(prefs); err == nil {
+	if _, err := newHTTPClient(clientOptions(prefs)); err == nil {
 		t.Fatal("certificate without key should fail")
 	}
 }

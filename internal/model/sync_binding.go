@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"api-doc-mygo/internal/i18n"
-	"api-doc-mygo/internal/syncing"
 )
 
 // SyncBindingFile is the per-root binding record. The field names and the file
@@ -283,37 +282,10 @@ func LoadSyncBinding(dir string) SyncBinding {
 		b.Sources = b.WithSources(b.Sources).Sources
 	}
 	b.ActiveSource = b.ID
-	// A token written by an older build is plaintext in a file users copy
-	// around. Sealing it in place is a one-way migration: the file keeps
-	// working, but copying the directory no longer carries a usable secret.
-	migratePlaintextToken(dir, &b)
+	// A plaintext token from an older build is sealed by store.LoadSyncBinding:
+	// that migration writes the file and reads the machine key, which this
+	// value layer must not do.
 	return b
-}
-
-// migratePlaintextToken re-seals a legacy plaintext token. Failure leaves the
-// binding usable: an unsealed token still authenticates, just less safely.
-func migratePlaintextToken(dir string, b *SyncBinding) {
-	if b.TokenEnc == "" || strings.HasPrefix(b.TokenEnc, "pat:v1:") {
-		return
-	}
-	sealed, err := syncing.SealPAT(b.TokenEnc, "")
-	if err != nil {
-		return
-	}
-	b.TokenEnc = sealed
-	_ = SaveSyncBinding(dir, *b)
-}
-
-// TokenLocked reports whether a bound root's token cannot be decrypted here:
-// the binding was copied from another machine and its local key is missing.
-// The UI says so instead of showing an empty token field, which would read as
-// "no token" and send the user looking for the wrong problem.
-func TokenLocked(b SyncBinding) bool {
-	if b.TokenEnc == "" || !b.IsBound() {
-		return false
-	}
-	_, err := syncing.OpenPAT(b.TokenEnc, "")
-	return err != nil
 }
 
 // SaveSyncBinding writes the binding atomically with 0600: it can carry a

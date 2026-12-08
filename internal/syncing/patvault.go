@@ -116,6 +116,20 @@ func OpenPAT(sealed, keyPath string) (string, error) {
 // IsSealedPAT reports whether a value carries the pat:v1 envelope.
 func IsSealedPAT(v string) bool { return strings.HasPrefix(v, patPrefix) }
 
+// TokenLocked reports whether a sealed token cannot be opened here: the
+// binding was copied from another machine and its local key is missing. A
+// plaintext token, which OpenPAT returns unchanged, is never locked.
+//
+// This lives beside the envelope it knows about, so a value layer holding a
+// SyncBinding does not have to import the encryption at all.
+func TokenLocked(sealed string) bool {
+	if sealed == "" {
+		return false
+	}
+	_, err := OpenPAT(sealed, "")
+	return err != nil
+}
+
 func newGCM(key []byte) (cipher.AEAD, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {

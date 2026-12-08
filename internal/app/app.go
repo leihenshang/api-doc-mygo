@@ -264,14 +264,14 @@ func newApp(collections []*collection) *app {
 		prefs:          settings.Default(),
 		jobs:           jobs.New(2),
 	}
-	a.client, _ = newHTTPClient(a.prefs)
+	a.client, _ = newHTTPClient(clientOptions(a.prefs))
 	setMaxResponseMiB(a.prefs.MaxResponseMB())
 	mdDefaultMode = mdModeFromName(a.prefs.MdEditorMode)
 	if a.client != nil {
 		a.cookies, _ = a.client.Jar.(*cookieJar)
 	}
 	if a.cookies == nil {
-		a.cookies = newCookieJar(!a.prefs.NoCookiePersist)
+		a.cookies = newCookieJar(!a.prefs.NoCookiePersist, cookiesPath())
 	}
 	for _, c := range collections {
 		if len(c.EnvOrder) > 0 {
