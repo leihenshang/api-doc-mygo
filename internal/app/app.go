@@ -82,6 +82,9 @@ type app struct {
 	newColName        string
 	saveAsOpen        bool
 	saveAsName        string
+	saveAsCol         string // 目标集合的目录；空表示按当前集合推断
+	saveAsFolder      string // 目标分组；空是集合根
+	saveAsErr         string
 	exampleOpen       bool
 	exampleUID        string // empty = save new, non-empty = rename
 	exampleNameDraft  string

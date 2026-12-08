@@ -11,10 +11,84 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// saveAsDialog names the request and picks where it lands. A scratch request
+// has no collection of its own, so the dialog has to offer one: saving it into
+// "whatever happens to be the current collection" failed outright when that
+// collection was the built-in demo (no directory) and was invisible when it
+// went to another collection's root.
 func (a *app) saveAsDialog(c *ui.Context) {
 	appModalAt(c, &a.saveAsOpen, appDialogNarrow, func() {
+		t := c.Theme()
 		ui.Text(c, T("另存为请求")).Bold().FontSize(16)
-		singleLineInput(c, &a.saveAsName).Placeholder(T("请求名")).Width(320).AutoFocus().Label(T("另存为名称"))
+		cols := a.diskCollections()
+		if len(cols) == 0 {
+			ui.Text(c, T("当前没有可写入的磁盘集合。先打开一个集合目录，再另存为。")).FontSize(11).TextColor(t.TextMuted)
+			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+				if controlButton(c, T("取消"), T("取消另存为")).Clicked() {
+					a.saveAsOpen = false
+				}
+				if controlPrimaryButton(c, T("打开集合目录"), T("打开集合目录后再另存为")).Clicked() {
+					a.saveAsOpen = false
+					a.chooseCollectionDir(c)
+				}
+			})
+			return
+		}
+
+		// 集合：选项是名字，落盘用目录（名字可能重复）。
+		colNames := make([]string, 0, len(cols))
+		colDirs := make([]string, 0, len(cols))
+		for _, col := range cols {
+			colNames = append(colNames, col.Name)
+			colDirs = append(colDirs, col.Dir)
+		}
+		curCol := a.saveAsCol
+		colLabel := colNames[0]
+		if i := indexOf(colDirs, curCol); i >= 0 {
+			colLabel = colNames[i]
+		}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, T("集合")).FontSize(12).Width(48)
+			ui.Select(c, &colLabel, colNames).Height(appControlHeight).Width(300).Label(T("目标集合"))
+		})
+		if i := indexOf(colNames, colLabel); i >= 0 && colDirs[i] != curCol {
+			a.saveAsCol = colDirs[i]
+			// 换集合后原分组多半不存在，回到根，避免写进新建的空目录。
+			a.saveAsFolder = ""
+		}
+
+		// 分组：所选集合的分组树 + 根。
+		target := a.collectionByDir(a.saveAsCol)
+		folderLabels := []string{T("集合根")}
+		folderPaths := []string{""}
+		for _, p := range requestFolderPaths(target) {
+			folderLabels = append(folderLabels, p+"/")
+			folderPaths = append(folderPaths, p)
+		}
+		curFolder := locLabel(a.saveAsFolder)
+		if a.saveAsFolder != "" && indexOf(folderPaths, a.saveAsFolder) < 0 {
+			a.saveAsFolder = ""
+			curFolder = locLabel("")
+		}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, T("分组")).FontSize(12).Width(48)
+			ui.Select(c, &curFolder, folderLabels).Height(appControlHeight).Width(300).Label(T("目标分组"))
+		})
+		if i := indexOf(folderLabels, curFolder); i >= 0 {
+			a.saveAsFolder = folderPaths[i]
+		}
+
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, T("名称")).FontSize(12).Width(48)
+			in := singleLineInput(c, &a.saveAsName).Placeholder(T("请求名")).Width(300).AutoFocus().Label(T("另存为名称"))
+			if in.Submitted() {
+				a.saveAs(a.saveAsName)
+			}
+		})
+		if a.saveAsErr != "" {
+			ui.Text(c, a.saveAsErr).FontSize(11).TextColor(t.Danger)
+		}
+		ui.Text(c, T("保存为集合内的 .yml 文件；同名会自动加序号。")).FontSize(11).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if controlButton(c, T("取消"), T("取消另存为")).Clicked() {
 				a.saveAsOpen = false
