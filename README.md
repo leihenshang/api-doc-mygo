@@ -56,7 +56,7 @@
 - **集合记忆与开箱即用**：上次集合目录、活动根、环境与缩放写入配置目录，下次启动恢复；
   无参数启动时首次使用内置示例；Mock/MCP 默认关闭，需在 Mock 总览或设置里手动开启。
 目录失效会跳过，全部不可用才回退示例。
-- **竞品评估**：见 [`doc/竞品调研-Bruno-Postman替代性评估.md`](doc/竞品调研-Bruno-Postman替代性评估.md)。
+- **竞品评估**：见 [`doc/api-doc-mygo设计文档/竞品调研-Bruno-Postman替代性评估.md`](doc/api-doc-mygo设计文档/竞品调研-Bruno-Postman替代性评估.md)。
 - **工程**：`scripts/check.sh` 串起 gofmt/build/vet/test/race/static/e2e；
   Linux（tar.gz/deb/rpm/PKGBUILD）与 Windows（amd64/arm64 + NSIS）打包。
 
@@ -145,7 +145,7 @@ bash scripts/build-linux.sh          # 正式版 deb
 bash scripts/build-linux.sh --dev    # 开发版 deb，可同时安装
 ```
 
-完整说明见 [`doc/发布与开发版共存.md`](doc/发布与开发版共存.md)。
+完整说明见 [`doc/api-doc-mygo设计文档/发布与开发版共存.md`](doc/api-doc-mygo设计文档/发布与开发版共存.md)。
 
 ### 命令行参数
 
@@ -306,7 +306,7 @@ mygo，否则图标、清单和版本资源会缺失。
 
 ## 项目结构
 
-按功能域分组，命名与拆分规则见 [`doc/代码结构规范.md`](doc/代码结构规范.md)。
+按功能域分组，命名与拆分规则见 [`doc/api-doc-mygo设计文档/代码结构规范.md`](doc/api-doc-mygo设计文档/代码结构规范.md)。
 
 ```text
 main.go                    入口：只调用 internal/app.Main
@@ -344,6 +344,12 @@ cmd/mcpserver/             只读 stdio MCP
 testdata/golden/           截图基线
 resources/                 发布图标
 scripts/                   构建、检查脚本
+doc/                       文档（导航见 doc/README.md）
+  api-doc-mygo操作手册/      日常开发的问题、禁止事项与操作流程
+  api-doc-mygo测试记录/      测试结果与用例（历史记录/、问题记录/）
+  api-doc-mygo任务清单/      大功能模块的开发任务与执行更新
+  api-doc-mygo设计文档/      总体设计、功能设计与调研
+  api-doc-mygo优化记录/      性能优化与上游 issue 记录
 ```
 
 ### 数据流
@@ -374,9 +380,9 @@ main.go
 - **文档编辑器只有源码 / 预览 / 分屏**：mygo 的 `richtext` 不保存围栏代码块语言，
   「富文本 → Markdown」会把 ```` ```mermaid ```` 洗成 ```` ``` ````，因此富文本整体移除，
   也一并失去了「粘贴截图插入文档」；图片仍可通过资源文件与 Markdown 语法引用。
-- **内存**：Markdown 渲染的开销与 block 数成正比（框架不做视口虚拟化，实测 200KB 文档约 228MB），
-  且切换文档后引擎池不缩容；响应体已改为按需解析、切标签释放派生视图，
-  取舍与待上游支持的部分见 `doc/内存占用分析与优化.md`。
+- **内存**：Markdown 渲染的开销与 block 数成正比（框架不做视口虚拟化，实测 mygo 1.0 下 200KB 文档
+  约 166MB，约 850× 源码；切换文档可回收约 69%）；响应体已改为按需解析、切标签释放派生视图，
+  取舍与待上游支持的部分见 [`doc/api-doc-mygo优化记录/内存占用分析与优化.md`](doc/api-doc-mygo优化记录/内存占用分析与优化.md)。
 - **Mermaid 是轻量子集**：不支持双向箭头、HTML 标签与主题指令；`subgraph` 作为独立子图布局
   （组内方向生效、组框互不重叠），但跨组的边从节点直接连到对方节点或组框，会穿过框边；
   超长标签不自动换行，复杂图可能出现边交叉；不支持时回退为代码块并说明原因。

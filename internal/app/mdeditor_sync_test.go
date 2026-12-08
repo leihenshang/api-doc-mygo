@@ -100,7 +100,7 @@ func TestMDAnchorStableWithinBlock(t *testing.T) {
 	first := e.anchor
 	tt.Frame()
 
-	e.code.SetScrollY(e.code.LineTop(fenceLine+1))
+	e.code.SetScrollY(e.code.LineTop(fenceLine + 1))
 	e.splitSync()
 	if e.anchor != first {
 		t.Errorf("围栏内部换行改变了锚点：%q → %q", first, e.anchor)

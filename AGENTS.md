@@ -61,8 +61,21 @@
   **UI 相关的约定就落在这三个 skill 里**（控件高度口径、输入框轮廓、断言模式等），
   改约定必须同步它们，否则下次生成规格/测试会照旧结论走。
   ⚠️ 与上面 `.agents/skills/`（上游拷贝、只读）不是一回事，别混。
-- **有 `doc/` 目录**：`doc/api-doc-mygo功能完善计划/` 是功能完善计划的唯一来源（总览、任务清单、
+- **有 `doc/` 目录**：先读 [`doc/README.md`](doc/README.md)（文档导航，说明五个子目录各管什么）。
+  `doc/api-doc-mygo任务清单/api-doc-mygo功能完善计划/` 是功能完善计划的唯一来源（总览、任务清单、
   19 个模块明细、验收与进度记录）；需要留设计记录时按模块放到该目录，**不要为一次性调查新建 md**。
+  五个子目录按用途分开，**新文档必须归到其中一个，不要堆在 `doc/` 根下**：
+
+  | 目录 | 放什么 |
+  |---|---|
+  | `api-doc-mygo操作手册/` | 日常开发的问题（现象→根因→改法）、**禁止事项**、允许事项、操作流程；按日期 `YYYYMMDD.md` |
+  | `api-doc-mygo测试记录/` | 测试结果与用例：`历史记录/` 放已完成的报告，`问题记录/` 放当次缺陷与结论 |
+  | `api-doc-mygo任务清单/` | 大功能模块的开发任务与执行更新：`功能完善计划/`（248 项，唯一进度来源）、`版本ui优化/` |
+  | `api-doc-mygo设计文档/` | 总体设计、功能设计与调研（`代码结构规范.md`、发布共存、接口版本设想、竞品调研） |
+  | `api-doc-mygo优化记录/` | 性能优化与上游 issue（`内存占用分析与优化.md`、issue 草案） |
+
+  移动或改名文档时，同步 `doc/README.md` 索引、根 `README.md` 与本文的链接，以及
+  `internal/app/docgate_test.go` 里硬编码的路径，否则测试会失败。
 - `../mygo/docs`、`../mygo/docs-zh` 是上游仓库内容，只读参考，不要复制进本仓库。
 - `.mygo/dev/` 是 `go tool mygo dev` 的构建产物（已 gitignore），不要提交。
 
@@ -97,7 +110,7 @@ bash scripts/build-windows.sh --arch arm64
 
 ## 文件地图
 
-按域分组；完整的命名、拆分阈值与依赖方向见 [`doc/代码结构规范.md`](doc/代码结构规范.md)。
+按域分组；完整的命名、拆分阈值与依赖方向见 [`doc/api-doc-mygo设计文档/代码结构规范.md`](doc/api-doc-mygo设计文档/代码结构规范.md)。
 加文件前先在这里找到它的域，找不到就是新域，先登记再写。
 
 | 域 | 文件（相对 `internal/app/`，另有注明除外） | 职责 |
@@ -116,7 +129,8 @@ bash scripts/build-windows.sh --arch arm64
 | 示例与工具 | `mock.go`、`examples.go`、`codegen.go`、`update.go` | 内置示例、Mock、代码生成、更新检查 |
 
 数据流：根 `main` → `internal/app.Main` → `app` → `view_*`；`internal/store` 负责磁盘 ↔ 模型，`internal/send` 负责网络；
-`internal/model`、`internal/store`、`internal/send`、`internal/i18n` 不依赖 app；`internal/*` 不能反向 import 根包（`structure_test.go` 守住）。
+`internal/model`、`internal/store`、`internal/send`、`internal/i18n` 不依赖 app；`internal/*` 不能反向 import 根包
+（根包由编译器拦，其余三条结构约束在 `scripts/static.sh` 的 import direction / file size / root is entry only）。
 
 ## 硬规则（违反会 panic、丢数据或返工）
 
@@ -223,7 +237,7 @@ bash scripts/build-windows.sh --arch arm64
     + 设置页 4 个分区 × 4 张，共 112 张，判据是 2% 像素容差。改完先
     `UPDATE_GOLDEN=1 go test ./internal/app -run TestGoldenScreens`，**再逐张打开看**
     （拍下坏布局的基线比没有基线更糟）。新增界面的写法与两个取数陷阱
-    （Width/Height 都 ×1.1；被裁节点是 Offscreen、查越界不能跳过）见 `doc/mygo版本ui优化/视觉基线清单.md`。
+    （Width/Height 都 ×1.1；被裁节点是 Offscreen、查越界不能跳过）见 `doc/api-doc-mygo任务清单/mygo版本ui优化/视觉基线清单.md`。
 
 26. **图标要贴义，别拿「×」当删除**：`iconClose` 只用于「关闭 / 清除」，删除一律 `iconTrash`。
     菜单里的「当前项」用 `MenuItem.Checked(true)`（1.5 DIP 描边对勾），**不要**拼 `"● " + label` ——
@@ -365,5 +379,7 @@ bash scripts/build-windows.sh --arch arm64
 5. 没有提交 `.mygo/`、`build/`、`api-doc-mygo` 二进制、临时集合或截图；
 6. 两处 skills 别混：`.agents/skills/` 是上游 mygo 拷来的，**只读、不要改**；
    `.workbuddy/skills/` 是本仓库自己的 UI 流程 skill，**改了 UI 约定必须同步更新它**；
-7. 新增/拆分文件符合 [`doc/代码结构规范.md`](doc/代码结构规范.md)：有域前缀、单文件 ≤ 900 行、
-   `internal/` 不反向 import 根包（`go test -run 'TestSourceFileSize|TestInternalDoesNotImportRoot'`）。
+7. 新增/拆分文件符合 [`doc/api-doc-mygo设计文档/代码结构规范.md`](doc/api-doc-mygo设计文档/代码结构规范.md)：有域前缀、单文件 ≤ 900 行、
+   领域层不 import `internal/app`（`bash scripts/static.sh` 的 import direction / file size / root is entry only 三段）。
+   注意该规范 §4 有张「谁在守这些约束」表：**不 import 根包是编译器保证的，别再加检查**；
+   领域层不 import `app` 则是 `static.sh` 兜底 —— 编译器只拦导入环，不拦方向。
