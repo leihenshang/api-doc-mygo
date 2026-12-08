@@ -92,6 +92,27 @@ func mcpLookupBool(m map[string]any, key string, def bool) bool {
 	return def
 }
 
+// mcpLookupText reports the value as text and whether the key was there at all,
+// so a caller can tell "clear it" (empty string sent) from "leave it alone".
+func mcpLookupText(m map[string]any, key string) (string, bool) {
+	v, ok := mcpLookup(m, key)
+	if !ok {
+		return "", false
+	}
+	if s, ok := v.(string); ok {
+		return strings.TrimSpace(s), true
+	}
+	return fmt.Sprint(v), true
+}
+
+func mcpLookupInt(m map[string]any, key string) (int, bool) {
+	v, ok := mcpLookup(m, key)
+	if !ok {
+		return 0, false
+	}
+	return mcpArgInt(map[string]any{"v": v}, "v"), true
+}
+
 func mcpKVs(v any) []KV {
 	rows := mcpRows(v)
 	out := make([]KV, 0, len(rows))
@@ -180,6 +201,7 @@ func applyRequestArgs(r *Request, args map[string]any) {
 	if v, ok := mcpLookup(args, "fields"); ok {
 		r.Fields = mcpFields(v)
 	}
+	applyResponseArg(r, args)
 	if r.Method == "" {
 		r.Method = "GET"
 	}
@@ -191,6 +213,103 @@ func applyRequestArgs(r *Request, args map[string]any) {
 	}
 }
 
+// applyResponseArg writes the response documentation (`response`), which is the
+// block the UI shows under 响应字段: status, content type, JSON root type, the
+// sample body, response headers and the field table. It is a different thing
+// from `fields`, which is the request body's field table — writing the response
+// doc into `fields` is what made agents report "响应字段 written but the UI is
+// empty".
+func applyResponseArg(r *Request, args map[string]any) {
+	v, ok := mcpLookup(args, "response")
+	if !ok {
+		return
+	}
+	m, _ := v.(map[string]any)
+	if len(m) == 0 {
+		// An empty object is "nothing to say", not "clear the block": keeping it
+		// a no-op makes repeated upserts stay idempotent.
+		return
+	}
+	doc := r.EnsureRespDoc()
+	if s, ok := mcpLookupText(m, "contentType"); ok {
+		doc.ContentType = s
+	}
+	if s, ok := mcpLookupText(m, "type"); ok {
+		doc.Type = s
+	}
+	if s, ok := mcpLookupText(m, "sample"); ok {
+		doc.Sample = s
+	}
+	if n, ok := mcpLookupInt(m, "status"); ok {
+		doc.Status = n
+	}
+	if hs, ok := mcpLookup(m, "headers"); ok {
+		doc.Headers = mcpKVs(hs)
+	}
+	if fs, ok := mcpLookup(m, "fields"); ok {
+		doc.Params = respParamsFromRows(fs)
+	}
+}
+
+// respParamsFromRows maps the tool's field rows onto response params. `name` is
+// the key the other tables use; `fieldName` is what the file format calls it,
+// and both are accepted so a client can echo a read structure back.
+func respParamsFromRows(v any) []respParam {
+	rows := mcpRows(v)
+	out := make([]respParam, 0, len(rows))
+	for _, m := range rows {
+		name := mcpLookupString(m, "name")
+		if name == "" {
+			name = mcpLookupString(m, "fieldName")
+		}
+		if name == "" {
+			continue
+		}
+		out = append(out, respParam{
+			FieldName:   name,
+			Type:        mcpLookupString(m, "type"),
+			Required:    mcpLookupBool(m, "required", false),
+			Description: mcpLookupString(m, "description"),
+			Example:     mcpLookupString(m, "example"),
+		})
+	}
+	return out
+}
+
+// respDocMap renders the response documentation for get_request.
+func respDocMap(d *respDoc) map[string]any {
+	out := map[string]any{}
+	if d == nil {
+		return out
+	}
+	if d.Status != 0 {
+		out["status"] = d.Status
+	}
+	if d.ContentType != "" {
+		out["contentType"] = d.ContentType
+	}
+	if d.Type != "" {
+		out["type"] = d.Type
+	}
+	if d.Sample != "" {
+		out["sample"] = d.Sample
+	}
+	if hs := nonBlankKVs(d.Headers); len(hs) > 0 {
+		out["headers"] = hs
+	}
+	fields := make([]map[string]any, 0, len(d.Params))
+	for _, p := range d.Params {
+		fields = append(fields, map[string]any{
+			"name": p.FieldName, "type": p.Type, "required": p.Required,
+			"description": p.Description, "example": p.Example,
+		})
+	}
+	if len(fields) > 0 {
+		out["fields"] = fields
+	}
+	return out
+}
+
 func requestMap(r *Request) map[string]any {
 	out := map[string]any{
 		"id": r.ID, "name": r.Name, "folder": r.Folder, "method": r.Method,
@@ -200,6 +319,9 @@ func requestMap(r *Request) map[string]any {
 		"vars": nonBlankKVs(r.Vars), "fields": r.Fields, "docs": r.Docs,
 		"authType": r.AuthType, "assertions": r.Assertions,
 		"timeoutSec": r.TimeoutSec, "kind": r.Kind,
+		// 响应文档始终给出（可能为空对象）：Agent 需要知道这个键存在，
+		// 否则会以为只能写请求体字段表。
+		"response": respDocMap(r.RespDoc),
 	}
 	if r.GRPC != nil {
 		out["grpc"] = r.GRPC

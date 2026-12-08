@@ -26,7 +26,7 @@
 | W14 | 响应字段生成/覆盖/必填 | 已完成 | `[已有]` 请求体/响应双向生成，覆盖可撤销 | P1 / E24/F02 | 从响应数据/本次响应生成；新增/覆盖；5 列；required | 覆盖只重建字段表；必填往返 | `TestDeriveFieldsFromResponse`；`TestDeriveFieldsRejectsBinary` |
 | W15 | multipart 文件/100MB | 已完成 | `[已有]` 文件选择 + 单文件 100 MB 上限 | P1 / E06/A05 | 文件字段选择；普通文件限制；请求体示例 | 上传/超限/多文件用例 | `TestPickUploadPath`；`TestMultipartUploadSizeLimit` |
 | W16 | gRPC schema/样例/trailers/grpcurl | 已完成 | `[已有]` 方法清单、header/trailer、grpcurl | P2 / M01–M06 | proto 导入/列表/缓存；样例/校验；metadata+trailers；grpcurl；服务器流 | unary/server stream；trailers 可见 | `TestLoadGRPCMethods`/`TestGrpcurlCommand`/`TestInvokeCapturesHeaderAndTrailer` |
-| W17 | MCP 40 工具 | 已完成 | `[已有]` 40 个工具（含新增 save_doc_image 与多集合解析） | P2 / O01 | 在 O01 30 工具基础上补 10 | 工具清单 40；分组/只读可用 | `TestMCPToolRegistryAndCRUD`（断言 `mcpToolCount=40`）；`TestMCPWhitelistHidesUnapprovedRoot` |
+| W17 | MCP 40 工具 | 已完成 | `[已有]` 40 个工具（含新增 save_doc_image 与多集合解析）；后续 M06 增至 42 | P2 / O01 | 在 O01 30 工具基础上补 10 | 工具清单 40（当时点）；分组/只读可用 | `TestMCPToolRegistryAndCRUD`；`TestMCPWhitelistHidesUnapprovedRoot` |
 | W18 | MCP 独立 stdio/HTTP | 已完成 | `[已有]` `cmd/mcpserver` 只读 stdio 服务 | P2 / O01 | 新 `cmd/mcpserver`；复用 server；`use_workspace` 会话目标 | 独立进程可 initialize/list/call | `cmd/mcpserver`；`TestServeStdioRoundTrip` |
 | W19 | MCP 风险授权 | 已完成 | `[已有]` 拒绝/一次/15 分钟/始终，按工具组 | P2 / O05 | deny / 15min / always；倒计时；按工具组 | 15min 内不重复问；到期再问 | `TestMCPGrantScopes`；`mcpGrants`/`MCPAlwaysGroups` |
 | W20 | MCP 审计增强 | 已完成 | `[已有]` 过滤/条数/导出/清空/2MB 轮转 | P2 / O06 | 过滤/实时/导出/清空/轮转；面板刷新 | 大量调用可筛；导出可读 | `mcpAuditSection`；`exportMCPAudit`；`auditRotateBytes` |
