@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Static gates that are cheap enough to run on every change: formatting, banned
-# markers, and documentation/task-list consistency. check.sh calls this file.
+# markers, package structure, and documentation/task-list consistency.
+# check.sh calls this file.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -20,6 +21,52 @@ echo "==> leftover markers"
 if matches="$(grep -rnE '(TODO|FIXME|XXX)(\(|:| )' --include='*.go' --exclude='*_test.go' --exclude-dir='.mygo' .)"; then
   echo "unfinished markers in code:"
   echo "$matches"
+  exit 1
+fi
+
+# The three structure gates below used to be a Go test at the root. go list
+# already hands out the import graph the test walked by hand, and the other two
+# are one-line queries, so they run here instead: the same rules, no test file.
+# See doc/api-doc-mygo设计文档/代码结构规范.md §4 for which of them the
+# compiler also guarantees.
+
+echo "==> import direction"
+# The domain layer must not import internal/app. The compiler cannot say so: it
+# only rejects an import cycle, and app imports these packages today, so the
+# reverse edge merely happens to be a cycle. One import the app stops needing
+# and that edge compiles again.
+#
+# A failing go list is an error, not a clean run: a cycle makes it fail, and
+# swallowing that would let exactly the import this gate is looking for through.
+if ! graph="$(go list -f '{{.ImportPath}}{{range .Imports}} {{.}}{{end}}' ./internal/... 2>&1)"; then
+  echo "go list failed; the import graph cannot be checked:"
+  echo "$graph"
+  exit 1
+fi
+if bad="$(printf '%s\n' "$graph" | grep -E 'internal/(model|store|send|i18n)$ ' | grep 'api-doc-mygo/internal/app' || true)"; [ -n "$bad" ]; then
+  echo "the domain layer must stay UI-free:"
+  echo "$bad"
+  exit 1
+fi
+
+echo "==> file size"
+# 900 lines is a convention, not a compiler rule. locale_en.go is exempt: one
+# line per string, and splitting it only makes a translation harder to find.
+if over="$(awk 'FNR>900{print FILENAME}' \
+             internal/app/*.go internal/model/*.go internal/store/*.go \
+             internal/send/*.go internal/i18n/*.go 2>/dev/null \
+           | grep -v '_test\.go$' | grep -v '/locale_en\.go$' | sort -u || true)"; [ -n "$over" ]; then
+  echo "over the 900-line cap, split by responsibility:"
+  echo "$over"
+  exit 1
+fi
+
+echo "==> root is entry only"
+# Implementation belongs under internal/<domain>; the root only wires the
+# executable, so a stray .go file there is a file that drifted out of its domain.
+if extra="$(find . -maxdepth 1 -name '*.go' ! -name 'main.go' ! -name '*_test.go' || true)"; [ -n "$extra" ]; then
+  echo "implementation files at the root, move them under internal/<domain>:"
+  echo "$extra"
   exit 1
 fi
 

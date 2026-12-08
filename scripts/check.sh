@@ -6,6 +6,9 @@ cd "$(dirname "$0")/.."
 export GOWORK=off
 
 echo "==> static"
+# Formatting, banned markers, package structure (import direction, file size,
+# root layout) and docs consistency: all of them run here, so `go test` stays
+# about behavior.
 bash scripts/static.sh
 echo "==> build"
 go build ./...

@@ -12,7 +12,7 @@ import (
 // The task list is the single source of progress. This gate keeps the
 // per-module tables, the module detail files and the total row consistent, so
 // a finished task that forgets the totals fails the build instead of drifting.
-const docDir = "../../doc/api-doc-mygo功能完善计划"
+const docDir = "../../doc/api-doc-mygo任务清单/api-doc-mygo功能完善计划"
 
 var (
 	moduleRowRE = regexp.MustCompile(`^\|\s*([A-Z]+)\s*\|.*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*[\d.]+%\s*\|\s*$`)

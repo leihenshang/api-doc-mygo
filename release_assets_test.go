@@ -1,3 +1,7 @@
+// These gates check what the packages ship rather than what they run, so they
+// live at the root with their inputs: go.mod, THIRD_PARTY_NOTICES.md,
+// resources/ and build/. See structure_test.go for why they are not moved into
+// a subdirectory, which would make every path climb back with "..".
 package main
 
 import (
