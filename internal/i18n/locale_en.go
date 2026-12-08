@@ -1546,4 +1546,7 @@ var enText = map[string]string{
 	"同一个「目录 + 方法 + URL」匹配到 %d 个请求，请先用 id 精确指定：%s": "Folder + method + URL matches %d requests; pass an id instead: %s",
 	"缺少 requests：至少要有一条":                          "Missing requests: at least one is required",
 	"一次最多导入 %d 条，本次 %d 条":                         "At most %d requests per import; this call has %d",
+	"导入集合…":  "Import collection…",
+	"导出集合…":  "Export collection…",
+	"概览导入导出": "Import / export from overview",
 }

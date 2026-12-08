@@ -339,6 +339,9 @@ func (a *app) overviewActions(c *ui.Context) {
 			a.newDocName = ""
 			a.newDocFolder = ""
 		}
+		if controlButton(c, T("导入 / 导出"), T("概览导入导出")).Clicked() {
+			a.openTransfer(transferImport)
+		}
 		if col := a.currentCollection(); col != nil && col.Dir != "" {
 			if controlButton(c, T("刷新"), T("概览刷新集合")).Clicked() {
 				a.reloadCollection(col)

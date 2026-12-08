@@ -38,6 +38,13 @@ func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 		a.newFolderParent = ""
 	}
 	m.Separator()
+	if m.Item(T("导入集合…")).Chosen() {
+		a.openTransfer(transferImport)
+	}
+	if m.Item(T("导出集合…")).Chosen() {
+		a.openTransfer(transferExport)
+	}
+	m.Separator()
 	if m.Item(T("刷新集合")).Chosen() {
 		a.reloadCollection(col)
 	}

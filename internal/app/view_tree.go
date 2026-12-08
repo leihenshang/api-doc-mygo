@@ -79,6 +79,11 @@ func (a *app) treeToolbar(c *ui.Context) {
 		if treeIconButton(c, iconFolder, "打开集合目录").Clicked() {
 			a.chooseCollectionDir(c)
 		}
+		if a.currentCollection() != nil {
+			if treeIconButton(c, iconTransfer, T("导入 / 导出")).Clicked() {
+				a.openTransfer(transferImport)
+			}
+		}
 		if len(a.selectedIDs) > 0 {
 			if treeIconButton(c, iconTrash, "删除所选").Clicked() {
 				a.confirmDeleteSelected()
@@ -111,7 +116,7 @@ func (a *app) treeSearch(c *ui.Context) {
 // sidebar toolbar: a hover chip only, no permanent outline.
 func treeIconButton(c *ui.Context, icon *ui.SVG, label string) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(label).Width(24).Height(24).Padding(3).Radius(5).Shrink(0)
+	b := ui.ButtonBase(c).Label(label).Width(24).Height(24).Padding(3).Radius(5).Shrink(0).Tooltip(label)
 	switch {
 	case b.Pressed():
 		b.Background(t.SurfacePressed)
