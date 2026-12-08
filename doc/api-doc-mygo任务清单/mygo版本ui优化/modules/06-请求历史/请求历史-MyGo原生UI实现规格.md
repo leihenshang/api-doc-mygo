@@ -169,11 +169,11 @@ func (a *app) historyScopes() []historyScope
 ```bash
 . ~/.vfox-env.sh
 export TMPDIR=/home/zq-deepin/.cache/pwtmp GOTMPDIR=$TMPDIR
-GOWORK=off go build ./...
-GOWORK=off HIST_SPEC_ENFORCE=1   go test ./internal/app -run '^TestHistorySpec$'
-GOWORK=off HIST_GEOM_ENFORCE=1   go test ./internal/app -run '^TestHistoryGeometry$'
-GOWORK=off HIST_VISUAL_ENFORCE=1 go test ./internal/app -run '^TestHistoryVisual$'
-GOWORK=off CTRLUI_GEOM_ENFORCE=1 go test ./internal/app -run '^TestControlHeights$'
+go build ./...
+HIST_SPEC_ENFORCE=1   go test ./internal/app -run '^TestHistorySpec$'
+HIST_GEOM_ENFORCE=1   go test ./internal/app -run '^TestHistoryGeometry$'
+HIST_VISUAL_ENFORCE=1 go test ./internal/app -run '^TestHistoryVisual$'
+CTRLUI_GEOM_ENFORCE=1 go test ./internal/app -run '^TestControlHeights$'
 ```
 
 外加**人工确认**：导出 1180×800 与 1440×900 截图，确认列表不溢出、详情操作行完整可见。

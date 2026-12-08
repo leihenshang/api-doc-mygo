@@ -200,9 +200,9 @@ func mcpGroup(c *ui.Context, title string, body func()) {
 ```bash
 . ~/.vfox-env.sh
 export TMPDIR=/home/zq-deepin/.cache/pwtmp GOTMPDIR=$TMPDIR
-GOWORK=off MCPUI_SPEC_REPORT=1   go test . -run '^TestMCPSpec$'     -v
-GOWORK=off MCPUI_GEOM_REPORT=1   go test . -run '^TestMCPGeometry$' -v
-GOWORK=off MCPUI_VISUAL_REPORT=1 go test . -run '^TestMCPVisual$'   -v
+MCPUI_SPEC_REPORT=1   go test . -run '^TestMCPSpec$'     -v
+MCPUI_GEOM_REPORT=1   go test . -run '^TestMCPGeometry$' -v
+MCPUI_VISUAL_REPORT=1 go test . -run '^TestMCPVisual$'   -v
 bash doc/mygo版本ui优化/modules/05-MCP设置/verify-mcp.sh
 ```
 
@@ -231,9 +231,9 @@ bash doc/mygo版本ui优化/modules/05-MCP设置/verify-mcp.sh
 ```bash
 . ~/.vfox-env.sh
 export TMPDIR=/home/zq-deepin/.cache/pwtmp GOTMPDIR=$TMPDIR
-GOWORK=off MCPUI_SPEC_REPORT=1   go test . -run '^TestMCPSpec$'     -v
-GOWORK=off MCPUI_GEOM_REPORT=1   go test . -run '^TestMCPGeometry$' -v
-GOWORK=off MCPUI_VISUAL_REPORT=1 go test . -run '^TestMCPVisual$'   -v
+MCPUI_SPEC_REPORT=1   go test . -run '^TestMCPSpec$'     -v
+MCPUI_GEOM_REPORT=1   go test . -run '^TestMCPGeometry$' -v
+MCPUI_VISUAL_REPORT=1 go test . -run '^TestMCPVisual$'   -v
 bash doc/mygo版本ui优化/modules/05-MCP设置/verify-mcp.sh
 ```
 

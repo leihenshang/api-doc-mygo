@@ -201,8 +201,7 @@ bash verify-settings.sh
 |---|---|
 | Go 由 vfox 管理 | 非交互 shell 需先 `. ~/.vfox-env.sh`，否则 `go` 不在 PATH |
 | TMPDIR 重定向 | `/tmp` 仅 10MB tmpfs，须 `export TMPDIR=/home/zq-deepin/.cache/pwtmp GOTMPDIR=$TMPDIR`，否则构建 ENOSPC |
-| `api-doc-mygo` 是独立模块 | 有独立 `go.mod`，**不在**仓库根 `go.work` 中，必须 `GOWORK=off` |
-| client/share 规则相反 | 那两个在工作区里，**不能**设 `GOWORK=off`、不能设 `GOFLAGS=-mod=mod` |
+| `api-doc-mygo` 是独立模块 | 有独立 `go.mod`；若父目录 `go.work` 未 `use` 本模块，命令加 `GOWORK=off` |
 | 命令执行位置 | 仓库根不是模块，`go build/test` 要在 `api-doc-mygo` 目录执行 |
 | 主题 token | 颜色一律用 `c.Theme()` 的 `Accent/Text/TextMuted/Border/Surface/...`，不硬编码 CSS 色值 |
 

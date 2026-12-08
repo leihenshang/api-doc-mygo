@@ -232,9 +232,9 @@ func (a *app) overviewPane(c *ui.Context) {
 
 ```bash
 . ~/.vfox-env.sh
-GOWORK=off SETTINGS_OVERVIEW_SPEC_REPORT=1  go test . -run '^TestOverviewSpec$'     -v  # 语义
-GOWORK=off SETTINGS_OVERVIEW_GEOM_REPORT=1  go test . -run '^TestOverviewGeometry$' -v  # 几何
-GOWORK=off SETTINGS_OVERVIEW_VISUAL_REPORT=1 go test . -run '^TestOverviewVisual$'  -v  # 视觉像素
+SETTINGS_OVERVIEW_SPEC_REPORT=1  go test . -run '^TestOverviewSpec$'     -v  # 语义
+SETTINGS_OVERVIEW_GEOM_REPORT=1  go test . -run '^TestOverviewGeometry$' -v  # 几何
+SETTINGS_OVERVIEW_VISUAL_REPORT=1 go test . -run '^TestOverviewVisual$'  -v  # 视觉像素
 # 门禁：把 *_REPORT 换成 *_ENFORCE
 ```
 

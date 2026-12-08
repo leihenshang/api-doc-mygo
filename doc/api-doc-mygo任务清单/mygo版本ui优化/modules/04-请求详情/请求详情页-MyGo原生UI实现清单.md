@@ -352,9 +352,9 @@ func kvField(c *ui.Context, v *string, row ui.Element, w float32, label string) 
 ```bash
 . ~/.vfox-env.sh
 export TMPDIR=/home/zq-deepin/.cache/pwtmp GOTMPDIR=$TMPDIR
-GOWORK=off REQ_SPEC_REPORT=1   go test . -run '^TestReqSpec$'     -v
-GOWORK=off REQ_GEOM_REPORT=1   go test . -run '^TestReqGeometry$' -v
-GOWORK=off REQ_VISUAL_REPORT=1 go test . -run '^TestReqVisual$'   -v
+REQ_SPEC_REPORT=1   go test . -run '^TestReqSpec$'     -v
+REQ_GEOM_REPORT=1   go test . -run '^TestReqGeometry$' -v
+REQ_VISUAL_REPORT=1 go test . -run '^TestReqVisual$'   -v
 bash doc/mygo版本ui优化/modules/04-请求详情/verify-request.sh   # 一键（改完必须 exit=0）
 ```
 

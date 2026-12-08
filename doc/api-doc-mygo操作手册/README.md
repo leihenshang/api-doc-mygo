@@ -28,12 +28,12 @@
 
 ## 2. 命令与门禁
 
-本目录是独立 module，父级 `go.work` 不包含它，所有 Go 命令统一加 `GOWORK=off`。
+本目录是独立 module；若父目录 `go.work` 未 `use` 本模块，命令前加 `GOWORK=off`。
 
 ```bash
 # 快速编译/测试
-GOWORK=off go build ./...
-GOWORK=off go test ./...
+go build ./...
+go test ./...
 
 # 提交前必须跑
 bash scripts/check.sh
@@ -42,13 +42,13 @@ bash scripts/check.sh
 bash scripts/static.sh
 
 # 只跑 UI/截图相关
-GOWORK=off go test -run 'TestView|TestGoldenScreens' -count=1 ./internal/app
+go test -run 'TestView|TestGoldenScreens' -count=1 ./internal/app
 
 # 重建截图基线（先人工看 PNG，再提交）
-UPDATE_GOLDEN=1 GOWORK=off go test -run TestGoldenScreens -count=1 ./internal/app
+UPDATE_GOLDEN=1 go test -run TestGoldenScreens -count=1 ./internal/app
 
 # 改了共享状态/并发时
-GOWORK=off go test -race ./...
+go test -race ./...
 ```
 
 `check.sh` 的顺序是 static → build → vet → test → e2e → race → mygo vet。**不要只跑自己改的那个测试就宣布完成。**

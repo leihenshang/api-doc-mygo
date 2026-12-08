@@ -263,9 +263,9 @@ func (a *app) envDialog(c *ui.Context) {
 ```bash
 . ~/.vfox-env.sh
 export TMPDIR=/home/zq-deepin/.cache/pwtmp GOTMPDIR=$TMPDIR
-GOWORK=off ENVUI_SPEC_REPORT=1   go test . -run '^TestEnvSpec$'     -v
-GOWORK=off ENVUI_GEOM_REPORT=1   go test . -run '^TestEnvGeometry$' -v
-GOWORK=off ENVUI_VISUAL_REPORT=1 go test . -run '^TestEnvVisual$'   -v
+ENVUI_SPEC_REPORT=1   go test . -run '^TestEnvSpec$'     -v
+ENVUI_GEOM_REPORT=1   go test . -run '^TestEnvGeometry$' -v
+ENVUI_VISUAL_REPORT=1 go test . -run '^TestEnvVisual$'   -v
 # 门禁：*_REPORT 换 *_ENFORCE
 bash doc/mygo版本ui优化/modules/03-环境管理/verify-env.sh
 ```
