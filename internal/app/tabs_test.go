@@ -241,6 +241,43 @@ func TestTabBarWheelScrollsHorizontally(t *testing.T) {
 	}
 }
 
+// 「上一个标签」的「<」移到「概览」之后，且点击区域加宽到 25 DIP。
+func TestPrevTabButtonAfterOverview(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Requests[0])
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+
+	// 上一个标签、标签列表、下一个标签都是 ButtonBase，没有显式 Role，
+	// 可访问名以「上一个标签 / 标签列表 / 下一个标签」区分。
+	prev, ok := tt.Access(T("上一个标签"))
+	if !ok {
+		t.Fatal("previous tab button not found")
+	}
+	// 点击区域应加宽到 25 DIP；Tester 报告的 Bounds 已按内容缩放（zoom）。
+	want := 25 * a.zoom
+	if d := prev.Bounds.W - want; d > 0.5 || d < -0.5 {
+		t.Errorf("previous tab button width = %.1f, want %.1f", prev.Bounds.W, want)
+	}
+
+	// 在可访问树中，「上一个标签」应紧跟「标签：概览」之后。
+	var idxPrev, idxOverview = -1, -1
+	for i, ai := range tt.AccessAll() {
+		switch ai.Name {
+		case T("上一个标签"):
+			idxPrev = i
+		case T("标签：概览"):
+			idxOverview = i
+		}
+	}
+	if idxOverview < 0 || idxPrev < 0 {
+		t.Fatalf("overview=%d prev=%d", idxOverview, idxPrev)
+	}
+	if idxPrev != idxOverview+1 {
+		t.Errorf("previous tab button not right after overview: overview=%d prev=%d", idxOverview, idxPrev)
+	}
+}
+
 // WebSocket is a first-class creation choice, not only a file that happens to
 // have kind: websocket.
 func TestTabAddCreatesWebSocketRequest(t *testing.T) {

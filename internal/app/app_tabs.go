@@ -258,6 +258,11 @@ func (a *app) tabBar(c *ui.Context) {
 	ui.Row(c).Height(appTabFrame).Padding(0, 8).Gap(2).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Background(t.Surface).Children(func() {
 		a.overviewTab(c)
+		// 「上一个标签」的「<」放在概览之后、滚动条之前：它切换的是页签，
+		// 靠左更贴近「概览」这个固定入口。
+		if len(a.tabs) > 0 {
+			a.tabStepButton(c, -1)
+		}
 		if len(a.tabs) == 0 {
 			ui.Text(c, T("没有打开的标签 — 从左侧树打开，或点右侧 + 新建请求")).
 				FontSize(11.5).TextColor(t.TextMuted).Grow(1).SingleLine()
@@ -297,7 +302,6 @@ func (a *app) tabBar(c *ui.Context) {
 			}
 		}
 		if len(a.tabs) > 0 {
-			a.tabStepButton(c, -1)
 			a.tabListButton(c)
 			a.tabStepButton(c, 1)
 		}
@@ -414,7 +418,9 @@ func (a *app) tabStepButton(c *ui.Context, delta int) {
 		label = T("上一个标签")
 		icon = iconChevron
 	}
-	b := ui.ButtonBase(c).Label(label).Width(20).Height(appTabHeight).Padding(0).Radius(0).Shrink(0)
+	// 点击区域比可见图标大 25%，落在 25×34 的按钮上：图标只占中间，四周
+	// 留白供误点，交互逻辑（循环切换下一个/上一个）保持不变。
+	b := ui.ButtonBase(c).Label(label).Width(25).Height(appTabHeight).Padding(0).Radius(0).Shrink(0)
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
