@@ -345,10 +345,10 @@ testdata/golden/           截图基线
 resources/                 发布图标
 scripts/                   构建、检查脚本
 doc/                       文档（导航见 doc/README.md）
-  api-doc-mygo操作手册/      日常开发的问题、禁止事项与操作流程
+  api-doc-mygo设计文档/      技术架构：目标、技术选型、架构与关键技术方案
+  api-doc-mygo任务清单/      开发任务：功能模块、优先级、里程碑、bug 修复
+  api-doc-mygo操作手册/      对 AI 的工作要求：能做/不能做、踩过的坑
   api-doc-mygo测试记录/      测试结果与用例（历史记录/、问题记录/）
-  api-doc-mygo任务清单/      大功能模块的开发任务与执行更新
-  api-doc-mygo设计文档/      总体设计、功能设计与调研
   api-doc-mygo优化记录/      性能优化与上游 issue 记录
 ```
 
