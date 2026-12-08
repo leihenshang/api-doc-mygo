@@ -1,8 +1,6 @@
 package app
 
 import (
-	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -75,12 +73,30 @@ func (a *app) mcpDoc(c *collection, id string) (*mdDoc, error) {
 	if id == "" {
 		return nil, errors.New(T("缺少文档 id"))
 	}
+	// 按名字兜底只在唯一时成立：两个分组各有一个「说明」时，静默取第一个
+	// 会让 update_doc 改到另一篇文档上。
+	var named []*mdDoc
 	for _, d := range allDocs(c) {
-		if d.ID == id || d.Path == id || d.Name == id {
+		if d.ID == id || d.Path == id {
 			return d, nil
 		}
+		if d.Name == id {
+			named = append(named, d)
+		}
 	}
-	return nil, fmt.Errorf(T("文档不存在：%s"), id)
+	switch len(named) {
+	case 1:
+		return named[0], nil
+	case 0:
+		return nil, fmt.Errorf(T("文档不存在：%s"), id)
+	default:
+		paths := make([]string, 0, len(named))
+		for _, d := range named {
+			paths = append(paths, d.Path)
+		}
+		return nil, fmt.Errorf(T("文档名不唯一：%s 对应 %d 个文档，请用路径指定：%s"),
+			id, len(named), strings.Join(paths, "、"))
+	}
 }
 
 func (a *app) requireWritable() error {
@@ -144,30 +160,75 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 				return fn(args)
 			}}
 	}
-	reqSchema := mcpSchema(map[string]any{
-		"collection": collection, "id": id, "name": mcpProp("string", "名称"),
-		"method": mcpProp("string", "HTTP 方法"), "url": mcpProp("string", "URL"),
-		"summary": mcpProp("string", "概述"), "folder": mcpProp("string", "分组"),
-		"bodyType": mcpProp("string", "none/json/text/form/raw/multipart"),
-		"bodyRaw":  mcpProp("string", "原始请求体"), "docs": mcpProp("string", "请求文档"),
-		"headers":    map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
-		"params":     map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
-		"bodyForm":   map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
-		"vars":       map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
-		"fields":     map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
-		"timeoutSec": mcpProp("number", "超时秒数"),
+	// 数组参数必须把键写进 schema：只声明 items 是 object 时，客户端只能靠猜，
+	// 猜错就是「无提示写出空请求头」。KV 行统一用 name/value/description/
+	// enabled/type，且解析时大小写都接受（get_request 返回的是 Go 字段名）。
+	kvItem := mcpSchema(map[string]any{
+		"name":        mcpProp("string", "键名，不能为空"),
+		"value":       mcpProp("string", "值"),
+		"description": mcpProp("string", "说明"),
+		"enabled":     mcpProp("boolean", "是否启用，默认 true"),
+		"type":        mcpProp("string", "值类型"),
 	}, "name")
+	kvList := func(desc string) map[string]any {
+		return map[string]any{"type": "array", "description": desc, "items": kvItem}
+	}
+	fieldItem := mcpSchema(map[string]any{
+		"name":        mcpProp("string", "字段名，不能为空"),
+		"type":        mcpProp("string", "类型"),
+		"required":    mcpProp("boolean", "是否必填"),
+		"example":     mcpProp("string", "示例值"),
+		"description": mcpProp("string", "说明"),
+	}, "name")
+	fieldList := map[string]any{"type": "array", "description": "响应字段说明；传数组即整体替换", "items": fieldItem}
+	reqProps := map[string]any{
+		"collection": collection,
+		"id":         id,
+		"name":       mcpProp("string", "名称"),
+		"method":     mcpProp("string", "HTTP 方法"),
+		"url":        mcpProp("string", "URL"),
+		"summary":    mcpProp("string", "概述"),
+		"folder":     mcpProp("string", "分组"),
+		"bodyType":   mcpProp("string", "none/json/text/form/raw/multipart"),
+		"bodyRaw":    mcpProp("string", "原始请求体"),
+		"docs":       mcpProp("string", "请求文档"),
+		"authType":   mcpProp("string", "鉴权：none/bearer/basic/apikey/inherit"),
+		"authToken":  mcpProp("string", "Bearer Token"),
+		"headers":    kvList("请求头；传数组即整体替换"),
+		"params":     kvList("查询参数；传数组即整体替换"),
+		"bodyForm":   kvList("表单字段；传数组即整体替换"),
+		"vars":       kvList("请求变量；传数组即整体替换"),
+		"fields":     fieldList,
+		"timeoutSec": mcpProp("number", "超时秒数"),
+	}
+
+	reqSchema := mcpSchema(reqProps, "name")
+	// 更新用的 schema 必须把可改字段全列出来：只暴露 id/collection 时，
+	// 客户端静态校验会拒掉 headers，而服务端其实接受（声明与实现不一致）。
+	reqUpdateSchema := mcpSchema(reqProps, "id")
 
 	tools := []mcp.Tool{
-		read("list_collections", "列出当前工作区中已授权的集合", "read", mcpSchema(map[string]any{}), func(map[string]any) (string, error) {
+		read("list_collections", "列出当前工作区中已授权的集合；writable 表示此刻能否写入", "read", mcpSchema(map[string]any{}), func(map[string]any) (string, error) {
 			cols := a.mcpCollections()
 			out := make([]map[string]any, 0, len(cols))
 			for _, c := range cols {
-				out = append(out, map[string]any{
+				writable := a.mcpWritable && !a.mcpCollectionReadOnly(c)
+				entry := map[string]any{
 					"name": c.Name, "dir": c.Dir,
 					"requests": len(allRequests(c)), "docs": len(allDocs(c)),
-					"writable": a.mcpWritable && !a.mcpCollectionReadOnly(c),
-				})
+					"writable": writable,
+				}
+				// 只给结论不给原因是这种不一致最容易被误读的地方：客户端看到
+				// writable:false 会以为「不能写」，却可能只是某个开关没开。
+				// 原因用固定的机器可读值，避免同一语义出现两种文案。
+				if !writable {
+					if !a.mcpWritable {
+						entry["reason"] = "global-write-off"
+					} else {
+						entry["reason"] = "collection-read-only"
+					}
+				}
+				out = append(out, entry)
 			}
 			return mcpJSON(out)
 		}),
@@ -193,7 +254,10 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(out)
 		}),
-		read("get_request", "读取完整请求", "read", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
+		read("get_request", "读取请求（compact=true 只回结构与元数据，省略正文）", "read", mcpSchema(map[string]any{
+			"collection": collection, "id": id,
+			"compact": mcpProp("boolean", "精简模式：省略 bodyRaw/bodyForm/vars/docs"),
+		}, "id"), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
@@ -202,7 +266,11 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			return mcpJSON(requestMap(r))
+			out := requestMap(r)
+			if mcpArgBool(args, "compact") {
+				out = compactRequestMap(out)
+			}
+			return mcpJSON(out)
 		}),
 		read("search_requests", "按名称/URL 搜索请求", "read", mcpSchema(map[string]any{"collection": collection, "query": mcpProp("string", "搜索词")}, "query"), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
@@ -347,7 +415,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"id": r.ID, "name": r.Name})
 		}),
-		write("update_request", "修改请求字段", "write", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
+		write("update_request", "修改请求字段（只覆盖传入的字段；数组整体替换）", "write", reqUpdateSchema, func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -456,7 +524,12 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"trashed": rel})
 		}),
-		write("create_doc", "创建 Markdown 文档", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "文档名"), "folder": mcpProp("string", "docs 或分组"), "content": mcpProp("string", "正文")}, "name"), func(args map[string]any) (string, error) {
+		write("create_doc", "创建 Markdown 文档（name 不带 .md 扩展名，会自动补）", "write", mcpSchema(map[string]any{
+			"collection": collection,
+			"name":       mcpProp("string", "文档名，不需要扩展名"),
+			"folder":     mcpProp("string", "docs 或分组路径；留空为 docs"),
+			"content":    mcpProp("string", "正文"),
+		}, "name"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -549,7 +622,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"trashed": d.Path})
 		}),
-		write("set_request_vars", "替换请求变量", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "vars": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}}, "id", "vars"), func(args map[string]any) (string, error) {
+		write("set_request_vars", "替换请求变量", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "vars": kvList("变量行；传数组即整体替换")}, "id", "vars"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -568,7 +641,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"count": len(r.Vars)})
 		}),
-		write("create_environment", "创建环境", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名"), "vars": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}}, "name"), func(args map[string]any) (string, error) {
+		write("create_environment", "创建环境", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名"), "vars": kvList("变量行；传数组即整体替换")}, "name"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -587,7 +660,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"name": env.Name})
 		}),
-		write("update_environment", "更新环境变量", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名"), "vars": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}}, "name", "vars"), func(args map[string]any) (string, error) {
+		write("update_environment", "更新环境变量", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名"), "vars": kvList("变量行；传数组即整体替换")}, "name", "vars"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -620,7 +693,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"deleted": true})
 		}),
-		write("set_globals", "写入集合全局变量", "write", mcpSchema(map[string]any{"collection": collection, "vars": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}}, "vars"), func(args map[string]any) (string, error) {
+		write("set_globals", "写入集合全局变量", "write", mcpSchema(map[string]any{"collection": collection, "vars": kvList("变量行；传数组即整体替换")}, "vars"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -788,111 +861,4 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 	}
 	sort.SliceStable(tools, func(i, j int) bool { return tools[i].Name < tools[j].Name })
 	return tools
-}
-
-func (a *app) mcpSend(c *collection, r *Request) (map[string]any, *result) {
-	if r.Kind == "sse" || r.Kind == "websocket" {
-		return a.mcpStream(c, r), nil
-	}
-	if r.Kind == "grpc" {
-		res := a.sendGRPC(context.Background(), r.Clone(), c.Envs[a.envNames[c.Name]])
-		target := ""
-		if r.GRPC != nil {
-			target = r.GRPC.Target
-		}
-		out := map[string]any{
-			"id": r.ID, "name": r.Name, "kind": "grpc", "url": target,
-			"code": res.Code, "status": res.StatusText, "durationMs": res.Duration.Milliseconds(),
-			"body": res.Body, "messages": res.Messages,
-		}
-		if res.Err != nil {
-			out["error"] = res.Err.Error()
-		}
-		return out, res
-	}
-	env := c.Envs[a.envNames[c.Name]]
-	clone := r.Clone()
-	if clone.TimeoutSec <= 0 {
-		clone.TimeoutSec = a.prefs.TimeoutSec
-	}
-	res := send(context.Background(), clone, env, a.client)
-	out := map[string]any{
-		"id": r.ID, "name": r.Name, "method": r.Method, "url": res.URL,
-		"status": res.Status, "durationMs": res.Duration.Milliseconds(),
-		"passed": res.Passed, "failed": res.Failed, "failures": res.Failures,
-	}
-	if res.Err != nil {
-		out["error"] = res.Err.Error()
-	}
-	if len(res.Body) > 1<<20 {
-		out["body"] = res.Body[:1<<20]
-		out["truncated"] = true
-	} else {
-		out["body"] = res.Body
-	}
-	return out, res
-}
-
-// mcpStream mirrors the UI stream path but caps MCP output at 50 events or
-// 10 seconds so a long-lived SSE/WS connection cannot block the tool call.
-func (a *app) mcpStream(c *collection, r *Request) map[string]any {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	env := c.Envs[a.envNames[c.Name]]
-	var events []StreamEvent
-	truncated := false
-	onEvent := func(ev StreamEvent) {
-		if len(events) >= 50 {
-			truncated = true
-			cancel()
-			return
-		}
-		events = append(events, ev)
-	}
-	var res *result
-	if r.Kind == "sse" {
-		res = sendSSE(ctx, r.Clone(), env, a.client, onEvent)
-	} else {
-		res = sendWebSocket(ctx, r.Clone(), env, onEvent)
-	}
-	if len(events) >= 50 {
-		truncated = true
-	}
-	out := map[string]any{
-		"id": r.ID, "name": r.Name, "kind": r.Kind, "url": r.URL,
-		"status": res.Status, "code": res.Code, "durationMs": res.Duration.Milliseconds(),
-		"events": events, "truncated": truncated,
-	}
-	if res.Err != nil && ctx.Err() == nil {
-		out["error"] = res.Err.Error()
-	}
-	return out
-}
-
-// decodeImageArg accepts a bare base64 payload or a data: URL, and rejects an
-// empty or malformed one before anything is written to the collection.
-func decodeImageArg(raw string) ([]byte, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return nil, errors.New(T("缺少图片数据"))
-	}
-	if i := strings.Index(raw, ","); strings.HasPrefix(raw, "data:") && i > 0 {
-		raw = raw[i+1:]
-	}
-	data, err := base64.StdEncoding.DecodeString(raw)
-	if err != nil {
-		return nil, fmt.Errorf(T("图片 base64 解析失败：%w"), err)
-	}
-	if len(data) == 0 {
-		return nil, errors.New(T("图片数据为空"))
-	}
-	return data, nil
-}
-
-// errorText renders an error for JSON output without a nil interface surprise.
-func errorText(err error) string {
-	if err == nil {
-		return ""
-	}
-	return err.Error()
 }

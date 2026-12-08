@@ -1,0 +1,120 @@
+package app
+
+// MCP 的发送类工具实现：单发、批量流式，以及两个只在这里用的小工具函数。
+// 单独成文件是因为 mcp_tools.go 已经到了 900 行的约定上限（scripts/static.sh）。
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+func (a *app) mcpSend(c *collection, r *Request) (map[string]any, *result) {
+	if r.Kind == "sse" || r.Kind == "websocket" {
+		return a.mcpStream(c, r), nil
+	}
+	if r.Kind == "grpc" {
+		res := a.sendGRPC(context.Background(), r.Clone(), c.Envs[a.envNames[c.Name]])
+		target := ""
+		if r.GRPC != nil {
+			target = r.GRPC.Target
+		}
+		out := map[string]any{
+			"id": r.ID, "name": r.Name, "kind": "grpc", "url": target,
+			"code": res.Code, "status": res.StatusText, "durationMs": res.Duration.Milliseconds(),
+			"body": res.Body, "messages": res.Messages,
+		}
+		if res.Err != nil {
+			out["error"] = res.Err.Error()
+		}
+		return out, res
+	}
+	env := c.Envs[a.envNames[c.Name]]
+	clone := r.Clone()
+	if clone.TimeoutSec <= 0 {
+		clone.TimeoutSec = a.prefs.TimeoutSec
+	}
+	res := send(context.Background(), clone, env, a.client)
+	out := map[string]any{
+		"id": r.ID, "name": r.Name, "method": r.Method, "url": res.URL,
+		"status": res.Status, "durationMs": res.Duration.Milliseconds(),
+		"passed": res.Passed, "failed": res.Failed, "failures": res.Failures,
+	}
+	if res.Err != nil {
+		out["error"] = res.Err.Error()
+	}
+	if len(res.Body) > 1<<20 {
+		out["body"] = res.Body[:1<<20]
+		out["truncated"] = true
+	} else {
+		out["body"] = res.Body
+	}
+	return out, res
+}
+
+// mcpStream mirrors the UI stream path but caps MCP output at 50 events or
+// 10 seconds so a long-lived SSE/WS connection cannot block the tool call.
+func (a *app) mcpStream(c *collection, r *Request) map[string]any {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	env := c.Envs[a.envNames[c.Name]]
+	var events []StreamEvent
+	truncated := false
+	onEvent := func(ev StreamEvent) {
+		if len(events) >= 50 {
+			truncated = true
+			cancel()
+			return
+		}
+		events = append(events, ev)
+	}
+	var res *result
+	if r.Kind == "sse" {
+		res = sendSSE(ctx, r.Clone(), env, a.client, onEvent)
+	} else {
+		res = sendWebSocket(ctx, r.Clone(), env, onEvent)
+	}
+	if len(events) >= 50 {
+		truncated = true
+	}
+	out := map[string]any{
+		"id": r.ID, "name": r.Name, "kind": r.Kind, "url": r.URL,
+		"status": res.Status, "code": res.Code, "durationMs": res.Duration.Milliseconds(),
+		"events": events, "truncated": truncated,
+	}
+	if res.Err != nil && ctx.Err() == nil {
+		out["error"] = res.Err.Error()
+	}
+	return out
+}
+
+// decodeImageArg accepts a bare base64 payload or a data: URL, and rejects an
+// empty or malformed one before anything is written to the collection.
+func decodeImageArg(raw string) ([]byte, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, errors.New(T("缺少图片数据"))
+	}
+	if i := strings.Index(raw, ","); strings.HasPrefix(raw, "data:") && i > 0 {
+		raw = raw[i+1:]
+	}
+	data, err := base64.StdEncoding.DecodeString(raw)
+	if err != nil {
+		return nil, fmt.Errorf(T("图片 base64 解析失败：%w"), err)
+	}
+	if len(data) == 0 {
+		return nil, errors.New(T("图片数据为空"))
+	}
+	return data, nil
+}
+
+// errorText renders an error for JSON output without a nil interface surprise.
+func errorText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
