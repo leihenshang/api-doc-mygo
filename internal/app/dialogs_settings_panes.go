@@ -103,7 +103,7 @@ func (a *app) settingsAppearance(c *ui.Context) {
 				settingsField(c, T("Markdown 默认模式"), func() {
 					mdMode := a.prefs.MdEditorMode
 					if mdMode == "" || mdMode == "rich" {
-						mdMode = "split"
+						mdMode = "preview"
 					}
 					ui.Select(c, &mdMode, []string{"source", "preview", "split"}).Height(appControlHeight).FontSize(12).Background(t.Background).FillWidth().Label(T("Markdown 默认模式"))
 					if mdMode != a.prefs.MdEditorMode {
