@@ -371,6 +371,45 @@ func TestParseDashEdgeToSubgraph(t *testing.T) {
 	}
 }
 
+// A fork puts two very different widths on one layer: the wide node must not
+// cover the narrow one. This is the shape that used to overlap, when a node's
+// X used the whole layer's width as its centering offset.
+func TestLayoutFlowchartForkNodesDoNotOverlap(t *testing.T) {
+	src := "flowchart TD\n" +
+		" A[开始] --> C{判断}\n" +
+		" C -- \"否\" --> D[短框]\n" +
+		" C -- \"是\" --> X[这个框特别特别特别特别特别长，用来撑开同一层的宽度差异]\n"
+	d, err := parseMermaid(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var l *flowLayout
+	ui.NewTester(func(c *ui.Context) {
+		l = layoutFlowchart(c, d.Flow)
+		ui.Box(c).Size(1, 1)
+	}, 1400, 1000).Frame()
+	if l == nil {
+		t.Fatal("no layout")
+	}
+	dRect, xRect := l.Nodes["D"], l.Nodes["X"]
+	if dRect.Y != xRect.Y {
+		t.Fatalf("D and X should share a layer: %+v %+v", dRect, xRect)
+	}
+	if dRect.W == xRect.W {
+		t.Fatal("the test needs different widths to catch the old centering bug")
+	}
+	for id1, r1 := range l.Nodes {
+		for id2, r2 := range l.Nodes {
+			if id1 == id2 {
+				continue
+			}
+			if rectsOverlap(r1, r2) {
+				t.Errorf("%s overlaps %s: %+v %+v", id1, id2, r1, r2)
+			}
+		}
+	}
+}
+
 func TestLayoutFlowchartDirectionsAndOverlap(t *testing.T) {
 	src := "flowchart TD\n A[开始] --> B{判断} --> C[结束]\n A --> C\n"
 	d, err := parseMermaid(src)
