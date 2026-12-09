@@ -39,10 +39,27 @@ done <<<"$other_list"
 go test -race -short "${other_pkgs[@]}" >"$others_log" 2>&1 &
 others_pid=$!
 
+# The test list is the one part of this pass that cannot be cached by go test:
+# -list builds the binary and runs it with -test.list every time (~4s here).
+# Key it by the package's own sources instead, so an edit refreshes it and a
+# repeat run over the same tree does not pay for it.
+app_hash="$(git ls-files -co --exclude-standard -- 'internal/app/*.go' |
+  git hash-object --stdin-paths 2>/dev/null | sort | sha1sum | cut -d' ' -f1)"
+list_cache=.mygo/gate/race-tests
+mkdir -p .mygo/gate
+if [ -f "$list_cache" ] && [ "$(head -1 "$list_cache")" = "$app_hash" ]; then
+  test_list="$(tail -n +2 "$list_cache")"
+else
+  test_list="$(go test -race -short -list '^Test' "$big" 2>/dev/null)"
+  if [ -n "$test_list" ]; then
+    printf '%s\n%s\n' "$app_hash" "$test_list" >"$list_cache"
+  fi
+fi
+
 tests=()
 while IFS= read -r line; do
   case "$line" in Test*) tests+=("$line") ;; esac
-done <<<"$(go test -race -short -list '^Test' "$big" 2>/dev/null)"
+done <<<"$test_list"
 count=${#tests[@]}
 if [ "$count" -lt $((shards * 4)) ]; then
   # Too few tests to be worth the bookkeeping; the plain run is the same thing.

@@ -35,8 +35,9 @@
 go build ./...
 go test ./...
 
-# 提交前必须跑
+# 提交前必须跑（未改动的组会按内容戳跳过）
 bash scripts/check.sh
+FORCE=1 bash scripts/check.sh   # 忽略戳，强制全跑
 
 # 只跑静态门禁（gofmt、import 方向、文件大小、i18n、文档一致性）
 bash scripts/static.sh
@@ -45,7 +46,7 @@ bash scripts/static.sh
 go test -run 'TestView|TestGoldenScreens' -count=1 ./internal/app
 
 # 重建截图基线（先人工看 PNG，再提交）
-UPDATE_GOLDEN=1 go test -run TestGoldenScreens -count=1 ./internal/app
+UPDATE_GOLDEN=1 go test -run TestGoldenScreens ./internal/app
 
 # 改了共享状态/并发时（分片并行，截图基线在 -short 下跳过）
 bash scripts/race.sh
@@ -55,9 +56,16 @@ RACE_SHARDS=1 bash scripts/race.sh   # 不分片，单次 go test -race -short .
 SKIP_RACE=1 bash scripts/check.sh
 ```
 
-`check.sh` 的顺序是 static → build → vet → test → golden → race → mygo vet，每步会打印自己的耗时。**不要只跑自己改的那个测试就宣布完成。**
+`check.sh` 分两组，各自用内容哈希戳（`.mygo/gate/`）记忆上一次全绿的状态：
 
-两步测试的分工是刻意的：`test` 可走测试缓存（源码变了才会重跑），`golden` 固定 `-count=1` —— 截图基线在 `testdata/`，测试缓存不哈希它，否则改了 PNG 也会从缓存里“通过”。
+| 组 | 内容 | 什么时候重跑 | 实测 |
+|---|---|---|---|
+| static | gofmt、遗留标记、结构、i18n、文档一致性 | 任一文件变了 | 仅改文档 ≈4s |
+| go | build、vet、test（含 E2E 与截图基线）、race、mygo vet | Go 源码/go.mod/testdata/scripts 变了 | 改代码 ≈46s（test 与 race 并行） |
+
+没改动时整条门禁 ≈0.3s。改代码时 `FORCE=1` 可无视戳强制全跑。
+
+截图基线**不需要** `-count=1`：Go 的测试缓存会哈希测试读到的文件，改一张 `testdata/golden/*.png` 就会让缓存失效并重跑（实测：改 PNG 后立刻 FAIL）。所以 `golden` 已并回 `test`，不再单列。
 
 ## 3. 代码落点
 

@@ -1,12 +1,34 @@
 #!/usr/bin/env bash
 # The single local/CI gate. Keep this list in sync with AGENTS.md.
 #
-# Steps print their own elapsed time: the suite and the race pass are the two
-# slow ones, and only a number stops the gate from quietly growing.
+# The gate is split into two groups, because a change should only pay for what
+# it can break:
+#
+#   static — gofmt, banned markers, structure, i18n, docs consistency. Reads
+#            every tracked file, so it reruns after a doc edit.
+#   go     — build, vet, test (E2E + screenshot baselines inside), race, mygo
+#            vet. Keyed by the Go sources, go.mod/sum, scripts and testdata.
+#
+# Each group stores a content hash in .mygo/gate/ after a green run and is
+# skipped when that hash is unchanged: a doc-only change runs static alone
+# (~4s), a rerun over an untouched tree is instant, and a Go change runs the Go
+# group — whose five steps are independent, so they run concurrently.
+#
+# FORCE=1 (or --force) ignores the stamps. SKIP_RACE=1 drops the race pass and
+# keeps the Go group unstamped, so the next run still checks it.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 export GOWORK=off
+
+force=${FORCE:-0}
+case "${1:-}" in
+--force | -f) force=1 ;;
+--help | -h)
+  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+  exit 0
+  ;;
+esac
 
 step() {
   local name=$1
@@ -17,31 +39,117 @@ step() {
   printf '    %ss\n' "$((SECONDS - start))"
 }
 
-step static bash scripts/static.sh
-step build go build ./...
-step vet go vet ./...
+stamp_dir=.mygo/gate
+mkdir -p "$stamp_dir"
 
-# The suite, cacheable: the test cache is keyed by source, so a repeat run over
-# unchanged code is nearly free.
-step test go test ./...
+# file_hash prints one hash over the content of every file the pathspecs match.
+# Tracked plus untracked-but-not-ignored: a new file must count before its first
+# commit, and the .mygo cache must not. git hash-object does the work in one
+# process; a few hundred files cost ~0.1s.
+file_hash() {
+  git ls-files -co --exclude-standard -- "$@" |
+    git hash-object --stdin-paths 2>/dev/null |
+    sort | sha1sum | cut -d' ' -f1
+}
 
-# ...except the screenshot baselines, which read PNGs from testdata — a path the
-# test cache does not hash. They always run, or a changed baseline would "pass"
-# from cache. E2E sits in the pass above; a rendering change needs
-# UPDATE_GOLDEN=1 go test -run TestGoldenScreens ./internal/app, with the new
-# PNGs reviewed before committing.
-step golden go test -count=1 -run TestGoldenScreens ./internal/app
+# group_hash folds the toolchain version into the file hash: a Go upgrade can
+# change a gate's verdict without touching a file.
+group_hash() {
+  {
+    go version
+    file_hash "$@"
+  } | sha1sum | cut -d' ' -f1
+}
 
-# scripts/race.sh shards internal/app, whose 520 tests dominate the pass, and
-# -short skips the screenshot baselines: comparing 112 PNGs under the detector
-# says nothing about concurrency. SKIP_RACE=1 drops the pass for a quick local
-# loop; CI keeps it. RACE_SHARDS=1 falls back to one plain run.
+stamp_matches() {
+  local name=$1 hash=$2
+  [ "$force" -eq 0 ] && [ -f "$stamp_dir/$name" ] && [ "$(cat "$stamp_dir/$name")" = "$hash" ]
+}
+
+# ---------------------------------------------------------------- static group
+static_hash="$(group_hash '.' 'scripts/*')"
+if stamp_matches static "$static_hash"; then
+  echo "==> static (unchanged since last green run)"
+else
+  step static bash scripts/static.sh
+  printf '%s\n' "$static_hash" >"$stamp_dir/static"
+fi
+
+# -------------------------------------------------------------------- go group
+# testdata is part of this group: a baseline PNG changes what TestGoldenScreens
+# asserts without touching a .go file, and skipping the suite would hide it.
+go_hash="$(group_hash '*.go' go.mod go.sum 'scripts/*' testdata)"
+if stamp_matches go "$go_hash"; then
+  echo "==> build / vet / test / race / mygo vet (unchanged since last green run)"
+  echo "==> ok"
+  exit 0
+fi
+
+# The five Go steps do not depend on each other's output, and running them one
+# after another left eleven of twelve cores idle while test and race — the two
+# slow ones — waited their turn. Each keeps its own log, so a failure still
+# reads as one named step instead of interleaved output.
+names=()
+pids=()
+logs=()
+launch() {
+  local name=$1
+  shift
+  local log
+  log=$(mktemp)
+  ( "$@" >"$log" 2>&1 ) &
+  names+=("$name")
+  pids+=("$!")
+  logs+=("$log")
+}
+
+start=${SECONDS}
+launch build go build ./...
+launch vet go vet ./...
+
+# The suite is cacheable: the test cache is keyed by the source and the files
+# the test reads, which includes testdata/*.png — verified by editing a
+# baseline: the next run reran and failed. TestGoldenScreens therefore needs no
+# -count=1 here, and E2E runs in the same pass. To re-render baselines:
+# UPDATE_GOLDEN=1 go test -run TestGoldenScreens ./internal/app, then review the
+# PNGs before committing.
+launch test go test ./...
+
 if [ "${SKIP_RACE:-0}" = "1" ]; then
   echo "==> race (skipped: SKIP_RACE=1)"
 else
-  step race bash scripts/race.sh
+  launch race bash scripts/race.sh
+fi
+launch "mygo vet" go tool mygo vet .
+
+failed=0
+for i in "${!pids[@]}"; do
+  if ! wait "${pids[$i]}"; then
+    failed=1
+    echo "==> ${names[$i]} failed"
+    tail -40 "${logs[$i]}"
+  else
+    # build, vet and mygo vet say nothing when they pass; keep the line from
+    # reading as a missing result.
+    last="$(tail -1 "${logs[$i]}")"
+    [ -n "$last" ] || last=ok
+    printf '    %s: %s\n' "${names[$i]}" "$last"
+  fi
+  rm -f "${logs[$i]}"
+done
+printf '    %ss\n' "$((SECONDS - start))"
+
+if [ "$failed" -ne 0 ]; then
+  # A failed run must not leave a stamp behind: the stamp means "this exact tree
+  # was green", and a red run is the one time that claim could be wrong.
+  rm -f "$stamp_dir/go"
+  exit 1
 fi
 
-step "mygo vet" go tool mygo vet .
+# Only a fully green run earns the stamp; a skipped race means the group was not
+# fully checked, so the next run still has work to do.
+if [ "${SKIP_RACE:-0}" != "1" ]; then
+  printf '%s\n' "$go_hash" >"$stamp_dir/go"
+fi
 
 echo "==> ok"
