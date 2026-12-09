@@ -27,35 +27,65 @@ func folderRowContext(t *testing.T) (*app, *folder, *ui.Tester, ui.Rect) {
 	return a, f, tt, row
 }
 
-// A folder row's "···" and gear must survive their own menu opening. That menu
-// is a native popup: it takes the pointer, so row.Hovered() is false the moment
-// it shows. The two buttons used to be Opacity(0)+IgnoreInput(true) whenever the
-// row was not hovered, so they disappeared under their own menu — the one thing
-// request and collection rows never did. They are drawn with only a fade now.
-func TestFolderRowActionsSurviveHoverLoss(t *testing.T) {
-	_, f, tt, row := folderRowContext(t)
-	tt.Move(row.X+row.W/2, row.Y+row.H/2)
-	tt.Frame()
-	tt.Move(600, 400)
-	tt.Frame()
-
-	if err := tt.Click("分组菜单 " + f.Name); err != nil {
-		t.Fatalf("menu button unreachable once the row is not hovered: %v", err)
+// hoverRow parks the pointer on a row and frames, which is what makes that
+// row's "···" and gear appear.
+func hoverRow(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	r, ok := tt.Find(label)
+	if !ok {
+		t.Fatalf("row %q not found", label)
 	}
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
 	tt.Frame()
-	if menu := tt.Menu(); len(menu) == 0 {
-		t.Fatal("clicking the folder's ··· after hover loss opened no menu")
+}
+
+// At rest a row shows neither "···" nor gear, but both keep their 20px slot: a
+// row that collapsed the space would shuffle its name sideways on hover. Hidden
+// also means no input, so a stray click on the row's right edge cannot open a
+// menu nobody asked for.
+func TestFolderRowActionsHiddenAtRest(t *testing.T) {
+	_, f, tt, _ := folderRowContext(t)
+
+	for _, name := range []string{"分组菜单 " + f.Name, "分组面板 " + f.Name} {
+		r, ok := tt.Find(name)
+		if !ok {
+			t.Fatalf("%q is not in the layout at rest", name)
+		}
+		if r.W <= 0 || r.H <= 0 {
+			t.Errorf("%q reserves no space (%+v)", name, r)
+		}
+		if err := tt.Click(name); err == nil {
+			t.Errorf("%q took a click while hidden", name)
+		}
 	}
 }
 
-// The same for the gear: it stays clickable and still opens the folder's
-// settings tab, which also selects the row.
-func TestFolderGearReachableWhenNotHovered(t *testing.T) {
+// Hovering the row brings them back, and they are live: the ··· opens its menu.
+func TestFolderMoreButtonAppearsOnHover(t *testing.T) {
+	_, f, tt, _ := folderRowContext(t)
+	hoverRow(t, tt, "分组行 "+f.Name)
+
+	if err := tt.Click("分组菜单 " + f.Name); err != nil {
+		t.Fatalf("the ··· of a hovered row is unreachable: %v", err)
+	}
+	tt.Frame()
+	if len(tt.Menu()) == 0 {
+		t.Fatal("the ··· of a hovered row opened no menu")
+	}
+}
+
+// The gear is hideable too, and still opens the folder's settings — which also
+// selects the row, so it stays visible afterwards.
+func TestFolderGearOpensSettingsFromHover(t *testing.T) {
 	a, f, tt, _ := folderRowContext(t)
 	tabsBefore := len(a.tabs)
 
+	if err := tt.Click("分组面板 " + f.Name); err == nil {
+		t.Fatal("the gear took a click while hidden")
+	}
+	hoverRow(t, tt, "分组行 "+f.Name)
 	if err := tt.Click("分组面板 " + f.Name); err != nil {
-		t.Fatalf("gear unreachable at rest: %v", err)
+		t.Fatalf("the gear of a hovered row is unreachable: %v", err)
 	}
 	tt.Frame()
 	if len(a.tabs) != tabsBefore+1 {
@@ -65,58 +95,48 @@ func TestFolderGearReachableWhenNotHovered(t *testing.T) {
 	if tb == nil || tb.Scope == nil || tb.Scope.FolderPath != f.Path {
 		t.Fatalf("gear did not open the folder's settings: %+v", tb)
 	}
-	// Opening the settings selects the row, so it is lit rather than resting.
 	if !a.folderSelected(a.collections[0], f) {
 		t.Error("opening the folder settings did not select the folder")
 	}
 }
 
-// At rest the buttons are dimmed but present: the row keeps its two actions in
-// the layout rather than reserving space for something invisible.
-func TestFolderRowActionsAreDimmedNotHidden(t *testing.T) {
-	_, f, tt, _ := folderRowContext(t)
-
-	for _, name := range []string{"分组菜单 " + f.Name, "分组面板 " + f.Name} {
-		r, ok := tt.Find(name)
-		if !ok {
-			t.Fatalf("%q has no layout box at rest", name)
-		}
-		if r.W <= 0 || r.H <= 0 {
-			t.Errorf("%q is laid out with no size (%+v)", name, r)
-		}
-	}
-	// 0.45 is a fade, not a hide; anything at or below ~0 would light nothing.
-	if appTreeRowActionResting <= 0 || appTreeRowActionResting >= 1 {
-		t.Errorf("appTreeRowActionResting = %v, want 0 < v < 1", appTreeRowActionResting)
-	}
-}
-
-// Collection and request rows already kept their actions across the same
-// transition; this pins that all three row kinds behave alike now.
-func TestAllRowActionsSurviveHoverLoss(t *testing.T) {
+// Root, folder and request rows all follow the same rule: hidden at rest, shown
+// on hover, and the menu they open outlives the pointer leaving the row. That
+// last part is why the menu is drawn in the window instead of by the system:
+// a deleted button node would take its menu with it.
+func TestAllRowKindsShowActionsOnHover(t *testing.T) {
 	a := testApp()
 	col := a.collections[0]
+	f := col.Folders[0]
+	r := f.Requests[0]
 	a.setBranchOpen(collectionKey(col), true)
+	a.setBranchOpen(folderKey(col, f), true)
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 
-	labels := []string{"集合菜单 " + col.Name, "集合面板 " + col.Name}
-	if len(col.Folders) > 0 {
-		f := col.Folders[0]
-		a.setBranchOpen(folderKey(col, f), true)
-		tt.Frame()
-		labels = append(labels, "分组菜单 "+f.Name, "分组面板 "+f.Name)
+	cases := []struct{ row, menu string }{
+		{"集合行 " + col.Name, "集合菜单 " + col.Name},
+		{"分组行 " + f.Name, "分组菜单 " + f.Name},
+		{"请求行 " + r.Name, "请求菜单 " + r.Name},
 	}
-	if len(col.Requests) > 0 {
-		r := col.Requests[0]
-		a.openRequest(r) // selecting shows its ··· even without hover
-		tt.Frame()
-		labels = append(labels, "请求菜单 "+r.Name)
-	}
-
-	for _, name := range labels {
-		if _, ok := tt.Find(name); !ok {
-			t.Errorf("%q is missing from the layout", name)
+	for _, c := range cases {
+		if _, ok := tt.Find(c.menu); !ok {
+			t.Errorf("%q is missing from the layout", c.menu)
 		}
+		if err := tt.Click(c.menu); err == nil {
+			t.Errorf("%q took a click at rest", c.menu)
+		}
+		hoverRow(t, tt, c.row)
+		if err := tt.Click(c.menu); err != nil {
+			t.Errorf("%q is unreachable while hovered: %v", c.menu, err)
+			continue
+		}
+		tt.Move(760, 480)
+		tt.Frame()
+		if len(tt.Menu()) == 0 {
+			t.Errorf("%q closed when the pointer left the row", c.menu)
+		}
+		tt.CloseMenu()
+		tt.Frame()
 	}
 }

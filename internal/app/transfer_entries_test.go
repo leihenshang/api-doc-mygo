@@ -35,6 +35,7 @@ func TestTransferEntriesOpenDialog(t *testing.T) {
 	a.transferOpen = false
 	tt.Frame()
 
+	hoverRow(t, tt, "集合行 示例集合")
 	if err := tt.Click("集合菜单 示例集合"); err != nil {
 		t.Fatal(err)
 	}

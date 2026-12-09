@@ -28,14 +28,17 @@ const (
 	appSidebarMin       float32 = 160
 	appSidebarMax       float32 = 480
 	appTreeRowHeight    float32 = 30
-	// appTreeRowActionResting is how visible a tree row's "···" and gear stay
-	// when the row is neither hovered nor selected. They are never hidden: the
-	// row's menu is a native popup that takes the pointer, so hover drops as it
-	// opens, and hiding the button on hover made it vanish under its own menu.
-	appTreeRowActionResting float32 = 0.45
-	appControlHeight        float32 = 28
-	appCardRadius           float32 = 10
-	appControlRadius        float32 = 6
+	// appTreeRowActionWidth is the slot every tree row keeps for its "···" and
+	// gear. The buttons are drawn on every row and every frame, but stay
+	// transparent and take no input until the row (or the button) is hovered or
+	// focused, the row is selected, or its menu is open. Two things force that
+	// shape: the "···" node owns the popover menu, so deleting it would close
+	// the menu that just opened; and a row that reserved no space would shuffle
+	// its name sideways the moment the pointer arrived.
+	appTreeRowActionWidth float32 = 20
+	appControlHeight      float32 = 28
+	appCardRadius         float32 = 10
+	appControlRadius      float32 = 6
 
 	// One row of controls must sit on one line, but MyGo has no "control height"
 	// token: TextInput, Select and Button each derive their height differently.

@@ -76,9 +76,20 @@ func docTag(c *ui.Context) {
 
 // rowMoreButton is the compact "···" that opens a row's menu. It has no border
 // or permanent background: it sits in the row and shows a chip while hovered.
-func rowMoreButton(c *ui.Context, label string, menu func(*ui.Menu)) ui.Element {
+//
+// The menu is the window's own popover (PopoverMenuButton), not the system's,
+// for one reason: the popover writes whether it is showing back into open. The
+// row needs that bit to keep the button visible and the row lit while the menu
+// is up, since the pointer leaves the row on its way into the menu. A system
+// menu reports nothing, which is what forced the old "always drawn, never
+// hidden" compromise.
+//
+// open is read at build time and written back by the button; callers own where
+// it lives (app.treeMenuOpen) because the row's background needs the same bit.
+func rowMoreButton(c *ui.Context, label string, open *bool, menu func(*ui.Menu)) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(label).Width(20).Height(20).Padding(1).Radius(t.Radius).Shrink(0)
+	b := ui.ButtonBase(c).Label(label).Width(appTreeRowActionWidth).Height(appTreeRowActionWidth).
+		Padding(1).Radius(t.Radius).Shrink(0)
 	switch {
 	case b.Pressed():
 		b.Background(t.SurfacePressed)
@@ -88,10 +99,12 @@ func rowMoreButton(c *ui.Context, label string, menu func(*ui.Menu)) ui.Element 
 	b.Children(func() {
 		ui.Icon(c, iconMore).FontSize(11).TextColor(t.TextMuted)
 	})
-	// Use the system menu for tree rows: their menu button lives inside the
-	// scrollable tree, and an in-window popover could close as the pointer
-	// leaves the row on its way into the menu.
-	return b.Menu(menu)
+	// End-aligned so the panel opens under the button's right edge: the tree
+	// sits at the window's left, so a start-aligned menu would reach past the
+	// sidebar into the request pane.
+	return b.PopoverMenuButton(menu, ui.PopoverMenuButtonOptions{
+		At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd, Open: open,
+	})
 }
 
 // rowGearButton is the local test harness's settings icon, drawn right of the
@@ -99,7 +112,8 @@ func rowMoreButton(c *ui.Context, label string, menu func(*ui.Menu)) ui.Element 
 // it is deliberately not part of any menu.
 func rowGearButton(c *ui.Context, label string, run func()) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(label).Width(20).Height(20).Padding(1).Radius(t.Radius).Shrink(0).
+	b := ui.ButtonBase(c).Label(label).Width(appTreeRowActionWidth).Height(appTreeRowActionWidth).
+		Padding(1).Radius(t.Radius).Shrink(0).
 		Tooltip(label)
 	switch {
 	case b.Pressed():

@@ -92,6 +92,8 @@ func TestCollectionOverviewSettingsCard(t *testing.T) {
 func TestCollectionMenuHasOverviewAndSettings(t *testing.T) {
 	a := testApp()
 	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	hoverRow(t, tt, "集合行 示例集合")
 	if err := tt.Click("集合菜单 示例集合"); err != nil {
 		t.Fatalf("click collection menu: %v", err)
 	}

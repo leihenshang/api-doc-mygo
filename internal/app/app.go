@@ -225,12 +225,16 @@ type app struct {
 	splitVertical bool            // request above response instead of side by side
 	tray          *mygo.Tray      // native notification-area icon, toggled from the toolbar
 	treeOpen      map[string]bool // tree branches the user collapsed (absent = open)
-	dragHoverKey  string
-	dragHoverAt   time.Time
-	prefs         settings.Settings // settings.json, loaded by main or defaults in tests
-	client        *http.Client      // shared cookie jar, proxy and mTLS settings
-	cookies       *cookieJar
-	cookieOpen    bool
+	// treeMenuOpen is which rows have their "···" popover menu showing, keyed
+	// by collection/folder/request/document. The menu belongs to the button
+	// node, so the row must stay lit and keep its buttons while it is up.
+	treeMenuOpen map[string]bool
+	dragHoverKey string
+	dragHoverAt  time.Time
+	prefs        settings.Settings // settings.json, loaded by main or defaults in tests
+	client       *http.Client      // shared cookie jar, proxy and mTLS settings
+	cookies      *cookieJar
+	cookieOpen   bool
 	// 历史响应对比：两条记录与算好的行级差异。差异在打开时算一次，
 	// 不在每帧重算 —— 大响应体上的 LCS 不适合放进渲染循环。
 	// 搜索范围：0 正文、1 响应头、2 全部。搜索文本随之拼接，正文高亮只在
@@ -271,6 +275,7 @@ func newApp(collections []*collection) *app {
 		paneVertical:   50,
 		zoom:           1.1, // a little larger than 100% on a default 1120px window
 		treeOpen:       map[string]bool{},
+		treeMenuOpen:   map[string]bool{},
 		rootUI:         map[string]rootUIState{},
 		selectedIDs:    map[string]bool{},
 		prefs:          settings.Default(),
