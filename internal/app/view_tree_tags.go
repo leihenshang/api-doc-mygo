@@ -93,3 +93,25 @@ func rowMoreButton(c *ui.Context, label string, menu func(*ui.Menu)) ui.Element 
 	// leaves the row on its way into the menu.
 	return b.Menu(menu)
 }
+
+// rowGearButton is the local test harness's settings icon, drawn right of the
+// "···" on collection and folder rows. Clicking it opens the right-hand drawer;
+// it is deliberately not part of any menu.
+func rowGearButton(c *ui.Context, label string, run func()) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label(label).Width(20).Height(20).Padding(1).Radius(t.Radius).Shrink(0).
+		Tooltip(label)
+	switch {
+	case b.Pressed():
+		b.Background(t.SurfacePressed)
+	case b.Hovered():
+		b.Background(t.SurfaceHover)
+	}
+	b.Children(func() {
+		ui.Icon(c, iconGear).FontSize(11).TextColor(t.TextMuted)
+	})
+	if b.Clicked() && run != nil {
+		run()
+	}
+	return b
+}

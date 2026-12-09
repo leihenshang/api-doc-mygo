@@ -287,9 +287,21 @@ func (a *app) activateTab(i int) {
 		a.selected = tb.Req.ID
 	case tb.Doc != nil && tb.Doc.ID != "":
 		a.selected = tb.Doc.ID
+	case tb.Scope != nil:
+		// A scope tab selects the row it belongs to: a folder's settings light
+		// that folder, a collection's settings light the collection itself
+		// (the same synthetic token its overview uses, so the two entries do not
+		// light two things).
+		switch {
+		case tb.Scope.FolderPath != "":
+			a.selected = folderSelection(tb.Scope.Collection, tb.Scope.FolderPath)
+		case tb.Scope.Collection != "":
+			a.selected = overviewKeySelection(tb.Scope.Collection)
+		default:
+			a.selected = ""
+		}
 	default:
-		// A scope-settings tab (or a scratch request with no ID) has no row in
-		// the tree, so nothing is highlighted there.
+		// A scratch request with no ID has no row in the tree.
 		a.selected = ""
 	}
 }
@@ -298,7 +310,13 @@ func (a *app) activateTab(i int) {
 // overview tab is active. It is not a request or document ID, which is exactly
 // what collectionSelected looks for: only the root's own overview lights it.
 func overviewSelection(col *collection) string {
-	return "overview:" + collectionKey(col)
+	return overviewKeySelection(collectionKey(col))
+}
+
+// overviewKeySelection is overviewSelection for a collection already reduced to
+// its key (scope tabs keep the key, not the pointer).
+func overviewKeySelection(key string) string {
+	return "overview:" + key
 }
 
 func (a *app) newScratch() { a.newScratchKind("http") }
