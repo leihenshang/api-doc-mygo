@@ -16,11 +16,11 @@ func (a *app) saveActive() {
 	if t == nil {
 		return
 	}
-	if !t.isDoc() && t.Req != nil && t.Req.ID == "" {
-		// A scratch tab has no disk path yet; Ctrl/Cmd+S asks for the name
-		// instead of failing with a message that points at a menu item.
-		a.saveAsName = t.Req.Name
-		a.saveAsOpen = true
+	if a.needsSaveAs(t) {
+		// 没有落盘路径的请求（临时请求，或示例集合里的请求）Ctrl/Cmd+S
+		// 直接开「另存为」：先前的实现只对 ID=="" 开窗，示例集合的请求
+		// ID 非空却没有目录，于是只弹一句「只能另存为」而没有窗口。
+		a.openSaveAs(t)
 		a.setStatus(T("临时请求请先另存为"), false)
 		return
 	}
@@ -31,6 +31,20 @@ func (a *app) saveActive() {
 	}
 	a.lastSaved = time.Now()
 	a.setStatus(msg, false)
+}
+
+// needsSaveAs reports whether t has nowhere to be saved: a scratch request
+// (no ID yet), or a request whose collection is not on disk — the built-in
+// demo collection has a name but no directory.
+func (a *app) needsSaveAs(t *tab) bool {
+	if t == nil || t.isDoc() || t.Req == nil {
+		return false
+	}
+	if t.Req.ID == "" {
+		return true
+	}
+	c := a.currentCollection()
+	return c == nil || c.Dir == ""
 }
 
 // saveTab writes one tab to disk and clears its dirty marker. The caller
@@ -96,7 +110,9 @@ func (a *app) saveAll() {
 		if t == nil || !t.Dirty {
 			continue
 		}
-		if !t.isDoc() && (t.Req == nil || t.Req.ID == "") {
+		if a.needsSaveAs(t) {
+			// 临时请求和示例集合里的请求都没有落盘位置：跳过，别用一句
+			// 「只能另存为」把整批的保存结果盖掉。
 			skipped++
 			continue
 		}
@@ -143,46 +159,175 @@ func (a *app) newDocAt(folder, name string) {
 	a.openDoc(d)
 }
 
+// openSaveAs fills the Save As dialog for t. The target is the current
+// collection when it is on disk, else the first disk collection: a scratch
+// request usually belongs wherever the user is working, but the built-in demo
+// collection cannot take files, so pointing there would only produce an error.
+func (a *app) openSaveAs(t *tab) {
+	if t == nil || t.Req == nil {
+		return
+	}
+	a.saveAsName = t.Req.Name
+	a.saveAsErr = ""
+	a.saveAsCol = ""
+	if c := a.currentCollection(); c != nil && c.Dir != "" {
+		a.saveAsCol = c.Dir
+	}
+	if a.saveAsCol == "" {
+		if cols := a.diskCollections(); len(cols) > 0 {
+			a.saveAsCol = cols[0].Dir
+		}
+	}
+	a.saveAsFolder = ""
+	if c := a.collectionByDir(a.saveAsCol); c != nil && c.Dir != "" {
+		a.saveAsFolder = existingFolder(c, t.Req.Folder)
+	}
+	a.saveAsOpen = true
+}
+
+// diskCollections lists the collections with a directory to write to.
+func (a *app) diskCollections() []*collection {
+	out := make([]*collection, 0, len(a.collections))
+	for _, c := range a.collections {
+		if c != nil && c.Dir != "" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// existingFolder returns folder when the collection has it, else "" (root):
+// the folder a request came from may not exist in the collection picked now.
+func existingFolder(c *collection, folder string) string {
+	folder = strings.Trim(strings.TrimSpace(folder), "/")
+	if folder == "" || c == nil {
+		return ""
+	}
+	for _, path := range requestFolderPaths(c) {
+		if path == folder {
+			return folder
+		}
+	}
+	return ""
+}
+
+// requestFolderPaths lists every folder of c as a path from the root, in tree
+// order; the root itself ("") is not included.
+func requestFolderPaths(c *collection) []string {
+	var out []string
+	var walk func(*folder)
+	walk = func(f *folder) {
+		if f == nil {
+			return
+		}
+		out = append(out, f.Path)
+		for _, child := range f.Children {
+			walk(child)
+		}
+	}
+	if c != nil {
+		for _, f := range c.Folders {
+			walk(f)
+		}
+	}
+	return out
+}
+
+// saveAs writes the active request under the name, collection and folder the
+// dialog holds, then switches to that collection so the file is visible in the
+// tree: saving into a collection the user is not looking at used to look like
+// nothing happened.
 func (a *app) saveAs(name string) {
 	t := a.activeRequestTab()
-	c := a.currentCollection()
-	if t == nil || c == nil || c.Dir == "" {
-		a.setStatus(T("请先打开一个磁盘集合里的请求再另存为"), true)
+	if t == nil || t.Req == nil {
+		a.saveAsErr = T("当前标签没有可保存的请求")
+		a.setStatus(a.saveAsErr, true)
+		return
+	}
+	c := a.collectionByDir(a.saveAsCol)
+	if c != nil && c.Dir == "" {
+		c = nil // 示例集合没有目录，写不进去
+	}
+	if c == nil {
+		if cur := a.currentCollection(); cur != nil && cur.Dir != "" {
+			c = cur
+		}
+	}
+	if c == nil {
+		a.saveAsErr = T("没有可写入的磁盘集合，请先打开一个集合目录")
+		a.setStatus(a.saveAsErr, true)
 		return
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
-		a.setStatus(T("名称不能为空"), true)
+		a.saveAsErr = T("名称不能为空")
 		return
 	}
-	folder := strings.TrimSpace(strings.Split(t.Req.Folder, "/")[0])
+	folder := strings.Trim(strings.TrimSpace(a.saveAsFolder), "/")
 	dir := c.Dir
 	if folder != "" {
 		dir = filepath.Join(dir, filepath.FromSlash(folder))
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		a.setStatus(err.Error(), true)
+		a.saveAsErr = err.Error()
+		a.setStatus(a.saveAsErr, true)
 		return
 	}
 	r := t.Req.Clone()
 	r.Name = name
-	r.ID = filepath.ToSlash(filepath.Join(filepath.Base(dir), name+".yml"))
-	if folder == "" {
-		r.ID = name + ".yml"
+	r.Folder = folder
+	r.ID = name + ".yml"
+	if folder != "" {
+		r.ID = filepath.ToSlash(filepath.Join(folder, name+".yml"))
 	}
-	path := filepath.Join(dir, name+".yml")
-	if _, err := os.Stat(path); err == nil {
+	if _, err := os.Stat(filepath.Join(dir, name+".yml")); err == nil {
 		r.ID = nextAvailableID(dir, name, folder)
 	}
-	t.Req = r
 	if err := saveRequest(c, r); err != nil {
-		a.setStatus(err.Error(), true)
+		a.saveAsErr = err.Error()
+		a.setStatus(a.saveAsErr, true)
 		return
 	}
+	t.Req = r
 	t.Dirty = false
 	a.lastSaved = time.Now()
 	a.saveAsOpen = false
+	a.saveAsErr = ""
+	// Reload the target and switch to it: the tree must show the new file, and
+	// a save into another collection must not look like a silent no-op. The tab
+	// travels with the file — tabs are per collection, so leaving it behind
+	// would close it and the next Ctrl/Cmd+S would ask again.
+	idx := -1
+	for i, col := range a.collections {
+		if col == c {
+			idx = i
+			break
+		}
+	}
+	a.reloadCollectionQuiet(c)
+	if idx >= 0 && idx != a.activeCol {
+		a.detachTab(t)
+		a.setActiveCollection(idx)
+		a.tabs = append(a.tabs, t)
+		a.active = len(a.tabs) - 1
+		a.overview = false
+		a.tabScrollSeq = t.Seq
+	}
 	a.setStatus(T("已另存为 ")+r.Name, false)
+}
+
+// detachTab removes t from the tab strip, keeping the active index valid.
+func (a *app) detachTab(t *tab) {
+	out := a.tabs[:0]
+	for _, x := range a.tabs {
+		if x != t {
+			out = append(out, x)
+		}
+	}
+	a.tabs = out
+	if a.active >= len(a.tabs) {
+		a.active = len(a.tabs) - 1
+	}
 }
 
 func nextAvailableID(dir, name, folder string) string {
