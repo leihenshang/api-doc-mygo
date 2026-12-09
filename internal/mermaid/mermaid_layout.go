@@ -313,7 +313,11 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 		cx := flowPad + (totalW-w)/2
 		for _, n := range layer {
 			nw := sizes[n.ID].X
-			rects[n.ID] = ui.Rect{X: cx + (w-nw)/2, Y: y + (layerH[r]-sizes[n.ID].Y)/2, W: nw, H: sizes[n.ID].Y}
+			// Each node sits at cx, which already stepped by the previous
+			// nodes' widths plus the gap: a per-node (w-nw)/2 offset would
+			// shift wide boxes over their narrow neighbours, which is the
+			// overlap a forked layer used to show.
+			rects[n.ID] = ui.Rect{X: cx, Y: y + (layerH[r]-sizes[n.ID].Y)/2, W: nw, H: sizes[n.ID].Y}
 			cx += nw + flowGapX
 		}
 	}
