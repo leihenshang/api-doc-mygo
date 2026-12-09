@@ -72,7 +72,7 @@ type Settings struct {
 	// App-only preferences. The 36 fields above are the desktop contract;
 	// these are additions of this client and are ignored by older builds.
 	MaxResponseMiB int    `json:"maxResponseMiB"` // response read cap, 1..200
-	MdEditorMode   string `json:"mdEditorMode"`   // rich | source | preview
+	MdEditorMode   string `json:"mdEditorMode"`   // source | preview | split (旧值 rich 视为 preview)
 	// NoSyncScroll leaves the split view's two panes scrolling on their own.
 	// It is stored without the default so that a file written before this
 	// preference existed still scrolls them together.
@@ -112,7 +112,7 @@ func Default() Settings {
 		MockAddr:         channel.DefaultMockAddr(),
 		MCPAddr:          channel.DefaultMCPAddr(),
 		MaxResponseMiB:   10,
-		MdEditorMode:     "rich",
+		MdEditorMode:     "preview",
 		// Local servers start off until the user turns them on; a fresh
 		// install must not listen on 2027/3010 behind the user's back.
 		MockEnabled: false,
