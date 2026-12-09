@@ -69,16 +69,19 @@
 | 资料 | 位置 |
 |---|---|
 | MyGo 仓库 | https://github.com/egoist/mygo |
-| MyGo 本地源码（权威） | `../mygo`（相对本仓库的兄弟目录） |
-| **MyGo 示例目录** | `../mygo/examples` |
-| 英文文档 | `../mygo/docs/`：`architecture.md` 必读；`ui/` 下 89 个 md（README + 各组件文档）；`ui/testing.md` 讲 `ui.Tester` |
-| 中文文档 | `../mygo/docs-zh/`（不含 `architecture.md`，其余基本对应） |
-| 组件源码 | `../mygo/ui/`；`go doc github.com/egoist/mygo/ui` 是权威清单，里面没有的符号就是不存在 |
+| 本地源码（可选） | `../mygo`（兄弟目录，**若存在**则用它查源码与示例，最权威；不存在就只靠下面的远程渠道） |
+| 英文文档 | 仓库内 `docs/`：`architecture.md` 必读；`ui/` 下 89 个 md（README + 各组件文档）；`ui/testing.md` 讲 `ui.Tester`。本地没有时看 GitHub 同路径 |
+| 中文文档 | 仓库内 `docs-zh/`（不含 `architecture.md`，其余基本对应）。本地没有时看 GitHub 同路径 |
+| 组件源码 | 本地 `../mygo/ui/`（若存在）；`go doc github.com/egoist/mygo/ui` 是权威清单，里面没有的符号就是不存在 |
 | 技能 | 本仓库 `.agents/skills/mygo-maintenance/SKILL.md`、`.agents/skills/mygo-native-modules/SKILL.md` |
 
-示例目录里与本项目最贴近的几个（路径均在上面的 `../mygo/examples/` 下）：
+**获取上游资料的优先级**：`../mygo` 存在 → 用本地源码；不存在 → 读本仓库 `.agents/skills/`
+里的两份 SKILL（涵盖 UI 生命周期、测试、迁移等要点）→ 再到 GitHub 仓库页看对应路径。
 
-- `gallery`：原生 UI 组件巡览（`cd ../mygo && go run ./examples/gallery`）
+示例（本地 `../mygo` 存在时在 `../mygo/examples/` 下；不存在则到 GitHub 仓库的
+`examples/` 目录看，其中与本项目最贴近的）：
+
+- `gallery`：原生 UI 组件巡览
 - `code-editor`：代码编辑器与 diff（本项目的 URL 高亮、MD 源码模式都用 `ui/editor`）
 - `documents`：文档类应用骨架；`notes`、`markdown-chat`、`text-buffer`
 - `tabs`、`context-menu`、`drag-drop`、`clipboard`、`frameless`、`menubar-native`、`todo`
@@ -119,7 +122,7 @@
 
   移动或改名文档时，同步 `doc/README.md` 索引、根 `README.md` 与本文的链接，以及
   `internal/app/docgate_test.go` 里硬编码的路径，否则测试会失败。
-- `../mygo/docs`、`../mygo/docs-zh` 是上游仓库内容，只读参考，不要复制进本仓库。
+- 上游 mygo 的仓库内容（`../mygo` 若存在）只读参考，不要复制进本仓库。
 - `.mygo/dev/` 是 `go tool mygo dev` 的构建产物（已 gitignore），不要提交。
 
 ## 常用命令
@@ -413,7 +416,7 @@ bash scripts/build-windows.sh --arch arm64
 | `api-doc-go-viva` | Viva 原生 GPU 绘制验证版，树键/滚动/弹窗规范可互相参考 |
 | `api-doc-go-share` | 共享集合文件类型；本项目通过 `internal/explorer` 使用 v0.15.3 |
 | `goja` | 请求脚本与 JS 断言运行时，见 `internal/scripts` |
-| `mygo` | 上游框架，v0.11.1（见 `go.mod`），源码、示例与文档在 `../mygo` |
+| `mygo` | 上游框架，v0.11.1（见 `go.mod`）；本地源码/示例/文档在 `../mygo`（若存在），否则查 GitHub 与 `.agents/skills/` |
 
 ## 提交前检查清单
 

@@ -6,6 +6,17 @@
 
 > 一句话：**没有浏览器内核的 Postman 替代品** —— 启动快、内存小、集合就是磁盘上的 YAML。
 
+## 平台支持
+
+| 平台 | 状态 |
+|---|---|
+| Linux | ✅ 实测可用（deb / rpm / tar.gz 打包，见[使用手册](doc/api-doc-mygo使用手册/运行与构建.md)） |
+| Windows | ✅ 实测可用（amd64 / arm64 + NSIS 安装包，可交叉编译） |
+| macOS | ❌ 无对应开发环境，**不提供可用性保证** |
+
+> 当前项目是**桌面版本**，以上为真实实测结论；macOS 如需支持，需在 macOS 环境
+> 完成构建与真机验证后才可提升状态。
+
 ## 亮点
 
 - **纯原生绘制**：Go + MyGo，无 Electron / 无 WebView，单个二进制，冷启动快。
@@ -94,8 +105,9 @@ go tool mygo vet .             # 检查存进结构体的 build 值、goroutine 
 ## 相关资源
 
 - MyGo 仓库：<https://github.com/egoist/mygo>
-- MyGo 示例：`../mygo/examples`（推荐 `gallery`、`code-editor`、`documents`、`notes`）
-- MyGo 文档：`../mygo/docs/`、中文 `../mygo/docs-zh/`
+- MyGo 示例与文档：若本地存在兄弟目录 `../mygo`，直接看 `../mygo/examples` 与
+  `../mygo/docs`（推荐示例 `gallery`、`code-editor`、`documents`、`notes`）；
+  不存在则到 GitHub 仓库页的 `examples/` 与 `docs/` 目录查看
 - 项目内技能：`.agents/skills/mygo-maintenance/SKILL.md`
 - 姊妹项目：[api-doc-go](https://github.com/leihenshang/api-doc-go)、
   [api-doc-go-client](https://github.com/leihenshang/api-doc-go-client)
