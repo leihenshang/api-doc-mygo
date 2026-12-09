@@ -161,7 +161,7 @@ func collectReqSpecDiffs(t *testing.T, tt *ui.Tester) []string {
 		add("[分段] 分段数 %d，应为 %d（缺少「设置」——原弹窗已改为内联分段）；实际=%v", len(tabs), len(reqWantTabs), tabs)
 	}
 
-	// ①b 标题区：名称与概要同行（名称左 1/3、概要右 2/3）；路径（.yml）不再展示
+	// ①b 标题区：名称与概要同行、紧凑排布（间距约为名称宽度的 10%）；路径（.yml）不再展示
 	var nameBox, sumBox ui.Rect
 	var nameOk, sumOk bool
 	for _, ai := range tt.AccessAll() {
@@ -187,11 +187,10 @@ func collectReqSpecDiffs(t *testing.T, tt *ui.Tester) []string {
 		if sumBox.X <= nameBox.X {
 			add("[标题区] 概述不在名称右侧（名称 X=%.1f，概述 X=%.1f）", nameBox.X, sumBox.X)
 		}
-		// 名称占左侧约 1/3，概述占右侧约 2/3（留出间距与边距的容差）。
-		nameW := nameBox.W
-		sumW := sumBox.W
-		if ratio := sumW / nameW; ratio < 1.5 {
-			add("[标题区] 概述宽度 %.1f 约为名称 %.1f 的 %.2f 倍，应约为 2 倍（左 1/3 + 右 2/3）", sumW, nameW, ratio)
+		// 概述紧跟标题：间距应约为名称宽度的 10%（6~24 DIP 之间）。
+		gap := sumBox.X - (nameBox.X + nameBox.W)
+		if gap < 4 || gap > 26 {
+			add("[标题区] 名称与概述间距 %.1f，应约为名称宽度的 10%%（6~24）—— 两者应紧凑排布", gap)
 		}
 	}
 	for _, ai := range tt.AccessAll() {
