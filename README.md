@@ -83,6 +83,9 @@ go test ./...                  # 行为 + ui.NewTester + 磁盘 round-trip + 截
 go tool mygo vet .             # 检查存进结构体的 build 值、goroutine 捕获
 ```
 
+`check.sh` 按改动内容分组跑（改文档只跑静态检查，改代码才跑 test/race），
+规则、耗时与失败读法见 [门禁与检查](doc/api-doc-mygo操作手册/门禁与检查.md)。
+
 测试分三层：`send`/`resolve`/`loadCollection` 的行为测试、`ui.NewTester` 驱动的无头界面测试、
 `t.TempDir()` 写盘后重载的 round-trip 测试。发送类测试用 `httptest` 或随机端口，不占 2027。
 
