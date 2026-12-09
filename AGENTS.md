@@ -157,6 +157,22 @@ bash scripts/build-windows.sh --arch arm64
 `go.work` 不入库：若父目录存在 `go.work` 且未 `use` 本模块，`go` 会报
 `not one of the workspace modules`，此时用 `GOWORK=off` 或临时 `go work use .` 即可。
 
+### 门禁怎么选（细节见 `doc/api-doc-mygo操作手册/门禁与检查.md`）
+
+`check.sh` 按**改动内容**决定跑哪些检查，不用声明改动类型：
+
+| 改了什么 | 跑什么 | 实测 |
+|---|---|---|
+| 文档 / README / 规范 | 只跑 static 组 | ~4s |
+| Go 代码 / 修 bug / 重构 | static + go 组（test 与 race 并行） | ~46s |
+| `testdata/golden/*.png` | go 组会重跑并比对基线 | ~46s |
+| 什么都没改 | 两组都跳过 | ~0.3s |
+
+- 戳在 `.mygo/gate/`（gitignore），只在整组通过后写入；失败会清戳。
+- 发布前、CI、刚 clone：`FORCE=1 bash scripts/check.sh`（全冷 ≈48s）。
+- `SKIP_RACE=1` 只用于立刻会再跑全量的场景；它不写 go 戳，下次仍会补跑。
+- **不要**只跑自己改的包就宣布完成；也不要为了快而跳过 static。
+
 ## 文件地图
 
 按域分组；完整的命名、拆分阈值与依赖方向见 [`doc/api-doc-mygo设计文档/代码结构规范.md`](doc/api-doc-mygo设计文档/代码结构规范.md)。
