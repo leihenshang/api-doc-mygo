@@ -110,7 +110,7 @@ echo "==> file size"
 # 900 lines is a convention, not a compiler rule. Every non-test source is
 # checked, not a hand-kept list of package directories: a new package used to
 # escape the cap entirely until someone remembered to add it here.
-over="$(awk 'FNR>900{print FILENAME}' "${srcfiles[@]}")"
+over="$(awk 'FNR>900{print FILENAME}' "${srcfiles[@]}" | sort -u)"
 if [ -n "$over" ]; then
   echo "over the 900-line cap, split by responsibility:"
   echo "$over"
