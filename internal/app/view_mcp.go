@@ -654,8 +654,10 @@ func (a *app) mcpConfirmDialog(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
-	appModal(c, &a.mcpConfirmOpen, func() {
-		ui.Text(c, T("MCP 写操作确认")).Bold().FontSize(16)
+	appModalAtClose(c, &a.mcpConfirmOpen, appDialogWide, T("MCP 写操作确认"), func() {
+		// X is a rejection: the waiting tool call must not hang on a closed dialog.
+		a.answerMCPConfirm(false)
+	}, func() {
 		ui.Text(c, T("工具：")+a.mcpConfirmTool).FontSize(12)
 		ui.Text(c, a.mcpConfirmArgs).FontSize(10.5).Font("monospace").Selectable()
 		left := int(time.Until(a.mcpConfirmDeadline).Seconds())
