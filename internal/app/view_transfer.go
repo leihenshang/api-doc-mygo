@@ -145,6 +145,14 @@ func (a *app) transferDialog(c *ui.Context) {
 		col.Children(func() {
 			ui.Text(c, T("导入 / 导出")).Bold().FontSize(16)
 			ui.Segmented(c, &mode, T("导入"), T("导出")).Label(T("导入导出模式"))
+			// Segmented mutates mode during this build; write it back so the
+			// next frame opens the chosen tab. The height above was chosen for
+			// the previous mode and settles on the next frame.
+			if mode == 0 {
+				a.transferMode = transferImport
+			} else {
+				a.transferMode = transferExport
+			}
 			// The content area takes the remaining height, so the tree grows
 			// with the dialog and the footer stays pinned to the bottom.
 			ui.Column(c).Grow(1).Gap(10).Children(func() {
