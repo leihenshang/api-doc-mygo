@@ -23,6 +23,54 @@ func (a *app) docEditor(src string) *mdEditor {
 	return ed
 }
 
+// collectionOwning returns the root a tree row belongs to. The sidebar draws
+// every root at once, so a click can land on a request of a collection that is
+// not the active one; opening it must move the root with it, or the tabs land
+// in the wrong collection and the tree highlight stays on the old root.
+func (a *app) collectionOwning(r *Request, d *mdDoc) int {
+	if col := a.currentCollection(); col != nil {
+		if r != nil {
+			for _, own := range allRequests(col) {
+				if own == r {
+					return a.activeCol
+				}
+			}
+		}
+		if d != nil {
+			if findDoc(col, d.Path) == d {
+				return a.activeCol
+			}
+		}
+	}
+	for i, col := range a.collections {
+		if i == a.activeCol {
+			continue
+		}
+		if r != nil {
+			for _, own := range allRequests(col) {
+				if own == r {
+					return i
+				}
+			}
+		}
+		if d != nil {
+			if findDoc(col, d.Path) == d {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// followRoot switches the active root to the one that owns the row about to be
+// opened. It is a no-op when the row already belongs to the active root, and
+// when the root cannot be located (a scratch request, a history reopen).
+func (a *app) followRoot(r *Request, d *mdDoc) {
+	if idx := a.collectionOwning(r, d); idx >= 0 && idx != a.activeCol {
+		a.setActiveCollection(idx)
+	}
+}
+
 func (a *app) openRequest(r *Request) {
 	if r.ReadOnly {
 		if a.share != nil {
@@ -32,6 +80,10 @@ func (a *app) openRequest(r *Request) {
 		}
 		return
 	}
+	// The tree renders every root, so the row clicked may belong to another
+	// collection; the root has to move first, before tabs or drafts are read
+	// from the current one.
+	a.followRoot(r, nil)
 	for i, t := range a.tabs {
 		if t.Req != nil && t.Req.ID != "" && t.Req.ID == r.ID {
 			a.activateTab(i)
@@ -87,6 +139,7 @@ func (a *app) openDoc(d *mdDoc) {
 		}
 		return
 	}
+	a.followRoot(nil, d)
 	for i, t := range a.tabs {
 		if t.isDoc() && t.Doc.ID == d.ID {
 			a.activateTab(i)
