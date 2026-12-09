@@ -13,6 +13,7 @@ import (
 // name, and selecting the overview clears the tab underline.
 func TestTabUnderlineAndDirtyMarkerGeometry(t *testing.T) {
 	a := testApp()
+	a.openOverview()
 	a.openRequest(a.collections[0].Requests[0])
 	tb := a.activeTab()
 	tb.Dirty = true
@@ -71,8 +72,10 @@ func TestTabUnderlineAndDirtyMarkerGeometry(t *testing.T) {
 	if !a.overview {
 		t.Fatal("overview click did not select the overview")
 	}
-	if _, ok := tt.Find("选中标签下划线"); ok {
-		t.Error("tab underline survived when the overview is selected")
+	// The overview is a normal tab now: selecting it draws the same accent
+	// underline on its own tab.
+	if _, ok := tt.Find("选中标签下划线"); !ok {
+		t.Error("selected overview tab has no accent underline")
 	}
 }
 

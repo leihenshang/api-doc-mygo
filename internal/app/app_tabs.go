@@ -172,7 +172,7 @@ func (a *app) closeTab(i int) {
 	switch {
 	case len(a.tabs) == 0:
 		a.active = -1
-		a.overview = true
+		a.overview = false
 		a.tabScrollSeq = 0
 		return
 	case i < a.active:
@@ -182,7 +182,36 @@ func (a *app) closeTab(i int) {
 	}
 	if a.active >= 0 {
 		a.tabScrollSeq = a.tabs[a.active].Seq
+		a.overview = a.tabs[a.active].isOverview()
 	}
+}
+
+// openOverview activates the overview as a normal tab, reusing an existing
+// one. It is the only way back to the aggregate view once a request is open.
+func (a *app) openOverview() {
+	for i, t := range a.tabs {
+		if t.isOverview() {
+			a.active = i
+			a.overview = true
+			a.tabScrollSeq = t.Seq
+			return
+		}
+	}
+	a.seq++
+	a.tabs = append(a.tabs, &tab{Overview: true, Seq: a.seq})
+	a.active = len(a.tabs) - 1
+	a.overview = true
+	a.tabScrollSeq = a.seq
+}
+
+// activateTab selects a tab by index and keeps the overview flag in sync.
+func (a *app) activateTab(i int) {
+	if i < 0 || i >= len(a.tabs) {
+		return
+	}
+	a.active = i
+	a.overview = a.tabs[i].isOverview()
+	a.tabScrollSeq = a.tabs[i].Seq
 }
 
 func (a *app) newScratch() { a.newScratchKind("http") }
@@ -226,40 +255,19 @@ func (a *app) dropTabs(keep func(*tab) bool) {
 		a.active = len(a.tabs) - 1
 	}
 	if a.active >= 0 && a.active < len(a.tabs) {
+		a.overview = a.tabs[a.active].isOverview()
 		a.tabScrollSeq = a.tabs[a.active].Seq
 	}
 }
 
-// tabBar is the request/document strip: a method or MD tag, the dirty dot,
-// the name, a close button, a trailing + for a new request, and a context
-// menu / drag reorder per tab. The active tab is marked with a bottom accent
-// line rather than a card, as in the desktop client.
-// overviewTab is the fixed leftmost tab. It stays visible with no open tabs
-// and is the only way back to the aggregate view after opening a request.
-func (a *app) overviewTab(c *ui.Context) {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Label(T("标签：概览")).Height(appTabHeight).Padding(0, 10).Gap(4).Radius(0).Shrink(0)
-	if a.overview {
-		b.BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
-	} else if b.Hovered() {
-		b.Background(t.SurfaceHover)
-	}
-	b.Children(func() {
-		ui.Icon(c, iconLayers).FontSize(12).TextColor(t.TextMuted)
-		ui.Text(c, T("概览")).FontSize(12.5)
-	})
-	if b.Clicked() {
-		a.overview = true
-	}
-}
-
+// tabBar is the request/document/overview strip: a method or MD tag, the
+// dirty dot, the name, a close button, a trailing + for a new request, and a
+// context menu / drag reorder per tab. The active tab is marked with a bottom
+// accent line rather than a card. The overview is a normal closeable tab.
 func (a *app) tabBar(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).Height(appTabFrame).Padding(0, 8).Gap(2).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Background(t.Surface).Children(func() {
-		a.overviewTab(c)
-		// 「上一个标签」的「<」放在概览之后、滚动条之前：它切换的是页签，
-		// 靠左更贴近「概览」这个固定入口。
 		if len(a.tabs) > 0 {
 			a.tabStepButton(c, -1)
 		}
@@ -312,7 +320,7 @@ func (a *app) tabBar(c *ui.Context) {
 func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
 	t := c.Theme()
 	title := a.tabDisplayTitle(tb, i)
-	active := i == a.active && !a.overview
+	active := i == a.active
 	wrap := ui.Row(c).Height(appTabFrame).Shrink(0).AlignItems(ui.Center)
 	wrap.Drag(tb.Seq)
 	wrap.ContextMenu(func(m *ui.Menu) { a.tabMenu(m, i) })
@@ -333,8 +341,7 @@ func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
 			}
 		})
 		if body.Clicked() {
-			a.active = i
-			a.overview = false
+			a.activateTab(i)
 		}
 		if active && a.tabScrollSeq == tb.Seq {
 			body.ScrollIntoView()
@@ -357,6 +364,15 @@ func (a *app) tabItem(c *ui.Context, tb *tab, i int) {
 // tabTag is the compact colored HTTP method (or MD) prefix. Unlike the tree,
 // it sizes to its text so several tabs fit on one line.
 func tabTag(c *ui.Context, tb *tab) {
+	if tb.isOverview() {
+		ui.Icon(c, iconLayers).FontSize(12).TextColor(c.Theme().TextMuted).Shrink(0)
+		return
+	}
+	if tb.Scope != nil {
+		ui.Text(c, "设置").FontSize(11.5).FontWeight(500).
+			TextColor(ui.RGB(0x0e, 0x74, 0x90)).Shrink(0)
+		return
+	}
 	if tb.isDoc() {
 		ui.Text(c, "MD").FontSize(11.5).FontWeight(500).
 			TextColor(ui.RGB(0x00, 0x78, 0xd4)).Shrink(0)
@@ -439,9 +455,7 @@ func (a *app) tabStepButton(c *ui.Context, delta int) {
 			next = 0
 		}
 		if next >= 0 && next < len(a.tabs) {
-			a.active = next
-			a.overview = false
-			a.tabScrollSeq = a.tabs[next].Seq
+			a.activateTab(next)
 		}
 	}
 }
@@ -458,10 +472,8 @@ func (a *app) tabListButton(c *ui.Context) {
 	b.PopoverMenuButton(func(m *ui.Menu) {
 		for i, tb := range a.tabs {
 			title := a.tabDisplayTitle(tb, i)
-			if m.Item(title).Checked(i == a.active && !a.overview).Chosen() {
-				a.active = i
-				a.overview = false
-				a.tabScrollSeq = tb.Seq
+			if m.Item(title).Checked(i == a.active).Chosen() {
+				a.activateTab(i)
 			}
 		}
 		m.Separator()
@@ -510,7 +522,7 @@ func (a *app) tabMenu(m *ui.Menu, i int) {
 		return
 	}
 	// A right-click activates the tab it opened on, as editors do.
-	a.active = i
+	a.activateTab(i)
 	// Build (and read) every item before acting: an action may shrink the
 	// slice, and later reads would index past it.
 	closeCurrent := m.Item(T("关闭")).Chosen()
@@ -667,6 +679,7 @@ func (a *app) closeOtherTabs(i int) {
 	keep := a.tabs[i]
 	a.tabs = []*tab{keep}
 	a.active = 0
+	a.overview = keep.isOverview()
 	a.tabScrollSeq = keep.Seq
 }
 
@@ -676,6 +689,7 @@ func (a *app) closeTabsBefore(i int) {
 	}
 	a.tabs = a.tabs[i:]
 	a.active = 0
+	a.overview = a.tabs[0].isOverview()
 	a.tabScrollSeq = a.tabs[0].Seq
 }
 
@@ -687,12 +701,13 @@ func (a *app) closeTabsAfter(i int) {
 	if a.active > i {
 		a.active = i
 	}
+	a.overview = a.tabs[a.active].isOverview()
 	a.tabScrollSeq = a.tabs[a.active].Seq
 }
 
 func (a *app) closeAllTabs() {
 	a.tabs = nil
 	a.active = -1
-	a.overview = true
+	a.overview = false
 	a.tabScrollSeq = 0
 }

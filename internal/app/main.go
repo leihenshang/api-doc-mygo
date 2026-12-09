@@ -136,7 +136,9 @@ func Main() {
 	}
 	hadRoots := len(collections) > 0
 	if len(collections) == 0 {
-		collections = []*collection{demoCollection()}
+		// The demo is materialized under the config dir so its contents can be
+		// edited and saved (falls back to the in-memory demo on any error).
+		collections = []*collection{ensureDemoCollection()}
 	}
 
 	a = newApp(collections)
@@ -211,6 +213,11 @@ func Main() {
 	}
 	if col := a.currentCollection(); col != nil && len(col.Requests) > 0 {
 		a.openRequest(col.Requests[0])
+	}
+	// The overview is a normal closeable tab now: open one at startup so the
+	// aggregate view has a place in the strip even when a request auto-opened.
+	if len(a.tabs) == 0 || !a.tabs[0].isOverview() {
+		a.openOverview()
 	}
 	// Persist the explicit -collection flags too, so the next plain launch
 	// reopens them; only disk collections are written. Never write when the

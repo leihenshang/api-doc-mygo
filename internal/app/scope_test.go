@@ -1,0 +1,98 @@
+package app
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"api-doc-mygo/internal/store"
+)
+
+// Scope settings round-trip through opencollection.yml and folder.yml, and a
+// request inherits the effective scope (collection overridden by folder).
+func TestScopeSettingsRoundTripAndInheritance(t *testing.T) {
+	dir := t.TempDir()
+	manifest := "info:\n  name: 范围测试\nopencollection: 1.0.0\n"
+	if err := os.WriteFile(filepath.Join(dir, "opencollection.yml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A folder with a folder.yml and one request.
+	folderDir := filepath.Join(dir, "分组")
+	if err := os.MkdirAll(folderDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folderDir, "folder.yml"), []byte("info:\n  name: 分组\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	req := "info:\n  name: 请求\n  type: http\nhttp:\n  method: GET\n  url: https://example.com\n"
+	if err := os.WriteFile(filepath.Join(folderDir, "请求.yml"), []byte(req), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	c, err := loadCollection(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Collection scope: one header + one param + a pre script.
+	if err := store.SaveCollectionScope(c.Dir, &ScopeDefaults{
+		Params:    []KV{{Name: "page", Value: "1", Enabled: true}},
+		Headers:   []KV{{Name: "X-Collection", Value: "yes", Enabled: true}},
+		ScriptPre: "// collection",
+	}); err != nil {
+		t.Fatalf("save collection scope: %v", err)
+	}
+
+	// Folder scope overrides the header and adds its own param.
+	folderPath := filepath.Join(dir, "分组")
+	if err := store.SaveFolderScope(folderPath, &ScopeDefaults{
+		Params:  []KV{{Name: "page", Value: "2", Enabled: true}, {Name: "size", Value: "10", Enabled: true}},
+		Headers: []KV{{Name: "X-Folder", Value: "yes", Enabled: true}},
+	}); err != nil {
+		t.Fatalf("save folder scope: %v", err)
+	}
+
+	// Reload and check the effective defaults on the request.
+	c2, err := loadCollection(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *Request
+	for _, f := range c2.Folders {
+		if len(f.Requests) > 0 {
+			got = f.Requests[0]
+		}
+	}
+	if got == nil {
+		t.Fatal("request not loaded")
+	}
+	// Folder headers replace collection headers for this request.
+	if !hasKV(got.DefaultHeaders, "X-Folder", "yes") {
+		t.Errorf("folder header not inherited: %+v", got.DefaultHeaders)
+	}
+	if hasKV(got.DefaultHeaders, "X-Collection", "yes") {
+		t.Errorf("collection header should be replaced by the folder's: %+v", got.DefaultHeaders)
+	}
+	// Params: folder params win.
+	if !hasKV(got.DefaultParams, "size", "10") || !hasKV(got.DefaultParams, "page", "2") {
+		t.Errorf("folder params not inherited: %+v", got.DefaultParams)
+	}
+	// Collection pre-script still applies when the folder set none.
+	if got.DefaultScriptPre != "// collection" {
+		t.Errorf("collection script not inherited: %q", got.DefaultScriptPre)
+	}
+
+	// The blocks survive a rewrite: reading the manifest still finds the scope.
+	if s := store.LoadCollectionScope(dir); s == nil || len(s.Headers) == 0 {
+		t.Errorf("collection scope lost after reload: %+v", s)
+	}
+}
+
+func hasKV(rows []KV, name, value string) bool {
+	for _, r := range rows {
+		if r.Name == name && r.Value == value {
+			return true
+		}
+	}
+	return false
+}

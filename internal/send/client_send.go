@@ -38,7 +38,14 @@ func Send(ctx context.Context, r *Request, env *environment, client *http.Client
 func SendWithStream(ctx context.Context, r *Request, env *environment, client *http.Client, onChunk func([]byte)) *result {
 	res := &result{URL: r.URL, Method: r.Method, At: time.Now()}
 	reqVars := r.Vars
-	if strings.TrimSpace(r.ScriptPre) != "" {
+	preScript := strings.TrimSpace(r.DefaultScriptPre)
+	if extra := strings.TrimSpace(r.ScriptPre); extra != "" {
+		if preScript != "" {
+			preScript += "\n"
+		}
+		preScript += extra
+	}
+	if preScript != "" {
 		seed := map[string]string{}
 		if env != nil {
 			for _, v := range env.Vars {
@@ -52,7 +59,7 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 				seed[v.Name] = v.Value
 			}
 		}
-		updated, err := scripts.Run(r.ScriptPre, seed, nil, 5*time.Second)
+		updated, err := scripts.Run(preScript, seed, nil, 5*time.Second)
 		if err != nil {
 			res.Err = err
 			return res
@@ -72,7 +79,9 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 	// query already in the URL untouched. A row whose name and value are
 	// already in the URL is skipped: the editor keeps the two in sync, so
 	// appending blindly used to send ?page=2&page=2.
-	if ps := ResolveKVs(r.Params, env, reqVars); len(ps) > 0 {
+	// Inherited params merge by name with request params; the request wins.
+	allParams := mergeParams(r.DefaultParams, r.Params)
+	if ps := ResolveKVs(allParams, env, reqVars); len(ps) > 0 {
 		res.Params, res.ParamsTotal, res.ParamsTrunc = CapParams(ps)
 		u, err := url.Parse(rawURL)
 		if err != nil {
@@ -294,12 +303,19 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 	for _, n := range names {
 		res.Headers = append(res.Headers, KV{Name: n, Value: strings.Join(resp.Header[n], ", "), Enabled: true})
 	}
-	if strings.TrimSpace(r.ScriptPost) != "" {
+	postScript := strings.TrimSpace(r.DefaultScriptPost)
+	if extra := strings.TrimSpace(r.ScriptPost); extra != "" {
+		if postScript != "" {
+			postScript += "\n"
+		}
+		postScript += extra
+	}
+	if postScript != "" {
 		headers := map[string]string{}
 		for _, h := range res.Headers {
 			headers[h.Name] = h.Value
 		}
-		if _, err := scripts.Run(r.ScriptPost, map[string]string{}, &scripts.Response{
+		if _, err := scripts.Run(postScript, map[string]string{}, &scripts.Response{
 			Status: res.Status, Body: res.Body, JSON: scripts.DecodeJSON(res.Body), Headers: headers,
 		}, 5*time.Second); err != nil {
 			res.ScriptErr = err.Error()
@@ -476,6 +492,23 @@ func CapParams(ps []KV) ([]KV, int, bool) {
 		out = append(out, p)
 	}
 	return out, total, total > len(out)
+}
+
+// mergeParams layers request params over inherited ones. A request row with
+// the same name replaces the inherited row; disabled request rows still
+// suppress the inherited one, matching how disabled headers stop being sent.
+func mergeParams(inherited, own []KV) []KV {
+	out := make([]KV, 0, len(inherited)+len(own))
+	ownNames := make(map[string]bool, len(own))
+	for _, k := range own {
+		ownNames[k.Name] = true
+	}
+	for _, k := range inherited {
+		if !ownNames[k.Name] {
+			out = append(out, k)
+		}
+	}
+	return append(out, own...)
 }
 
 // hasQueryValue reports whether the query already carries exactly this

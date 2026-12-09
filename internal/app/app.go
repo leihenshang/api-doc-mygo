@@ -34,13 +34,14 @@ type app struct {
 	tabScroll     ui.ScrollState // horizontal offset of the tab strip (wheel-mapped)
 	tabAction     func()         // close/reorder requested while the strip is built
 	seq           int
-	selected      string             // ID of the request selected in the tree
-	selectedIDs   map[string]bool    // multi-select keys: req|id / doc|path
-	envNames      map[string]string  // collection name -> selected env
-	docModes      map[string]int     // document ID -> editor mode
-	numTexts      map[string]*string // 步进器输入框的跨帧文本（key -> 正在输入的字符串）
-	numLast       map[string]float64 // 步进器上次提交的值（只在外部改值时重置文本，不打断输入）
-	docSplits     map[string]float32 // document ID -> split position
+	selected      string                 // ID of the request selected in the tree
+	selectedIDs   map[string]bool        // multi-select keys: req|id / doc|path
+	envNames      map[string]string      // collection name -> selected env
+	docModes      map[string]int         // document ID -> editor mode
+	scopeStates   map[string]*ScopeState // collection/folder path -> scope settings tab state
+	numTexts      map[string]*string     // 步进器输入框的跨帧文本（key -> 正在输入的字符串）
+	numLast       map[string]float64     // 步进器上次提交的值（只在外部改值时重置文本，不打断输入）
+	docSplits     map[string]float32     // document ID -> split position
 	filter        string
 	rootUI        map[string]rootUIState // per-root filter/selected snapshot
 	status        string
@@ -257,6 +258,7 @@ func newApp(collections []*collection) *app {
 		exportSelected: map[string]bool{},
 		docModes:       map[string]int{},
 		docSplits:      map[string]float32{},
+		scopeStates:    map[string]*ScopeState{},
 		urlHighlight:   true,
 		themeSource:    mygo.Theme.Source(),
 		sidebarWidth:   appSidebarWidth,
@@ -454,13 +456,23 @@ func (a *app) workspace(c *ui.Context) {
 		a.sharePane(c)
 		return
 	}
-	if a.overview {
+	tb := a.activeTab()
+	// The overview is a normal tab now; dispatch on the active tab itself so a
+	// stale a.overview flag cannot route a nil-Req tab into requestPane.
+	if tb != nil && tb.isOverview() {
 		a.overviewPane(c)
 		return
 	}
-	tb := a.activeTab()
 	if tb == nil {
+		if a.overview {
+			a.overviewPane(c)
+			return
+		}
 		emptyState(c, T("还没有打开的内容"), T("从左侧集合树点一条请求或文档，或点「新建请求 / 新建文档」。"))
+		return
+	}
+	if tb.Scope != nil {
+		a.scopeSettingsPane(c, tb.Scope)
 		return
 	}
 	// Tabs off screen give up their derived response views: tokens, spans and
