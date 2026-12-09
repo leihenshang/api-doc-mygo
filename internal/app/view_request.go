@@ -53,13 +53,16 @@ func (a *app) requestTitle(c *ui.Context, tab *tab) {
 	if tab.Req == nil {
 		return
 	}
-	ui.Row(c).Gap(8).Padding(0, 2).AlignItems(ui.Center).Children(func() {
-		// Bold: the name is the page's title; at 13 regular next to an 11
-		// summary the two read as sibling fields rather than title/subtitle.
-		// Grow(1) vs Grow(2) puts the name on the left third and the summary on
-		// the remaining two thirds. Both stay editable; a value longer than the
-		// field clips inside it, and the tooltip shows the full text.
-		name := softField(c, &tab.Req.Name, T("请求名称"), T("请求名称"), 13, 1).Bold()
+	rowW := a.requestPaneWidth(c, tab)
+	// 标题字体放大 25%（13→16.25），宽度按实际文本测量（加粗），最宽不超过行宽 1/3；
+	// 概述字号不变、用弱色压暗，占满剩余空间。概述紧跟标题，间距约为标题宽度的 10%。
+	nameW, _ := c.MeasureText(0, ui.Span{Text: tab.Req.Name, Size: 16.25, Weight: 700})
+	nameW = min(nameW+16, max(rowW/3, 24)) // 16 = 输入框左右 padding；至少 24，至多 1/3
+	gap := min(max(nameW*0.10, 6), 24)
+	ui.Row(c).Gap(gap).Padding(0, 2).AlignItems(ui.Center).Children(func() {
+		// 两者都是可编辑输入框，过长时框内裁剪，悬停显示全文。
+		name := softField(c, &tab.Req.Name, T("请求名称"), T("请求名称"), 16.25, 0).Bold().
+			Width(nameW)
 		tip := tab.Req.Name
 		if tab.Req.ID != "" {
 			if tip != "" {
@@ -74,7 +77,7 @@ func (a *app) requestTitle(c *ui.Context, tab *tab) {
 		if name.Changed() {
 			tab.Dirty = true
 		}
-		summary := softField(c, &tab.Req.Summary, T("请求概述"), T("添加概要…"), 11, 2)
+		summary := softField(c, &tab.Req.Summary, T("请求概述"), T("添加概要…"), 11, 1).TextColor(c.Theme().TextMuted)
 		if tab.Req.Summary != "" {
 			summary.Tooltip(tab.Req.Summary)
 		}
