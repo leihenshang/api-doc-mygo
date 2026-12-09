@@ -41,7 +41,7 @@ func appWindowOptions(titlebar string, content mygo.Content) mygo.WindowOptions 
 	}
 	if titlebar == "hidden" {
 		opts.TitleBarStyle = mygo.TitleBarHidden
-		opts.TitleBarHeight = int(appToolbarHeight)
+		opts.TitleBarHeight = appToolbarTitleHeight
 	} else {
 		opts.TitleBarStyle = mygo.TitleBarDefault
 	}
