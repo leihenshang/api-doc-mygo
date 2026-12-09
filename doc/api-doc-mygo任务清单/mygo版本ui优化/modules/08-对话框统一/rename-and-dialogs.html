@@ -92,6 +92,9 @@ main{max-width:1210px;margin:0 auto;padding:28px 24px 64px}
 .x{margin-left:auto;width:28px;height:28px;flex:none;border:0;background:transparent;border-radius:6px;
   color:var(--ink-3);display:grid;place-items:center;transition:background .12s,color .12s}
 .x:hover{background:var(--soft-2);color:var(--ink)}
+/* 按下必须比悬停再明显一档：24–28px 的方块里，纯灰阶差几乎看不见 */
+.x:active{background:rgba(37,99,235,.16);color:var(--brand)}
+html[data-theme="dark"] .x:active{background:rgba(59,130,246,.24);color:#60a5fa}
 .x:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
 .x svg{width:12px;height:12px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round}
 
