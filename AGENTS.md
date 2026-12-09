@@ -131,8 +131,10 @@
 # 若 go 不在 PATH，先把 Go 的 bin 目录加进 PATH
 
 go build ./... && go vet ./... && go test ./...
-bash scripts/check.sh            # 统一门禁：static → build → vet → test（含 e2e/截图）→ race → mygo vet
-SKIP_RACE=1 bash scripts/check.sh  # 本地快跑：跳过 race（约 105s → 36s）
+bash scripts/check.sh            # 统一门禁：static → build → vet → test → golden → race → mygo vet
+SKIP_RACE=1 bash scripts/check.sh  # 本地快跑：跳过 race（热缓存约 38s → 24s）
+bash scripts/race.sh             # 只跑 race：internal/app 分 6 片并行，冷 ≈31s / 热 ≈14s
+RACE_SHARDS=1 bash scripts/race.sh # 不分片，回到单次 go test -race -short ./...
 bash scripts/static.sh           # 只跑 gofmt/遗留标记/结构/文档一致性
 go test -run 'TestE2E|TestGoldenScreens' -count=1 ./internal/app  # 只跑场景与截图门禁
 UPDATE_GOLDEN=1 go test -run TestGoldenScreens -count=1 ./internal/app  # 重建截图基线（需人工复核）

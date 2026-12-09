@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Race pass for the whole module, with the one big package sharded.
+#
+# `go test -race` runs a package's tests one at a time, so internal/app — 520+
+# tests, most of them building a whole app — takes ~36s on its own while eleven
+# cores sit idle. Splitting that package's test names into a few groups and
+# running them concurrently cuts the pass to ~20s. The list comes from the
+# package itself, so a test that is added or renamed is picked up automatically.
+#
+# Each shard is an ordinary `go test -run`, which keeps the test cache working:
+# a repeat run over unchanged code returns in seconds instead of re-executing
+# everything. Nothing here passes -count=1.
+#
+# RACE_SHARDS=1 disables the sharding and runs the plain `go test -race ./...`.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+export GOWORK=off
+
+big=./internal/app
+shards=${RACE_SHARDS:-6}
+if nproc >/dev/null 2>&1; then
+  [ "$shards" -gt "$(nproc)" ] && shards=$(nproc)
+fi
+if [ "$shards" -lt 2 ]; then
+  exec go test -race -short ./...
+fi
+
+# Every other package runs while the big one is being split: they are small
+# (~7s together) and independent, so they cost nothing on top.
+others_log=$(mktemp)
+trap 'rm -f "$others_log"' EXIT
+
+other_list="$(go list ./... | grep -v "^api-doc-mygo/internal/app$")"
+other_pkgs=()
+while IFS= read -r p; do
+  [ -n "$p" ] && other_pkgs+=("$p")
+done <<<"$other_list"
+go test -race -short "${other_pkgs[@]}" >"$others_log" 2>&1 &
+others_pid=$!
+
+tests=()
+while IFS= read -r line; do
+  case "$line" in Test*) tests+=("$line") ;; esac
+done <<<"$(go test -race -short -list '^Test' "$big" 2>/dev/null)"
+count=${#tests[@]}
+if [ "$count" -lt $((shards * 4)) ]; then
+  # Too few tests to be worth the bookkeeping; the plain run is the same thing.
+  wait "$others_pid"
+  exec go test -race -short "$big"
+fi
+
+# Contiguous blocks, not a deal: the order inside a block stays the order the
+# package declares, so a test that depends on an earlier one keeps working and
+# the split cannot reorder anything by accident.
+size=$(( (count + shards - 1) / shards ))
+pids=()
+logs=()
+names=()
+for ((s = 0; s < shards; s++)); do
+  start=$((s * size))
+  end=$((start + size))
+  [ "$end" -gt "$count" ] && end=$count
+  [ "$start" -ge "$count" ] && break
+  re=""
+  for ((i = start; i < end; i++)); do
+    [ -n "$re" ] && re="$re|"
+    re="$re^${tests[$i]}$"
+  done
+  log=$(mktemp)
+  logs+=("$log")
+  names+=("$((start + 1))-$end")
+  ( go test -race -short -run "^($re)$" "$big" >"$log" 2>&1 ) &
+  pids+=($!)
+done
+
+failed=0
+for i in "${!pids[@]}"; do
+  if ! wait "${pids[$i]}"; then
+    failed=1
+    echo "race shard $i (tests ${names[$i]}) failed:"
+    tail -40 "${logs[$i]}"
+  fi
+  rm -f "${logs[$i]}"
+done
+
+if ! wait "$others_pid"; then
+  failed=1
+  echo "race pass for the other packages failed:"
+  tail -40 "$others_log"
+fi
+
+if [ "$failed" -ne 0 ]; then
+  exit 1
+fi
+echo "ok  	api-doc-mygo/internal/app	($count tests in $shards shards)"
