@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>导入 / 导出 · 分段控件宽度对比</title>
+<style>
+:root{
+  --brand:#2563eb; --brand-soft:#eff6ff; --brand-line:#bfdbfe;
+  --ink:#1f2329; --ink-2:#4b5563; --ink-3:#6f7683;
+  --line:#e6e8eb; --line-2:#d8dbe0;
+  --page:#eceef2; --panel:#ffffff; --soft:#f7f8fa; --soft-2:#f2f4f7;
+  --field:#f4f4f5;
+  --r-sm:6px;
+  --shadow:0 18px 42px rgba(18,24,38,.16), 0 2px 6px rgba(18,24,38,.06);
+  --grid-dot:rgba(31,35,41,.08);
+  --sans:"HarmonyOS Sans SC",system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --brand:#3b82f6; --brand-soft:rgba(59,130,246,.16); --brand-line:#1e40af;
+  --ink:#f4f4f5; --ink-2:#b6b8c0; --ink-3:#9a9ca4;
+  --line:#26262c; --line-2:#3f3f46;
+  --page:#0d0d0f; --panel:#18181b; --soft:#202024; --soft-2:#27272a;
+  --field:#232327;
+  --shadow:0 20px 46px rgba(0,0,0,.6), 0 2px 10px rgba(0,0,0,.45);
+  --grid-dot:rgba(255,255,255,.055);
+}
+*{box-sizing:border-box}
+html{color-scheme:light}
+body{margin:0;background:var(--page);color:var(--ink);font-family:var(--sans);font-size:12.5px;
+  -webkit-font-smoothing:antialiased;transition:background .2s,color .2s}
+button,input,select{font-family:inherit;font-size:inherit;color:inherit}
+button{cursor:pointer}
+svg{display:block}
+
+.topbar{height:56px;display:flex;align-items:center;gap:12px;padding:0 28px;
+  background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+.brand{display:flex;align-items:center;gap:9px;font-weight:650;font-size:13.5px}
+.brand .logo{width:20px;height:20px;border-radius:6px;
+  background:linear-gradient(140deg,#2563eb,#4f8ef7 55%,#7dd3fc)}
+.brand small{font-weight:500;color:var(--ink-3);font-size:11px}
+.vline{width:1px;height:18px;background:var(--line-2)}
+.crumb{font-size:11.5px;color:var(--ink-3)}
+.top-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.stamp{font-family:var(--mono);font-size:10.5px;color:var(--ink-3)}
+.seg-theme{display:inline-flex;background:var(--soft-2);border:1px solid var(--line-2);
+  padding:2px;border-radius:8px;gap:2px}
+.seg-theme button{border:0;background:transparent;color:var(--ink-2);font-size:12px;
+  padding:5px 12px;border-radius:6px}
+.seg-theme button.active{background:var(--panel);color:var(--brand);font-weight:600;
+  box-shadow:0 1px 2px rgba(0,0,0,.12)}
+
+main{max-width:1120px;margin:0 auto;padding:28px 24px 64px}
+.hero h1{margin:0 0 8px;font-size:22px;letter-spacing:-.02em}
+.hero p{margin:0 0 6px;max-width:760px;font-size:12.5px;line-height:1.75;color:var(--ink-2)}
+.hero .k{color:var(--ink);font-weight:600}
+.hero .warn{display:inline-flex;align-items:center;gap:6px;margin-top:10px;font-size:11px;
+  color:var(--ink-3);border:1px dashed var(--line-2);border-radius:6px;padding:5px 9px}
+
+/* ── 对话框（与 MyGo 现状同尺寸：宽 720、标题 48、正文 16/18）──────────── */
+.board{display:flex;flex-direction:column;gap:26px;margin-top:24px}
+.spec{display:flex;flex-direction:column;gap:9px}
+.cap{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ink-3);flex-wrap:wrap}
+.cap b{font-size:11.5px;color:var(--ink-2);font-weight:600}
+.cap .w{font-family:var(--mono);font-size:9.5px;border:1px solid var(--line-2);
+  border-radius:4px;padding:1px 5px;color:var(--ink-3)}
+.cap .rec{color:var(--brand);border-color:var(--brand-line);background:var(--brand-soft);font-weight:600}
+.stage{position:relative;padding:22px;border-radius:16px;border:1px solid var(--line);
+  background:radial-gradient(circle at 1px 1px,var(--grid-dot) 1px,transparent 0) 0 0/12px 12px,var(--soft)}
+.dlg{width:720px;max-width:100%;background:var(--panel);border:1px solid var(--line-2);
+  border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+.dlg-h{height:48px;display:flex;align-items:center;gap:10px;padding:0 10px 0 18px;
+  border-bottom:1px solid var(--line)}
+.dlg-h h3{margin:0;font-size:15px;font-weight:600}
+.x{margin-left:auto;width:28px;height:28px;border:0;background:transparent;border-radius:6px;
+  color:var(--ink-3);display:grid;place-items:center;transition:.12s}
+.x:hover{background:var(--soft-2);color:var(--ink)}
+.x:active{background:rgba(37,99,235,.16);color:var(--brand)}
+.x svg{width:12px;height:12px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round}
+.dlg-b{padding:16px 18px 18px;display:flex;flex-direction:column;gap:14px}
+.field{display:flex;flex-direction:column;gap:5px}
+.field>label{font-size:11px;color:var(--ink-3)}
+.inp{width:100%;height:30px;border:1px solid var(--line-2);border-radius:var(--r-sm);
+  padding:0 9px;font-size:12px;background:var(--field);color:var(--ink)}
+.inp.readonly{color:var(--ink-2)}
+.sel{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236f7683' stroke-width='2.2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 9px center}
+.rowline{display:flex;gap:8px;align-items:center}
+.rowline .inp{flex:1;min-width:0}
+.hint{margin:0;font-size:10.5px;line-height:1.6;color:var(--ink-3)}
+.btn{height:30px;padding:0 14px;border:1px solid var(--line-2);background:var(--panel);
+  border-radius:var(--r-sm);color:var(--ink-2);font-size:12px;white-space:nowrap}
+.btn:hover{background:var(--soft)}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+.btn.pri:hover{background:#1d4ed8}
+.foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}
+
+/* ── 分段控件：三种宽度 ──────────────────────────────────────────────── */
+.seg{display:inline-flex;height:30px;align-items:center;background:var(--soft-2);
+  border:1px solid var(--line-2);padding:2px;border-radius:8px;gap:2px;align-self:flex-start}
+.seg button{flex:1;height:24px;display:inline-flex;align-items:center;justify-content:center;
+  border:0;background:transparent;color:var(--ink-2);font-size:12px;line-height:1;
+  padding:0 14px;border-radius:6px;white-space:nowrap;transition:.12s}
+.seg button:hover{background:var(--soft);color:var(--ink)}
+.seg button.active{background:var(--panel);color:var(--brand);font-weight:600;
+  box-shadow:0 1px 2px rgba(0,0,0,.12)}
+/* 深色下选中块比轨道更深，阴影看不见，用 1px 内环把边界交代清楚 */
+html[data-theme="dark"] .seg button.active{color:#60a5fa;
+  box-shadow:inset 0 0 0 1px #3f3f46, 0 1px 2px rgba(0,0,0,.5)}
+/* A 现状：撑满正文列（684） */
+.seg.full{display:flex;width:100%}
+.seg.full button{padding:0}
+/* B/C 短版：贴合内容，132 / 168 */
+.seg.w132{width:132px}
+.seg.w168{width:168px}
+
+/* 2× 细节条 */
+.zoomwrap{margin-top:26px;display:flex;flex-direction:column;gap:12px}
+.zoomrow{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.zoomrow .zlabel{width:220px;flex:none;font-size:11px;color:var(--ink-3);line-height:1.5}
+.zoom{width:100%;max-width:560px;height:76px;overflow:hidden;border:1px solid var(--line);
+  border-radius:10px;background:var(--panel);padding:12px 16px}
+.zoom .inner{transform:scale(1.9);transform-origin:left center}
+.zoom .fullclip{width:290px}
+
+/* 说明 */
+.notes{margin-top:34px;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:900px){.notes{grid-template-columns:1fr}.zoomrow .zlabel{width:100%}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.card h4{margin:0 0 8px;font-size:12px;font-weight:650}
+.card p{margin:0 0 8px;font-size:11px;line-height:1.7;color:var(--ink-2)}
+.card p:last-child{margin-bottom:0}
+.card code{font-family:var(--mono);font-size:10px;background:var(--soft-2);
+  border-radius:4px;padding:1px 4px;color:var(--ink-2)}
+.card .label-eg{display:flex;flex-direction:column;gap:5px;margin:2px 0 8px}
+.card .label-eg span{font-size:11px;color:var(--ink-3)}
+.foot-note{margin-top:24px;font-size:10.5px;color:var(--ink-3);line-height:1.7}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand"><span class="logo"></span>MyGO<small>api-doc-client</small></div>
+  <span class="vline"></span>
+  <span class="crumb">UI 试验 / 08 · 导入导出 · 分段控件宽度</span>
+  <div class="top-right">
+    <span class="stamp">仅原型 · 未改 Go 代码</span>
+    <div class="seg-theme" role="group" aria-label="主题">
+      <button type="button" class="active" data-theme-btn="light">浅色</button>
+      <button type="button" data-theme-btn="dark">深色</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <h1>导入 / 导出的切换，为什么要铺满？</h1>
+    <p>现在的分段控件被拉成 <span class="k">684 DIP</span>，和下面的输入框一样宽，看起来像「第三个输入框」或页签条，
+      而不是一个二选一的选择器。它只需要装下「导入」「导出」两个词。</p>
+    <p>下面三种放在真实弹窗里对比：A 是现状，B / C 收成内容宽（132 / 168）。切换按钮可点，浅色深色都看一遍。</p>
+    <span class="warn">本页只做视觉试验，<b>不改 MyGo 代码</b>；定稿后再按结论改 `view_transfer.go`。</span>
+  </section>
+
+  <div class="board">
+    <!-- A：现状 -->
+    <div class="spec">
+      <div class="cap"><b>A · 现状：撑满正文列</b><span class="w">684 宽</span><span class="d">两段各 341，像页签条</span></div>
+      <div class="stage">
+        <div class="dlg">
+          <header class="dlg-h"><h3>导入 / 导出</h3>
+            <button class="x" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </header>
+          <div class="dlg-b">
+            <div class="seg full" data-seg>
+              <button class="active">导入</button><button>导出</button>
+            </div>
+            <p class="hint">支持 Postman v2 JSON、OpenAPI 3 JSON/YAML；脚本与断言不导入，会在结果里提示。</p>
+            <div class="field"><label>文件或目录</label>
+              <div class="rowline">
+                <input class="inp readonly" value="通过右侧按钮选择文件或目录" readonly>
+                <button class="btn">选择文件…</button>
+                <button class="btn">选择目录…</button>
+              </div>
+            </div>
+            <div class="field"><label>目标分组</label><input class="inp" placeholder="留空为集合根"></div>
+            <div class="field"><label>导入格式</label>
+              <select class="sel inp"><option>自动识别</option><option>Postman v2</option><option>OpenAPI 3</option></select>
+            </div>
+          </div>
+          <footer class="foot"><button class="btn">取消</button><button class="btn pri">开始导入</button></footer>
+        </div>
+      </div>
+    </div>
+
+    <!-- B：短版 132 -->
+    <div class="spec">
+      <div class="cap"><b>B · 内容宽 132</b><span class="w">132 宽</span><span class="rec">推荐</span><span class="d">两段各 63，贴着左边与字段对齐</span></div>
+      <div class="stage">
+        <div class="dlg">
+          <header class="dlg-h"><h3>导入 / 导出</h3>
+            <button class="x" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </header>
+          <div class="dlg-b">
+            <div class="seg w132" data-seg>
+              <button class="active">导入</button><button>导出</button>
+            </div>
+            <p class="hint">支持 Postman v2 JSON、OpenAPI 3 JSON/YAML；脚本与断言不导入，会在结果里提示。</p>
+            <div class="field"><label>文件或目录</label>
+              <div class="rowline">
+                <input class="inp readonly" value="通过右侧按钮选择文件或目录" readonly>
+                <button class="btn">选择文件…</button>
+                <button class="btn">选择目录…</button>
+              </div>
+            </div>
+            <div class="field"><label>目标分组</label><input class="inp" placeholder="留空为集合根"></div>
+            <div class="field"><label>导入格式</label>
+              <select class="sel inp"><option>自动识别</option><option>Postman v2</option><option>OpenAPI 3</option></select>
+            </div>
+          </div>
+          <footer class="foot"><button class="btn">取消</button><button class="btn pri">开始导入</button></footer>
+        </div>
+      </div>
+    </div>
+
+    <!-- C：短版 168 + 模式标签 -->
+    <div class="spec">
+      <div class="cap"><b>C · 内容宽 168 + 「模式」标签</b><span class="w">168 宽</span><span class="d">更松，且不跟字段抢同一条基线</span></div>
+      <div class="stage">
+        <div class="dlg">
+          <header class="dlg-h"><h3>导入 / 导出</h3>
+            <button class="x" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </header>
+          <div class="dlg-b">
+            <div class="field">
+              <label>模式</label>
+              <div class="seg w168" data-seg>
+                <button class="active">导入</button><button>导出</button>
+              </div>
+            </div>
+            <p class="hint">支持 Postman v2 JSON、OpenAPI 3 JSON/YAML；脚本与断言不导入，会在结果里提示。</p>
+            <div class="field"><label>文件或目录</label>
+              <div class="rowline">
+                <input class="inp readonly" value="通过右侧按钮选择文件或目录" readonly>
+                <button class="btn">选择文件…</button>
+                <button class="btn">选择目录…</button>
+              </div>
+            </div>
+            <div class="field"><label>目标分组</label><input class="inp" placeholder="留空为集合根"></div>
+            <div class="field"><label>导入格式</label>
+              <select class="sel inp"><option>自动识别</option><option>Postman v2</option><option>OpenAPI 3</option></select>
+            </div>
+          </div>
+          <footer class="foot"><button class="btn">取消</button><button class="btn pri">开始导入</button></footer>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="zoomwrap">
+    <div class="zoomrow">
+      <span class="zlabel">细节 · A 现状<br>684 全宽，两段各 341</span>
+      <div class="zoom"><div class="inner"><div class="seg full fullclip" data-seg><button class="active">导入</button><button>导出</button></div></div></div>
+    </div>
+    <div class="zoomrow">
+      <span class="zlabel">细节 · B 132<br>贴合文字，选中块像一颗按钮</span>
+      <div class="zoom"><div class="inner"><div class="seg w132" data-seg><button class="active">导入</button><button>导出</button></div></div></div>
+    </div>
+    <div class="zoomrow">
+      <span class="zlabel">细节 · C 168<br>留白更松，适合带标签的场合</span>
+      <div class="zoom"><div class="inner"><div class="seg w168" data-seg><button class="active">导入</button><button>导出</button></div></div></div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="card">
+      <h4>为什么短版更像「选择器」</h4>
+      <p>全宽时，轨道底色 <code>#f2f4f7</code> 和输入框 <code>#f4f4f5</code> 几乎同色、同宽、同圆角，眼睛会把它当成第三个字段；选中块又只占一半，看起来像页签。</p>
+      <p>收成内容宽后：轨道宽度由文字决定，选中块（白底 + 蓝字 + 阴影）成为视觉主体，一眼能看出「现在在导入」。</p>
+    </div>
+    <div class="card">
+      <h4>落地时怎么做（等定稿）</h4>
+      <p>MyGo 的 <code>ui.Segmented</code> 默认吃满可用宽度，所以只加 `Width` 还不够，要放进不拉伸的容器：</p>
+      <p><code>ui.Row(c).Children(func(){ ui.Segmented(...).Width(132) })</code>，或在 Column 里给 <code>.Shrink(0)</code> / 外层 Row <code>.Justify(ui.Start)</code>。</p>
+      <p>B 与 C 的差值只在 <code>132 / 168</code> 和是否加「模式」标签；C 多一行标签，正文会高 20 DIP 左右。</p>
+    </div>
+    <div class="card">
+      <h4>宽度怎么取</h4>
+      <p><b>132</b>：两段各 63，刚好装下两个汉字 + 14 DIP 内边距，最紧凑。</p>
+      <p><b>168</b>：两段各 81，点击区更宽，和 30 高的输入框并排时更稳。</p>
+      <p>不建议再窄于 120：两段各 57 时，「导出」右侧只剩 8 DIP，视觉上会贴着轨道边。</p>
+    </div>
+    <div class="card">
+      <h4>我的建议</h4>
+      <p>选 <b>B（132）</b>：它解决「像输入框」的问题，又不额外增加一行标签；分段控件本身有「导入 / 导出」两个动词，语义已经足够。</p>
+      <p>如果以后这个控件要和「格式」下拉成对出现，再换 C 的 168，避免 132 与下拉宽度差太大显得碎。</p>
+    </div>
+  </div>
+
+  <p class="foot-note">提示：把浏览器缩放到 100% 看 1:1 尺寸；本页所有数值为 DIP，与 MyGo 布局单位一致。</p>
+</main>
+
+<script>
+(function(){
+  const root = document.documentElement;
+  document.querySelectorAll('[data-theme-btn]').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.querySelectorAll('[data-theme-btn]').forEach(function(x){ x.classList.toggle('active', x===b); });
+      root.setAttribute('data-theme', b.dataset.themeBtn);
+    });
+  });
+  document.querySelectorAll('[data-seg]').forEach(function(seg){
+    seg.querySelectorAll('button').forEach(function(b){
+      b.addEventListener('click', function(){
+        seg.querySelectorAll('button').forEach(function(x){ x.classList.remove('active'); });
+        b.classList.add('active');
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>
