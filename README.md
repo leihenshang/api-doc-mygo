@@ -78,7 +78,7 @@ go tool mygo build .                  # 打包到 build/
 ## 开发
 
 ```bash
-bash scripts/check.sh          # static + build + vet + test + golden + race + mygo vet
+bash scripts/check.sh          # 门禁：static + build/vet/test/race/mygo vet（按改动分组，未变即跳过）
 go test ./...                  # 行为 + ui.NewTester + 磁盘 round-trip + 截图基线
 go tool mygo vet .             # 检查存进结构体的 build 值、goroutine 捕获
 ```
