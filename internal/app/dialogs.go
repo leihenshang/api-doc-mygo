@@ -16,20 +16,19 @@ const (
 	appDialogWide   float32 = 720 // tables, multi-column lists
 )
 
-// appModal is the one shell every dialog uses. It bounds height so a footer
-// stays reachable in an 800x520 window; ui.Modal keeps Escape and focus trap.
+// appModal is the inset shell for panels that draw their own header inside the
+// body (runner, trash, palette and friends). It bounds height so a footer stays
+// reachable in an 800x520 window; ui.Modal keeps Escape and focus trap.
 //
 // The bound is in DIPs from the window size, not a percentage: the modal is
 // laid out from its content, so a percentage resolves against an unknown
 // parent and a tall dialog simply grows past the window, drawing its footer
 // over the status bar. A concrete max height also makes the body's scroll area
 // shrinkable, which is what keeps the buttons on screen.
+//
+// New dialogs use appModalAt, which draws the shared title bar and close cross
+// (doc/api-doc-mygo设计文档/ui设计/01).
 func appModal(c *ui.Context, open *bool, body func()) {
-	appModalAt(c, open, appDialogWide, body)
-}
-
-// appModalAt is appModal at a chosen width; see the three steps above.
-func appModalAt(c *ui.Context, open *bool, width float32, body func()) {
 	_, h := c.Size()
 	ui.Modal(c, open, func() {
 		col := ui.Column(c).Gap(10)
@@ -39,7 +38,48 @@ func appModalAt(c *ui.Context, open *bool, width float32, body func()) {
 			col = col.MaxHeightPercent(88)
 		}
 		col.Children(body)
-	}).Width(width)
+	}).Width(appDialogWide)
+}
+
+// appModalAt is the shared dialog shell: a 48 DIP title bar with the close
+// cross, then the body padded 16/18. Width still comes from the content, in
+// three steps (see the constants above).
+//
+// appModalAtClose is the same shell when closing has to undo state (find resets
+// the response section, confirm drops the pending action): the cross closes the
+// dialog and then calls onClosed, so the two exits cannot drift apart.
+func appModalAt(c *ui.Context, open *bool, width float32, title string, body func()) {
+	appModalAtClose(c, open, width, title, nil, body)
+}
+
+func appModalAtClose(c *ui.Context, open *bool, width float32, title string, onClosed func(), body func()) {
+	_, h := c.Size()
+	ui.Modal(c, open, func() {
+		t := c.Theme()
+		col := ui.Column(c).Gap(0)
+		if h > 0 {
+			col = col.MaxHeight(h * 0.88)
+		} else {
+			col = col.MaxHeightPercent(88)
+		}
+		col.Children(func() {
+			// Title bar: full bleed, hairline under it, one exit on the right.
+			ui.Row(c).Height(appDialogTitleHeight).Padding(0, appDialogBodyPadH).
+				Gap(8).AlignItems(ui.Center).
+				BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+				ui.Text(c, title).FontSize(15).Bold().SingleLine().Grow(1)
+				if dialogCloseButton(c, T("关闭对话框")) {
+					*open = false
+					if onClosed != nil {
+						onClosed()
+					}
+				}
+			})
+			// Body: one column, padded, fields full width inside it.
+			ui.Column(c).Gap(10).
+				Padding(appDialogBodyPadV, appDialogBodyPadH).Children(body)
+		})
+	}).Width(width).Padding(0).Gap(0)
 }
 
 func (a *app) dialogs(c *ui.Context) {
@@ -77,15 +117,14 @@ func (a *app) dialogs(c *ui.Context) {
 
 // newFolderDialog creates a folder (and its folder.yml) from the tree menus.
 func (a *app) newFolderDialog(c *ui.Context) {
-	appModalAt(c, &a.newFolderOpen, appDialogNarrow, func() {
+	title := T("新建分组")
+	if a.newFolderParent != "" {
+		title = T("新建子分组：") + a.newFolderParent
+	}
+	appModalAt(c, &a.newFolderOpen, appDialogNarrow, title, func() {
 		t := c.Theme()
-		title := T("新建分组")
-		if a.newFolderParent != "" {
-			title = T("新建子分组：") + a.newFolderParent
-		}
-		ui.Text(c, title).Bold().FontSize(16)
 		ui.Text(c, T("会创建目录并写入 folder.yml（info.name / type / seq）。")).FontSize(11).TextColor(t.TextMuted)
-		in := singleLineInput(c, &a.newFolderName).Placeholder(T("分组名")).Width(360).AutoFocus().Label(T("分组名"))
+		in := singleLineInput(c, &a.newFolderName).Placeholder(T("分组名")).FillWidth().AutoFocus().Label(T("分组名"))
 		if in.Submitted() {
 			a.newFolderAt(a.newFolderParent)
 		}
@@ -102,15 +141,14 @@ func (a *app) newFolderDialog(c *ui.Context) {
 
 // renameDialog renames the request or document picked from a tree row menu.
 func (a *app) renameDialog(c *ui.Context) {
-	appModalAt(c, &a.renameOpen, appDialogNarrow, func() {
+	title := T("重命名请求")
+	if a.renameKind == "doc" {
+		title = T("重命名文档")
+	}
+	appModalAt(c, &a.renameOpen, appDialogNarrow, title, func() {
 		t := c.Theme()
-		title := T("重命名请求")
-		if a.renameKind == "doc" {
-			title = T("重命名文档")
-		}
-		ui.Text(c, title).Bold().FontSize(16)
 		ui.Text(c, T("名称会同时改动文件名与内容里的 name。")).FontSize(11).TextColor(t.TextMuted)
-		in := singleLineInput(c, &a.renameName).Placeholder(T("新名称")).Width(360).AutoFocus().Label(T("新名称"))
+		in := singleLineInput(c, &a.renameName).Placeholder(T("新名称")).FillWidth().AutoFocus().Label(T("新名称"))
 		if in.Submitted() {
 			a.applyRename()
 		}
@@ -127,9 +165,10 @@ func (a *app) renameDialog(c *ui.Context) {
 
 // confirmDialog is the delete confirmation shared by requests and documents.
 func (a *app) confirmDialog(c *ui.Context) {
-	appModalAt(c, &a.confirmOpen, appDialogNarrow, func() {
+	appModalAtClose(c, &a.confirmOpen, appDialogNarrow, a.confirmTitle, func() {
+		a.confirmRun, a.confirmOK = nil, ""
+	}, func() {
 		t := c.Theme()
-		ui.Text(c, a.confirmTitle).Bold().FontSize(16)
 		ui.Text(c, a.confirmText).FontSize(12).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			action := a.confirmOK
@@ -162,9 +201,8 @@ func splitList(s string) []string {
 }
 
 func (a *app) placeholderDialog(c *ui.Context) {
-	appModalAt(c, &a.placeholderOpen, appDialogNarrow, func() {
+	appModalAt(c, &a.placeholderOpen, appDialogNarrow, a.placeholderTitle, func() {
 		t := c.Theme()
-		ui.Text(c, a.placeholderTitle).Bold().FontSize(16)
 		ui.Text(c, a.placeholderBody).FontSize(12).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if controlPrimaryButton(c, T("知道了"), T("关闭占位面板")).Clicked() {

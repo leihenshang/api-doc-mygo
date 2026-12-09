@@ -14,10 +14,9 @@ func (a *app) runnerDialog(c *ui.Context) {
 	if !a.runnerOpen {
 		return
 	}
-	appModal(c, &a.runnerOpen, func() {
+	appModalAt(c, &a.runnerOpen, appDialogWide, "Runner", func() {
 		t := c.Theme()
 		a.initRunnerSelection()
-		ui.Text(c, "Runner").Bold().FontSize(16)
 		ui.Textf(c, T("已选 %d / 共 %d 个请求；顺序执行，失败即停。"), len(a.runnerSelectedRequests()), len(a.runnerRequests())).FontSize(11).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			if a.runnerRunning {

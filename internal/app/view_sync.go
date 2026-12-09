@@ -19,10 +19,9 @@ func (a *app) syncDialog(c *ui.Context) {
 		return
 	}
 	a.initSyncForm()
-	appModalAt(c, &a.syncOpen, appDialogMedium, func() {
+	appModalAt(c, &a.syncOpen, appDialogMedium, T("同步"), func() {
 		t := c.Theme()
 		col := a.currentCollection()
-		ui.Text(c, T("同步")).Bold().FontSize(16)
 		ui.Text(c, T("绑定一个服务端项目后，集合目录即成为该项目的本地副本；绑定信息写在该目录的 .sync.json。")).FontSize(11).TextColor(t.TextMuted)
 		// The footer is drawn even when the body has nothing to show: the panel
 		// used to return early on a collection without a directory, and the user
@@ -372,9 +371,8 @@ func (a *app) syncPanel(c *ui.Context) {
 	if !a.syncPanelOpen {
 		return
 	}
-	appModal(c, &a.syncPanelOpen, func() {
+	appModalAt(c, &a.syncPanelOpen, appDialogWide, T("同步总览"), func() {
 		t := c.Theme()
-		ui.Text(c, T("同步总览")).Bold().FontSize(16)
 		ui.Text(c, T("这里只管每个集合是否参与同步；服务器、项目、模式与令牌在集合概览的「同步设置」里。")).FontSize(11).TextColor(t.TextMuted)
 
 		if len(a.collections) == 0 {

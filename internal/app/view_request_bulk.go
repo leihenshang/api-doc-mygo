@@ -71,9 +71,12 @@ func (a *app) bulkEditDialog(c *ui.Context) {
 	if !a.bulkOpen {
 		return
 	}
-	appModal(c, &a.bulkOpen, func() {
+	title := a.bulkTitle
+	if title == "" {
+		title = T("批量编辑")
+	}
+	appModalAt(c, &a.bulkOpen, appDialogWide, title, func() {
 		t := c.Theme()
-		ui.Text(c, a.bulkTitle).Bold().FontSize(16)
 		ui.Text(c, T("每行一条：名称: 值；以 # 开头的行不启用。应用后整表替换。")).
 			FontSize(11).TextColor(t.TextMuted)
 		ui.TextArea(c, &a.bulkText).Fill().MinHeight(260).Font("monospace").
