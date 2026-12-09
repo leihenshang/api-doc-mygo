@@ -51,6 +51,21 @@ func importFormatFromLabel(label string) string {
 	return fmtAuto
 }
 
+// transferDialogHeight keeps the dialog at one size while the export tree
+// folds: a shorter tree must scroll, not shrink the whole window. 560 DIP is
+// larger than the old content-sized dialog but leaves room for the footer.
+func transferDialogHeight(c *ui.Context) float32 {
+	_, h := c.Size()
+	max := float32(560)
+	if h > 0 && h*0.88 < max {
+		max = h * 0.88
+	}
+	if max < 420 {
+		max = 420
+	}
+	return max
+}
+
 // openTransfer opens the import/export dialog in the requested mode. All
 // visible entries (tree toolbar, collection menu, overview, palette) go
 // through it so they cannot drift into different default modes.
@@ -68,77 +83,93 @@ func (a *app) transferDialog(c *ui.Context) {
 	if !a.transferOpen {
 		return
 	}
-	appModalAt(c, &a.transferOpen, appDialogMedium, func() {
+	appModalAt(c, &a.transferOpen, appDialogWide, func() {
 		t := c.Theme()
-		ui.Text(c, T("导入 / 导出")).Bold().FontSize(16)
 		mode := 0
 		if a.transferMode == transferExport {
 			mode = 1
 		}
-		ui.Segmented(c, &mode, T("导入"), T("导出")).Label(T("导入导出模式"))
 		if mode == 0 {
 			a.transferMode = transferImport
 		} else {
 			a.transferMode = transferExport
 		}
-		col := a.currentCollection()
-		if col == nil {
-			ui.Text(c, T("请先打开集合")).TextColor(t.Danger)
-			return
+		// Only the export tree needs a fixed height: its rows can fold, and the
+		// dialog must not shrink when they do. Import stays content-sized.
+		height := float32(0)
+		if a.transferMode == transferExport {
+			height = transferDialogHeight(c)
 		}
-		if a.transferMode == transferImport || a.transferMode == "" {
-			if a.transferMode == "" {
-				a.transferMode = transferImport
-			}
-			ui.Text(c, T("支持 Postman v2 JSON、OpenAPI 3 JSON/YAML；脚本与断言不导入，会在结果里提示。")).FontSize(11).TextColor(t.TextMuted)
-			singleLineInput(c, &a.transferPath).Placeholder(T("Postman/Insomnia/OpenAPI/Bruno 文件或集合目录")).Width(480).Label(T("导入文件路径"))
-			singleLineInput(c, &a.transferFolder).Placeholder(T("目标分组（留空为集合根）")).Width(280).Label(T("导入目标分组"))
-			opts := make([]string, len(importFormatOptions))
-			for i, o := range importFormatOptions {
-				opts[i] = T(o.label)
-			}
-			shown := importFormatLabel(a.importFormat)
-			if ui.Select(c, &shown, opts).Height(appControlHeight).Width(140).Label(T("导入格式")).Changed() {
-				a.importFormat = importFormatFromLabel(shown)
-			}
-			if controlPrimaryButton(c, T("开始导入"), T("开始导入文件")).Clicked() {
-				a.runImport(col)
-			}
-		} else {
-			ui.Text(c, T("勾选导出范围；Markdown/HTML/PDF 含请求、字段、文档；OpenAPI 为 3.0 JSON。")).FontSize(11).TextColor(t.TextMuted)
-			a.ensureExportSelection(col)
-			a.exportScopeTree(c, col)
-			format := a.transferFormat
-			if format == "" {
-				format = "Markdown"
-			}
-			// Export type and action share one line; the primary button is a
-			// compact action, not a full-width band under the tree.
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, T("导出类型")).FontSize(11).TextColor(t.TextMuted).Shrink(0)
-				ui.Select(c, &format, []string{"Markdown", "HTML", "OpenAPI", "PDF"}).
-					Height(appControlHeight).Width(150).Label(T("导出格式"))
-				ui.Spacer(c).Grow(1)
-				if controlPrimaryButton(c, T("导出"), T("导出集合")).Width(88).Clicked() {
-					a.runExport(col, format)
+		col := ui.Column(c).Gap(10)
+		if height > 0 {
+			col = col.Height(height)
+		}
+		col.Children(func() {
+			ui.Text(c, T("导入 / 导出")).Bold().FontSize(16)
+			ui.Segmented(c, &mode, T("导入"), T("导出")).Label(T("导入导出模式"))
+			// The content area takes the remaining height, so the tree grows
+			// with the dialog and the footer stays pinned to the bottom.
+			ui.Column(c).Grow(1).Gap(10).Children(func() {
+				col := a.currentCollection()
+				if col == nil {
+					ui.Text(c, T("请先打开集合")).TextColor(t.Danger)
+					return
+				}
+				if a.transferMode == transferImport || a.transferMode == "" {
+					if a.transferMode == "" {
+						a.transferMode = transferImport
+					}
+					ui.Text(c, T("支持 Postman v2 JSON、OpenAPI 3 JSON/YAML；脚本与断言不导入，会在结果里提示。")).FontSize(11).TextColor(t.TextMuted)
+					singleLineInput(c, &a.transferPath).Placeholder(T("Postman/Insomnia/OpenAPI/Bruno 文件或集合目录")).Width(480).Label(T("导入文件路径"))
+					singleLineInput(c, &a.transferFolder).Placeholder(T("目标分组（留空为集合根）")).Width(280).Label(T("导入目标分组"))
+					opts := make([]string, len(importFormatOptions))
+					for i, o := range importFormatOptions {
+						opts[i] = T(o.label)
+					}
+					shown := importFormatLabel(a.importFormat)
+					if ui.Select(c, &shown, opts).Height(appControlHeight).Width(140).Label(T("导入格式")).Changed() {
+						a.importFormat = importFormatFromLabel(shown)
+					}
+					if controlPrimaryButton(c, T("开始导入"), T("开始导入文件")).Clicked() {
+						a.runImport(col)
+					}
+				} else {
+					ui.Text(c, T("勾选导出范围；Markdown/HTML/PDF 含请求、字段、文档；OpenAPI 为 3.0 JSON。")).FontSize(11).TextColor(t.TextMuted)
+					a.ensureExportSelection(col)
+					a.exportScopeTree(c, col)
+					format := a.transferFormat
+					if format == "" {
+						format = "Markdown"
+					}
+					// Export type and action share one line; the primary button is a
+					// compact action, not a full-width band under the tree.
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, T("导出类型")).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+						ui.Select(c, &format, []string{"Markdown", "HTML", "OpenAPI", "PDF"}).
+							Height(appControlHeight).Width(150).Label(T("导出格式"))
+						ui.Spacer(c).Grow(1)
+						if controlPrimaryButton(c, T("导出"), T("导出集合")).Width(88).Clicked() {
+							a.runExport(col, format)
+						}
+					})
+					a.transferFormat = format
+					if format == "PDF" {
+						if font, ferr := findPDFFont(a.prefs.PDFFont); ferr == nil {
+							ui.Text(c, Tf("PDF 字体：%s", font)).FontSize(11).TextColor(t.TextMuted).SingleLine()
+						} else {
+							ui.Text(c, ferr.Error()).FontSize(11).TextColor(t.Danger)
+						}
+					}
+				}
+				if a.transferMsg != "" {
+					ui.Text(c, a.transferMsg).FontSize(11).TextColor(t.TextMuted).Selectable()
 				}
 			})
-			a.transferFormat = format
-			if format == "PDF" {
-				if font, ferr := findPDFFont(a.prefs.PDFFont); ferr == nil {
-					ui.Text(c, Tf("PDF 字体：%s", font)).FontSize(11).TextColor(t.TextMuted).SingleLine()
-				} else {
-					ui.Text(c, ferr.Error()).FontSize(11).TextColor(t.Danger)
+			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+				if controlButton(c, T("关闭"), T("关闭导入导出")).Clicked() {
+					a.transferOpen = false
 				}
-			}
-		}
-		if a.transferMsg != "" {
-			ui.Text(c, a.transferMsg).FontSize(11).TextColor(t.TextMuted).Selectable()
-		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if controlButton(c, T("关闭"), T("关闭导入导出")).Clicked() {
-				a.transferOpen = false
-			}
+			})
 		})
 	})
 }

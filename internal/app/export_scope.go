@@ -245,7 +245,7 @@ func (a *app) exportScopeTree(c *ui.Context, col *collection) {
 		}
 		ui.Textf(c, T("已选 %d/%d 个请求 · %d/%d 个文档"), len(reqs), allReq, len(docs), allDoc).FontSize(11).TextColor(t.TextMuted).Grow(1)
 	})
-	ui.Scroll(c).MinHeight(120).MaxHeight(240).Border(1, t.Border).Radius(t.Radius).Padding(6).Children(func() {
+	ui.Scroll(c).Grow(1).MinHeight(160).Border(1, t.Border).Radius(t.Radius).Padding(6).Children(func() {
 		for _, group := range exportGroupNames(col) {
 			group := group
 			if !a.exportGroupVisible(group) {
