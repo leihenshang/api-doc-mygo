@@ -38,7 +38,7 @@ func (a *app) settingsAppearance(c *ui.Context) {
 					// Segmented is a selector, not an input: its selected state is the
 					// contrast between the t.Surface track and the white selected chip.
 					// Whitening the whole track makes both #ffffff and hides the choice.
-					if ui.Segmented(c, &lang, "中文", "English").Label(T("语言")).Height(appControlHeight).FontSize(12).FillWidth().Changed() {
+					if compactSegmented(c, &lang, "中文", "English").Label(T("语言")).Changed() {
 						if lang == 1 {
 							a.setLanguage(langEN)
 						} else {
@@ -58,7 +58,7 @@ func (a *app) settingsAppearance(c *ui.Context) {
 			}, func() {
 				settingsField(c, T("外观"), func() {
 					mode := themeIndex(a.themeSource)
-					if ui.Segmented(c, &mode, T("跟随系统"), T("浅色"), T("深色")).Label(T("外观")).Height(appControlHeight).FontSize(12).FillWidth().Changed() {
+					if compactSegmented(c, &mode, T("跟随系统"), T("浅色"), T("深色")).Label(T("外观")).Changed() {
 						a.applyThemeIndex(mode)
 					}
 				})

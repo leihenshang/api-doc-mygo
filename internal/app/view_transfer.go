@@ -151,7 +151,10 @@ func (a *app) transferDialog(c *ui.Context) {
 			col = col.Height(height)
 		}
 		col.Children(func() {
-			ui.Segmented(c, &mode, T("导入"), T("导出")).Label(T("导入导出模式"))
+			// Compact by design: FillEqually shares the explicit width between
+			// the two labels, AlignSelf(Start) keeps the dialog column from
+			// stretching it back to the full body width.
+			compactSegmented(c, &mode, T("导入"), T("导出")).Label(T("导入导出模式"))
 			// Segmented mutates mode during this build; write it back so the
 			// next frame opens the chosen tab. The height above was chosen for
 			// the previous mode and settles on the next frame.
