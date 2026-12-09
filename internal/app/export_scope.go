@@ -8,6 +8,84 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const exportIndent float32 = 18
+
+func exportGroupDepth(group string) int {
+	if group == "" {
+		return 0
+	}
+	return strings.Count(group, "/") + 1
+}
+
+func exportGroupParent(group string) string {
+	if i := strings.LastIndex(group, "/"); i >= 0 {
+		return group[:i]
+	}
+	return ""
+}
+
+// exportGroupIn reports whether group is parent itself or one of its
+// descendants. Parent checkboxes and collapse state cover the whole subtree.
+func exportGroupIn(group, parent string) bool {
+	return parent == "" || group == parent || strings.HasPrefix(group, parent+"/")
+}
+
+func (a *app) exportGroupIsOpen(group string) bool {
+	if a.exportOpen == nil {
+		return true
+	}
+	if v, ok := a.exportOpen[group]; ok {
+		return v
+	}
+	return true
+}
+
+func (a *app) exportGroupVisible(group string) bool {
+	if group == "" {
+		return true
+	}
+	for parent := exportGroupParent(group); ; parent = exportGroupParent(parent) {
+		if !a.exportGroupIsOpen(parent) {
+			return false
+		}
+		if parent == "" {
+			break
+		}
+	}
+	return true
+}
+
+func exportGroupLabel(group string) string {
+	if group == "" {
+		return "root"
+	}
+	if i := strings.LastIndex(group, "/"); i >= 0 {
+		return group[i+1:]
+	}
+	return group
+}
+
+func (a *app) exportGuides(c *ui.Context, depth int, open, hasChildren bool, height float32) {
+	if depth <= 0 && !(open && hasChildren) {
+		return
+	}
+	t := c.Theme()
+	line := t.Border.Mix(t.TextMuted, 0.32)
+	for i := 0; i < depth-1; i++ {
+		x := 8 + exportIndent*float32(i)
+		ui.Box(c).Width(1).HeightPercent(100).Background(line).Absolute().Left(x).Top(0)
+	}
+	if depth > 0 {
+		x := 8 + exportIndent*float32(depth-1)
+		ui.Box(c).Width(1).HeightPercent(50).Background(line).Absolute().Left(x).Top(0)
+		ui.Box(c).Width(exportIndent).Height(1).Background(line).Absolute().Left(x).Top(height/2 - 0.5)
+	}
+	if open && hasChildren {
+		x := 8 + exportIndent*float32(depth)
+		ui.Box(c).Width(1).HeightPercent(50).Background(line).Absolute().Left(x).TopPercent(50)
+	}
+}
+
 func exportRequestKey(r *Request) string {
 	if r == nil {
 		return ""
@@ -68,12 +146,12 @@ func (a *app) setExportGroupSelected(c *collection, group string, selected bool)
 		return
 	}
 	for _, r := range allRequests(c) {
-		if strings.Trim(r.Folder, "/") == group {
+		if exportGroupIn(strings.Trim(r.Folder, "/"), group) {
 			a.exportSelected[exportRequestKey(r)] = selected
 		}
 	}
 	for _, d := range allDocs(c) {
-		if strings.Trim(d.Folder, "/") == group {
+		if exportGroupIn(strings.Trim(d.Folder, "/"), group) {
 			a.exportSelected[exportDocKey(d)] = selected
 		}
 	}
@@ -82,7 +160,7 @@ func (a *app) setExportGroupSelected(c *collection, group string, selected bool)
 // exportGroupCounts returns how many items of one folder are selected.
 func (a *app) exportGroupCounts(c *collection, group string) (selected, total int) {
 	for _, r := range allRequests(c) {
-		if strings.Trim(r.Folder, "/") != group {
+		if !exportGroupIn(strings.Trim(r.Folder, "/"), group) {
 			continue
 		}
 		total++
@@ -91,7 +169,7 @@ func (a *app) exportGroupCounts(c *collection, group string) (selected, total in
 		}
 	}
 	for _, d := range allDocs(c) {
-		if strings.Trim(d.Folder, "/") != group {
+		if !exportGroupIn(strings.Trim(d.Folder, "/"), group) {
 			continue
 		}
 		total++
@@ -133,11 +211,18 @@ func (a *app) selectedExport(c *collection) ([]*Request, []*mdDoc) {
 
 func exportGroupNames(c *collection) []string {
 	set := map[string]bool{"": true}
+	add := func(folder string) {
+		folder = strings.Trim(folder, "/")
+		for folder != "" {
+			set[folder] = true
+			folder = exportGroupParent(folder)
+		}
+	}
 	for _, r := range allRequests(c) {
-		set[strings.Trim(r.Folder, "/")] = true
+		add(r.Folder)
 	}
 	for _, d := range allDocs(c) {
-		set[strings.Trim(d.Folder, "/")] = true
+		add(d.Folder)
 	}
 	out := make([]string, 0, len(set))
 	for name := range set {
@@ -163,30 +248,62 @@ func (a *app) exportScopeTree(c *ui.Context, col *collection) {
 	ui.Scroll(c).MinHeight(120).MaxHeight(240).Border(1, t.Border).Radius(t.Radius).Padding(6).Children(func() {
 		for _, group := range exportGroupNames(col) {
 			group := group
-			label := T("集合根")
-			if group != "" {
-				label = group
+			if !a.exportGroupVisible(group) {
+				continue
 			}
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				selectedInGroup, totalInGroup := a.exportGroupCounts(col, group)
-				state := exportCheckState(selectedInGroup, totalInGroup)
-				cb := ui.CheckboxState(c, &state, label).Label(T("导出分组 ") + label).FontSize(11.5)
+			depth := exportGroupDepth(group)
+			open := a.exportGroupIsOpen(group)
+			selectedInGroup, totalInGroup := a.exportGroupCounts(col, group)
+			state := exportCheckState(selectedInGroup, totalInGroup)
+			hasChildren := totalInGroup > 0
+			ui.Row(c).Height(26).Gap(5).PaddingStart(8 + exportIndent*float32(depth)).AlignItems(ui.Center).Children(func() {
+				a.exportGuides(c, depth, open, hasChildren, 26)
+				if hasChildren {
+					arrow := ui.Icon(c, iconChevron).FontSize(10).TextColor(t.TextMuted).Shrink(0)
+					if open {
+						arrow.Rotate(90)
+					}
+					toggleLabel := T("折叠导出分组 ") + group
+					if !open {
+						toggleLabel = T("展开导出分组 ") + group
+					}
+					arrow.Label(toggleLabel)
+					arrow.Tooltip(toggleLabel)
+					if arrow.Clicked() {
+						if a.exportOpen == nil {
+							a.exportOpen = map[string]bool{}
+						}
+						a.exportOpen[group] = !open
+					}
+				} else {
+					ui.Box(c).Width(10)
+				}
+				label := T("集合根")
+				if group != "" {
+					label = exportGroupLabel(group)
+				}
+				cb := ui.CheckboxState(c, &state, label).Label(T("导出分组 ") + group).FontSize(11.5)
+				cb.Bold()
 				if cb.Changed() {
 					a.setExportGroupSelected(col, group, state == ui.CheckOn)
 				}
 				ui.Textf(c, "%d/%d", selectedInGroup, totalInGroup).FontSize(10.5).TextColor(t.TextMuted)
 			})
+			if !open {
+				continue
+			}
 			for _, r := range allRequests(col) {
 				if strings.Trim(r.Folder, "/") != group {
 					continue
 				}
 				key := exportRequestKey(r)
 				on := a.exportSelected[key]
-				ui.Row(c).Gap(6).PaddingX(10).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Height(24).Gap(5).PaddingStart(8 + exportIndent*float32(depth+1)).AlignItems(ui.Center).Children(func() {
+					a.exportGuides(c, depth+1, false, false, 24)
 					if ui.Checkbox(c, &on, "").Label(T("导出请求 ") + r.Name).Changed() {
 						a.exportSelected[key] = on
 					}
-					ui.Text(c, fmt.Sprintf("%s %s", r.Method, r.Name)).FontSize(11).Grow(1)
+					ui.Text(c, fmt.Sprintf("%s %s", r.Method, r.Name)).FontSize(11).Grow(1).SingleLine()
 				})
 			}
 			for _, d := range allDocs(col) {
@@ -195,11 +312,12 @@ func (a *app) exportScopeTree(c *ui.Context, col *collection) {
 				}
 				key := exportDocKey(d)
 				on := a.exportSelected[key]
-				ui.Row(c).Gap(6).PaddingX(10).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Height(24).Gap(5).PaddingStart(8 + exportIndent*float32(depth+1)).AlignItems(ui.Center).Children(func() {
+					a.exportGuides(c, depth+1, false, false, 24)
 					if ui.Checkbox(c, &on, "").Label(T("导出文档 ") + d.Name).Changed() {
 						a.exportSelected[key] = on
 					}
-					ui.Text(c, T("文档 ")+d.Name).FontSize(11).Grow(1)
+					ui.Text(c, T("文档 ")+d.Name).FontSize(11).Grow(1).SingleLine()
 				})
 			}
 		}

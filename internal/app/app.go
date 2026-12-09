@@ -64,6 +64,7 @@ type app struct {
 	trashOpen         bool
 	transferOpen      bool
 	transferMode      string
+	exportOpen        map[string]bool // export tree groups the user collapsed
 	transferPath      string
 	transferFormat    string
 	exportSelected    map[string]bool
