@@ -125,21 +125,21 @@ type mdEditor struct {
 
 // mdDefaultMode is the view a document opens in. It follows settings.json
 // (mdEditorMode) and only affects newly opened editors, so a temporary switch
-// inside a tab is never written back to disk. Split is the default because it
-// is the one view that both shows the document and lets it be edited.
-var mdDefaultMode = modeSplit
+// inside a tab is never written back to disk. Preview is the global default:
+// a document opens showing its rendered form, and switching to source/split is
+// an explicit per-tab choice.
+var mdDefaultMode = modePreview
 
 // mdModeFromName maps the settings value to the internal mode constant.
+// Empty and legacy values ("rich" was the old default) fall back to preview.
 func mdModeFromName(name string) int {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "source":
 		return modeSource
-	case "preview":
-		return modePreview
 	case "split":
 		return modeSplit
 	default:
-		return modeSplit
+		return modePreview
 	}
 }
 

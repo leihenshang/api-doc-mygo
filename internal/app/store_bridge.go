@@ -56,6 +56,8 @@ var (
 	importInsomnia               = store.ImportInsomnia
 	importOpenAPI                = store.ImportOpenAPI
 	importPostman                = store.ImportPostman
+	initCollectionDir            = store.InitCollectionDir
+	ensureFolderMeta             = store.EnsureFolderMeta
 	loadCollection               = store.LoadCollection
 	loadDocFile                  = store.LoadDocFile
 	loadDocsIn                   = store.LoadDocsIn

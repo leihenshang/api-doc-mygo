@@ -241,9 +241,11 @@ func TestTabBarWheelScrollsHorizontally(t *testing.T) {
 	}
 }
 
-// 「上一个标签」的「<」移到「概览」之后，且点击区域加宽到 25 DIP。
+// 「上一个标签」按钮位于页签条左端（概览已成为滚动区内的普通页签），
+// 点击区域加宽到 25 DIP。
 func TestPrevTabButtonAfterOverview(t *testing.T) {
 	a := testApp()
+	a.openOverview()
 	a.openRequest(a.collections[0].Requests[0])
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
@@ -260,21 +262,14 @@ func TestPrevTabButtonAfterOverview(t *testing.T) {
 		t.Errorf("previous tab button width = %.1f, want %.1f", prev.Bounds.W, want)
 	}
 
-	// 在可访问树中，「上一个标签」应紧跟「标签：概览」之后。
-	var idxPrev, idxOverview = -1, -1
-	for i, ai := range tt.AccessAll() {
-		switch ai.Name {
-		case T("上一个标签"):
-			idxPrev = i
-		case T("标签：概览"):
-			idxOverview = i
-		}
+	// 概览是滚动区内的第一个页签，「上一个标签」在其左侧（页签条左端）。
+	ov, ok := tt.Access("标签：概览")
+	if !ok {
+		t.Fatal("overview tab not found")
 	}
-	if idxOverview < 0 || idxPrev < 0 {
-		t.Fatalf("overview=%d prev=%d", idxOverview, idxPrev)
-	}
-	if idxPrev != idxOverview+1 {
-		t.Errorf("previous tab button not right after overview: overview=%d prev=%d", idxOverview, idxPrev)
+	if prev.Bounds.X >= ov.Bounds.X {
+		t.Errorf("previous tab button should sit left of the overview tab: prev X=%.1f overview X=%.1f",
+			prev.Bounds.X, ov.Bounds.X)
 	}
 }
 

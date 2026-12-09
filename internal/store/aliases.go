@@ -12,6 +12,7 @@ type (
 	Assertion       = model.Assertion
 	ExtractRule     = model.ExtractRule
 	authDefaults    = model.AuthDefaults
+	AuthDefaults    = model.AuthDefaults
 	mockRule        = model.MockRule
 	grpcConfig      = model.GRPCConfig
 	grpcTLS         = model.GRPCTLS
@@ -21,6 +22,7 @@ type (
 	responseExample = model.ResponseExample
 	environment     = model.Environment
 	syncBinding     = model.SyncBinding
+	ScopeDefaults   = model.ScopeDefaults
 )
 
 func CloneKVs(in []KV) []KV { return append([]KV(nil), in...) }

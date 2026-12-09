@@ -209,6 +209,8 @@ func linesOf(src string) []string { return strings.Split(src, "\n") }
 func TestMDSyncScrollSwitchInDocTab(t *testing.T) {
 	a := testApp()
 	a.openDoc(&mdDoc{ID: "sync-doc", Name: "sync.md", Path: "sync.md", Content: longMDDoc()})
+	// 文档默认以预览打开（mdDefaultMode=preview）；同步滚动开关只在分屏里出现。
+	a.activeTab().Md.mode = modeSplit
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 

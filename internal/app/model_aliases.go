@@ -15,6 +15,8 @@ type (
 	AssertionOutcome = model.AssertionOutcome
 	ExtractRule      = model.ExtractRule
 	authDefaults     = model.AuthDefaults
+	AuthDefaults     = model.AuthDefaults
+	ScopeDefaults    = model.ScopeDefaults
 	mockRule         = model.MockRule
 	grpcTLS          = model.GRPCTLS
 	grpcConfig       = model.GRPCConfig

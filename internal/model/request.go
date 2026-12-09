@@ -50,12 +50,15 @@ type Request struct {
 	RespDoc *RespDoc
 	// Lifecycle metadata is owned by the server: mygo shows it and never
 	// pushes it back.
-	LifecycleStatus int
-	Version         string
-	DeprecatedAt    string
-	DefaultHeaders  []KV
-	DefaultAuth     *AuthDefaults
-	DiskHash        string
+	LifecycleStatus   int
+	Version           string
+	DeprecatedAt      string
+	DefaultHeaders    []KV
+	DefaultAuth       *AuthDefaults
+	DefaultParams     []KV   // params inherited from collection/folder scope
+	DefaultScriptPre  string // script inherited from collection/folder scope
+	DefaultScriptPost string
+	DiskHash          string
 }
 
 // Folder holds requests, documents and subfolders of a collection.
@@ -68,6 +71,10 @@ type Folder struct {
 	Docs     []*MDDoc
 	Children []*Folder
 	Open     bool
+	// Local scope settings: params/headers/scripts/auth set on this folder.
+	// Stored under a dedicated key in folder.yml so the server can later take
+	// ownership of the same block without changing the on-disk layout.
+	Settings *ScopeDefaults
 }
 
 // Clone makes an independent draft so the on-disk request is not edited
@@ -113,6 +120,10 @@ type Collection struct {
 	Name           string
 	DefaultHeaders []KV
 	DefaultAuth    *AuthDefaults
+	// Local settings editable from the overview page. They mirror the
+	// server-owned defaults for headers/auth and add params/scripts; a future
+	// server implementation can own this block without a layout change.
+	Settings       *ScopeDefaults
 	Dir            string
 	Folders        []*Folder
 	Requests       []*Request

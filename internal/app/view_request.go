@@ -44,43 +44,28 @@ func softField(c *ui.Context, value *string, label, placeholder string, size, gr
 	return in
 }
 
-// requestTitle draws the request header on one row: the name takes the left
-// third, the summary the rest. They used to share one row with the request's
-// file path, which made the summary a cramped second column and put a
-// "folder/name.yml" label in the header where nobody needs it — the tree already
-// shows where the request lives, so the path is kept as the name's tooltip only.
+// requestTitle draws the request header on one row: the name and the summary
+// sit side by side, the summary filling the rest. The request's file path is
+// not shown here — the tree already shows where the request lives.
 func (a *app) requestTitle(c *ui.Context, tab *tab) {
 	if tab.Req == nil {
 		return
 	}
 	rowW := a.requestPaneWidth(c, tab)
-	// 标题字体放大 25%（13→16.25），宽度按实际文本测量（加粗），最宽不超过行宽 1/3；
-	// 概述字号不变、用弱色压暗，占满剩余空间。概述紧跟标题，间距约为标题宽度的 10%。
+	// 宽度沿用原字号 16.25 / 加粗的测量值，使标题框宽与概述间距保持不变（只改
+	// 标题的渲染字号 14.625、取消加粗，属于纯样式调整）。最宽不超过行宽 1/3；
+	// 概述字号不变、用弱色压暗，占满剩余空间，间距约为标题宽度的 10%。
 	nameW, _ := c.MeasureText(0, ui.Span{Text: tab.Req.Name, Size: 16.25, Weight: 700})
 	nameW = min(nameW+16, max(rowW/3, 24)) // 16 = 输入框左右 padding；至少 24，至多 1/3
 	gap := min(max(nameW*0.10, 6), 24)
 	ui.Row(c).Gap(gap).Padding(0, 2).AlignItems(ui.Center).Children(func() {
-		// 两者都是可编辑输入框，过长时框内裁剪，悬停显示全文。
-		name := softField(c, &tab.Req.Name, T("请求名称"), T("请求名称"), 16.25, 0).Bold().
+		// 两者都是可编辑输入框，过长时框内裁剪；不再挂 Tooltip 显示全文。
+		name := softField(c, &tab.Req.Name, T("请求名称"), T("请求名称"), 14.625, 0).
 			Width(nameW)
-		tip := tab.Req.Name
-		if tab.Req.ID != "" {
-			if tip != "" {
-				tip += "\n" + tab.Req.ID
-			} else {
-				tip = tab.Req.ID
-			}
-		}
-		if tip != "" {
-			name.Tooltip(tip)
-		}
 		if name.Changed() {
 			tab.Dirty = true
 		}
 		summary := softField(c, &tab.Req.Summary, T("请求概述"), T("添加概要…"), 11, 1).TextColor(c.Theme().TextMuted)
-		if tab.Req.Summary != "" {
-			summary.Tooltip(tab.Req.Summary)
-		}
 		if summary.Changed() {
 			tab.Dirty = true
 		}

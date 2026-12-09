@@ -204,8 +204,8 @@ func TestMDEditorHonoursDefaultMode(t *testing.T) {
 	t.Cleanup(func() { mdDefaultMode = old })
 
 	// "rich" is no longer a view: an old settings file that still names it
-	// falls back to the default (split), like any unknown value.
-	for name, want := range map[string]int{"source": modeSource, "preview": modePreview, "split": modeSplit, "rich": modeSplit} {
+	// falls back to the default (preview), like any unknown value.
+	for name, want := range map[string]int{"source": modeSource, "preview": modePreview, "split": modeSplit, "rich": modePreview, "": modePreview} {
 		mdDefaultMode = mdModeFromName(name)
 		e := newMDEditor("# hi")
 		if e.mode != want {
