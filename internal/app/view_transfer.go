@@ -51,6 +51,44 @@ func importFormatFromLabel(label string) string {
 	return fmtAuto
 }
 
+// pickImportFile is a variable so headless tests can answer without a native
+// dialog. The import path is chosen, never typed: JSON/YAML/Bru files and
+// collection directories come from the system picker.
+var pickImportFile = func() (string, error) {
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Title:   T("选择导入文件"),
+		Filters: []mygo.FileFilter{{Name: T("API 文件"), Extensions: []string{"json", "yaml", "yml", "bru"}}},
+	})
+	if err != nil || len(paths) == 0 {
+		return "", err
+	}
+	return paths[0], nil
+}
+
+func (a *app) chooseImportFile() {
+	path, err := pickImportFile()
+	if err != nil {
+		a.transferMsg = err.Error()
+		return
+	}
+	if path != "" {
+		a.transferPath = path
+		a.transferMsg = ""
+	}
+}
+
+func (a *app) chooseImportDir() {
+	paths, err := pickDirectory(a.win, T("选择导入目录"))
+	if err != nil {
+		a.transferMsg = err.Error()
+		return
+	}
+	if len(paths) > 0 {
+		a.transferPath = paths[0]
+		a.transferMsg = ""
+	}
+}
+
 // transferDialogHeight keeps the dialog at one size while the export tree
 // folds: a shorter tree must scroll, not shrink the whole window. 560 DIP is
 // larger than the old content-sized dialog but leaves room for the footer.
@@ -120,7 +158,16 @@ func (a *app) transferDialog(c *ui.Context) {
 						a.transferMode = transferImport
 					}
 					ui.Text(c, T("支持 Postman v2 JSON、OpenAPI 3 JSON/YAML；脚本与断言不导入，会在结果里提示。")).FontSize(11).TextColor(t.TextMuted)
-					singleLineInput(c, &a.transferPath).Placeholder(T("Postman/Insomnia/OpenAPI/Bruno 文件或集合目录")).Width(480).Label(T("导入文件路径"))
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						singleLineInput(c, &a.transferPath).Placeholder(T("通过右侧按钮选择文件或目录")).
+							Grow(1).ReadOnly(true).Label(T("导入文件路径"))
+						if controlButton(c, T("选择文件…"), T("选择导入文件")).Clicked() {
+							a.chooseImportFile()
+						}
+						if controlButton(c, T("选择目录…"), T("选择导入目录")).Clicked() {
+							a.chooseImportDir()
+						}
+					})
 					singleLineInput(c, &a.transferFolder).Placeholder(T("目标分组（留空为集合根）")).Width(280).Label(T("导入目标分组"))
 					opts := make([]string, len(importFormatOptions))
 					for i, o := range importFormatOptions {

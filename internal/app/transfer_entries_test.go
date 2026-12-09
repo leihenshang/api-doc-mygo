@@ -1,8 +1,10 @@
 package app
 
 import (
+	"path/filepath"
 	"testing"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -140,5 +142,35 @@ func TestExportTypeAndButtonOnOneLine(t *testing.T) {
 	}
 	if btn.W > 120 {
 		t.Errorf("export button width %.1f, want compact", btn.W)
+	}
+}
+
+// Import paths come from the system picker; the text field only displays the
+// chosen file or folder.
+func TestImportPathUsesPickers(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "collection.json")
+	dir := t.TempDir()
+	origFile, origDir := pickImportFile, pickDirectory
+	pickImportFile = func() (string, error) { return file, nil }
+	pickDirectory = func(*mygo.Window, string) ([]string, error) { return []string{dir}, nil }
+	t.Cleanup(func() { pickImportFile, pickDirectory = origFile, origDir })
+
+	a := testApp()
+	a.transferOpen = true
+	a.transferMode = transferImport
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+
+	if err := tt.Click("选择导入文件"); err != nil {
+		t.Fatal(err)
+	}
+	if a.transferPath != file {
+		t.Errorf("file picker path = %q, want %q", a.transferPath, file)
+	}
+	if err := tt.Click("选择导入目录"); err != nil {
+		t.Fatal(err)
+	}
+	if a.transferPath != dir {
+		t.Errorf("folder picker path = %q, want %q", a.transferPath, dir)
 	}
 }
