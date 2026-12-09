@@ -5,6 +5,7 @@ package app
 // local-only, with the on-disk block reserved for a future server sync.
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 
@@ -13,22 +14,36 @@ import (
 )
 
 type ScopeState struct {
-	Title     string
-	Settings  *ScopeDefaults
-	Inherited *ScopeDefaults // shown as a hint; not edited
-	save      func(*ScopeDefaults) error
-	Dirty     bool
+	Title string
+	// Collection and FolderPath say which tree row this tab belongs to, so
+	// activating the tab can select that row. FolderPath is empty for a
+	// collection-level scope.
+	Collection string
+	FolderPath string
+	Settings   *ScopeDefaults
+	Inherited  *ScopeDefaults // shown as a hint; not edited
+	save       func(*ScopeDefaults) error
+	Dirty      bool
+}
+
+// folderSelection is the synthetic selection a folder row gets while its
+// settings tab is active. Like overviewSelection it is not a request or
+// document ID, so no other row can match it. key is collectionKey(col).
+func folderSelection(key, path string) string {
+	return "folder:" + key + ":" + path
 }
 
 func (s *ScopeState) title() string { return s.Title }
 
-// openFolderScope opens the folder's local scope settings in a tab.
+// openFolderScope opens the folder's local scope settings in a tab. A folder of
+// an in-memory collection opens it read-only in effect: the editor is there, and
+// save reports that it has no directory to write to instead of doing nothing.
 func (a *app) openFolderScope(f *folder) {
 	col := a.currentCollection()
-	if col == nil || col.Dir == "" || f == nil {
+	if col == nil || f == nil {
 		return
 	}
-	key := "folder:" + col.Dir + ":" + f.Path
+	key := "folder:" + collectionKey(col) + ":" + f.Path
 	if s := a.scopeStates[key]; s != nil {
 		a.openScopeTab(s)
 		return
@@ -38,8 +53,12 @@ func (a *app) openFolderScope(f *folder) {
 		settings = &ScopeDefaults{}
 	}
 	dir := filepath.Join(col.Dir, filepath.FromSlash(f.Path))
-	s := &ScopeState{Title: f.Name, Settings: settings, Inherited: col.Settings.Clone()}
+	s := &ScopeState{Title: f.Name, Collection: collectionKey(col), FolderPath: f.Path,
+		Settings: settings, Inherited: col.Settings.Clone()}
 	s.save = func(v *ScopeDefaults) error {
+		if col.Dir == "" {
+			return errors.New(T("内置示例集合没有目录，设置无法落盘"))
+		}
 		if err := store.SaveFolderScope(dir, v); err != nil {
 			return err
 		}
@@ -67,13 +86,16 @@ func (a *app) openFolderScope(f *folder) {
 	a.openScopeTab(s)
 }
 
-// openCollectionScope opens the collection's local scope settings in a tab.
+// openCollectionScope opens the collection's local scope settings in a tab. A
+// collection with no directory (the in-memory demo) still opens the tab: it has
+// settings to look at, they just cannot be saved, and save says so instead of
+// the button doing nothing.
 func (a *app) openCollectionScope() {
 	col := a.currentCollection()
-	if col == nil || col.Dir == "" {
+	if col == nil {
 		return
 	}
-	key := "collection:" + col.Dir
+	key := "collection:" + collectionKey(col)
 	if s := a.scopeStates[key]; s != nil {
 		a.openScopeTab(s)
 		return
@@ -82,8 +104,11 @@ func (a *app) openCollectionScope() {
 	if settings == nil {
 		settings = &ScopeDefaults{}
 	}
-	s := &ScopeState{Title: col.Name, Settings: settings}
+	s := &ScopeState{Title: col.Name, Collection: collectionKey(col), Settings: settings}
 	s.save = func(v *ScopeDefaults) error {
+		if col.Dir == "" {
+			return errors.New(T("内置示例集合没有目录，设置无法落盘"))
+		}
 		if err := store.SaveCollectionScope(col.Dir, v); err != nil {
 			return err
 		}

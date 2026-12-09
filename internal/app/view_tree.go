@@ -345,16 +345,25 @@ func folderMatches(f *folder, q string) bool {
 }
 
 // collectionSelected reports whether the collection's own row is the selected
-// item. A collection is a row like any other: it is lit only while its overview
-// tab is what the window shows, and clicking a request or document inside it
-// hands the selection over to that row. The root a tab happens to live in is
-// not selection, and owning the selected request does not light the parent —
-// the tree shows exactly one selected row at a time.
+// item. A collection is a row like any other: it is lit while its overview or
+// its settings tab is what the window shows, and clicking a request, document or
+// folder inside it hands the selection over to that row. The root a tab happens
+// to live in is not selection, and owning the selected request does not light
+// the parent — the tree shows exactly one selected row at a time.
 func (a *app) collectionSelected(col *collection) bool {
-	if col == nil || a.selected == "" || !a.overview {
+	if col == nil || a.selected == "" {
 		return false
 	}
 	return a.selected == overviewSelection(col)
+}
+
+// folderSelected reports whether the folder's own row is the selected item,
+// which is the case while its settings tab is active.
+func (a *app) folderSelected(col *collection, f *folder) bool {
+	if col == nil || f == nil || a.selected == "" {
+		return false
+	}
+	return a.selected == folderSelection(collectionKey(col), f.Path)
 }
 
 func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, idx int) {
@@ -413,6 +422,12 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 		}
 		ui.Spacer(c).Grow(1)
 		rowMoreButton(c, T("集合菜单 ")+col.Name, func(m *ui.Menu) { a.collectionMenu(m, col) })
+		// The gear right of "···" opens the collection's overview and selects
+		// the root, the same thing clicking the row itself does.
+		rowGearButton(c, T("集合面板 ")+col.Name, func() {
+			a.setActiveCollection(idx)
+			a.openOverview()
+		})
 	})
 	if row.Clicked() {
 		a.setActiveCollection(idx)
@@ -461,7 +476,11 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 	row := a.treeRow(c, item, depth)
 	row.Label(T("分组行 ") + f.Name)
 	nameToggled := false
-	if row.Hovered() {
+	selected := a.folderSelected(col, f)
+	switch {
+	case selected:
+		row.Background(t.Accent.Alpha(0.14))
+	case row.Hovered():
 		row.Background(t.SurfaceHover)
 	}
 	row.Drag(treeDrag{kind: entryFolder, id: f.Path})
@@ -476,14 +495,21 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 			a.setBranchOpen(key, open)
 		}
 		nameBtn.Children(func() {
-			ui.Text(c, f.Name).FontSize(12.5).SingleLine()
+			name := ui.Text(c, f.Name).FontSize(12.5).SingleLine()
+			if selected {
+				name.FontWeight(500)
+			}
 		})
 		ui.Spacer(c).Grow(1)
 		more := rowMoreButton(c, T("分组菜单 ")+f.Name, func(m *ui.Menu) { a.folderMenu(m, col, f) })
+		// The gear right of "···" opens the folder's settings in a tab and
+		// selects the folder row.
+		gear := rowGearButton(c, T("分组面板 ")+f.Name, func() { a.openFolderScope(f) })
 		// Keep the node alive when the pointer leaves the row: removing it
 		// closes the menu the pointer is heading into. Fade it instead.
 		if !row.Hovered() {
 			more.Opacity(0).IgnoreInput(true)
+			gear.Opacity(0).IgnoreInput(true)
 		}
 	})
 	if _, over := ui.DragOver[treeDrag](row); over {
