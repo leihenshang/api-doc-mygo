@@ -133,9 +133,13 @@ func drawFlow(p *ui.Painter, r ui.Rect, l *flowLayout, t *ui.Theme) {
 		if e.Edge.Style == flowThick {
 			width = 2.2
 		}
-		strokePolyline(p, pts, e.Edge.Style == flowDashed, width, t.TextMuted)
+		path, tangent := flowEdgeStroke(e, pts)
+		p.StrokePath(path, width, t.TextMuted)
 		if e.Edge.Head != flowNone {
-			drawArrowHead(p, pts[len(pts)-1], pts[len(pts)-2], e.Edge.Head, t.TextMuted)
+			tip := pts[len(pts)-1]
+			// The arrow follows the curve's tangent, not the chord between the
+			// last two points, so it keeps pointing into the node on a bend.
+			drawArrowHead(p, tip, ui.Point{X: tip.X - tangent.X*10, Y: tip.Y - tangent.Y*10}, e.Edge.Head, t.TextMuted)
 		}
 	}
 	for _, n := range l.NodeList {
@@ -303,6 +307,101 @@ func strokePolyline(p *ui.Painter, pts []ui.Point, dashed bool, width float32, c
 		path.Dash(0, 5, 4)
 	}
 	p.StrokePath(&path, width, color)
+}
+
+// flowEdgeStroke builds the path of a flowchart edge and the unit direction
+// the curve points at its tip. Mermaid's own basis curve bends every straight
+// run: a fork's first segment leaves the source on the side facing the target
+// and arcs toward the fork point, instead of cutting the corner diagonally.
+//
+// It has three shapes, chosen by how many points the route has:
+//
+//   - two points (straight between nodes): one cubic, with the controls on
+//     the port sides, so a fork's edge leaves its node outward and enters the
+//     target straight;
+//   - three points (same-rank neighbour, one bend): two cubic segments, each
+//     control at the bend, so the corner is a smooth round instead of an
+//     angle;
+//   - four or more (backward and group routes): cubic segments that round
+//     every corner, but the ends follow the polyline so the channel and the
+//     face-centre detours keep their exact geometry.
+func flowEdgeStroke(e flowEdgePath, pts []ui.Point) (path *ui.Path, tangent ui.Point) {
+	if len(pts) < 2 {
+		return &ui.Path{}, ui.Point{X: 1}
+	}
+	path = &ui.Path{}
+	path.MoveTo(pts[0].X, pts[0].Y)
+	if len(pts) == 2 {
+		tangent = cubicChord(pts[0], pts[1], e.Out, e.In, path)
+		return path, tangent
+	}
+	if len(pts) == 3 {
+		cubicChord(pts[0], pts[1], ui.Point{}, ui.Point{}, path)
+		tangent = cubicChord(pts[1], pts[2], ui.Point{}, ui.Point{}, path)
+		if e.Edge.Style == flowDashed {
+			path.Dash(0, 5, 4)
+		}
+		return path, tangent
+	}
+	for i := 1; i < len(pts)-1; i++ {
+		cubicChord(pts[i], pts[i+1], ui.Point{}, ui.Point{}, path)
+	}
+	tangent = normalized(sub(pts[len(pts)-1], pts[len(pts)-2]))
+	if tangent.X == 0 && tangent.Y == 0 {
+		tangent = ui.Point{X: 1}
+	}
+	if e.Edge.Style == flowDashed {
+		path.Dash(0, 5, 4)
+	}
+	return path, tangent
+}
+
+// cubicChord appends a cubic Bézier from a to b. out is the side the curve
+// leaves a on, in the side it enters b on; when either is zero the control
+// sits on the chord, which keeps a multi-point polyline's corner rounding from
+// moving the route. The controls sit a third of the run out, which is the
+// standard single-arc curve; the returned tangent is the unit direction at b.
+func cubicChord(a, b, out, in ui.Point, path *ui.Path) ui.Point {
+	d := sub(b, a)
+	dist := sqrt32(d.X*d.X + d.Y*d.Y)
+	third := dist / 3
+	if third <= 0 {
+		return normalized(d)
+	}
+	c1 := a
+	if out.X != 0 || out.Y != 0 {
+		c1 = add(a, scaled(normalized(out), third))
+	} else {
+		c1 = add(a, scaled(normalized(d), third))
+	}
+	c2 := b
+	if in.X != 0 || in.Y != 0 {
+		c2 = add(b, scaled(normalized(in), third))
+	} else {
+		c2 = add(b, scaled(normalized(d), -third))
+	}
+	path.CubeTo(c1.X, c1.Y, c2.X, c2.Y, b.X, b.Y)
+	// The tangent at b is the chord's direction… unless the curve enters b on
+	// a side: then it arrives facing the node's middle, which is the opposite
+	// of the side's outward normal. The arrow head follows it, so a bend keeps
+	// pointing into the node.
+	if in.X != 0 || in.Y != 0 {
+		return scaled(normalized(in), -1)
+	}
+	return normalized(d)
+}
+
+func add(a, b ui.Point) ui.Point { return ui.Point{X: a.X + b.X, Y: a.Y + b.Y} }
+func sub(a, b ui.Point) ui.Point { return ui.Point{X: a.X - b.X, Y: a.Y - b.Y} }
+func scaled(a ui.Point, s float32) ui.Point {
+	return ui.Point{X: a.X * s, Y: a.Y * s}
+}
+func normalized(a ui.Point) ui.Point {
+	d := sqrt32(a.X*a.X + a.Y*a.Y)
+	if d <= 0 {
+		return ui.Point{X: 1}
+	}
+	return ui.Point{X: a.X / d, Y: a.Y / d}
 }
 
 func drawArrowHead(p *ui.Painter, tip, from ui.Point, head flowHead, color ui.Color) {
