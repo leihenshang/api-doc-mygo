@@ -131,10 +131,11 @@
 # 若 go 不在 PATH，先把 Go 的 bin 目录加进 PATH
 
 go build ./... && go vet ./... && go test ./...
-bash scripts/check.sh            # 统一门禁（含 static、e2e 截图基线）
-bash scripts/static.sh           # 只跑 gofmt/遗留标记/文档一致性
-go test -run 'TestE2E|TestGoldenScreens' -count=1 .   # 场景与截图门禁
-UPDATE_GOLDEN=1 go test -run TestGoldenScreens -count=1 .  # 重建截图基线（需人工复核）
+bash scripts/check.sh            # 统一门禁：static → build → vet → test（含 e2e/截图）→ race → mygo vet
+SKIP_RACE=1 bash scripts/check.sh  # 本地快跑：跳过 race（约 105s → 36s）
+bash scripts/static.sh           # 只跑 gofmt/遗留标记/结构/文档一致性
+go test -run 'TestE2E|TestGoldenScreens' -count=1 ./internal/app  # 只跑场景与截图门禁
+UPDATE_GOLDEN=1 go test -run TestGoldenScreens -count=1 ./internal/app  # 重建截图基线（需人工复核）
 GOOS=windows GOARCH=amd64 go build ./...  # 交叉编译（sqlite 为纯 Go 实现）
 # 或手动：gofmt -l . 应为空；格式化用 gofmt -w .
 go tool mygo vet .   # 检查存进结构体的 build 值、goroutine 捕获（go.mod 里已 pin tool）
