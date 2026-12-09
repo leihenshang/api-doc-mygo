@@ -69,34 +69,14 @@ func TestTreeSelectionFollowsTabSwitch(t *testing.T) {
 }
 
 // The overview tab belongs to the collection it shows: switching to it lights
-// that root, and switching away to a request of another root unlights it.
+// that root, and switching away to a request or document hands the selection
+// over to that row, so only one thing is ever lit.
 func TestCollectionHighlightFollowsOverviewTab(t *testing.T) {
 	a, _ := openRows(t)
 	col := a.collections[0]
+	overviewIdx := overviewTabIndex(a, true)
 
-	// A request row is selected: the root is lit through its row.
-	r := findRequest(col, "分组/第一条.yml")
-	a.openRequest(r)
-	if !a.collectionSelected(col) {
-		t.Fatal("root should be lit while one of its requests is selected")
-	}
-
-	// Switch to the overview tab: still this root, so still lit.
-	var overviewIdx = -1
-	for i, tb := range a.tabs {
-		if tb.isOverview() {
-			overviewIdx = i
-			break
-		}
-	}
-	if overviewIdx < 0 {
-		a.openOverview()
-		for i, tb := range a.tabs {
-			if tb.isOverview() {
-				overviewIdx = i
-			}
-		}
-	}
+	// Step 1: click the collection -> its overview opens and the root is lit.
 	a.activateTab(overviewIdx)
 	if !a.overview {
 		t.Fatal("activateTab did not set the overview flag")
@@ -108,11 +88,51 @@ func TestCollectionHighlightFollowsOverviewTab(t *testing.T) {
 		t.Errorf("selected = %q, want the overview token for this root", a.selected)
 	}
 
-	// A second root's overview must not light the first one.
+	// Step 2: open a request -> the selection moves to the request row, and the
+	// collection row goes dark. Both must never be lit at once.
+	r := findRequest(col, "分组/第一条.yml")
+	a.openRequest(r)
+	if a.selected != r.ID {
+		t.Fatalf("selected = %q, want the request %q", a.selected, r.ID)
+	}
+	if a.collectionSelected(col) {
+		t.Error("the collection stayed selected while a request of it is selected")
+	}
+
+	// Step 3: back to the overview -> the root is lit again, the request is not.
+	a.activateTab(overviewIdx)
+	if !a.collectionSelected(col) {
+		t.Fatal("returning to the overview did not reselect the collection")
+	}
+	if a.selected == r.ID {
+		t.Error("the request stayed selected after switching to the overview")
+	}
+
+	// A second root must not be lit by the first root's overview.
 	other := &collection{Name: "别的集合"}
 	if a.collectionSelected(other) {
 		t.Error("an unrelated collection was lit by another root's overview")
 	}
+}
+
+// overviewTabIndex returns the index of the (single) overview tab, opening one
+// first when asked and none exists.
+func overviewTabIndex(a *app, openIfMissing bool) int {
+	for i, tb := range a.tabs {
+		if tb.isOverview() {
+			return i
+		}
+	}
+	if !openIfMissing {
+		return -1
+	}
+	a.openOverview()
+	for i, tb := range a.tabs {
+		if tb.isOverview() {
+			return i
+		}
+	}
+	return -1
 }
 
 // Clicking the collection row opens its overview and selects the root — the
@@ -157,4 +177,56 @@ func TestTreeRowsHaveNoNameTooltip(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Exactly one row is lit at any time across the whole tree: a collection, a
+// request, or a document — never a collection plus something inside it.
+func TestTreeHasAtMostOneSelection(t *testing.T) {
+	a, _ := openRows(t)
+	col := a.collections[0]
+	doc := &mdDoc{ID: "分组/说明.md", Name: "说明", Path: "分组/说明.md", Content: "# 说明"}
+	col.Docs = append(col.Docs, doc)
+
+	lit := func() int {
+		n := 0
+		for _, c := range a.collections {
+			if a.collectionSelected(c) {
+				n++
+			}
+		}
+		// Every request and document row is lit purely by ID equality, so the
+		// count of matches is the count of lit rows.
+		for _, c := range a.collections {
+			for _, r := range allRequests(c) {
+				if r.ID != "" && r.ID == a.selected {
+					n++
+				}
+			}
+			for _, d := range allDocs(c) {
+				if d.ID != "" && d.ID == a.selected {
+					n++
+				}
+			}
+		}
+		return n
+	}
+
+	check := func(step string) {
+		t.Helper()
+		if got := lit(); got != 1 {
+			t.Fatalf("%s: %d rows are selected, want exactly 1 (selected=%q overview=%v)", step, got, a.selected, a.overview)
+		}
+	}
+
+	a.activateTab(overviewTabIndex(a, true))
+	check("overview tab active")
+
+	a.openRequest(findRequest(col, "分组/第一条.yml"))
+	check("request opened")
+
+	a.openDoc(doc)
+	check("document opened")
+
+	a.activateTab(overviewTabIndex(a, false))
+	check("back to the overview")
 }

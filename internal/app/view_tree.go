@@ -344,26 +344,17 @@ func folderMatches(f *folder, q string) bool {
 	return false
 }
 
-// collectionSelected reports whether col owns the tree's current selection —
-// the row the user last opened, request, document or the collection's own
-// overview tab. It is deliberately not "the active root": the window keeps a
-// root for tabs, the tree keeps a selection, and the two are only the same while
-// the selected row belongs to that root.
+// collectionSelected reports whether the collection's own row is the selected
+// item. A collection is a row like any other: it is lit only while its overview
+// tab is what the window shows, and clicking a request or document inside it
+// hands the selection over to that row. The root a tab happens to live in is
+// not selection, and owning the selected request does not light the parent —
+// the tree shows exactly one selected row at a time.
 func (a *app) collectionSelected(col *collection) bool {
-	if col == nil || a.selected == "" {
+	if col == nil || a.selected == "" || !a.overview {
 		return false
 	}
-	// The collection's own overview tab: the only selection that names a root
-	// rather than a row inside it.
-	if a.overview && a.selected == overviewSelection(col) {
-		return true
-	}
-	for _, r := range allRequests(col) {
-		if r.ID == a.selected {
-			return true
-		}
-	}
-	return findDoc(col, a.selected) != nil
+	return a.selected == overviewSelection(col)
 }
 
 func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, idx int) {
