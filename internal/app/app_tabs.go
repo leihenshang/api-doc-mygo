@@ -34,8 +34,13 @@ func (a *app) openRequest(r *Request) {
 	}
 	for i, t := range a.tabs {
 		if t.Req != nil && t.Req.ID != "" && t.Req.ID == r.ID {
-			a.active = i
-			a.tabScrollSeq = t.Seq
+			a.activateTab(i)
+			// Reusing an open tab is still navigation: the tree highlight has to
+			// follow, or the row clicked last stays lit and the one just picked
+			// never is.
+			a.selected = r.ID
+			a.status = ""
+			a.statusErr = false
 			return
 		}
 	}
@@ -84,8 +89,12 @@ func (a *app) openDoc(d *mdDoc) {
 	}
 	for i, t := range a.tabs {
 		if t.isDoc() && t.Doc.ID == d.ID {
-			a.active = i
-			a.tabScrollSeq = t.Seq
+			a.activateTab(i)
+			// Same as requests: refocusing an open document is navigation, so the
+			// tree highlight moves with it.
+			a.selected = d.ID
+			a.status = ""
+			a.statusErr = false
 			return
 		}
 	}
