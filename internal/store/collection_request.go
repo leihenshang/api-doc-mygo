@@ -97,12 +97,16 @@ func SeedRequestDefaults(c *collection, r *Request) {
 	if c == nil || r == nil {
 		return
 	}
-	if len(c.DefaultHeaders) > 0 {
-		r.Headers = append(CloneKVs(c.DefaultHeaders), r.Headers...)
+	s := collectionScope(c)
+	if len(s.Headers) > 0 {
+		r.Headers = append(CloneKVs(s.Headers), r.Headers...)
 	}
-	if c.DefaultAuth != nil && (r.AuthType == "" || r.AuthType == "none") {
+	if len(s.Params) > 0 {
+		r.Params = append(CloneKVs(s.Params), r.Params...)
+	}
+	if s.Auth != nil && (r.AuthType == "" || r.AuthType == "none") {
 		r.AuthType = "inherit"
-		r.DefaultAuth = c.DefaultAuth
+		r.DefaultAuth = s.Auth
 	}
 }
 

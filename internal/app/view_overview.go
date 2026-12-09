@@ -115,6 +115,22 @@ func (a *app) overviewPane(c *ui.Context) {
 			ui.Text(c, T("集合格式版本 ")+col.Version).FontSize(10.5).TextColor(t.TextMuted)
 		}
 
+		// 集合级公共设置（参数 / 请求头 / 脚本 / 认证）：放在「最近使用」之上，
+		// 点开在一个普通页签里编辑，便于与分组设置保持同一套界面。
+		overviewSectionTitle(c, T("集合设置"))
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(10, 12).
+			Background(t.Surface).Border(1, t.Border).Radius(appCardRadius).Children(func() {
+			summary := T("参数 / 请求头 / 脚本 / 认证")
+			if col.Settings != nil && (len(col.Settings.Params)+len(col.Settings.Headers) > 0 ||
+				col.Settings.ScriptPre != "" || col.Settings.ScriptPost != "" || col.Settings.Auth != nil) {
+				summary = T("已配置公共参数与脚本")
+			}
+			ui.Text(c, summary).FontSize(11.5).TextColor(t.TextMuted).Grow(1).SingleLine()
+			if controlButton(c, T("设置"), T("编辑集合设置")).Clicked() {
+				a.openCollectionScope()
+			}
+		})
+
 		// What did I touch last: the open tabs and the sent requests, which are
 		// the only two records of use the client already keeps.
 		overviewSectionTitle(c, T("最近使用"))

@@ -15,6 +15,13 @@ import (
 // collectionMenu is shared by the row's right-click and its ··· button, so
 // both offer exactly the same actions.
 func (a *app) collectionMenu(m *ui.Menu, col *collection) {
+	if m.Item(T("概览")).Chosen() {
+		a.openOverview()
+	}
+	if m.Item(T("集合设置")).Chosen() {
+		a.openCollectionScope()
+	}
+	m.Separator()
 	if m.Item(T("新建请求")).Chosen() {
 		a.newScratch()
 	}
@@ -66,6 +73,10 @@ func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 }
 
 func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
+	if m.Item(T("分组设置")).Chosen() {
+		a.openFolderScope(f)
+	}
+	m.Separator()
 	if m.Item(T("新建子分组")).Chosen() {
 		a.newFolderOpen = true
 		a.newFolderName = ""

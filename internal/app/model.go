@@ -7,9 +7,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// tab is one open item: either a request (Req) or a markdown document (Doc).
-// Req is nil for document tabs; the MD editor state lives in Md.
+// tab is one open item: a request (Req), a markdown document (Doc), or the
+// collection overview (Overview). Req is nil for document and overview tabs;
+// the MD editor state lives in Md.
 type tab struct {
+	Overview      bool        // collection overview tab, shown as a normal closeable tab
+	Scope         *ScopeState // set for folder/collection scope-settings tabs
 	Req           *Request
 	Doc           *mdDoc
 	Md            *mdEditor
@@ -57,10 +60,17 @@ type tab struct {
 	tableWidths map[string]*float32
 }
 
-func (t *tab) isDoc() bool { return t != nil && t.Doc != nil }
+func (t *tab) isDoc() bool      { return t != nil && t.Doc != nil }
+func (t *tab) isOverview() bool { return t != nil && t.Overview }
 
 // title is the label shown in the tab bar and used in status messages.
 func (t *tab) title() string {
+	if t.isOverview() {
+		return T("概览")
+	}
+	if t.Scope != nil {
+		return t.Scope.Title
+	}
 	if t.isDoc() {
 		return t.Doc.Name
 	}
