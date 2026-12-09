@@ -35,10 +35,13 @@ func TestCollectionContextMenu(t *testing.T) {
 	tt.CloseMenu()
 }
 
-// The ⋯ button opens the very same menu; choosing from it acts on the app.
+// The ⋯ button opens the very same menu; choosing from it acts on the app. It
+// shows only while the row is hovered, so the pointer goes there first.
 func TestCollectionMoreButtonMenu(t *testing.T) {
 	a := testApp()
 	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	hoverRow(t, tt, "集合行 示例集合")
 	if err := tt.Click("集合菜单 示例集合"); err != nil {
 		t.Fatalf("click collection menu: %v", err)
 	}

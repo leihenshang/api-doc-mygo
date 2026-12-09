@@ -196,6 +196,60 @@ func (a *app) setBranchOpen(key string, open bool) {
 	a.treeOpen[key] = open
 }
 
+// requestMenuKey and docMenuKey name a request's and a document's "···" menu in
+// app.treeMenuOpen. Roots and folders already carry a key and reuse it; these
+// two row kinds have none, so they get their own prefix.
+func requestMenuKey(r *Request) string { return "reqmenu:" + r.ID }
+
+func docMenuKey(d *mdDoc) string { return "docmenu:" + d.Path }
+
+// menuShown reports whether the row keyed key currently shows its "···" menu.
+// Read it before the row's background is picked: the row stays lit while the
+// menu is up even though the pointer has left it.
+func (a *app) menuShown(key string) bool { return a.treeMenuOpen[key] }
+
+// treeMenuButton draws a row's "···" and records its open state, so the next
+// frame knows the menu is still up. The map holds a bool, which cannot be taken
+// the address of, so the button writes into a local that is copied back — the
+// same round trip ui.Segmented needs.
+func (a *app) treeMenuButton(c *ui.Context, label, key string, menu func(*ui.Menu)) ui.Element {
+	open := a.treeMenuOpen[key]
+	b := rowMoreButton(c, label, &open, menu)
+	if a.treeMenuOpen == nil {
+		a.treeMenuOpen = map[string]bool{}
+	}
+	a.treeMenuOpen[key] = open
+	return b
+}
+
+// rowActionVisible is the one visibility rule all four row kinds follow: a
+// row's "···" and gear show while the row or the button itself is hovered or
+// focused, while the row is selected, or while its menu is open.
+func rowActionVisible(row ui.Element, menuOpen, selected bool, acts ...ui.Element) bool {
+	if menuOpen || selected || row.Hovered() || row.Focused() {
+		return true
+	}
+	for _, e := range acts {
+		if e.Hovered() || e.Focused() {
+			return true
+		}
+	}
+	return false
+}
+
+// hideRowActions takes actions out of sight but leaves them in the layout: the
+// row keeps its 20px slot so the name never jumps sideways, and the nodes stay
+// alive because the "···" owns its popover menu. IgnoreInput keeps a click on
+// the invisible chip from opening a menu nobody asked for.
+func hideRowActions(visible bool, acts ...ui.Element) {
+	if visible {
+		return
+	}
+	for _, e := range acts {
+		e.Opacity(0).IgnoreInput(true)
+	}
+}
+
 // treeRow styles a row like the reference: 30px for the collection root,
 // 26px for entries, square corners and a 16px indent per level.
 func (a *app) treeRow(c *ui.Context, item ui.TreeItemParts, depth int) ui.Element {
@@ -380,6 +434,7 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 	// lights the root again, while clicking a request in another root leaves it
 	// unlit. This is "selection", not "the root the window happens to point at".
 	active := a.collectionSelected(col)
+	menuOpen := a.menuShown(key)
 	entries := a.visibleEntries(col, nil)
 	// 搜索时把有命中的分支自动展开：否则折叠状态下命中的请求全被藏在
 	// 文件夹里，用户只看到一棵空树，以为没搜到。展开只是当帧的效果，
@@ -390,7 +445,7 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 	switch {
 	case active:
 		row.Background(t.Accent.Alpha(0.12))
-	case row.Hovered():
+	case row.Hovered() || menuOpen:
 		row.Background(t.SurfaceHover)
 	}
 	row.ContextMenu(func(m *ui.Menu) { a.collectionMenu(m, col) })
@@ -421,13 +476,14 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 			syncBadgeChip(c, label, ro)
 		}
 		ui.Spacer(c).Grow(1)
-		rowMoreButton(c, T("集合菜单 ")+col.Name, func(m *ui.Menu) { a.collectionMenu(m, col) })
+		more := a.treeMenuButton(c, T("集合菜单 ")+col.Name, key, func(m *ui.Menu) { a.collectionMenu(m, col) })
 		// The gear right of "···" opens the collection's overview and selects
 		// the root, the same thing clicking the row itself does.
-		rowGearButton(c, T("集合面板 ")+col.Name, func() {
+		gear := rowGearButton(c, T("集合面板 ")+col.Name, func() {
 			a.setActiveCollection(idx)
 			a.openOverview()
 		})
+		hideRowActions(rowActionVisible(row, menuOpen, active, more, gear), more, gear)
 	})
 	if row.Clicked() {
 		a.setActiveCollection(idx)
@@ -477,10 +533,11 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 	row.Label(T("分组行 ") + f.Name)
 	nameToggled := false
 	selected := a.folderSelected(col, f)
+	menuOpen := a.menuShown(key)
 	switch {
 	case selected:
 		row.Background(t.Accent.Alpha(0.14))
-	case row.Hovered():
+	case row.Hovered() || menuOpen:
 		row.Background(t.SurfaceHover)
 	}
 	row.Drag(treeDrag{kind: entryFolder, id: f.Path})
@@ -501,20 +558,15 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 			}
 		})
 		ui.Spacer(c).Grow(1)
-		// The row actions are always drawn, never removed and never made
-		// invisible+unclickable: the menu they open is a native popup that takes
-		// the pointer, so row.Hovered() turns false as soon as it shows. Hiding
-		// them on hover made "···" and the gear vanish the moment their own menu
-		// opened, which no other row did. They only dim when the row is neither
-		// hovered nor selected, and stay reachable the whole time.
-		more := rowMoreButton(c, T("分组菜单 ")+f.Name, func(m *ui.Menu) { a.folderMenu(m, col, f) })
+		// Both actions are drawn on every frame and only hidden, never removed:
+		// the "···" owns the popover menu, and a node that vanished would take
+		// its menu with it. hideRowActions keeps their 20px slot, so hovering a
+		// row does not nudge its name sideways.
+		more := a.treeMenuButton(c, T("分组菜单 ")+f.Name, key, func(m *ui.Menu) { a.folderMenu(m, col, f) })
 		// The gear right of "···" opens the folder's settings in a tab and
 		// selects the folder row.
 		gear := rowGearButton(c, T("分组面板 ")+f.Name, func() { a.openFolderScope(f) })
-		if !selected && !row.Hovered() {
-			more.Opacity(appTreeRowActionResting)
-			gear.Opacity(appTreeRowActionResting)
-		}
+		hideRowActions(rowActionVisible(row, menuOpen, selected, more, gear), more, gear)
 	})
 	if _, over := ui.DragOver[treeDrag](row); over {
 		if a.dragHover(key) && !open {
@@ -560,10 +612,11 @@ func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *
 	row.Label(T("请求行 ") + r.Name)
 	selected := a.selected == r.ID
 	multi := a.selectedIDs["req|"+r.ID]
+	menuOpen := a.menuShown(requestMenuKey(r))
 	switch {
 	case selected || multi:
 		row.Background(t.Accent.Alpha(0.14))
-	case row.Hovered():
+	case row.Hovered() || menuOpen:
 		row.Background(t.SurfaceHover)
 	}
 	row.Drag(treeDrag{kind: entryRequest, id: r.ID, folder: r.Folder})
@@ -576,9 +629,8 @@ func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *
 			name.FontWeight(500)
 		}
 		lifecycleBadge(c, r)
-		if selected || row.Hovered() {
-			rowMoreButton(c, T("请求菜单 ")+r.Name, func(m *ui.Menu) { a.requestMenu(m, r) })
-		}
+		more := a.treeMenuButton(c, T("请求菜单 ")+r.Name, requestMenuKey(r), func(m *ui.Menu) { a.requestMenu(m, r) })
+		hideRowActions(rowActionVisible(row, menuOpen, selected || multi, more), more)
 	})
 	if from, ok := ui.Drop[treeDrag](row); ok {
 		a.reorderTreeEntry(from, treeDrag{kind: entryRequest, id: r.ID, folder: r.Folder})
@@ -601,10 +653,11 @@ func (a *app) docNode(c *ui.Context, tree ui.TreeParts, col *collection, d *mdDo
 	row.Label(T("文档行 ") + d.Name)
 	selected := a.selected == d.ID
 	multi := a.selectedIDs["doc|"+d.Path]
+	menuOpen := a.menuShown(docMenuKey(d))
 	switch {
 	case selected || multi:
 		row.Background(t.Accent.Alpha(0.14))
-	case row.Hovered():
+	case row.Hovered() || menuOpen:
 		row.Background(t.SurfaceHover)
 	}
 	row.Drag(treeDrag{kind: entryDoc, id: d.Path, folder: d.Folder})
@@ -616,9 +669,8 @@ func (a *app) docNode(c *ui.Context, tree ui.TreeParts, col *collection, d *mdDo
 		if selected {
 			name.FontWeight(500)
 		}
-		if selected || row.Hovered() {
-			rowMoreButton(c, T("文档菜单 ")+d.Name, func(m *ui.Menu) { a.docMenu(m, d) })
-		}
+		more := a.treeMenuButton(c, T("文档菜单 ")+d.Name, docMenuKey(d), func(m *ui.Menu) { a.docMenu(m, d) })
+		hideRowActions(rowActionVisible(row, menuOpen, selected || multi, more), more)
 	})
 	if from, ok := ui.Drop[treeDrag](row); ok {
 		a.reorderTreeEntry(from, treeDrag{kind: entryDoc, id: d.Path, folder: d.Folder})
