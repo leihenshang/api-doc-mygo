@@ -76,6 +76,11 @@ type flowEdgePath struct {
 	Label ui.Point
 	// LabelW/H are zero without a label.
 	LabelW, LabelH float32
+	// Out and In are the unit directions the smooth curve leaves the source
+	// node and enters the target one, so a fork's edge bends out of its node
+	// instead of cutting the corner diagonally. Zero means "follow the
+	// polyline", which multi-point routes already spell out.
+	Out, In ui.Point
 }
 
 type flowLayout struct {
@@ -410,6 +415,9 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 		}
 		pts := flowEdgePoints(f.Direction, rank[e.From], rank[e.To], from, to, e.From == e.To, channel)
 		ep := flowEdgePath{Edge: e, Pts: pts}
+		if len(pts) == 2 {
+			ep.Out, ep.In = edgePorts(from, to)
+		}
 		if e.Label != "" {
 			ep.LabelW, ep.LabelH = measureLines(c, e.Label, 11.5)
 			at, ok := longestSegmentMidpoint(pts)
@@ -611,11 +619,15 @@ func flowEdgePoints(dir string, fromRank, toRank int, from, to ui.Rect, self boo
 				if from.Y < to.Y {
 					return []ui.Point{
 						{X: from.X + from.W/2, Y: from.Y + from.H},
+						{X: from.X + from.W/2, Y: to.Y + to.H/2},
+						{X: to.X + to.W/2, Y: to.Y + to.H/2},
 						{X: to.X + to.W/2, Y: to.Y},
 					}
 				}
 				return []ui.Point{
 					{X: from.X + from.W/2, Y: from.Y},
+					{X: from.X + from.W/2, Y: to.Y + to.H/2},
+					{X: to.X + to.W/2, Y: to.Y + to.H/2},
 					{X: to.X + to.W/2, Y: to.Y + to.H},
 				}
 			}
@@ -642,11 +654,15 @@ func flowEdgePoints(dir string, fromRank, toRank int, from, to ui.Rect, self boo
 			if from.X < to.X {
 				return []ui.Point{
 					{X: from.X + from.W, Y: from.Y + from.H/2},
+					{X: to.X + to.W/2, Y: from.Y + from.H/2},
+					{X: to.X + to.W/2, Y: to.Y + to.H/2},
 					{X: to.X, Y: to.Y + to.H/2},
 				}
 			}
 			return []ui.Point{
 				{X: from.X, Y: from.Y + from.H/2},
+				{X: to.X + to.W/2, Y: from.Y + from.H/2},
+				{X: to.X + to.W/2, Y: to.Y + to.H/2},
 				{X: to.X + to.W, Y: to.Y + to.H/2},
 			}
 		}
@@ -667,6 +683,27 @@ func flowEdgePoints(dir string, fromRank, toRank int, from, to ui.Rect, self boo
 		{X: channel, Y: to.Y + to.H/2},
 		{X: to.X + to.W, Y: to.Y + to.H/2},
 	}
+}
+
+// edgePorts returns the outward direction a two-point straight edge leaves the
+// source and enters the target with, for the renderer to bend the ends of a
+// forking edge into its nodes. The ports describe the departure/arrival sides:
+// a flow downwards leaves through the bottom (0,+1) and enters through the
+// top (0,-1), an LR edge the right side and left side, and so on.
+func edgePorts(from, to ui.Rect) (out, in ui.Point) {
+	cx1, cy1 := from.X+from.W/2, from.Y+from.H/2
+	cx2, cy2 := to.X+to.W/2, to.Y+to.H/2
+	dx, dy := cx2-cx1, cy2-cy1
+	if absF(dx) >= absF(dy) {
+		if dx >= 0 {
+			return ui.Point{X: 1}, ui.Point{X: -1}
+		}
+		return ui.Point{X: -1}, ui.Point{X: 1}
+	}
+	if dy >= 0 {
+		return ui.Point{Y: 1}, ui.Point{Y: -1}
+	}
+	return ui.Point{Y: -1}, ui.Point{Y: 1}
 }
 
 // placeEdgeLabel keeps the label off nodes, nudging it above, below or beside

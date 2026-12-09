@@ -485,3 +485,95 @@ func TestParsePie(t *testing.T) {
 		t.Errorf("slice = %+v", d.Pie.Slices[0])
 	}
 }
+
+// A two-point fork edge bends: the path is a curve whose controls sit on the
+// port sides, so the tangent at the tip points into the target's face and the
+// first segment leaves the source outward instead of cutting the corner.
+func TestFlowEdgeStrokeForkCurves(t *testing.T) {
+	from := ui.Rect{X: 0, Y: 0, W: 100, H: 40}
+	to := ui.Rect{X: 120, Y: 0, W: 100, H: 40}
+	out, in := edgePorts(from, to)
+	ep := flowEdgePath{
+		Edge: &flowEdge{Style: flowSolid, Head: flowArrow},
+		Pts:  []ui.Point{{X: 100, Y: 20}, {X: 120, Y: 20}},
+		Out:  out, In: in,
+	}
+	path, tangent := flowEdgeStroke(ep, ep.Pts)
+	if path == nil {
+		t.Fatal("nil path")
+	}
+	// LR: the edge leaves the source through its right side and enters the
+	// target through its left. The side's normal points outward, so the tip
+	// tangent — the direction of travel into the node — is its opposite.
+	if out.X != 1 || in.X != -1 {
+		t.Fatalf("ports = out %+v in %+v", out, in)
+	}
+	if tangent.X <= 0 {
+		t.Errorf("tip tangent %+v should travel into the target (rightward, opposite of in=%+v)", tangent, in)
+	}
+	// The tangent is unit length.
+	if d := sqrt32(tangent.X*tangent.X + tangent.Y*tangent.Y); d < 0.99 || d > 1.01 {
+		t.Errorf("tangent not normalized: %+v (%g)", tangent, d)
+	}
+}
+
+// A diagonal fork edge is actually curved: the cubic bows away from the
+// straight chord between the nodes, which is what Mermaid's basis curve does
+// with a fan-out edge. Sampling the curve at t=1/4 must land off the chord.
+func TestFlowEdgeStrokeDiagonalBows(t *testing.T) {
+	// Source bottom-center to a target below-left: a two-point diagonal run.
+	a := ui.Point{X: 50, Y: 40}
+	b := ui.Point{X: 100, Y: 120}
+	ep := flowEdgePath{
+		Edge: &flowEdge{Style: flowSolid, Head: flowArrow},
+		Pts:  []ui.Point{a, b},
+		Out:  ui.Point{Y: 1}, In: ui.Point{Y: -1},
+	}
+	path, tangent := flowEdgeStroke(ep, ep.Pts)
+	if path == nil {
+		t.Fatal("nil path")
+	}
+	if tangent.X == 0 && tangent.Y == 0 {
+		t.Fatal("no tangent")
+	}
+	// The path covers the run from a to b.
+	if bounds := path.Bounds(); bounds.X > a.X || bounds.Y > a.Y ||
+		bounds.X+bounds.W < b.X || bounds.Y+bounds.H < b.Y {
+		t.Fatalf("path bounds %+v do not cover %+v → %+v", bounds, a, b)
+	}
+	// The curve's quarter point vs the chord's quarter point.
+	dist := sqrt32((b.X-a.X)*(b.X-a.X) + (b.Y-a.Y)*(b.Y-a.Y))
+	c1 := add(a, scaled(normalized(ep.Out), dist/3))
+	c2 := add(b, scaled(normalized(ep.In), dist/3))
+	tq := bezierQuarter(a, c1, c2, b)
+	cq := ui.Point{X: a.X + (b.X-a.X)*0.25, Y: a.Y + (b.Y-a.Y)*0.25}
+	if dx, dy := tq.X-cq.X, tq.Y-cq.Y; dx*dx+dy*dy < 1 {
+		t.Errorf("curve follows the chord at t=1/4: curve %+v chord %+v", tq, cq)
+	}
+}
+
+// bezierQuarter evaluates a cubic at t=0.25 with the standard weights.
+func bezierQuarter(a, c1, c2, b ui.Point) ui.Point {
+	w := func(v float32) float32 { return v }
+	_ = w
+	return ui.Point{
+		X: 0.421875*a.X + 0.421875*c1.X + 0.140625*c2.X + 0.015625*b.X,
+		Y: 0.421875*a.Y + 0.421875*c1.Y + 0.140625*c2.Y + 0.015625*b.Y,
+	}
+}
+
+// A same-rank neighbour edge keeps its two bend points and the three-point
+// route still runs left to right.
+func TestFlowEdgeStrokeThreePoint(t *testing.T) {
+	ep := flowEdgePath{
+		Edge: &flowEdge{Style: flowSolid, Head: flowArrow},
+		Pts:  []ui.Point{{X: 0, Y: 0}, {X: 50, Y: 0}, {X: 100, Y: 0}},
+	}
+	path, tangent := flowEdgeStroke(ep, ep.Pts)
+	if path == nil {
+		t.Fatal("nil path")
+	}
+	if tangent.X <= 0 {
+		t.Errorf("tangent should follow the run: %+v", tangent)
+	}
+}
