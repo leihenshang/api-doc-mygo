@@ -112,17 +112,7 @@ func (a *app) transferDialog(c *ui.Context) {
 			if format == "" {
 				format = "Markdown"
 			}
-			// The type and the action share one line; the primary button used
-			// to stretch across the dialog as a second, oversized band.
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, T("导出类型")).FontSize(11).TextColor(t.TextMuted).Shrink(0)
-				ui.Select(c, &format, []string{"Markdown", "HTML", "OpenAPI", "PDF"}).
-					Height(appControlHeight).Width(150).Label(T("导出格式"))
-				ui.Spacer(c).Grow(1)
-				if controlPrimaryButton(c, T("导出"), T("导出集合")).Width(88).Clicked() {
-					a.runExport(col, format)
-				}
-			})
+			ui.Select(c, &format, []string{"Markdown", "HTML", "OpenAPI", "PDF"}).Height(appControlHeight).Width(150).Label(T("导出格式"))
 			a.transferFormat = format
 			if format == "PDF" {
 				if font, ferr := findPDFFont(a.prefs.PDFFont); ferr == nil {
@@ -130,6 +120,9 @@ func (a *app) transferDialog(c *ui.Context) {
 				} else {
 					ui.Text(c, ferr.Error()).FontSize(11).TextColor(t.Danger)
 				}
+			}
+			if controlPrimaryButton(c, T("导出…"), T("导出集合")).Clicked() {
+				a.runExport(col, format)
 			}
 		}
 		if a.transferMsg != "" {

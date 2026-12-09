@@ -167,7 +167,6 @@ func (a *app) collapseAll() {
 		a.treeOpen = map[string]bool{}
 	}
 	for _, col := range a.collections {
-		a.treeOpen[collectionKey(col)] = false
 		var walk func([]*folder)
 		walk = func(folders []*folder) {
 			for _, f := range folders {

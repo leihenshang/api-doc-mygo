@@ -81,27 +81,3 @@ func TestExportScopeUsesCheckboxTree(t *testing.T) {
 		t.Fatal("root check did not select the tree")
 	}
 }
-
-// The export type and the export button share one line, and the button stays
-// a compact action rather than a full-width band.
-func TestExportTypeAndButtonOnOneLine(t *testing.T) {
-	a := testApp()
-	a.transferOpen = true
-	a.transferMode = transferExport
-	tt := ui.NewTester(a.view, 1120, 760)
-	tt.Frame()
-	sel, ok := tt.Find("导出格式")
-	if !ok {
-		t.Fatal("export format select missing")
-	}
-	btn, ok := tt.Find("导出集合")
-	if !ok {
-		t.Fatal("export button missing")
-	}
-	if d := (sel.Y + sel.H/2) - (btn.Y + btn.H/2); d > 1 || d < -1 {
-		t.Errorf("select centre %.1f and button centre %.1f are not on one line", sel.Y+sel.H/2, btn.Y+btn.H/2)
-	}
-	if btn.W > 120 {
-		t.Errorf("export button width %.1f, want compact", btn.W)
-	}
-}
