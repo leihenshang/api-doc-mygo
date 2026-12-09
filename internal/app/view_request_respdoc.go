@@ -23,7 +23,7 @@ func (a *app) responseFieldsPane(c *ui.Context, tab *tab) {
 	doc := tab.Req.EnsureRespDoc()
 	ui.Column(c).Fill().Gap(8).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-			ui.Segmented(c, &tab.RespFieldsMode, T("响应数据"), T("响应头"), T("字段表格")).
+			compactSegmented(c, &tab.RespFieldsMode, T("响应数据"), T("响应头"), T("字段表格")).
 				Label(T("响应字段显示"))
 			ui.Spacer(c).Grow(1)
 			ui.Text(c, T("响应类型")).FontSize(11.5).TextColor(t.TextMuted).Shrink(0)

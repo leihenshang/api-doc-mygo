@@ -40,6 +40,7 @@
 |---|---|
 | 对话框 / 操作框 / 弹窗（重命名、新建、导入导出、确认、设置、环境、历史、MCP） | [`doc/api-doc-mygo设计文档/ui设计/01-对话框与操作框设计规范.md`](doc/api-doc-mygo设计文档/ui设计/01-对话框与操作框设计规范.md) |
 | 任何界面：页面骨架、表格、列表、控件、字体、颜色、图标、间距、视觉基线 | [`doc/api-doc-mygo设计文档/ui设计/02-MyGO通用UI基线规范.md`](doc/api-doc-mygo设计文档/ui设计/02-MyGO通用UI基线规范.md) |
+| 分段切换控件（Segmented）的新增或改宽 | [`doc/api-doc-mygo设计文档/ui设计/03-分段切换控件使用备忘.md`](doc/api-doc-mygo设计文档/ui设计/03-分段切换控件使用备忘.md) |
 | 目录、速查、维护规则 | [`doc/api-doc-mygo设计文档/ui设计/README.md`](doc/api-doc-mygo设计文档/ui设计/README.md) |
 
 三条不可协商（完整条款见 `01` §2/§6/§7）：

@@ -200,7 +200,7 @@ appControlPadY   = 4.5    // (30.8 - 18.7 - 2) / 2
 
 | 需求 | 用什么 | 不要用 |
 |---|---|---|
-| 分段切换 | `ui.Segmented` | `ui.Tabs`（钉死 41.8，压不动） |
+| 分段切换 | `compactSegmented(...)`（`ui_controls.go`） | 直接 `ui.Segmented` 放在 Column 里（会被拉成满宽，像输入框；详见 `03`） |
 | 分段标签页 | `sectionTab(...)` | 自绘 tab 加 `.Selected(true)`（盖住文字） |
 | 数字 | `numberStepper` | `ui.NumberInput` |
 | 图标 | `ui.Icon` + `MustParseSVG` | 字体符号（×、⋯、✓） |

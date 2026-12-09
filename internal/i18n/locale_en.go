@@ -1313,7 +1313,7 @@ var enText = map[string]string{
 	"超时":                       "Timeout",
 	"跟随":                       "Follow",
 	"跟随全局":                     "Follow the global setting",
-	"跟随系统":                     "Follow the system",
+	"跟随系统":                     "System",
 	"跟随重定向":                    "Follow redirects",
 	"跨根移动需要两个磁盘集合":             "Moving across roots needs two collections on disk",
 	"跳过 %d":                    "%d skipped",

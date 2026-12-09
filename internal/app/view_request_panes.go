@@ -81,7 +81,7 @@ func (a *app) bodyEditor(c *ui.Context, tab *tab) {
 		// field table used to hang under the text area and pushed it out of the
 		// pane as soon as the fields ran long.
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Segmented(c, &tab.BodyMode, T("原文"), T("字段表格")).Label(T("请求体显示"))
+			compactSegmented(c, &tab.BodyMode, T("原文"), T("字段表格")).Label(T("请求体显示"))
 			ui.Spacer(c).Grow(1)
 			if ui.Button(c, T("生成数据表格")).Height(26).Clicked() {
 				if derived, err := fields.Derive(tab.Req.BodyRaw); err == nil {

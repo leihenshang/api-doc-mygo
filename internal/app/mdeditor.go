@@ -298,7 +298,7 @@ func (e *mdEditor) body(c *ui.Context, standalone bool) {
 func (e *mdEditor) modeSelector(c *ui.Context) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, T("视图")).FontSize(12).TextColor(c.Theme().TextMuted)
-		ui.Segmented(c, &e.mode, modeLabels()...).Label(T("编辑模式"))
+		compactSegmented(c, &e.mode, modeLabels()...).Label(T("编辑模式"))
 		ui.Spacer(c).Grow(1)
 	})
 }
