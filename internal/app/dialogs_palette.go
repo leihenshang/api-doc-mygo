@@ -19,11 +19,10 @@ import (
 // paletteDialog is the top bar's search: requests, documents and commands in
 // one list. Enter runs the first match; clicking a row runs it too.
 func (a *app) paletteDialog(c *ui.Context) {
-	appModal(c, &a.paletteOpen, func() {
+	appModalAt(c, &a.paletteOpen, appDialogWide, T("命令"), func() {
 		t := c.Theme()
-		ui.Text(c, T("命令")).Bold().FontSize(16)
 		before := a.paletteQuery
-		in := singleLineInput(c, &a.paletteQuery).Placeholder(T("搜索请求、环境、命令")).Width(420).AutoFocus().Label(T("命令搜索"))
+		in := singleLineInput(c, &a.paletteQuery).Placeholder(T("搜索请求、环境、命令")).FillWidth().AutoFocus().Label(T("命令搜索"))
 		if a.paletteQuery != before {
 			a.paletteSelected = 0
 		}
@@ -57,12 +56,12 @@ func (a *app) paletteDialog(c *ui.Context) {
 		})
 		// 460 rather than 360: the command list is about 440 DIP tall, so the
 		// old viewport cut the last row in half (8.8 DIP visible) even at 1440.
-		// It still has to shrink at 520 tall, where 460 pushed the footer 4 DIP
-		// past the dialog's 88% cap.
+		// The budget has to give back the shell's title bar and body padding, or
+		// the list pushes the footer past the dialog's 88% cap at 520 tall.
 		_, winH := c.Size()
 		maxList := float32(460)
 		if winH > 0 {
-			if v := winH*0.88 - 120; v < maxList {
+			if v := winH*0.88 - 120 - appDialogTitleHeight - 2*appDialogBodyPadV; v < maxList {
 				maxList = v
 			}
 		}

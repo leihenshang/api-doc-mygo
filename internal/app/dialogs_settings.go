@@ -51,10 +51,10 @@ var settingsNavIcons = []*ui.SVG{
 // 54 DIP footer and a content area padded 16/20. appModal's 720 width is shared
 // by every other dialog, and at 720 the same content reads as a tall strip.
 //
-// Three bands: a title alone (no rule, no close cross — ui.Modal owns
-// dismissal), a body of a flat navigation column whose chosen item is the
-// accent, a hairline, and the scrolling section, then a footer of just the two
-// actions.
+// Three bands: a title with the close cross (ui设计/01 §7.1: every dialog has
+// one), a body of a flat navigation column whose chosen item is the accent, a
+// hairline, and the scrolling section, then a footer of just the two actions.
+// The cross only closes; 完成 stays the primary exit.
 func (a *app) settingsDialog(c *ui.Context) {
 	// The design measures this window's frame in the window's own DIPs. mygo
 	// scales everything in the view by the app's content zoom, so the frame is
@@ -72,7 +72,10 @@ func (a *app) settingsDialog(c *ui.Context) {
 		t := c.Theme()
 		// Title band with the "设置" heading centred across it.
 		ui.Row(c).Height(frame(appSettingsTitleBar)).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("设置")).Bold().FontSize(appSettingsTitleSize)
+			ui.Text(c, T("设置")).Bold().FontSize(appSettingsTitleSize).Grow(1)
+			if dialogCloseButton(c, T("关闭设置窗口")) {
+				a.settingsOpen = false
+			}
 		})
 		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
 			// 148 DIP navigation: no background of its own, the chosen item is a

@@ -10,9 +10,8 @@ func (a *app) cookieDialog(c *ui.Context) {
 	if !a.cookieOpen {
 		return
 	}
-	appModal(c, &a.cookieOpen, func() {
+	appModalAt(c, &a.cookieOpen, appDialogWide, "Cookie Jar", func() {
 		t := c.Theme()
-		ui.Text(c, "Cookie Jar").Bold().FontSize(16)
 		persist := T("已关闭持久化")
 		if !a.prefs.NoCookiePersist {
 			persist = T("持久化到 cookies.json（0600）")

@@ -17,8 +17,7 @@ func (a *app) openCodeGen(tab *tab) {
 }
 
 func (a *app) codeDialog(c *ui.Context) {
-	appModal(c, &a.codeOpen, func() {
-		ui.Text(c, T("代码生成")).Bold().FontSize(16)
+	appModalAt(c, &a.codeOpen, appDialogWide, T("代码生成"), func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, T("语言")).FontSize(12)
 			langs := []string{"curl", "fetch", "axios", "go", "python"}
@@ -45,9 +44,8 @@ func (a *app) codeDialog(c *ui.Context) {
 }
 
 func (a *app) curlImportDialog(c *ui.Context) {
-	appModal(c, &a.curlOpen, func() {
+	appModalAt(c, &a.curlOpen, appDialogWide, T("从 cURL 导入"), func() {
 		t := c.Theme()
-		ui.Text(c, T("从 cURL 导入")).Bold().FontSize(16)
 		ui.Text(c, T("支持 -X、-H、-d/--data、--data-raw、-u 与 URL；导入到当前请求草稿。")).FontSize(11).TextColor(t.TextMuted)
 		ui.TextArea(c, &a.curlText).Fill().MinHeight(160).Font("monospace").Label(T("cURL 命令"))
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {

@@ -98,8 +98,12 @@ func transferDialogHeight(c *ui.Context) float32 {
 	if h > 0 && h*0.88 < max {
 		max = h * 0.88
 	}
-	if max < 420 {
-		max = 420
+	// The shell's title bar and body padding live inside the same 88% budget,
+	// so the export content has to give them back; without this the footer sat
+	// below the window at 800x520.
+	max -= appDialogTitleHeight + 2*appDialogBodyPadV
+	if max < 320 {
+		max = 320
 	}
 	return max
 }
@@ -121,7 +125,7 @@ func (a *app) transferDialog(c *ui.Context) {
 	if !a.transferOpen {
 		return
 	}
-	appModalAt(c, &a.transferOpen, appDialogWide, func() {
+	appModalAt(c, &a.transferOpen, appDialogWide, T("导入 / 导出"), func() {
 		t := c.Theme()
 		mode := 0
 		if a.transferMode == transferExport {
@@ -138,12 +142,15 @@ func (a *app) transferDialog(c *ui.Context) {
 		if a.transferMode == transferExport {
 			height = transferDialogHeight(c)
 		}
+		exportFormat := a.transferFormat
+		if exportFormat == "" {
+			exportFormat = "Markdown"
+		}
 		col := ui.Column(c).Gap(10)
 		if height > 0 {
 			col = col.Height(height)
 		}
 		col.Children(func() {
-			ui.Text(c, T("导入 / 导出")).Bold().FontSize(16)
 			ui.Segmented(c, &mode, T("导入"), T("导出")).Label(T("导入导出模式"))
 			// Segmented mutates mode during this build; write it back so the
 			// next frame opens the chosen tab. The height above was chosen for
@@ -166,49 +173,42 @@ func (a *app) transferDialog(c *ui.Context) {
 						a.transferMode = transferImport
 					}
 					ui.Text(c, T("支持 Postman v2 JSON、OpenAPI 3 JSON/YAML；脚本与断言不导入，会在结果里提示。")).FontSize(11).TextColor(t.TextMuted)
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						singleLineInput(c, &a.transferPath).Placeholder(T("通过右侧按钮选择文件或目录")).
-							Grow(1).ReadOnly(true).Label(T("导入文件路径"))
-						if controlButton(c, T("选择文件…"), T("选择导入文件")).Clicked() {
-							a.chooseImportFile()
-						}
-						if controlButton(c, T("选择目录…"), T("选择导入目录")).Clicked() {
-							a.chooseImportDir()
-						}
+					dialogField(c, T("文件或目录"), func() {
+						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+							singleLineInput(c, &a.transferPath).Placeholder(T("通过右侧按钮选择文件或目录")).
+								Grow(1).ReadOnly(true).Label(T("导入文件路径"))
+							if controlButton(c, T("选择文件…"), T("选择导入文件")).Clicked() {
+								a.chooseImportFile()
+							}
+							if controlButton(c, T("选择目录…"), T("选择导入目录")).Clicked() {
+								a.chooseImportDir()
+							}
+						})
 					})
-					singleLineInput(c, &a.transferFolder).Placeholder(T("目标分组（留空为集合根）")).Width(280).Label(T("导入目标分组"))
+					dialogField(c, T("目标分组"), func() {
+						singleLineInput(c, &a.transferFolder).Placeholder(T("留空为集合根")).
+							FillWidth().Label(T("导入目标分组"))
+					})
 					opts := make([]string, len(importFormatOptions))
 					for i, o := range importFormatOptions {
 						opts[i] = T(o.label)
 					}
 					shown := importFormatLabel(a.importFormat)
-					if ui.Select(c, &shown, opts).Height(appControlHeight).Width(140).Label(T("导入格式")).Changed() {
-						a.importFormat = importFormatFromLabel(shown)
-					}
-					if controlPrimaryButton(c, T("开始导入"), T("开始导入文件")).Clicked() {
-						a.runImport(col)
-					}
+					dialogField(c, T("导入格式"), func() {
+						if ui.Select(c, &shown, opts).Height(appControlHeight).FillWidth().Label(T("导入格式")).Changed() {
+							a.importFormat = importFormatFromLabel(shown)
+						}
+					})
 				} else {
 					ui.Text(c, T("勾选导出范围；Markdown/HTML/PDF 含请求、字段、文档；OpenAPI 为 3.0 JSON。")).FontSize(11).TextColor(t.TextMuted)
 					a.ensureExportSelection(col)
 					a.exportScopeTree(c, col)
-					format := a.transferFormat
-					if format == "" {
-						format = "Markdown"
-					}
-					// Export type and action share one line; the primary button is a
-					// compact action, not a full-width band under the tree.
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, T("导出类型")).FontSize(11).TextColor(t.TextMuted).Shrink(0)
-						ui.Select(c, &format, []string{"Markdown", "HTML", "OpenAPI", "PDF"}).
-							Height(appControlHeight).Width(150).Label(T("导出格式"))
-						ui.Spacer(c).Grow(1)
-						if controlPrimaryButton(c, T("导出"), T("导出集合")).Width(88).Clicked() {
-							a.runExport(col, format)
-						}
+					dialogField(c, T("导出格式"), func() {
+						ui.Select(c, &exportFormat, []string{"Markdown", "HTML", "OpenAPI", "PDF"}).
+							Height(appControlHeight).FillWidth().Label(T("导出格式"))
 					})
-					a.transferFormat = format
-					if format == "PDF" {
+					a.transferFormat = exportFormat
+					if exportFormat == "PDF" {
 						if font, ferr := findPDFFont(a.prefs.PDFFont); ferr == nil {
 							ui.Text(c, Tf("PDF 字体：%s", font)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 						} else {
@@ -220,9 +220,24 @@ func (a *app) transferDialog(c *ui.Context) {
 					ui.Text(c, a.transferMsg).FontSize(11).TextColor(t.TextMuted).Selectable()
 				}
 			})
+			// One action bar for both modes: cancel on the left, the mode's
+			// submit on the right. The body no longer carries a button, so the
+			// primary cannot sit in the middle of the form.
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if controlButton(c, T("关闭"), T("关闭导入导出")).Clicked() {
+				if controlButton(c, T("取消"), T("关闭导入导出")).Clicked() {
 					a.transferOpen = false
+				}
+				if a.currentCollection() == nil {
+					return
+				}
+				if a.transferMode == transferExport {
+					if controlPrimaryButton(c, T("导出"), T("导出集合")).Clicked() {
+						a.runExport(a.currentCollection(), exportFormat)
+					}
+					return
+				}
+				if controlPrimaryButton(c, T("开始导入"), T("开始导入文件")).Clicked() {
+					a.runImport(a.currentCollection())
 				}
 			})
 		})

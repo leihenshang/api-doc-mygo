@@ -11,10 +11,9 @@ func (a *app) trashDialog(c *ui.Context) {
 	if !a.trashOpen {
 		return
 	}
-	appModal(c, &a.trashOpen, func() {
+	appModalAt(c, &a.trashOpen, appDialogWide, T("回收站"), func() {
 		t := c.Theme()
 		col := a.currentCollection()
-		ui.Text(c, T("回收站")).Bold().FontSize(16)
 		// Same as the sync panel: the empty state used to return before the
 		// footer, so there was nothing to click to close it.
 		closeRow := func(clearable bool, entries []string) {

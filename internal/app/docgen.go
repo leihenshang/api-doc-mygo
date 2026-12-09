@@ -213,9 +213,8 @@ func (a *app) openDocGen() {
 }
 
 func (a *app) docGenDialog(c *ui.Context) {
-	appModal(c, &a.docGenOpen, func() {
+	appModalAt(c, &a.docGenOpen, appDialogWide, T("接口文档"), func() {
 		t := c.Theme()
-		ui.Text(c, T("接口文档")).Bold().FontSize(16)
 		if a.docGenReq == nil {
 			ui.Text(c, T("请先打开一个请求")).TextColor(t.TextMuted)
 			// Keep a way out: this branch used to return before the footer.
@@ -227,7 +226,18 @@ func (a *app) docGenDialog(c *ui.Context) {
 			return
 		}
 		ui.Text(c, T("内容来自当前请求的参数、请求体、字段表与响应文档；修改请求后重新生成即可。")).FontSize(11).TextColor(t.TextMuted)
-		ui.Scroll(c).MinHeight(220).MaxHeight(420).Border(1, t.Border).Padding(8).Children(func() {
+		// Bound the markdown body by what the shell leaves at this window
+		// height; a flat 420 pushed the footer past the 88% cap at 800x520.
+		bodyMax := float32(420)
+		if _, winH := c.Size(); winH > 0 {
+			if v := winH*0.88 - appDialogTitleHeight - 2*appDialogBodyPadV - 140; v < bodyMax {
+				bodyMax = v
+			}
+		}
+		if bodyMax < 160 {
+			bodyMax = 160
+		}
+		ui.Scroll(c).MinHeight(160).MaxHeight(bodyMax).Border(1, t.Border).Padding(8).Children(func() {
 			ui.Text(c, a.docGenText).Font("monospace").FontSize(11).Selectable()
 		})
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {

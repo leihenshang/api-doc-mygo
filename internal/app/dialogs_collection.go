@@ -17,9 +17,8 @@ import (
 // collection was the built-in demo (no directory) and was invisible when it
 // went to another collection's root.
 func (a *app) saveAsDialog(c *ui.Context) {
-	appModalAt(c, &a.saveAsOpen, appDialogNarrow, func() {
+	appModalAt(c, &a.saveAsOpen, appDialogNarrow, T("另存为请求"), func() {
 		t := c.Theme()
-		ui.Text(c, T("另存为请求")).Bold().FontSize(16)
 		cols := a.diskCollections()
 		if len(cols) == 0 {
 			ui.Text(c, T("当前没有可写入的磁盘集合。先打开一个集合目录，再另存为。")).FontSize(11).TextColor(t.TextMuted)
@@ -47,9 +46,8 @@ func (a *app) saveAsDialog(c *ui.Context) {
 		if i := indexOf(colDirs, curCol); i >= 0 {
 			colLabel = colNames[i]
 		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("集合")).FontSize(12).Width(48)
-			ui.Select(c, &colLabel, colNames).Height(appControlHeight).Width(300).Label(T("目标集合"))
+		dialogField(c, T("集合"), func() {
+			ui.Select(c, &colLabel, colNames).Height(appControlHeight).FillWidth().Label(T("目标集合"))
 		})
 		if i := indexOf(colNames, colLabel); i >= 0 && colDirs[i] != curCol {
 			a.saveAsCol = colDirs[i]
@@ -70,17 +68,15 @@ func (a *app) saveAsDialog(c *ui.Context) {
 			a.saveAsFolder = ""
 			curFolder = locLabel("")
 		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("分组")).FontSize(12).Width(48)
-			ui.Select(c, &curFolder, folderLabels).Height(appControlHeight).Width(300).Label(T("目标分组"))
+		dialogField(c, T("分组"), func() {
+			ui.Select(c, &curFolder, folderLabels).Height(appControlHeight).FillWidth().Label(T("目标分组"))
 		})
 		if i := indexOf(folderLabels, curFolder); i >= 0 {
 			a.saveAsFolder = folderPaths[i]
 		}
 
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("名称")).FontSize(12).Width(48)
-			in := singleLineInput(c, &a.saveAsName).Placeholder(T("请求名")).Width(300).AutoFocus().Label(T("另存为名称"))
+		dialogField(c, T("名称"), func() {
+			in := singleLineInput(c, &a.saveAsName).Placeholder(T("请求名")).FillWidth().AutoFocus().Label(T("另存为名称"))
 			if in.Submitted() {
 				a.saveAs(a.saveAsName)
 			}
@@ -104,21 +100,22 @@ func (a *app) saveAsDialog(c *ui.Context) {
 // reached both from the toolbar and from the "+" on a tree node; the folder
 // is pre-filled from the node that was clicked.
 func (a *app) newDocDialog(c *ui.Context) {
-	appModalAt(c, &a.newDocOpen, appDialogNarrow, func() {
+	appModalAt(c, &a.newDocOpen, appDialogNarrow, T("新建 MD 文档"), func() {
 		t := c.Theme()
-		ui.Text(c, T("新建 MD 文档")).Bold().FontSize(16)
 		ui.Text(c, T("文档保存为集合内的 .md 文件，含 uid/name/seq frontmatter。")).FontSize(11).TextColor(t.TextMuted)
 		locs, folders := docLocations(a.currentCollection())
 		if a.newDocLoc == "" {
 			a.newDocLoc = locLabel(a.newDocFolder)
 		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("位置")).FontSize(12)
-			ui.Select(c, &a.newDocLoc, locs).Height(appControlHeight).Width(240).Label(T("文档位置"))
+		dialogField(c, T("保存位置"), func() {
+			ui.Select(c, &a.newDocLoc, locs).Height(appControlHeight).FillWidth().Label(T("文档位置"))
 		})
 
-		in := singleLineInput(c, &a.newDocName).Placeholder(T("文档名")).Width(320).AutoFocus().Label(T("文档名称"))
-		if in.Submitted() || controlPrimaryButton(c, T("创建并打开"), T("确认新建文档")).Clicked() {
+		var in ui.Element
+		dialogField(c, T("文档名"), func() {
+			in = singleLineInput(c, &a.newDocName).Placeholder(T("文档名")).FillWidth().AutoFocus().Label(T("文档名称"))
+		})
+		submit := func() {
 			idx := indexOf(locs, a.newDocLoc)
 			folder := ""
 			if idx >= 0 && idx < len(folders) {
@@ -126,9 +123,15 @@ func (a *app) newDocDialog(c *ui.Context) {
 			}
 			a.newDocAt(folder, a.newDocName)
 		}
+		if in.Submitted() {
+			submit()
+		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if controlButton(c, T("取消"), T("取消新建文档")).Clicked() {
 				a.newDocOpen = false
+			}
+			if controlPrimaryButton(c, T("创建并打开"), T("确认新建文档")).Clicked() {
+				submit()
 			}
 		})
 	})
@@ -138,16 +141,15 @@ func (a *app) newDocDialog(c *ui.Context) {
 // one already stored. The body of the dialog is shared, so a rename cannot
 // accidentally create a second copy.
 func (a *app) responseExampleDialog(c *ui.Context) {
-	appModalAt(c, &a.exampleOpen, appDialogNarrow, func() {
+	title := T("存为响应示例")
+	if a.exampleUID != "" {
+		title = T("重命名响应示例")
+	}
+	appModalAt(c, &a.exampleOpen, appDialogNarrow, title, func() {
 		t := c.Theme()
-		title := T("存为响应示例")
-		if a.exampleUID != "" {
-			title = T("重命名响应示例")
-		}
-		ui.Text(c, title).Bold().FontSize(16)
 		ui.Text(c, T("示例保存在本集合的 examples 目录；名称在同一请求内唯一。")).FontSize(11).TextColor(t.TextMuted)
-		in := singleLineInput(c, &a.exampleNameDraft).Placeholder(T("示例名称")).Width(320).AutoFocus().Label(T("示例名称"))
-		singleLineInput(c, &a.exampleNoteDraft).Placeholder(T("备注（可选）")).Width(320).Label(T("示例备注"))
+		in := singleLineInput(c, &a.exampleNameDraft).Placeholder(T("示例名称")).FillWidth().AutoFocus().Label(T("示例名称"))
+		singleLineInput(c, &a.exampleNoteDraft).Placeholder(T("备注（可选）")).FillWidth().Label(T("示例备注"))
 		if a.exampleErr != "" {
 			ui.Text(c, a.exampleErr).FontSize(11).TextColor(t.Danger)
 		}
@@ -224,9 +226,18 @@ func (a *app) openExampleDialog(uid string) {
 }
 
 func (a *app) findDialog(c *ui.Context) {
-	appModalAt(c, &a.findOpen, appDialogNarrow, func() {
-		ui.Text(c, T("查找响应")).Bold().FontSize(16)
-		in := singleLineInput(c, &a.findText).Placeholder(T("文本")).Width(320).AutoFocus().Label(T("查找内容"))
+	closeFind := func() {
+		a.findOpen = false
+		if tab := a.activeTab(); tab != nil {
+			tab.RespSection = 0
+		}
+	}
+	appModalAtClose(c, &a.findOpen, appDialogNarrow, T("查找响应"), func() {
+		if tab := a.activeTab(); tab != nil {
+			tab.RespSection = 0
+		}
+	}, func() {
+		in := singleLineInput(c, &a.findText).Placeholder(T("文本")).FillWidth().AutoFocus().Label(T("查找内容"))
 		scopes := []string{T("正文"), T("响应头"), T("全部")}
 		scope := scopes[(a.findScope)%len(scopes)]
 		// 范围与两个复选框同一行：三项都是「搜什么、怎么搜」的选项，竖排占三行没必要。
@@ -253,12 +264,6 @@ func (a *app) findDialog(c *ui.Context) {
 		text := a.responseSearchText()
 		matches := findMatches(text, a.findText, a.findCase, a.findRegex)
 		ui.Textf(c, T("命中 %d 处"), len(matches)).FontSize(11).TextColor(c.Theme().TextMuted)
-		closeFind := func() {
-			a.findOpen = false
-			if tab := a.activeTab(); tab != nil {
-				tab.RespSection = 0
-			}
-		}
 		// 上一处/下一处 are the actions; 关闭 is the exit, so it is a plain
 		// button on the right, not a full-width accent one that outweighs the
 		// two things the dialog is for.
@@ -281,7 +286,7 @@ func (a *app) findDialog(c *ui.Context) {
 }
 
 func (a *app) aboutDialog(c *ui.Context) {
-	appModalAt(c, &a.aboutOpen, appDialogMedium, func() {
+	appModalAt(c, &a.aboutOpen, appDialogMedium, T("关于"), func() {
 		t := c.Theme()
 		ui.Column(c).Gap(6).Children(func() {
 			ui.Text(c, appBrand+" "+appVersion).Bold().FontSize(18)
@@ -320,8 +325,7 @@ func (a *app) aboutDialog(c *ui.Context) {
 }
 
 func (a *app) shortcutsDialog(c *ui.Context) {
-	appModalAt(c, &a.shortcutsOpen, appDialogMedium, func() {
-		ui.Text(c, T("快捷键")).Bold().FontSize(16)
+	appModalAt(c, &a.shortcutsOpen, appDialogMedium, T("快捷键"), func() {
 		for _, line := range []string{
 			T("Ctrl/Cmd+Shift+Enter — 发送请求"),
 			T("Ctrl/Cmd+S — 保存当前请求或文档"),

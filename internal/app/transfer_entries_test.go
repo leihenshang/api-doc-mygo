@@ -122,8 +122,9 @@ func TestExportTreeGroupsCollapse(t *testing.T) {
 	}
 }
 
-// The export type and action share one compact line.
-func TestExportTypeAndButtonOnOneLine(t *testing.T) {
+// The export format is a full-width field in the body; the action sits in the
+// footer next to 取消 (ui设计/01 §2.1: the body never carries the submit).
+func TestExportFormatAndActionInFooter(t *testing.T) {
 	a := testApp()
 	a.transferOpen = true
 	a.transferMode = transferExport
@@ -137,8 +138,18 @@ func TestExportTypeAndButtonOnOneLine(t *testing.T) {
 	if !ok {
 		t.Fatal("export button missing")
 	}
-	if d := (sel.Y + sel.H/2) - (btn.Y + btn.H/2); d > 1 || d < -1 {
-		t.Errorf("select and button are not on one line")
+	if sel.W < 300 {
+		t.Errorf("export format width %.1f, want a full-width field", sel.W)
+	}
+	cancel, ok := tt.Find("关闭导入导出")
+	if !ok {
+		t.Fatal("cancel button missing")
+	}
+	if d := (btn.Y + btn.H/2) - (cancel.Y + cancel.H/2); d > 1 || d < -1 {
+		t.Errorf("export button and cancel are not on the footer line")
+	}
+	if btn.Y < sel.Y+sel.H {
+		t.Errorf("export button sits above the field: btn.y %.1f, field bottom %.1f", btn.Y, sel.Y+sel.H)
 	}
 	if btn.W > 120 {
 		t.Errorf("export button width %.1f, want compact", btn.W)

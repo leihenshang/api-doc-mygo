@@ -10,9 +10,8 @@ import (
 )
 
 func (a *app) mockPanel(c *ui.Context) {
-	appModal(c, &a.mockPanelOpen, func() {
+	appModalAt(c, &a.mockPanelOpen, appDialogWide, T("本地 Mock"), func() {
 		t := c.Theme()
-		ui.Text(c, T("本地 Mock")).Bold().FontSize(16)
 		ui.Text(c, T("按集合启用；只有启用的集合会生成路由。")).FontSize(11).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, T("监听地址")).FontSize(12)
@@ -86,17 +85,8 @@ func (a *app) mockCollectionDialog(c *ui.Context) {
 		return
 	}
 	col := a.mockCol
-	appModalAt(c, &a.mockColOpen, appDialogWide, func() {
+	appModalAt(c, &a.mockColOpen, appDialogWide, T("Mock · ")+col.Name, func() {
 		t := c.Theme()
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("Mock · ")+col.Name).Bold().FontSize(16)
-			ui.Spacer(c).Grow(1)
-			if a.mockOn {
-				ui.Badge(c, T("服务运行中")).TextColor(t.Success)
-			} else {
-				ui.Badge(c, T("服务已停止")).TextColor(t.TextMuted)
-			}
-		})
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			on := a.mockRootEnabled(col)
 			if ui.Checkbox(c, &on, T("为这个集合启用 Mock")).Label(T("集合 Mock 开关")).Changed() {
@@ -104,6 +94,12 @@ func (a *app) mockCollectionDialog(c *ui.Context) {
 				a.syncMockRoutes()
 			}
 			ui.Text(c, T("关掉后这个集合的请求不会生成任何路由；别的集合不受影响。")).FontSize(11).TextColor(t.TextMuted)
+			ui.Spacer(c).Grow(1)
+			if a.mockOn {
+				ui.Badge(c, T("服务运行中")).TextColor(t.Success)
+			} else {
+				ui.Badge(c, T("服务已停止")).TextColor(t.TextMuted)
+			}
 		})
 
 		routes := mockRoutesFromCollections([]*collection{col})

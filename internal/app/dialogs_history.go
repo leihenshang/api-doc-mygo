@@ -644,12 +644,16 @@ func (a *app) historyDiffDialog(c *ui.Context) {
 	if !a.diffOpen {
 		return
 	}
-	appModalAt(c, &a.diffOpen, appDialogWide, func() {
+	appModalAt(c, &a.diffOpen, appDialogWide, T("对比响应"), func() {
 		t := c.Theme()
-		ui.Text(c, T("对比响应")).Bold().FontSize(16)
 		from, to := a.diffFrom, a.diffTo
 		if from == nil || to == nil {
 			ui.Text(c, T("没有可对比的记录。")).TextColor(t.TextMuted)
+			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+				if controlButton(c, T("关闭"), T("关闭对比")).Clicked() {
+					a.diffOpen = false
+				}
+			})
 			return
 		}
 		added, removed := diffStats(a.diffRows)

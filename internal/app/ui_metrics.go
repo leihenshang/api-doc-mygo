@@ -38,6 +38,14 @@ const (
 	appControlPadX    float32 = 8
 	appControlPadY    float32 = (appControlFrame - appTextLineHeight - 2*appControlBorder) / 2 // 4.5
 
+	// Dialog chrome, per doc/api-doc-mygo设计文档/ui设计/01: the title bar is
+	// one band across the card with the close cross at its right; the body is
+	// padded 16/18. Dialogs without a title (appModal) keep the old inset
+	// layout, so only the titled shell pays these.
+	appDialogTitleHeight float32 = 48
+	appDialogBodyPadV    float32 = 16
+	appDialogBodyPadH    float32 = 18
+
 	// Tabs follow the same split as the controls above: appTabHeight is the
 	// value passed to Height(), appTabFrame is the frame that comes out. Height
 	// is a content height, so the base's own padding is added on top; asking for

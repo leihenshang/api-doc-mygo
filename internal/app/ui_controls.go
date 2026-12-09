@@ -1,6 +1,10 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	"api-doc-mygo/internal/iconbutton"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // singleLineInput is the default one-line text field. Every form row in the app
 // should start from this instead of calling ui.TextInput directly, so that all
@@ -35,6 +39,26 @@ func controlButton(c *ui.Context, label, a11y string) ui.Element {
 
 func controlPrimaryButton(c *ui.Context, label, a11y string) ui.Element {
 	return ui.PrimaryButton(c, label).Label(a11y).Height(appControlHeight)
+}
+
+// dialogField stacks a label over its control. Label on top (11 muted) rather
+// than a left column: at 440 a left label eats the field's width, and the
+// design asks every control to span the same column (ui设计/01 §2.4).
+func dialogField(c *ui.Context, label string, control func()) {
+	t := c.Theme()
+	ui.Column(c).Gap(6).Children(func() {
+		ui.Text(c, label).FontSize(11).TextColor(t.TextMuted).SingleLine()
+		control()
+	})
+}
+
+// dialogCloseButton is the cross in a dialog's title bar: flat, 24 square, so
+// it reads as an exit rather than as a second button competing with the footer.
+// The a11y name must stay distinct from the footer's 关闭/取消 so tests and
+// screen readers can tell the two exits apart.
+func dialogCloseButton(c *ui.Context, a11y string) bool {
+	return iconbutton.Button(c, iconClose, a11y).Width(24).Height(24).
+		Background(ui.Transparent).Border(0, ui.Transparent).Clicked()
 }
 
 // sectionTab draws one underline tab, the shape both the request page's ten

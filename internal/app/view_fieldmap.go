@@ -14,14 +14,13 @@ import (
 // app state rather than the collection so Cancel really cancels: a half-typed
 // row must not be written to a file that teammates commit.
 func (a *app) fieldMapDialog(c *ui.Context) {
-	appModal(c, &a.fieldMapOpen, func() {
+	appModalAt(c, &a.fieldMapOpen, appDialogWide, T("字段映射"), func() {
 		t := c.Theme()
 		col := a.currentCollection()
 		if col == nil {
 			ui.Text(c, T("请先打开集合。")).TextColor(t.TextMuted)
 			return
 		}
-		ui.Text(c, T("字段映射")).Bold().FontSize(16)
 		ui.Text(c, T("项目级字段字典：字段路径（如 data.list[].id）→ 类型与说明，写入 field_mappings.yml 并随集合同步。")).
 			FontSize(11).TextColor(t.TextMuted)
 
