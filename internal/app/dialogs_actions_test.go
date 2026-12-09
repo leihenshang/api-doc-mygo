@@ -1,6 +1,8 @@
 package app
 
 import (
+	"image/color"
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -93,6 +95,44 @@ func TestSettingsCloseCross(t *testing.T) {
 	tt.Frame()
 	if a.settingsOpen {
 		t.Error("点了设置页的 X，窗口仍然打开")
+	}
+}
+
+// TestDialogCloseCrossHasPressFeedback: X 不是一块死图——悬停底色变浅灰、
+// 按下再深一档，字色也跟着加深。靠像素采样锁住，避免以后被某次
+// Background(Transparent) 覆盖掉（这正是本轮之前的写法）。
+func TestDialogCloseCrossHasPressFeedback(t *testing.T) {
+	a := testApp()
+	a.renameOpen, a.renameName, a.renameKind = true, "获取用户列表", "req"
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	r, ok := tt.Find("关闭对话框")
+	if !ok {
+		t.Fatal("找不到关闭按钮")
+	}
+	// 采样点：按钮左缘内 3 DIP、垂直居中，避开 12 DIP 的叉形笔画。
+	sx := int(math.Round(float64(r.X + 3)))
+	sy := int(math.Round(float64(r.Y + r.H/2)))
+	sample := func() color.RGBA {
+		img := tt.Image()
+		off := img.PixOffset(sx, sy)
+		return color.RGBA{img.Pix[off], img.Pix[off+1], img.Pix[off+2], 255}
+	}
+
+	idle := sample()
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.Frame()
+	hover := sample()
+	tt.Press(r.X+r.W/2, r.Y+r.H/2)
+	tt.Frame()
+	press := sample()
+	tt.Release(r.X+r.W/2, r.Y+r.H/2)
+
+	if idle == hover {
+		t.Errorf("悬停没有反馈：底色仍是 %v", idle)
+	}
+	if hover == press {
+		t.Errorf("按下没有更深的反馈：悬停与按下都是 %v", hover)
 	}
 }
 

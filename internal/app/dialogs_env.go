@@ -5,8 +5,6 @@ package app
 import (
 	"fmt"
 
-	"api-doc-mygo/internal/iconbutton"
-
 	"github.com/egoist/mygo/ui"
 )
 
@@ -102,8 +100,7 @@ func (a *app) envHeader(c *ui.Context) {
 		ui.Text(c, T("环境变量")).FontSize(14.5).Bold().Grow(1)
 		// Flat, as the design draws it: a cross in the corner, not a second
 		// button competing with the footer.
-		if iconbutton.Button(c, iconClose, T("关闭环境变量")).Width(24).Height(24).
-			Background(ui.Transparent).Border(0, ui.Transparent).Clicked() {
+		if dialogCloseButton(c, T("关闭环境变量")) {
 			a.envOpen = false
 		}
 	})
