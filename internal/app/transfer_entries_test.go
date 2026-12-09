@@ -93,12 +93,23 @@ func TestExportTreeGroupsCollapse(t *testing.T) {
 	if _, ok := tt.Find("导出请求 404 错误"); !ok {
 		t.Fatal("export row missing before collapse")
 	}
+	closeBefore, ok := tt.Find("关闭导入导出")
+	if !ok {
+		t.Fatal("close button missing")
+	}
 	if err := tt.Click("折叠导出分组 工具"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if _, ok := tt.Find("导出请求 404 错误"); ok {
 		t.Error("collapsed group still shows its rows")
+	}
+	closeAfter, ok := tt.Find("关闭导入导出")
+	if !ok {
+		t.Fatal("close button missing after collapse")
+	}
+	if closeAfter.Y != closeBefore.Y {
+		t.Errorf("dialog height changed on collapse: close y %.1f -> %.1f", closeBefore.Y, closeAfter.Y)
 	}
 	if err := tt.Click("展开导出分组 工具"); err != nil {
 		t.Fatal(err)
