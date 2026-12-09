@@ -198,22 +198,16 @@ func (a *app) setBranchOpen(key string, open bool) {
 	a.treeOpen[key] = open
 }
 
-const (
-	treeIndent float32 = 20
-	treeRowH   float32 = 28
-)
-
 // treeRow styles a row like the reference: 30px for the collection root,
-// 28px for entries, and a 20 DIP indent per level. The extra 4 DIP over the
-// old 16 makes deep folders read as a hierarchy instead of one flat list.
+// 26px for entries, square corners and a 16px indent per level.
 func (a *app) treeRow(c *ui.Context, item ui.TreeItemParts, depth int) ui.Element {
-	h := float32(28)
+	h := float32(26)
 	if depth == 0 {
 		h = appTreeRowHeight
 	}
 	return item.Row.Height(h).Gap(3).AlignItems(ui.Center).
 		Padding(0, 6).
-		PaddingStart(8 + treeIndent*float32(depth))
+		PaddingStart(8 + 16*float32(depth))
 }
 
 // guides draws the indent guide lines behind a row: one vertical line per
@@ -225,32 +219,26 @@ func (a *app) guides(c *ui.Context, depth int, last bool, ancestry []bool, heigh
 		return
 	}
 	t := c.Theme()
-	line := t.Border.Mix(t.TextMuted, 0.32)
-	// One continuous vertical line per ancestor. The old x used (i+1)*16+8,
-	// which did not meet the child's arrow at the 16 DIP indent; each level's
-	// guide now sits at its own arrow column.
 	for i, cont := range ancestry {
 		if !cont {
 			continue
 		}
-		x := 8 + treeIndent*float32(i)
-		ui.Box(c).Width(1).HeightPercent(100).Background(line).Absolute().Left(x).Top(0)
+		x := float32(i+1)*16 + 8
+		ui.Box(c).Width(1).HeightPercent(100).Background(t.Border).Absolute().Left(x).Top(0)
 	}
-	x := 8 + treeIndent*float32(depth-1)
+	x := float32(depth-1)*16 + 8
 	h := float32(100)
 	if last {
 		h = 50
 	}
-	ui.Box(c).Width(1).HeightPercent(h).Background(line).Absolute().Left(x).Top(0)
-	// The stub reaches the child's arrow, not just eight DIPs into empty space.
-	ui.Box(c).Width(treeIndent).Height(1).Background(line).Absolute().Left(x).Top(height/2 - 0.5)
+	ui.Box(c).Width(1).HeightPercent(h).Background(t.Border).Absolute().Left(x).Top(0)
+	ui.Box(c).Width(8).Height(1).Background(t.Border).Absolute().Left(x).Top(height/2 - 0.5)
 }
 
 // rootGuide connects an expanded collection root to its first-level rows.
 func (a *app) rootGuide(c *ui.Context) {
 	t := c.Theme()
-	line := t.Border.Mix(t.TextMuted, 0.32)
-	ui.Box(c).Width(1).HeightPercent(50).Background(line).Absolute().Left(8).TopPercent(50)
+	ui.Box(c).Width(1).HeightPercent(50).Background(t.Border).Absolute().Left(8).TopPercent(50)
 }
 
 func (a *app) branchArrow(c *ui.Context, key string, open *bool) {
@@ -413,12 +401,12 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 	})
 	if row.Clicked() {
 		a.setActiveCollection(idx)
-		// The row is the big target for the branch, as a folder row is. A name
-		// click already toggled it; otherwise this opens a closed root and
-		// collapses an open one.
-		if !nameToggled {
-			open = !open
-			a.setBranchOpen(key, open)
+		// Startup folds every root, so a click on the row is the natural way
+		// back in; the chevron still collapses. A name click already toggled
+		// this branch, so do not let the parent row reopen it.
+		if !nameToggled && !open {
+			open = true
+			a.setBranchOpen(key, true)
 		}
 	}
 	if from, ok := ui.Drop[treeDrag](row); ok {
@@ -427,7 +415,7 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 	if open {
 		item.Group(func() {
 			a.renderEntries(c, tree, col, nil, entries, 1, nil)
-		}).Gap(1)
+		})
 	}
 }
 
@@ -460,7 +448,7 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 	row.Drag(treeDrag{kind: entryFolder, id: f.Path})
 	row.ContextMenu(func(m *ui.Menu) { a.folderMenu(m, col, f) })
 	row.Children(func() {
-		a.guides(c, depth, last, ancestry, treeRowH)
+		a.guides(c, depth, last, ancestry, 26)
 		a.branchArrow(c, key, &open)
 		nameBtn := ui.ButtonBase(c).Label(T("分组名称 ")+f.Name).Height(20).Padding(0, 2).Radius(0).Shrink(0)
 		if nameBtn.Clicked() {
@@ -513,7 +501,7 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 	next = append(next, !last)
 	item.Group(func() {
 		a.renderEntries(c, tree, col, f, entries, depth+1, next)
-	}).Gap(1)
+	})
 }
 
 func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *Request, depth int, last bool, ancestry []bool) {
@@ -532,7 +520,7 @@ func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *
 	row.Drag(treeDrag{kind: entryRequest, id: r.ID, folder: r.Folder})
 	row.ContextMenu(func(m *ui.Menu) { a.requestMenu(m, r) })
 	row.Children(func() {
-		a.guides(c, depth, last, ancestry, treeRowH)
+		a.guides(c, depth, last, ancestry, 26)
 		methodTag(c, r.Method, r.Kind)
 		name := ui.Text(c, r.Name).FontSize(12.5).SingleLine().Tooltip(r.Name).Grow(1)
 		if selected {
@@ -573,7 +561,7 @@ func (a *app) docNode(c *ui.Context, tree ui.TreeParts, col *collection, d *mdDo
 	row.Drag(treeDrag{kind: entryDoc, id: d.Path, folder: d.Folder})
 	row.ContextMenu(func(m *ui.Menu) { a.docMenu(m, d) })
 	row.Children(func() {
-		a.guides(c, depth, last, ancestry, treeRowH)
+		a.guides(c, depth, last, ancestry, 26)
 		docTag(c)
 		name := ui.Text(c, d.Name).FontSize(12.5).SingleLine().Tooltip(d.Name).Grow(1)
 		if selected {
