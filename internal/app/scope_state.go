@@ -1,0 +1,193 @@
+package app
+
+// ScopeState is the target of a collection/folder scope-settings tab. The
+// editor edits a working copy and saves it through save(); the settings are
+// local-only, with the on-disk block reserved for a future server sync.
+
+import (
+	"path/filepath"
+	"strings"
+
+	"api-doc-mygo/internal/store"
+	"github.com/egoist/mygo/ui"
+)
+
+type ScopeState struct {
+	Title     string
+	Settings  *ScopeDefaults
+	Inherited *ScopeDefaults // shown as a hint; not edited
+	save      func(*ScopeDefaults) error
+	Dirty     bool
+}
+
+func (s *ScopeState) title() string { return s.Title }
+
+// openFolderScope opens the folder's local scope settings in a tab.
+func (a *app) openFolderScope(f *folder) {
+	col := a.currentCollection()
+	if col == nil || col.Dir == "" || f == nil {
+		return
+	}
+	key := "folder:" + col.Dir + ":" + f.Path
+	if s := a.scopeStates[key]; s != nil {
+		a.openScopeTab(s)
+		return
+	}
+	settings := f.Settings.Clone()
+	if settings == nil {
+		settings = &ScopeDefaults{}
+	}
+	dir := filepath.Join(col.Dir, filepath.FromSlash(f.Path))
+	s := &ScopeState{Title: f.Name, Settings: settings, Inherited: col.Settings.Clone()}
+	s.save = func(v *ScopeDefaults) error {
+		if err := store.SaveFolderScope(dir, v); err != nil {
+			return err
+		}
+		f.Settings = v.Clone()
+		store.ApplyCollectionDefaults(col, &folder{Name: col.Name, Path: "", Children: col.Folders, Requests: col.Requests})
+		return nil
+	}
+	if a.scopeStates == nil {
+		a.scopeStates = map[string]*ScopeState{}
+	}
+	a.scopeStates[key] = s
+	a.openScopeTab(s)
+}
+
+// openCollectionScope opens the collection's local scope settings in a tab.
+func (a *app) openCollectionScope() {
+	col := a.currentCollection()
+	if col == nil || col.Dir == "" {
+		return
+	}
+	key := "collection:" + col.Dir
+	if s := a.scopeStates[key]; s != nil {
+		a.openScopeTab(s)
+		return
+	}
+	settings := col.Settings.Clone()
+	if settings == nil {
+		settings = &ScopeDefaults{}
+	}
+	s := &ScopeState{Title: col.Name, Settings: settings}
+	s.save = func(v *ScopeDefaults) error {
+		if err := store.SaveCollectionScope(col.Dir, v); err != nil {
+			return err
+		}
+		col.Settings = v.Clone()
+		store.ApplyCollectionDefaults(col, &folder{Name: col.Name, Path: "", Children: col.Folders, Requests: col.Requests})
+		return nil
+	}
+	if a.scopeStates == nil {
+		a.scopeStates = map[string]*ScopeState{}
+	}
+	a.scopeStates[key] = s
+	a.openScopeTab(s)
+}
+
+// openScopeTab opens (or focuses) a scope-settings tab.
+func (a *app) openScopeTab(s *ScopeState) {
+	for i, t := range a.tabs {
+		if t.Scope == s {
+			a.activateTab(i)
+			return
+		}
+	}
+	a.seq++
+	a.tabs = append(a.tabs, &tab{Scope: s, Seq: a.seq})
+	a.activateTab(len(a.tabs) - 1)
+}
+
+// scopeSettingsPane renders the four editable groups shared by collection and
+// folder settings: params, headers, scripts and auth.
+func (a *app) scopeSettingsPane(c *ui.Context, s *ScopeState) {
+	t := c.Theme()
+	if s.Settings == nil {
+		s.Settings = &ScopeDefaults{}
+	}
+	ui.Scroll(c).Fill().MinHeight(0).Padding(12, 14).Children(func() {
+		ui.Column(c).Gap(14).Children(func() {
+			ui.Textf(c, T("%s 的公共设置"), s.Title).FontSize(14).Bold()
+			ui.Text(c, T("这些设置作用于该范围内的请求；请求自身的设置优先。改动仅保存在本地。")).
+				FontSize(11).TextColor(t.TextMuted)
+
+			tableHead(c, T("参数"), nil)
+			kvTable(c, nil, &s.Settings.Params, kvTableOpts{key: "scope-query", withDesc: true})
+			tableHead(c, T("请求头"), nil)
+			kvTable(c, nil, &s.Settings.Headers, kvTableOpts{key: "scope-header", withDesc: true})
+
+			ui.Text(c, T("脚本")).FontSize(12).Bold()
+			ui.TextArea(c, &s.Settings.ScriptPre).Placeholder("bru.setVar('ts', Date.now())").
+				Height(88).Font("monospace").Label(T("范围前置脚本"))
+			ui.TextArea(c, &s.Settings.ScriptPost).Placeholder(T("响应回来后执行的脚本")).
+				Height(88).Font("monospace").Label(T("范围后置脚本"))
+
+			ui.Text(c, T("认证")).FontSize(12).Bold()
+			auth := s.Settings.Auth
+			if auth == nil {
+				auth = &AuthDefaults{Type: "none"}
+			}
+			at := auth.Type
+			ui.Select(c, &at, authTypes).Height(appControlHeight).Width(200).Label(T("范围认证方式"))
+			if at != auth.Type {
+				auth.Type = at
+				s.Dirty = true
+			}
+			switch at {
+			case "basic":
+				formRow(c, T("用户名"), func() {
+					if singleLineInput(c, &auth.User).Label(T("范围用户名")).Placeholder(T("用户名")).Grow(1).MinWidth(120).Changed() {
+						s.Dirty = true
+					}
+				})
+				formRow(c, T("密码"), func() {
+					if singleLineInput(c, &auth.Pass).Label(T("范围密码")).Placeholder(T("密码")).Grow(1).MinWidth(120).Changed() {
+						s.Dirty = true
+					}
+				})
+			case "bearer":
+				formRow(c, T("令牌"), func() {
+					if singleLineInput(c, &auth.Token).Label(T("范围令牌")).Placeholder(T("Bearer token")).Grow(1).MinWidth(120).Changed() {
+						s.Dirty = true
+					}
+				})
+			case "apikey":
+				formRow(c, T("键名"), func() {
+					if singleLineInput(c, &auth.Key).Label(T("范围键名")).Placeholder("X-API-Key").Width(200).Changed() {
+						s.Dirty = true
+					}
+				})
+				formRow(c, T("键值"), func() {
+					if singleLineInput(c, &auth.Value).Label(T("范围键值")).Placeholder(T("键值")).Grow(1).MinWidth(120).Changed() {
+						s.Dirty = true
+					}
+				})
+				loc := auth.In
+				if loc == "" {
+					loc = "header"
+				}
+				formRow(c, T("位置"), func() {
+					ui.Select(c, &loc, []string{"header", "query"}).Height(appControlHeight).Width(120).Label(T("范围认证位置"))
+					if loc != auth.In {
+						auth.In = loc
+						s.Dirty = true
+					}
+				})
+			}
+			s.Settings.Auth = auth
+
+			ui.Row(c).Gap(8).Children(func() {
+				if ui.PrimaryButton(c, T("保存设置")).Label(T("保存范围设置")).Clicked() && s.save != nil {
+					if strings.TrimSpace(s.Title) != "" {
+						if err := s.save(s.Settings); err != nil {
+							a.setStatus(err.Error(), true)
+						} else {
+							s.Dirty = false
+							a.setStatus(T("已保存范围设置"), false)
+						}
+					}
+				}
+			})
+		})
+	})
+}

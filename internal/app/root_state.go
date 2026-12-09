@@ -28,18 +28,23 @@ func (a *app) saveRootUI() {
 func (a *app) restoreRootUI() {
 	if a.activeCol < 0 || a.activeCol >= len(a.collections) {
 		a.filter, a.selected = "", ""
-		a.tabs, a.active, a.overview = nil, -1, true
+		a.tabs, a.active, a.overview = nil, -1, false
 		return
 	}
 	st := a.rootUI[collectionKey(a.collections[a.activeCol])]
 	a.filter, a.selected = st.Filter, st.Selected
 	a.tabs, a.active, a.overview = st.Tabs, st.Active, st.Overview
 	if len(a.tabs) == 0 {
+		// The overview is a normal tab now: a root with no saved tabs opens
+		// with one, so the aggregate view still has a place in the strip.
 		a.active = -1
-		a.overview = true
+		a.overview = false
+		a.openOverview()
 	} else if a.active < 0 || a.active >= len(a.tabs) {
 		a.active = 0
-		a.overview = false
+		a.overview = a.tabs[0].isOverview()
+	} else {
+		a.overview = a.tabs[a.active].isOverview()
 	}
 	a.tabScrollSeq = 0
 }

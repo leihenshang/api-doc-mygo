@@ -21,7 +21,7 @@ func (a *app) welcomePane(c *ui.Context) {
 			if controlButton(c, T("使用示例"), T("欢迎使用示例")).Clicked() {
 				a.collections = append(a.collections, demoCollection())
 				a.activeCol = len(a.collections) - 1
-				a.overview = true
+				a.openOverview()
 				a.remember()
 			}
 			if controlButton(c, T("新建请求"), T("欢迎新建请求")).Clicked() {

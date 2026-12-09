@@ -117,7 +117,7 @@ func LoadCollection(dir string) (*collection, error) {
 	if name == "" {
 		name = filepath.Base(abs)
 	}
-	c := &collection{Name: name, Dir: abs, Envs: map[string]*environment{}}
+	c := &collection{Name: name, Dir: abs, Envs: map[string]*environment{}, Settings: LoadCollectionScope(abs)}
 	c.Binding = LoadSyncBinding(abs)
 	// A missing version means a file from before the field existed: it is
 	// 1.0.0 by definition. A newer major still loads, with a warning, because
@@ -206,24 +206,83 @@ func LoadCollection(dir string) (*collection, error) {
 	return c, nil
 }
 
-func ApplyCollectionDefaults(c *collection, root *folder) {
-	if c == nil || root == nil || (len(c.DefaultHeaders) == 0 && c.DefaultAuth == nil) {
+// mergeScope layers a folder's local settings over the inherited scope.
+// A field the folder left empty keeps the inherited value, so a folder can
+// override just params or just auth without restating the rest.
+func mergeScope(base, over *ScopeDefaults) *ScopeDefaults {
+	if over == nil {
+		return base
+	}
+	out := base.Clone()
+	if out == nil {
+		out = &ScopeDefaults{}
+	}
+	if len(over.Params) > 0 {
+		out.Params = CloneKVs(over.Params)
+	}
+	if len(over.Headers) > 0 {
+		out.Headers = CloneKVs(over.Headers)
+	}
+	if over.ScriptPre != "" {
+		out.ScriptPre = over.ScriptPre
+	}
+	if over.ScriptPost != "" {
+		out.ScriptPost = over.ScriptPost
+	}
+	if over.Auth != nil {
+		a := *over.Auth
+		out.Auth = &a
+	}
+	return out
+}
+
+// collectionScope is the base every request inherits: locally editable
+// settings first, then the server-owned defaults for headers/auth when the
+// local block left them empty.
+func collectionScope(c *collection) *ScopeDefaults {
+	s := c.Settings.Clone()
+	if s == nil {
+		s = &ScopeDefaults{}
+	}
+	if len(s.Headers) == 0 && len(c.DefaultHeaders) > 0 {
+		s.Headers = CloneKVs(c.DefaultHeaders)
+	}
+	if s.Auth == nil && c.DefaultAuth != nil {
+		a := *c.DefaultAuth
+		s.Auth = &a
+	}
+	return s
+}
+
+func applyScopeToRequest(r *Request, s *ScopeDefaults) {
+	if s == nil || r == nil {
 		return
 	}
-	var walk func(*folder)
-	walk = func(f *folder) {
+	r.DefaultParams = CloneKVs(s.Params)
+	r.DefaultHeaders = CloneKVs(s.Headers)
+	r.DefaultAuth = s.Auth
+	r.DefaultScriptPre = s.ScriptPre
+	r.DefaultScriptPost = s.ScriptPost
+}
+
+func ApplyCollectionDefaults(c *collection, root *folder) {
+	if c == nil || root == nil {
+		return
+	}
+	base := collectionScope(c)
+	var walk func(*folder, *ScopeDefaults)
+	walk = func(f *folder, scope *ScopeDefaults) {
+		effective := mergeScope(scope, f.Settings)
 		for _, r := range f.Requests {
-			r.DefaultHeaders = c.DefaultHeaders
-			r.DefaultAuth = c.DefaultAuth
+			applyScopeToRequest(r, effective)
 		}
 		for _, child := range f.Children {
-			walk(child)
+			walk(child, effective)
 		}
 	}
-	walk(root)
+	walk(root, base)
 	for _, r := range c.Requests {
-		r.DefaultHeaders = c.DefaultHeaders
-		r.DefaultAuth = c.DefaultAuth
+		applyScopeToRequest(r, base)
 	}
 }
 
@@ -252,7 +311,7 @@ func LoadFolder(base, name, prefix, root string) *folder {
 	if prefix != "" {
 		full = prefix + "/" + name
 	}
-	f := &folder{Name: name, Path: full, Open: true}
+	f := &folder{Name: name, Path: full, Open: true, Settings: LoadFolderScope(path)}
 	if ff, err := explorer.ReadFolder(filepath.Join(path, "folder.yml")); err == nil {
 		if ff.Info.Name != "" {
 			f.Name = ff.Info.Name

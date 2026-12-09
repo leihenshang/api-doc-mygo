@@ -17,8 +17,9 @@ func TestPerRootTabsAndOverview(t *testing.T) {
 	a.openRequest(r1)
 	a.filter = "one"
 	a.setActiveCollection(1)
-	if len(a.tabs) != 0 || a.filter != "" || !a.overview {
-		t.Fatalf("second root should start empty: tabs=%d filter=%q overview=%v", len(a.tabs), a.filter, a.overview)
+	// 第二个 root 没有快照：概览作为普通页签打开，所以恰好只有一个概览 tab。
+	if len(a.tabs) != 1 || !a.tabs[0].isOverview() || a.filter != "" || !a.overview {
+		t.Fatalf("second root should start on overview: tabs=%d filter=%q overview=%v", len(a.tabs), a.filter, a.overview)
 	}
 	a.openRequest(r2)
 	a.filter = "two"
@@ -28,7 +29,8 @@ func TestPerRootTabsAndOverview(t *testing.T) {
 		t.Fatalf("first root snapshot lost: tabs=%+v filter=%q", a.tabs, a.filter)
 	}
 	a.setActiveCollection(1)
-	if len(a.tabs) != 1 || a.tabs[0].Req.Name != "根二请求" || a.filter != "two" {
+	// 第二个 root 保存了概览 + 根二请求两个 tab。
+	if len(a.tabs) != 2 || a.tabs[1].Req.Name != "根二请求" || a.filter != "two" {
 		t.Fatalf("second root snapshot lost: tabs=%+v filter=%q", a.tabs, a.filter)
 	}
 }

@@ -36,7 +36,7 @@ type ExtractRule struct {
 	Status   bool   `yaml:"status,omitempty" json:"status,omitempty"`
 }
 
-// AuthDefaults is the collection-level auth copied into requests. It is
+// AuthDefaults is the auth inherited from a collection or folder. It is
 // runtime-only: requests with auth: inherit apply it without rewriting YAML.
 type AuthDefaults struct {
 	Type  string
@@ -46,6 +46,33 @@ type AuthDefaults struct {
 	Key   string
 	Value string
 	In    string
+}
+
+// ScopeDefaults is the effective defaults a request inherits from its
+// collection and folder scope. Each field is applied when the request does
+// not override it: params and headers merge by name (request wins), scripts
+// run in addition to the request's own, auth is used when the request is
+// unset or "inherit".
+type ScopeDefaults struct {
+	Params     []KV
+	Headers    []KV
+	ScriptPre  string
+	ScriptPost string
+	Auth       *AuthDefaults
+}
+
+func (s *ScopeDefaults) Clone() *ScopeDefaults {
+	if s == nil {
+		return nil
+	}
+	c := *s
+	c.Params = cloneKVs(s.Params)
+	c.Headers = cloneKVs(s.Headers)
+	if s.Auth != nil {
+		a := *s.Auth
+		c.Auth = &a
+	}
+	return &c
 }
 
 // MockRule is a request-level Mock stub read from the request YAML's `mock:`

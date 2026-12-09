@@ -44,13 +44,10 @@ func mockSettingsApp(t *testing.T) (*app, *ui.Tester, *collection) {
 	}
 
 	a := newApp([]*collection{c})
-	// 概览是固定的第一个标签，不需要先打开请求。
+	// 概览现在是普通页签，先打开它（真实启动时 main 也会这么做）。
 	a.setActiveCollection(0)
+	a.openOverview()
 	tt := ui.NewTester(a.view, 1440, 900)
-	tt.Frame()
-	if err := tt.Click("标签：概览"); err != nil {
-		t.Fatalf("打开概览：%v", err)
-	}
 	tt.Frame()
 	return a, tt, c
 }
