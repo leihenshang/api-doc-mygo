@@ -253,11 +253,16 @@ func TestViewClickRequestWithDocTabPresent(t *testing.T) {
 	if err := tt.Click("用户列表"); err != nil {
 		t.Fatalf("click request in tree: %v", err)
 	}
-	if len(a.tabs) != 2 {
+	// Clicking the collection row now opens its overview as well, so the strip
+	// holds the document, the overview and the request.
+	if len(a.tabs) != 3 {
 		t.Fatalf("tabs = %+v", a.tabs)
 	}
 	if got := a.activeTab(); got == nil || got.isDoc() || got.Req == nil || got.Req.Name != "用户列表" {
 		t.Fatalf("active tab after click = %+v", got)
+	}
+	if a.selected != "用户中心/用户列表.yml" {
+		t.Errorf("tree selection = %q, want the clicked request", a.selected)
 	}
 }
 

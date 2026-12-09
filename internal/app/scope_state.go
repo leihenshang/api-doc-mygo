@@ -44,6 +44,19 @@ func (a *app) openFolderScope(f *folder) {
 			return err
 		}
 		f.Settings = v.Clone()
+		// SaveFolderScope may have written the folder.yml that was missing, so
+		// the in-memory tree has no name/uid for this directory yet: reload the
+		// root to pick them up, then re-find the folder (reload replaces it).
+		if col.Dir != "" && f.UID == "" {
+			a.reloadCollectionQuiet(col)
+			if nc := a.currentCollection(); nc != nil {
+				if rel := f.Path; rel != "" {
+					if again := findFolder(nc, rel); again != nil {
+						again.Settings = v.Clone()
+					}
+				}
+			}
+		}
 		store.ApplyCollectionDefaults(col, &folder{Name: col.Name, Path: "", Children: col.Folders, Requests: col.Requests})
 		return nil
 	}

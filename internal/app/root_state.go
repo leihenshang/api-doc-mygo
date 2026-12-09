@@ -32,19 +32,22 @@ func (a *app) restoreRootUI() {
 		return
 	}
 	st := a.rootUI[collectionKey(a.collections[a.activeCol])]
-	a.filter, a.selected = st.Filter, st.Selected
-	a.tabs, a.active, a.overview = st.Tabs, st.Active, st.Overview
+	a.filter = st.Filter
+	a.tabs, a.active = st.Tabs, st.Active
 	if len(a.tabs) == 0 {
 		// The overview is a normal tab now: a root with no saved tabs opens
 		// with one, so the aggregate view still has a place in the strip.
 		a.active = -1
 		a.overview = false
 		a.openOverview()
-	} else if a.active < 0 || a.active >= len(a.tabs) {
-		a.active = 0
-		a.overview = a.tabs[0].isOverview()
-	} else {
-		a.overview = a.tabs[a.active].isOverview()
+		return
 	}
+	if a.active < 0 || a.active >= len(a.tabs) {
+		a.active = 0
+	}
+	// The tree selection is derived from the tab that ends up active, not from
+	// the saved string: a tab closed elsewhere could leave the saved selection
+	// pointing at a row this root no longer shows.
+	a.activateTab(a.active)
 	a.tabScrollSeq = 0
 }

@@ -39,10 +39,10 @@ func (a *app) toolbar(c *ui.Context) {
 		if a.topbarIcon(c, iconSplit, T("分栏"), T("切换请求/响应分栏方向")).Clicked() {
 			a.toggleSplit()
 		}
+		// The gear moved to the bottom of the activity rail (view_tools.go); the
+		// two remaining icons keep their order and stay flush right, so the row
+		// reads the same with one fewer button.
 		a.themeButton(c)
-		if a.topbarIcon(c, iconGear, T("设置"), T("设置")).Clicked() {
-			a.settingsOpen = true
-		}
 	})
 }
 
