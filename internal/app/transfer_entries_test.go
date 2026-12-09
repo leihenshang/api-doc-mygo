@@ -81,3 +81,53 @@ func TestExportScopeUsesCheckboxTree(t *testing.T) {
 		t.Fatal("root check did not select the tree")
 	}
 }
+
+// Export groups collapse and expand from their own chevrons, hiding only their
+// own rows.
+func TestExportTreeGroupsCollapse(t *testing.T) {
+	a := testApp()
+	a.transferOpen = true
+	a.transferMode = transferExport
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	if _, ok := tt.Find("导出请求 404 错误"); !ok {
+		t.Fatal("export row missing before collapse")
+	}
+	if err := tt.Click("折叠导出分组 工具"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("导出请求 404 错误"); ok {
+		t.Error("collapsed group still shows its rows")
+	}
+	if err := tt.Click("展开导出分组 工具"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("导出请求 404 错误"); !ok {
+		t.Error("expanded group does not show its rows")
+	}
+}
+
+// The export type and action share one compact line.
+func TestExportTypeAndButtonOnOneLine(t *testing.T) {
+	a := testApp()
+	a.transferOpen = true
+	a.transferMode = transferExport
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	sel, ok := tt.Find("导出格式")
+	if !ok {
+		t.Fatal("export format select missing")
+	}
+	btn, ok := tt.Find("导出集合")
+	if !ok {
+		t.Fatal("export button missing")
+	}
+	if d := (sel.Y + sel.H/2) - (btn.Y + btn.H/2); d > 1 || d < -1 {
+		t.Errorf("select and button are not on one line")
+	}
+	if btn.W > 120 {
+		t.Errorf("export button width %.1f, want compact", btn.W)
+	}
+}
