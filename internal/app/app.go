@@ -24,24 +24,28 @@ var setThemeSource = func(s mygo.ThemeSource) { mygo.Theme.SetSource(s) }
 // app holds all state the window draws. It is read and changed on the main
 // thread; send results come back through Window.Update.
 type app struct {
-	win           *mygo.Window
-	collections   []*collection
-	activeCol     int // index into collections shown by the top bar
-	tabs          []*tab
-	active        int
-	overview      bool           // overview tab selected instead of activeTab
-	tabScrollSeq  int            // tab to reveal in the strip on the next build
-	tabScroll     ui.ScrollState // horizontal offset of the tab strip (wheel-mapped)
-	tabAction     func()         // close/reorder requested while the strip is built
-	seq           int
-	selected      string                 // ID of the request selected in the tree
-	selectedIDs   map[string]bool        // multi-select keys: req|id / doc|path
-	envNames      map[string]string      // collection name -> selected env
-	docModes      map[string]int         // document ID -> editor mode
-	scopeStates   map[string]*ScopeState // collection/folder path -> scope settings tab state
-	numTexts      map[string]*string     // 步进器输入框的跨帧文本（key -> 正在输入的字符串）
-	numLast       map[string]float64     // 步进器上次提交的值（只在外部改值时重置文本，不打断输入）
-	docSplits     map[string]float32     // document ID -> split position
+	win          *mygo.Window
+	collections  []*collection
+	activeCol    int // index into collections shown by the top bar
+	tabs         []*tab
+	active       int
+	overview     bool           // overview tab selected instead of activeTab
+	tabScrollSeq int            // tab to reveal in the strip on the next build
+	tabScroll    ui.ScrollState // horizontal offset of the tab strip (wheel-mapped)
+	tabAction    func()         // close/reorder requested while the strip is built
+	seq          int
+	selected     string                 // ID of the request selected in the tree
+	selectedIDs  map[string]bool        // multi-select keys: req|id / doc|path
+	envNames     map[string]string      // collection name -> selected env
+	docModes     map[string]int         // document ID -> editor mode
+	scopeStates  map[string]*ScopeState // collection/folder path -> scope settings tab state
+	// scopeExpanded remembers whether the overview's inline collection settings
+	// block is open, keyed by collection. nil-safe reads: a missing key falls
+	// back to "expanded when configured".
+	scopeExpanded map[string]bool
+	numTexts      map[string]*string // 步进器输入框的跨帧文本（key -> 正在输入的字符串）
+	numLast       map[string]float64 // 步进器上次提交的值（只在外部改值时重置文本，不打断输入）
+	docSplits     map[string]float32 // document ID -> split position
 	filter        string
 	rootUI        map[string]rootUIState // per-root filter/selected snapshot
 	status        string
@@ -259,6 +263,7 @@ func newApp(collections []*collection) *app {
 		docModes:       map[string]int{},
 		docSplits:      map[string]float32{},
 		scopeStates:    map[string]*ScopeState{},
+		scopeExpanded:  map[string]bool{},
 		urlHighlight:   true,
 		themeSource:    mygo.Theme.Source(),
 		sidebarWidth:   appSidebarWidth,

@@ -23,7 +23,10 @@ type ScopeState struct {
 	Settings   *ScopeDefaults
 	Inherited  *ScopeDefaults // shown as a hint; not edited
 	save       func(*ScopeDefaults) error
-	Dirty      bool
+	// onSaved runs after a successful write, so an inline editor can refresh
+	// whatever it summarises without the two views polling each other.
+	onSaved func()
+	Dirty   bool
 }
 
 // folderSelection is the synthetic selection a folder row gets while its
@@ -86,25 +89,26 @@ func (a *app) openFolderScope(f *folder) {
 	a.openScopeTab(s)
 }
 
-// openCollectionScope opens the collection's local scope settings in a tab. A
-// collection with no directory (the in-memory demo) still opens the tab: it has
-// settings to look at, they just cannot be saved, and save says so instead of
-// the button doing nothing.
-func (a *app) openCollectionScope() {
-	col := a.currentCollection()
+// collectionScopeState returns the working copy of the collection's scope
+// settings, creating and caching it on first use. It is shared by the settings
+// tab and the inline editor on the overview page, so editing in either place
+// edits the same buffers and the two cannot drift apart.
+func (a *app) collectionScopeState(col *collection) *ScopeState {
 	if col == nil {
-		return
+		return nil
 	}
 	key := "collection:" + collectionKey(col)
 	if s := a.scopeStates[key]; s != nil {
-		a.openScopeTab(s)
-		return
+		return s
 	}
 	settings := col.Settings.Clone()
 	if settings == nil {
 		settings = &ScopeDefaults{}
 	}
 	s := &ScopeState{Title: col.Name, Collection: collectionKey(col), Settings: settings}
+	// Stats on the overview (and the tree badges) read the collection, so a save
+	// has to make the frame rebuild from the fresh values.
+	s.onSaved = func() { a.remember() }
 	s.save = func(v *ScopeDefaults) error {
 		if col.Dir == "" {
 			return errors.New(T("内置示例集合没有目录，设置无法落盘"))
@@ -120,7 +124,21 @@ func (a *app) openCollectionScope() {
 		a.scopeStates = map[string]*ScopeState{}
 	}
 	a.scopeStates[key] = s
-	a.openScopeTab(s)
+	return s
+}
+
+// openCollectionScope opens the collection's local scope settings in a tab. A
+// collection with no directory (the in-memory demo) still opens the tab: it has
+// settings to look at, they just cannot be saved, and save says so instead of
+// the button doing nothing.
+func (a *app) openCollectionScope() {
+	col := a.currentCollection()
+	if col == nil {
+		return
+	}
+	if s := a.collectionScopeState(col); s != nil {
+		a.openScopeTab(s)
+	}
 }
 
 // openScopeTab opens (or focuses) a scope-settings tab.
@@ -148,84 +166,101 @@ func (a *app) scopeSettingsPane(c *ui.Context, s *ScopeState) {
 			ui.Textf(c, T("%s 的公共设置"), s.Title).FontSize(14).Bold()
 			ui.Text(c, T("这些设置作用于该范围内的请求；请求自身的设置优先。改动仅保存在本地。")).
 				FontSize(11).TextColor(t.TextMuted)
+			a.scopeSettingsBody(c, s)
+		})
+	})
+}
 
-			tableHead(c, T("参数"), nil)
-			kvTable(c, nil, &s.Settings.Params, kvTableOpts{key: "scope-query", withDesc: true})
-			tableHead(c, T("请求头"), nil)
-			kvTable(c, nil, &s.Settings.Headers, kvTableOpts{key: "scope-header", withDesc: true})
+// scopeSettingsBody is the editor itself, without the page chrome, so the
+// overview page can embed the same controls inline instead of sending the user
+// to a second tab. saved is called after a successful write, letting the
+// embedding surface refresh whatever it summarises.
+func (a *app) scopeSettingsBody(c *ui.Context, s *ScopeState) {
+	t := c.Theme()
+	if s.Settings == nil {
+		s.Settings = &ScopeDefaults{}
+	}
+	tableHead(c, T("参数"), nil)
+	kvTable(c, nil, &s.Settings.Params, kvTableOpts{key: "scope-query", withDesc: true})
+	tableHead(c, T("请求头"), nil)
+	kvTable(c, nil, &s.Settings.Headers, kvTableOpts{key: "scope-header", withDesc: true})
 
-			ui.Text(c, T("脚本")).FontSize(12).Bold()
-			ui.TextArea(c, &s.Settings.ScriptPre).Placeholder("bru.setVar('ts', Date.now())").
-				Height(88).Font("monospace").Label(T("范围前置脚本"))
-			ui.TextArea(c, &s.Settings.ScriptPost).Placeholder(T("响应回来后执行的脚本")).
-				Height(88).Font("monospace").Label(T("范围后置脚本"))
+	ui.Text(c, T("脚本")).FontSize(12).Bold()
+	ui.TextArea(c, &s.Settings.ScriptPre).Placeholder("bru.setVar('ts', Date.now())").
+		Height(88).Font("monospace").Label(T("范围前置脚本"))
+	ui.TextArea(c, &s.Settings.ScriptPost).Placeholder(T("响应回来后执行的脚本")).
+		Height(88).Font("monospace").Label(T("范围后置脚本"))
 
-			ui.Text(c, T("认证")).FontSize(12).Bold()
-			auth := s.Settings.Auth
-			if auth == nil {
-				auth = &AuthDefaults{Type: "none"}
-			}
-			at := auth.Type
-			ui.Select(c, &at, authTypes).Height(appControlHeight).Width(200).Label(T("范围认证方式"))
-			if at != auth.Type {
-				auth.Type = at
+	ui.Text(c, T("认证")).FontSize(12).Bold()
+	auth := s.Settings.Auth
+	if auth == nil {
+		auth = &AuthDefaults{Type: "none"}
+	}
+	at := auth.Type
+	ui.Select(c, &at, authTypes).Height(appControlHeight).Width(200).Label(T("范围认证方式"))
+	if at != auth.Type {
+		auth.Type = at
+		s.Dirty = true
+	}
+	switch at {
+	case "basic":
+		formRow(c, T("用户名"), func() {
+			if singleLineInput(c, &auth.User).Label(T("范围用户名")).Placeholder(T("用户名")).Grow(1).MinWidth(120).Changed() {
 				s.Dirty = true
 			}
-			switch at {
-			case "basic":
-				formRow(c, T("用户名"), func() {
-					if singleLineInput(c, &auth.User).Label(T("范围用户名")).Placeholder(T("用户名")).Grow(1).MinWidth(120).Changed() {
-						s.Dirty = true
-					}
-				})
-				formRow(c, T("密码"), func() {
-					if singleLineInput(c, &auth.Pass).Label(T("范围密码")).Placeholder(T("密码")).Grow(1).MinWidth(120).Changed() {
-						s.Dirty = true
-					}
-				})
-			case "bearer":
-				formRow(c, T("令牌"), func() {
-					if singleLineInput(c, &auth.Token).Label(T("范围令牌")).Placeholder(T("Bearer token")).Grow(1).MinWidth(120).Changed() {
-						s.Dirty = true
-					}
-				})
-			case "apikey":
-				formRow(c, T("键名"), func() {
-					if singleLineInput(c, &auth.Key).Label(T("范围键名")).Placeholder("X-API-Key").Width(200).Changed() {
-						s.Dirty = true
-					}
-				})
-				formRow(c, T("键值"), func() {
-					if singleLineInput(c, &auth.Value).Label(T("范围键值")).Placeholder(T("键值")).Grow(1).MinWidth(120).Changed() {
-						s.Dirty = true
-					}
-				})
-				loc := auth.In
-				if loc == "" {
-					loc = "header"
-				}
-				formRow(c, T("位置"), func() {
-					ui.Select(c, &loc, []string{"header", "query"}).Height(appControlHeight).Width(120).Label(T("范围认证位置"))
-					if loc != auth.In {
-						auth.In = loc
-						s.Dirty = true
-					}
-				})
-			}
-			s.Settings.Auth = auth
-
-			ui.Row(c).Gap(8).Children(func() {
-				if ui.PrimaryButton(c, T("保存设置")).Label(T("保存范围设置")).Clicked() && s.save != nil {
-					if strings.TrimSpace(s.Title) != "" {
-						if err := s.save(s.Settings); err != nil {
-							a.setStatus(err.Error(), true)
-						} else {
-							s.Dirty = false
-							a.setStatus(T("已保存范围设置"), false)
-						}
-					}
-				}
-			})
 		})
+		formRow(c, T("密码"), func() {
+			if singleLineInput(c, &auth.Pass).Label(T("范围密码")).Placeholder(T("密码")).Grow(1).MinWidth(120).Changed() {
+				s.Dirty = true
+			}
+		})
+	case "bearer":
+		formRow(c, T("令牌"), func() {
+			if singleLineInput(c, &auth.Token).Label(T("范围令牌")).Placeholder(T("Bearer token")).Grow(1).MinWidth(120).Changed() {
+				s.Dirty = true
+			}
+		})
+	case "apikey":
+		formRow(c, T("键名"), func() {
+			if singleLineInput(c, &auth.Key).Label(T("范围键名")).Placeholder("X-API-Key").Width(200).Changed() {
+				s.Dirty = true
+			}
+		})
+		formRow(c, T("键值"), func() {
+			if singleLineInput(c, &auth.Value).Label(T("范围键值")).Placeholder(T("键值")).Grow(1).MinWidth(120).Changed() {
+				s.Dirty = true
+			}
+		})
+		loc := auth.In
+		if loc == "" {
+			loc = "header"
+		}
+		formRow(c, T("位置"), func() {
+			ui.Select(c, &loc, []string{"header", "query"}).Height(appControlHeight).Width(120).Label(T("范围认证位置"))
+			if loc != auth.In {
+				auth.In = loc
+				s.Dirty = true
+			}
+		})
+	}
+	s.Settings.Auth = auth
+
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		if ui.PrimaryButton(c, T("保存设置")).Label(T("保存范围设置")).Clicked() && s.save != nil {
+			if strings.TrimSpace(s.Title) != "" {
+				if err := s.save(s.Settings); err != nil {
+					a.setStatus(err.Error(), true)
+				} else {
+					s.Dirty = false
+					a.setStatus(T("已保存范围设置"), false)
+					if s.onSaved != nil {
+						s.onSaved()
+					}
+				}
+			}
+		}
+		if s.Dirty {
+			ui.Text(c, T("有未保存的改动")).FontSize(11).TextColor(t.TextMuted)
+		}
 	})
 }

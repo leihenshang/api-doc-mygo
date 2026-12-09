@@ -55,6 +55,8 @@ func TestFolderMenuOpensScopeSettings(t *testing.T) {
 
 // The collection overview has a settings entry above 最近使用 that opens the
 // collection scope tab.
+// The collection's settings live inline on the overview page: expanding the
+// block shows the editable controls in place, and nothing opens a second tab.
 func TestCollectionOverviewSettingsCard(t *testing.T) {
 	// A disk collection (demo has no Dir, so it has nowhere to save to).
 	c := testDiskCollection(t)
@@ -65,13 +67,24 @@ func TestCollectionOverviewSettingsCard(t *testing.T) {
 	if !tt.HasText("集合设置") {
 		t.Fatalf("collection settings section missing: %q", tt.Texts())
 	}
-	if err := tt.Click("编辑集合设置"); err != nil {
-		t.Fatalf("click collection settings: %v", err)
+	if !tt.HasText("公共设置") {
+		t.Fatalf("inline settings block missing: %q", tt.Texts())
+	}
+	tabsBefore := len(a.tabs)
+	if err := tt.Click("展开集合设置"); err != nil {
+		t.Fatalf("expand collection settings: %v", err)
 	}
 	tt.Frame()
-	tb := a.activeTab()
-	if tb == nil || tb.Scope == nil {
-		t.Fatalf("collection scope tab not opened: %+v", tb)
+	for _, want := range []string{"参数", "请求头", "脚本", "认证", "保存设置"} {
+		if !tt.HasText(want) {
+			t.Errorf("expanded editor missing %q", want)
+		}
+	}
+	if len(a.tabs) != tabsBefore {
+		t.Errorf("expanding opened %d tabs, want none (inline only)", len(a.tabs)-tabsBefore)
+	}
+	if tb := a.activeTab(); tb == nil || !tb.isOverview() {
+		t.Errorf("the overview is no longer the active tab: %+v", tb)
 	}
 }
 

@@ -115,21 +115,10 @@ func (a *app) overviewPane(c *ui.Context) {
 			ui.Text(c, T("集合格式版本 ")+col.Version).FontSize(10.5).TextColor(t.TextMuted)
 		}
 
-		// 集合级公共设置（参数 / 请求头 / 脚本 / 认证）：放在「最近使用」之上，
-		// 点开在一个普通页签里编辑，便于与分组设置保持同一套界面。
+		// 集合级公共设置（参数 / 请求头 / 脚本 / 认证）：直接内嵌在本页，
+		// 展开即改，保存后就地更新摘要，不再另开页签。
 		overviewSectionTitle(c, T("集合设置"))
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(10, 12).
-			Background(t.Surface).Border(1, t.Border).Radius(appCardRadius).Children(func() {
-			summary := T("参数 / 请求头 / 脚本 / 认证")
-			if col.Settings != nil && (len(col.Settings.Params)+len(col.Settings.Headers) > 0 ||
-				col.Settings.ScriptPre != "" || col.Settings.ScriptPost != "" || col.Settings.Auth != nil) {
-				summary = T("已配置公共参数与脚本")
-			}
-			ui.Text(c, summary).FontSize(11.5).TextColor(t.TextMuted).Grow(1).SingleLine()
-			if controlButton(c, T("设置"), T("编辑集合设置")).Clicked() {
-				a.openCollectionScope()
-			}
-		})
+		a.overviewScopeSettings(c, col)
 
 		// What did I touch last: the open tabs and the sent requests, which are
 		// the only two records of use the client already keeps.
@@ -523,4 +512,98 @@ func overviewAgo(at time.Time) string {
 		return Tf("%d 天前", int(d.Hours()/24))
 	}
 	return at.Format("01-02")
+}
+
+// overviewScopeSettings is the collection's public settings, inline on the
+// overview page. It opens as a one-line summary and expands in place into the
+// same editor the settings tab uses; saving writes through the shared
+// ScopeState, so the summary, the tab (if one is open) and the collection all
+// see one state. Nothing here opens a dialog or a second page.
+func (a *app) overviewScopeSettings(c *ui.Context, col *collection) {
+	t := c.Theme()
+	s := a.collectionScopeState(col)
+	if s == nil {
+		return
+	}
+	// Expand by default when there is something to look at; a fresh collection
+	// keeps the card compact until the user asks for it.
+	key := "overview:scope:" + collectionKey(col)
+	open := a.scopeExpanded[key]
+	if _, seen := a.scopeExpanded[key]; !seen {
+		open = scopeConfigured(s.Settings)
+	}
+	card := ui.Column(c).Gap(0).Padding(0).
+		Background(t.Surface).Border(1, t.Border).Radius(appCardRadius)
+	card.Children(func() {
+		// Summary row: the disclosure, what is configured, and the save state.
+		row := ui.ButtonBase(c).Label(T("展开集合设置")).FillWidth().Padding(10, 12).
+			Gap(8).AlignItems(ui.Center).Radius(appCardRadius)
+		if row.Hovered() && !open {
+			row.Background(t.SurfaceHover)
+		}
+		row.Children(func() {
+			arrow := ui.Icon(c, iconChevron).FontSize(10).TextColor(t.TextMuted).Shrink(0)
+			if open {
+				arrow.Rotate(90)
+			}
+			ui.Text(c, T("公共设置")).FontSize(12.5).FontWeight(500).Shrink(0)
+			ui.Text(c, overviewScopeSummary(s.Settings)).FontSize(11.5).
+				TextColor(t.TextMuted).Grow(1).SingleLine()
+			if s.Dirty {
+				ui.Text(c, T("未保存")).FontSize(10.5).TextColor(t.Accent).Shrink(0)
+			}
+		})
+		if row.Clicked() {
+			a.scopeExpanded[key] = !open
+			c.Invalidate()
+		}
+		if !open {
+			return
+		}
+		// The editor, in place. A hairline separates it from the summary so the
+		// card still reads as one block with a body.
+		ui.Box(c).Height(1).FillWidth().Background(t.Border)
+		ui.Column(c).Gap(10).Padding(12, 14).Children(func() {
+			a.scopeSettingsBody(c, s)
+		})
+	})
+}
+
+// scopeConfigured reports whether a scope block carries anything worth showing
+// expanded by default.
+func scopeConfigured(s *ScopeDefaults) bool {
+	if s == nil {
+		return false
+	}
+	return len(s.Params) > 0 || len(s.Headers) > 0 ||
+		s.ScriptPre != "" || s.ScriptPost != "" || (s.Auth != nil && s.Auth.Type != "" && s.Auth.Type != "none")
+}
+
+// overviewScopeSummary is the one-line state of the collection's settings:
+// counts, not prose, so it stays scannable next to the overview numbers.
+func overviewScopeSummary(s *ScopeDefaults) string {
+	if !scopeConfigured(s) {
+		return T("未配置 · 参数 / 请求头 / 脚本 / 认证")
+	}
+	parts := []string{}
+	if n := len(s.Params); n > 0 {
+		parts = append(parts, Tf("参数 %d", n))
+	}
+	if n := len(s.Headers); n > 0 {
+		parts = append(parts, Tf("请求头 %d", n))
+	}
+	if s.ScriptPre != "" || s.ScriptPost != "" {
+		parts = append(parts, T("脚本"))
+	}
+	if s.Auth != nil && s.Auth.Type != "" && s.Auth.Type != "none" {
+		parts = append(parts, T("认证 ")+s.Auth.Type)
+	}
+	out := ""
+	for i, p := range parts {
+		if i > 0 {
+			out += " · "
+		}
+		out += p
+	}
+	return out
 }
