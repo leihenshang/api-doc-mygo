@@ -501,15 +501,19 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 			}
 		})
 		ui.Spacer(c).Grow(1)
+		// The row actions are always drawn, never removed and never made
+		// invisible+unclickable: the menu they open is a native popup that takes
+		// the pointer, so row.Hovered() turns false as soon as it shows. Hiding
+		// them on hover made "···" and the gear vanish the moment their own menu
+		// opened, which no other row did. They only dim when the row is neither
+		// hovered nor selected, and stay reachable the whole time.
 		more := rowMoreButton(c, T("分组菜单 ")+f.Name, func(m *ui.Menu) { a.folderMenu(m, col, f) })
 		// The gear right of "···" opens the folder's settings in a tab and
 		// selects the folder row.
 		gear := rowGearButton(c, T("分组面板 ")+f.Name, func() { a.openFolderScope(f) })
-		// Keep the node alive when the pointer leaves the row: removing it
-		// closes the menu the pointer is heading into. Fade it instead.
-		if !row.Hovered() {
-			more.Opacity(0).IgnoreInput(true)
-			gear.Opacity(0).IgnoreInput(true)
+		if !selected && !row.Hovered() {
+			more.Opacity(appTreeRowActionResting)
+			gear.Opacity(appTreeRowActionResting)
 		}
 	})
 	if _, over := ui.DragOver[treeDrag](row); over {
