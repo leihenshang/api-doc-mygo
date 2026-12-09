@@ -7,6 +7,106 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// The top bar was cut 15% (55 → 46.75), raised 5% (→ 49.0875) and then cut a
+// further 10% (→ 44.17875); its row keeps AlignItems(Center), so every control
+// stays on the band's vertical midline instead of hugging the top edge, and
+// nothing spills into the tab strip below.
+func TestTopbarHeightAndVerticalCentering(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Requests[0])
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+
+	const want = 44.17875 // 55 × 0.85 × 1.05 × 0.9
+	if d := appToolbarHeight - want; d > 0.01 || d < -0.01 {
+		t.Fatalf("appToolbarHeight = %v, want %v", appToolbarHeight, want)
+	}
+
+	barH := appToolbarHeight * a.zoom
+	mid := barH / 2
+	var centres []float32
+	for _, name := range []string{"切换集合", "环境设置", "打开命令面板", "分栏", "设置"} {
+		ai, ok := tt.Access(name)
+		if !ok {
+			t.Errorf("%q not found in the top bar", name)
+			continue
+		}
+		cy := ai.Bounds.Y + ai.Bounds.H/2
+		centres = append(centres, cy)
+		// The row has a 1 DIP bottom border, so the optical centre sits half a
+		// DIP above the frame's midpoint; anything past 1 DIP means the row
+		// stopped centring and the tall icons (33.0) started riding high.
+		if d := cy - mid; d > 1 || d < -1 {
+			t.Errorf("%q centre %.1f, bar centre %.1f (diff %.1f)", name, cy, mid, d)
+		}
+		if ai.Bounds.Y < -0.5 || ai.Bounds.Y+ai.Bounds.H > barH+0.5 {
+			t.Errorf("%q escapes the bar: %+v (barH %.1f)", name, ai.Bounds, barH)
+		}
+	}
+	// The 27.7 DIP chips and the 33.0 DIP icon buttons are two different
+	// heights: centring means they still share one midline, not that they are
+	// flush at the top.
+	for i := 1; i < len(centres); i++ {
+		if d := centres[i] - centres[0]; d > 0.3 || d < -0.3 {
+			t.Errorf("top bar controls do not share a midline: %v", centres)
+			break
+		}
+	}
+
+	// The tab strip must start at or below the bar: a shorter bar may never
+	// overlap the row it sits on.
+	if tabs, ok := tt.Access("标签：概览"); ok {
+		if tabs.Bounds.Y < barH-1 {
+			t.Errorf("tab strip Y %.1f overlaps the %.1f tall bar", tabs.Bounds.Y, barH)
+		}
+	}
+}
+
+// The collection/environment chips and the search field are 90% of a dialog
+// control's height: at the full appControlHeight they out-weighed the labels
+// next to them and made the bar read tall. They must shrink together, stay on
+// the bar's midline, and leave a dialog field at the old size untouched.
+func TestTopbarChipsAreDecimallyShorter(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Requests[0])
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+
+	if d := appTopbarChipHeight - appControlHeight*0.9; d > 0.01 || d < -0.01 {
+		t.Fatalf("appTopbarChipHeight = %v, want %v", appTopbarChipHeight, appControlHeight*0.9)
+	}
+
+	// The frame of Height(h) is h plus the theme's button padding, the same
+	// amount for all three, so compare their frames to each other.
+	var heights []float32
+	for _, name := range []string{"切换集合", "环境设置", "打开命令面板"} {
+		ai, ok := tt.Access(name)
+		if !ok {
+			t.Errorf("%q not found", name)
+			continue
+		}
+		heights = append(heights, ai.Bounds.H)
+		cy := ai.Bounds.Y + ai.Bounds.H/2
+		if d := cy - appToolbarHeight*a.zoom/2; d > 1.5 || d < -1.5 {
+			t.Errorf("%q centre %.1f is off the bar's midline", name, cy)
+		}
+	}
+	if len(heights) != 3 {
+		t.Fatalf("chips found = %d, want 3", len(heights))
+	}
+	for i := 1; i < len(heights); i++ {
+		if d := heights[i] - heights[0]; d > 0.2 || d < -0.2 {
+			t.Errorf("chip heights differ: %v", heights)
+		}
+	}
+	// A 10% cut on 28 plus its frame padding lands well under the old frame
+	// (30.8 DIP at zoom 1); anything at or above it means the constant was not
+	// threaded through.
+	if got := heights[0] / a.zoom; got >= appControlFrame-0.2 {
+		t.Errorf("chip frame %.2f DIP is not shorter than a dialog control's %.2f", got, appControlFrame)
+	}
+}
+
 // The collection chip switches the active root, and the search chip opens the
 // command palette with requests, documents and commands.
 func TestTopbarCollectionChipAndPalette(t *testing.T) {

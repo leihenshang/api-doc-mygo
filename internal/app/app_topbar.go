@@ -81,11 +81,13 @@ func (a *app) brandBlock(c *ui.Context) {
 	})
 }
 
-// chipBase is the bordered 28px control shared by the collection,
-// environment and search chips.
+// chipBase is the bordered control shared by the collection, environment and
+// search chips. It takes appTopbarChipHeight rather than appControlHeight: this
+// is chrome in the bar, not a form control in a dialog, and at the full control
+// height the chips overweighed the 12.5 DIP labels beside them.
 func (a *app) chipBase(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(label).Height(appControlHeight).Padding(0, 8).Radius(appControlRadius).Gap(6).
+	b := ui.ButtonBase(c).Label(label).Height(appTopbarChipHeight).Padding(0, 8).Radius(appControlRadius).Gap(6).
 		Border(1, t.Border).Background(t.Surface).Shrink(1)
 	switch {
 	case b.Pressed():
@@ -184,9 +186,11 @@ func (a *app) envChip(c *ui.Context) {
 	})
 }
 
+// searchChip mirrors chipBase's height: the search field is the third control in
+// the same row and must not be a head taller than the two chips flanking it.
 func (a *app) searchChip(c *ui.Context) {
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(T("打开命令面板")).Width(480).MinWidth(160).Height(appControlHeight).
+	b := ui.ButtonBase(c).Label(T("打开命令面板")).Width(480).MinWidth(160).Height(appTopbarChipHeight).
 		Padding(0, 7).Radius(6).Gap(6).
 		Border(1, t.Border).Background(t.Surface).Shrink(1)
 	switch {

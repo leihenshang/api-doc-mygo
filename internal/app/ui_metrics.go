@@ -4,19 +4,33 @@ package app
 // but the shared chrome must use these constants so a layout change is made
 // once.
 const (
-	// The toolbar was 44 and read as a strip; 25% more gives the brand block and
-	// the search field room to breathe. main.go hands this height to the
-	// frameless title bar too, so the window buttons grow with the row and stay
-	// aligned with the icons in it.
-	appToolbarHeight float32 = 55
-	appActivityWidth float32 = 40
-	appSidebarWidth  float32 = 190
-	appSidebarMin    float32 = 160
-	appSidebarMax    float32 = 480
-	appTreeRowHeight float32 = 30
-	appControlHeight float32 = 28
-	appCardRadius    float32 = 10
-	appControlRadius float32 = 6
+	// The toolbar was 44, then 55; it is now 55 × 0.85 × 1.05 × 0.9, which reads
+	// tighter against the tab strip than 55 did without pinching the chips.
+	// main.go hands this height to the frameless title bar too, so the window
+	// buttons shrink with the row; the row centres its children on both axes so
+	// nothing drifts to the top when the band gets shorter.
+	appToolbarHeight float32 = 44.17875 // 55 × 0.85 × 1.05 × 0.9
+
+	// The frameless title bar takes a whole-pixel height, but appToolbarHeight
+	// does not land on one: it is 44.17875, so the bar uses 44. Both derive from
+	// the same figure, so the window buttons and the row stay one band instead
+	// of each carrying its own number.
+	appToolbarTitleHeight int = 44
+
+	// The top bar's collection/environment chips and the search field were the
+	// tallest thing in the band: they carry appControlHeight, meant for form
+	// rows in dialogs, which read as heavy against 12.5 DIP labels. At 90% of it
+	// they sit lighter in the bar while the row's own centring keeps them on the
+	// midline. appControlHeight itself is untouched: dialogs are sized by it.
+	appTopbarChipHeight float32 = 25.2 // appControlHeight × 0.9
+	appActivityWidth    float32 = 40
+	appSidebarWidth     float32 = 190
+	appSidebarMin       float32 = 160
+	appSidebarMax       float32 = 480
+	appTreeRowHeight    float32 = 30
+	appControlHeight    float32 = 28
+	appCardRadius       float32 = 10
+	appControlRadius    float32 = 6
 
 	// One row of controls must sit on one line, but MyGo has no "control height"
 	// token: TextInput, Select and Button each derive their height differently.
