@@ -107,6 +107,11 @@ func TestTrimInactiveResponseCaches(t *testing.T) {
 // Three open tabs with large JSON responses must not each hold a parsed copy:
 // only the one on screen is parsed, and a hidden one lets go of its caches.
 func TestManyLargeResponsesShareOneParse(t *testing.T) {
+	// 400KB × 3 through the parse path is the single most expensive test in the
+	// package (25s of the 70s race pass) and it measures memory, not races.
+	if raceEnabled {
+		t.Skip("memory-cost test: skipped under -race")
+	}
 	gen := func(tag string) string {
 		var sb strings.Builder
 		sb.WriteString(`{"data":[`)
