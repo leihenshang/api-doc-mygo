@@ -47,11 +47,16 @@ go test -run 'TestView|TestGoldenScreens' -count=1 ./internal/app
 # 重建截图基线（先人工看 PNG，再提交）
 UPDATE_GOLDEN=1 go test -run TestGoldenScreens -count=1 ./internal/app
 
-# 改了共享状态/并发时
-go test -race ./...
+# 改了共享状态/并发时（截图基线在 -short 下跳过）
+go test -race -short ./...
+
+# 本地快跑：跳过 race，约 105s → 36s
+SKIP_RACE=1 bash scripts/check.sh
 ```
 
-`check.sh` 的顺序是 static → build → vet → test → e2e → race → mygo vet。**不要只跑自己改的那个测试就宣布完成。**
+`check.sh` 的顺序是 static → build → vet → test（含 e2e 与截图基线）→ race → mygo vet，每步会打印自己的耗时。**不要只跑自己改的那个测试就宣布完成。**
+
+`test` 那步固定带 `-count=1`：截图基线在 `testdata/`，测试缓存不哈希它，否则改了 PNG 也会从缓存里“通过”。
 
 ## 3. 代码落点
 
