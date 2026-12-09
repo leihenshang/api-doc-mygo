@@ -1,8 +1,6 @@
 package app
 
 import (
-	"api-doc-mygo/internal/iconbutton"
-
 	"github.com/egoist/mygo/ui"
 )
 
@@ -56,9 +54,39 @@ func dialogField(c *ui.Context, label string, control func()) {
 // it reads as an exit rather than as a second button competing with the footer.
 // The a11y name must stay distinct from the footer's 关闭/取消 so tests and
 // screen readers can tell the two exits apart.
+//
+// It paints its own three states instead of going through iconbutton.Button:
+// that helper sets the background before the caller can, so a transparent
+// override erased its hover/pressed feedback and the cross felt dead under the
+// pointer. Hover tints the square and darkens the glyph; press goes one step
+// darker, which is the click feedback the design asks for.
 func dialogCloseButton(c *ui.Context, a11y string) bool {
-	return iconbutton.Button(c, iconClose, a11y).Width(24).Height(24).
-		Background(ui.Transparent).Border(0, ui.Transparent).Clicked()
+	return dialogCloseButtonSized(c, a11y, 24)
+}
+
+func dialogCloseButtonSized(c *ui.Context, a11y string, size float32) bool {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label(a11y).Width(size).Height(size).Padding(3).Radius(appControlRadius)
+	pressed, hovered := b.Pressed(), b.Hovered()
+	glyph := t.TextMuted
+	switch {
+	case pressed:
+		// A tinted press, not just one shade darker: at 24 square a 4%
+		// grey step is almost invisible, so the click read as "nothing
+		// happened". Accent at 16% is the acknowledgement, then the dialog
+		// closes on release.
+		b = b.Background(t.Accent.Alpha(0.16))
+		glyph = t.Accent
+	case hovered:
+		b = b.Background(t.SurfaceHover)
+		glyph = t.Text
+	default:
+		b = b.Background(ui.Transparent)
+	}
+	b.Children(func() {
+		ui.Icon(c, iconClose).FontSize(12).TextColor(glyph)
+	})
+	return b.Clicked()
 }
 
 // sectionTab draws one underline tab, the shape both the request page's ten

@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"api-doc-mygo/internal/iconbutton"
 	"api-doc-mygo/internal/mcp"
 
 	"github.com/egoist/mygo"
@@ -153,8 +152,7 @@ func (a *app) mcpHeader(c *ui.Context) {
 			FontSize(11).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine()
 		// Flat, as the other dialogs' corner cross: the footer that used to
 		// hold 取消 is gone, so this is the way out.
-		if iconbutton.Button(c, iconClose, T("关闭 MCP 设置")).Width(24).Height(24).
-			Background(ui.Transparent).Border(0, ui.Transparent).Clicked() {
+		if dialogCloseButton(c, T("关闭 MCP 设置")) {
 			a.panelOpen = false
 		}
 	})

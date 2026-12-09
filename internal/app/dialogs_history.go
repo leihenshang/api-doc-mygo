@@ -12,8 +12,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-
-	"api-doc-mygo/internal/iconbutton"
 )
 
 // historyModal 是历史弹窗专用外壳：比共享的 appModal 宽 240 DIP。
@@ -82,7 +80,7 @@ func (a *app) historyHeader(c *ui.Context, t *ui.Theme, n int) {
 		if controlButton(c, T("清空历史"), T("清空请求历史")).TextColor(t.Danger).Clicked() {
 			a.clearHistory()
 		}
-		if iconbutton.Button(c, iconClose, T("关闭")).Width(30).Height(30).Clicked() {
+		if dialogCloseButtonSized(c, T("关闭"), 28) {
 			a.historyOpen = false
 		}
 	})
