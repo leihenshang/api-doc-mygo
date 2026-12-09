@@ -174,3 +174,32 @@ func TestImportPathUsesPickers(t *testing.T) {
 		t.Errorf("folder picker path = %q, want %q", a.transferPath, dir)
 	}
 }
+
+// The import/export segmented control must actually switch tabs.
+func TestTransferTabsSwitch(t *testing.T) {
+	a := testApp()
+	a.transferOpen = true
+	a.transferMode = transferImport
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	if err := tt.Click("导出"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.transferMode != transferExport {
+		t.Fatalf("mode after clicking 导出 = %q", a.transferMode)
+	}
+	if !tt.HasText("导出格式") {
+		t.Errorf("export controls not shown: %q", tt.Texts())
+	}
+	if err := tt.Click("导入"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.transferMode != transferImport {
+		t.Fatalf("mode after clicking 导入 = %q", a.transferMode)
+	}
+	if !tt.HasText("开始导入") {
+		t.Errorf("import controls not shown: %q", tt.Texts())
+	}
+}
