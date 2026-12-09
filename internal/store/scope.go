@@ -107,8 +107,17 @@ func LoadFolderScope(folderDir string) *ScopeDefaults {
 	return scopeFromExtra(ff.Extra, scopeKeyFolder)
 }
 
-// SaveFolderScope writes a folder's local scope block.
+// SaveFolderScope writes a folder's local scope block. A directory that has no
+// folder.yml yet (hand-made, dragged in, or materialized from requests alone)
+// gets one first: the settings live inside that file, so refusing to save
+// because it is missing would make the folder unconfigurable. EnsureFolderMeta
+// keeps the name, type and a stable uid, so the file is the same one a folder
+// created by the app would have.
 func SaveFolderScope(folderDir string, s *ScopeDefaults) error {
+	name := filepath.Base(folderDir)
+	if err := EnsureFolderMeta(folderDir, name, 0); err != nil {
+		return err
+	}
 	path := filepath.Join(folderDir, "folder.yml")
 	ff, err := explorer.ReadFolder(path)
 	if err != nil {

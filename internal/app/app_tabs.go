@@ -235,6 +235,8 @@ func (a *app) closeTab(i int) {
 	case len(a.tabs) == 0:
 		a.active = -1
 		a.overview = false
+		a.selected = ""
+		a.selectedIDs = nil
 		a.tabScrollSeq = 0
 		return
 	case i < a.active:
@@ -243,8 +245,7 @@ func (a *app) closeTab(i int) {
 		a.active = len(a.tabs) - 1
 	}
 	if a.active >= 0 {
-		a.tabScrollSeq = a.tabs[a.active].Seq
-		a.overview = a.tabs[a.active].isOverview()
+		a.activateTab(a.active)
 	}
 }
 
@@ -253,27 +254,51 @@ func (a *app) closeTab(i int) {
 func (a *app) openOverview() {
 	for i, t := range a.tabs {
 		if t.isOverview() {
-			a.active = i
-			a.overview = true
-			a.tabScrollSeq = t.Seq
+			a.activateTab(i)
 			return
 		}
 	}
 	a.seq++
 	a.tabs = append(a.tabs, &tab{Overview: true, Seq: a.seq})
-	a.active = len(a.tabs) - 1
-	a.overview = true
-	a.tabScrollSeq = a.seq
+	a.activateTab(len(a.tabs) - 1)
 }
 
-// activateTab selects a tab by index and keeps the overview flag in sync.
+// activateTab selects a tab by index and keeps the overview flag in sync. The
+// tree's selection follows the tab: switching tabs in the strip has to move the
+// highlighted row, or the tree keeps pointing at the tab left behind.
 func (a *app) activateTab(i int) {
 	if i < 0 || i >= len(a.tabs) {
 		return
 	}
 	a.active = i
-	a.overview = a.tabs[i].isOverview()
-	a.tabScrollSeq = a.tabs[i].Seq
+	tb := a.tabs[i]
+	a.overview = tb.isOverview()
+	a.tabScrollSeq = tb.Seq
+	a.selectedIDs = nil
+	switch {
+	case tb.isOverview():
+		// The overview belongs to whichever collection this root shows: light
+		// that root, not none.
+		a.selected = ""
+		if col := a.currentCollection(); col != nil {
+			a.selected = overviewSelection(col)
+		}
+	case tb.Req != nil && tb.Req.ID != "":
+		a.selected = tb.Req.ID
+	case tb.Doc != nil && tb.Doc.ID != "":
+		a.selected = tb.Doc.ID
+	default:
+		// A scope-settings tab (or a scratch request with no ID) has no row in
+		// the tree, so nothing is highlighted there.
+		a.selected = ""
+	}
+}
+
+// overviewSelection is the synthetic selection a collection gets while its own
+// overview tab is active. It is not a request or document ID, which is exactly
+// what collectionSelected looks for: only the root's own overview lights it.
+func overviewSelection(col *collection) string {
+	return "overview:" + collectionKey(col)
 }
 
 func (a *app) newScratch() { a.newScratchKind("http") }
@@ -317,8 +342,10 @@ func (a *app) dropTabs(keep func(*tab) bool) {
 		a.active = len(a.tabs) - 1
 	}
 	if a.active >= 0 && a.active < len(a.tabs) {
-		a.overview = a.tabs[a.active].isOverview()
-		a.tabScrollSeq = a.tabs[a.active].Seq
+		a.activateTab(a.active)
+	} else {
+		a.selected = ""
+		a.selectedIDs = nil
 	}
 }
 
@@ -740,9 +767,7 @@ func (a *app) closeOtherTabs(i int) {
 	}
 	keep := a.tabs[i]
 	a.tabs = []*tab{keep}
-	a.active = 0
-	a.overview = keep.isOverview()
-	a.tabScrollSeq = keep.Seq
+	a.activateTab(0)
 }
 
 func (a *app) closeTabsBefore(i int) {
@@ -750,9 +775,7 @@ func (a *app) closeTabsBefore(i int) {
 		return
 	}
 	a.tabs = a.tabs[i:]
-	a.active = 0
-	a.overview = a.tabs[0].isOverview()
-	a.tabScrollSeq = a.tabs[0].Seq
+	a.activateTab(0)
 }
 
 func (a *app) closeTabsAfter(i int) {
@@ -763,13 +786,14 @@ func (a *app) closeTabsAfter(i int) {
 	if a.active > i {
 		a.active = i
 	}
-	a.overview = a.tabs[a.active].isOverview()
-	a.tabScrollSeq = a.tabs[a.active].Seq
+	a.activateTab(a.active)
 }
 
 func (a *app) closeAllTabs() {
 	a.tabs = nil
 	a.active = -1
 	a.overview = false
+	a.selected = ""
+	a.selectedIDs = nil
 	a.tabScrollSeq = 0
 }

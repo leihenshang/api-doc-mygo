@@ -10,11 +10,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// openPath is a variable so tests can observe the target without launching a
-// file manager.
-// collectionMenu is shared by the row's right-click and its ··· button, so
-// both offer exactly the same actions.
+// collectionMenu groups the collection's actions by what they do, each group
+// separated by a line: view/settings · create · import-export · tree & file ·
+// close. Separators are the only change; every item keeps its wording and its
+// handler, so clicking behaves exactly as before.
 func (a *app) collectionMenu(m *ui.Menu, col *collection) {
+	// 视图与设置
 	if m.Item(T("概览")).Chosen() {
 		a.openOverview()
 	}
@@ -22,6 +23,7 @@ func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 		a.openCollectionScope()
 	}
 	m.Separator()
+	// 新建
 	if m.Item(T("新建请求")).Chosen() {
 		a.newScratch()
 	}
@@ -45,6 +47,7 @@ func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 		a.newFolderParent = ""
 	}
 	m.Separator()
+	// 导入 / 导出
 	if m.Item(T("导入集合…")).Chosen() {
 		a.openTransfer(transferImport)
 	}
@@ -52,6 +55,7 @@ func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 		a.openTransfer(transferExport)
 	}
 	m.Separator()
+	// 树的展开与文件位置
 	if m.Item(T("刷新集合")).Chosen() {
 		a.reloadCollection(col)
 	}
@@ -67,16 +71,23 @@ func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 		}
 	}
 	m.Separator()
+	// 关闭
 	if m.Item(T("关闭集合")).Disabled(len(a.collections) <= 1).Chosen() {
 		a.askCloseCollection(col)
 	}
 }
 
+// folderMenu mirrors collectionMenu's grouping: settings · create · open in
+// file manager · manage (clone/rename/delete) · refresh. Order and handlers are
+// untouched; only the lines between groups changed, so 在文件管理器中打开 no
+// longer sits inside the create block where it did not belong.
 func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
+	// 设置
 	if m.Item(T("分组设置")).Chosen() {
 		a.openFolderScope(f)
 	}
 	m.Separator()
+	// 新建
 	if m.Item(T("新建子分组")).Chosen() {
 		a.newFolderOpen = true
 		a.newFolderName = ""
@@ -99,11 +110,15 @@ func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
 		a.newDocName = ""
 		a.newDocFolder = f.Path
 	}
+	m.Separator()
+	// 文件位置
 	if m.Item(T("在文件管理器中打开")).Chosen() && col.Dir != "" {
 		if err := openPath(col.Dir + "/" + f.Path); err != nil {
 			a.setStatus(err.Error(), true)
 		}
 	}
+	m.Separator()
+	// 管理：克隆 / 重命名 / 删除
 	if m.Item(T("克隆分组")).Chosen() {
 		a.cloneFolderAt(f)
 	}
@@ -114,12 +129,18 @@ func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
 		a.confirmDeleteFolder(f)
 	}
 	m.Separator()
+	// 刷新
 	if m.Item(T("刷新集合")).Chosen() {
 		a.reloadCollection(col)
 	}
 }
 
+// requestMenu groups by what the action does to the request: open/copy/path ·
+// manage (rename/save as) · delete. 重命名 and 另存为 are both "keep a copy
+// under another name", so they read as one block instead of being split by the
+// delete that followed them.
 func (a *app) requestMenu(m *ui.Menu, r *Request) {
+	// 打开与复制
 	if m.Item(T("打开")).Chosen() {
 		a.openRequest(r)
 	}
@@ -131,6 +152,7 @@ func (a *app) requestMenu(m *ui.Menu, r *Request) {
 		a.openContainingDir(r.ID)
 	}
 	m.Separator()
+	// 管理：重命名 / 另存为
 	if m.Item(T("重命名…")).Chosen() {
 		a.openRenameRequest(r)
 	}
@@ -143,6 +165,8 @@ func (a *app) requestMenu(m *ui.Menu, r *Request) {
 		}
 		a.openSaveAs(a.activeTab())
 	}
+	m.Separator()
+	// 删除
 	if m.Item(T("删除…")).Chosen() {
 		a.confirmDeleteRequest(r)
 	}

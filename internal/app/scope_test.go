@@ -96,3 +96,40 @@ func hasKV(rows []KV, name, value string) bool {
 	}
 	return false
 }
+
+// A folder that has no folder.yml on disk (hand-made, dragged in, or made from
+// request files alone) must still accept scope settings: the file is created on
+// save instead of the save failing with the OS's "no such file". This is the
+// "无法保存分组属性" report.
+func TestFolderScopeSavesWithoutFolderYml(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "opencollection.yml"),
+		[]byte("info:/n  name: 无清单分组\nopencollection: 1.0.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	folderDir := filepath.Join(dir, "裸目录")
+	if err := os.MkdirAll(folderDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A request file is enough to make the directory a folder in the tree; the
+	// folder.yml itself is what is missing.
+	if err := os.WriteFile(filepath.Join(folderDir, "请求.yml"),
+		[]byte("info:/n  name: 请求\nhttp:/n  method: GET\n  url: http://x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(folderDir, "folder.yml")); !os.IsNotExist(err) {
+		t.Fatalf("setup: folder.yml should be absent, stat err = %v", err)
+	}
+
+	want := &ScopeDefaults{ScriptPre: "pm.test(\"裸目录\")"}
+	if err := store.SaveFolderScope(folderDir, want); err != nil {
+		t.Fatalf("SaveFolderScope on a folder without folder.yml: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(folderDir, "folder.yml")); err != nil {
+		t.Fatalf("folder.yml was not created: %v", err)
+	}
+	got := store.LoadFolderScope(folderDir)
+	if got == nil || got.ScriptPre != want.ScriptPre {
+		t.Fatalf("roundtrip = %+v, want ScriptPre %q", got, want.ScriptPre)
+	}
+}

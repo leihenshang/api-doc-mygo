@@ -25,7 +25,9 @@ func TestTopbarHeightAndVerticalCentering(t *testing.T) {
 	barH := appToolbarHeight * a.zoom
 	mid := barH / 2
 	var centres []float32
-	for _, name := range []string{"切换集合", "环境设置", "打开命令面板", "分栏", "设置"} {
+	// 设置 moved to the bottom of the activity rail, so it is deliberately not
+	// in this list; the row is chips + 分栏 + 主题.
+	for _, name := range []string{"切换集合", "环境设置", "打开命令面板", "分栏", "深色模式"} {
 		ai, ok := tt.Access(name)
 		if !ok {
 			t.Errorf("%q not found in the top bar", name)
@@ -209,5 +211,98 @@ func TestSettingsThemeSwitch(t *testing.T) {
 	}
 	if len(calls) != 1 || calls[0] != mygo.ThemeDark {
 		t.Errorf("theme source calls = %v", calls)
+	}
+}
+
+// The settings gear left the top bar for the bottom of the activity rail. It
+// must sit under 集合/工具 in the same column, hug the window's bottom edge,
+// and still open the same dialog; the top bar must no longer carry one.
+func TestSettingsGearOnActivityRailBottom(t *testing.T) {
+	a := testApp()
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+
+	gear, ok := tt.Access("设置")
+	if !ok {
+		t.Fatal("settings gear not found")
+	}
+	col, ok := tt.Access("集合")
+	if !ok {
+		t.Fatal("activity rail 集合 button not found")
+	}
+
+	// Same column: the gear is centred on the rail, not somewhere in the bar.
+	gx, cx := gear.Bounds.X+gear.Bounds.W/2, col.Bounds.X+col.Bounds.W/2
+	if d := gx - cx; d > 0.6 || d < -0.6 {
+		t.Errorf("gear centre X %.1f, rail centre X %.1f: not in the rail column", gx, cx)
+	}
+	// Below the two rail actions.
+	if gear.Bounds.Y <= col.Bounds.Y+col.Bounds.H {
+		t.Errorf("gear Y %.1f is not below the 集合 button (ends %.1f)", gear.Bounds.Y, col.Bounds.Y+col.Bounds.H)
+	}
+	// Pinned to the rail's lower edge. The rail ends where the status bar
+	// starts, so the status bar's own action row gives that edge without
+	// hard-coding a window height or the bar's metrics.
+	status, ok := tt.Access("请求历史")
+	if !ok {
+		t.Fatal("status bar action not found")
+	}
+	railBottom := status.Bounds.Y // the status bar's top edge
+	if gap := railBottom - (gear.Bounds.Y + gear.Bounds.H); gap > 12*a.zoom || gap < 0 {
+		t.Errorf("gear ends %.1f DIP above the rail bottom (want 0..%.1f): not pinned", gap, 12*a.zoom)
+	}
+
+	// The top bar no longer holds it: the bar owns the area above the rail.
+	barH := appToolbarHeight * a.zoom
+	if gear.Bounds.Y+gear.Bounds.H <= barH {
+		t.Error("gear is still inside the top bar")
+	}
+
+	if err := tt.Click("设置"); err != nil {
+		t.Fatalf("click gear: %v", err)
+	}
+	tt.Frame()
+	if !a.settingsOpen {
+		t.Fatal("gear did not open the settings dialog")
+	}
+	if !tt.HasText("界面缩放") {
+		t.Errorf("settings dialog contents changed: %q", tt.Texts())
+	}
+}
+
+// With the gear gone from the top bar, the two remaining icons take the right
+// edge: 分栏 sits immediately left of 主题, 主题 is the rightmost control, and
+// nothing is left behind where the gear used to be.
+func TestTopbarIconsShiftRightAfterGearMove(t *testing.T) {
+	a := testApp()
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+
+	split, ok := tt.Access("分栏")
+	if !ok {
+		t.Fatal("分栏 icon missing")
+	}
+	themeName := "深色模式"
+	if a.themeSource == mygo.ThemeDark {
+		themeName = "浅色模式"
+	}
+	theme, ok := tt.Access(themeName)
+	if !ok {
+		t.Fatalf("%q icon missing", themeName)
+	}
+
+	if theme.Bounds.X <= split.Bounds.X {
+		t.Errorf("theme icon X %.1f is not right of 分栏 X %.1f", theme.Bounds.X, split.Bounds.X)
+	}
+	// Flush right: the only space left is the bar's own right padding (6 DIP),
+	// which is what a full row of icons would leave too. A leftover slot for
+	// the removed button would be a whole 30 DIP button plus its gap wider.
+	winRight := float32(1120) // the tester's width, in the units Bounds uses
+	if rightGap := winRight - (theme.Bounds.X + theme.Bounds.W); rightGap > 8*a.zoom {
+		t.Errorf("theme icon leaves %.1f DIP to the right edge, want ≤ %.1f", rightGap, 8*a.zoom)
+	}
+	// The only 设置 control left is in the rail (left of the tree).
+	if gear, ok := tt.Access("设置"); ok && gear.Bounds.X > appActivityWidth*a.zoom {
+		t.Errorf("a 设置 button is still outside the rail at X %.1f", gear.Bounds.X)
 	}
 }

@@ -11,15 +11,25 @@ func TestPerRootFilterAndSelection(t *testing.T) {
 	a.selected = "first-id"
 
 	a.setActiveCollection(1)
-	if a.filter != "" || a.selected != "" {
-		t.Fatalf("second root should start empty: filter=%q selected=%q", a.filter, a.selected)
+	// A root with no saved tabs opens on its overview, and the overview is the
+	// selected item of that root: selected names the root's own overview token,
+	// not a leftover row from the root left behind.
+	if a.filter != "" || a.selected != overviewSelection(second) {
+		t.Fatalf("second root should start on its overview: filter=%q selected=%q", a.filter, a.selected)
 	}
 	a.filter = "second-filter"
 	a.selected = "second-id"
 
 	a.setActiveCollection(0)
-	if a.filter != "first-filter" || a.selected != "first-id" {
-		t.Fatalf("first root state lost: filter=%q selected=%q", a.filter, a.selected)
+	// The filter is per-root state and comes back as saved. The selection is
+	// derived from the root's active tab, so it lands on the overview token of
+	// whichever root is showing; a selection with no tab behind it is dropped
+	// rather than left pointing at a row that is no longer open.
+	if a.filter != "first-filter" {
+		t.Fatalf("first root filter lost: %q", a.filter)
+	}
+	if a.selected != overviewSelection(first) {
+		t.Fatalf("first root selection = %q, want its overview token", a.selected)
 	}
 }
 

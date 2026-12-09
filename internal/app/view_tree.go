@@ -11,8 +11,6 @@ import (
 
 // openPath is a variable so tests can observe the target without launching a
 // file manager.
-// openPath is a variable so tests can observe the target without launching a
-// file manager.
 var openPath = mygo.Shell.OpenPath
 
 const (
@@ -346,6 +344,28 @@ func folderMatches(f *folder, q string) bool {
 	return false
 }
 
+// collectionSelected reports whether col owns the tree's current selection —
+// the row the user last opened, request, document or the collection's own
+// overview tab. It is deliberately not "the active root": the window keeps a
+// root for tabs, the tree keeps a selection, and the two are only the same while
+// the selected row belongs to that root.
+func (a *app) collectionSelected(col *collection) bool {
+	if col == nil || a.selected == "" {
+		return false
+	}
+	// The collection's own overview tab: the only selection that names a root
+	// rather than a row inside it.
+	if a.overview && a.selected == overviewSelection(col) {
+		return true
+	}
+	for _, r := range allRequests(col) {
+		if r.ID == a.selected {
+			return true
+		}
+	}
+	return findDoc(col, a.selected) != nil
+}
+
 func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, idx int) {
 	t := c.Theme()
 	key := collectionKey(col)
@@ -355,7 +375,11 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 	row := a.treeRow(c, item, 0)
 	row.Label(T("集合行 ") + col.Name)
 	nameToggled := false
-	active := a.currentCollection() == col
+	// A collection is only lit while one of its own rows is the selected item:
+	// the overview it opens is a tab like any other, so coming back to that tab
+	// lights the root again, while clicking a request in another root leaves it
+	// unlit. This is "selection", not "the root the window happens to point at".
+	active := a.collectionSelected(col)
 	entries := a.visibleEntries(col, nil)
 	// 搜索时把有命中的分支自动展开：否则折叠状态下命中的请求全被藏在
 	// 文件夹里，用户只看到一棵空树，以为没搜到。展开只是当帧的效果，
@@ -385,7 +409,7 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 			a.setBranchOpen(key, open)
 		}
 		nameBtn.Children(func() {
-			name := ui.Text(c, col.Name).FontSize(12.5).SingleLine().Tooltip(col.Name)
+			name := ui.Text(c, col.Name).FontSize(12.5).SingleLine()
 			switch {
 			case active:
 				name.TextColor(t.Accent)
@@ -401,6 +425,10 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 	})
 	if row.Clicked() {
 		a.setActiveCollection(idx)
+		// Clicking the row is the way to the collection's overview, exactly as
+		// clicking a request row opens that request: the tab comes up and the
+		// root is the selected item while it is showing.
+		a.openOverview()
 		// Startup folds every root, so a click on the row is the natural way
 		// back in; the chevron still collapses. A name click already toggled
 		// this branch, so do not let the parent row reopen it.
@@ -457,7 +485,7 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 			a.setBranchOpen(key, open)
 		}
 		nameBtn.Children(func() {
-			ui.Text(c, f.Name).FontSize(12.5).SingleLine().Tooltip(f.Name)
+			ui.Text(c, f.Name).FontSize(12.5).SingleLine()
 		})
 		ui.Spacer(c).Grow(1)
 		more := rowMoreButton(c, T("分组菜单 ")+f.Name, func(m *ui.Menu) { a.folderMenu(m, col, f) })
@@ -522,7 +550,7 @@ func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *
 	row.Children(func() {
 		a.guides(c, depth, last, ancestry, 26)
 		methodTag(c, r.Method, r.Kind)
-		name := ui.Text(c, r.Name).FontSize(12.5).SingleLine().Tooltip(r.Name).Grow(1)
+		name := ui.Text(c, r.Name).FontSize(12.5).SingleLine().Grow(1)
 		if selected {
 			name.FontWeight(500)
 		}
@@ -563,7 +591,7 @@ func (a *app) docNode(c *ui.Context, tree ui.TreeParts, col *collection, d *mdDo
 	row.Children(func() {
 		a.guides(c, depth, last, ancestry, 26)
 		docTag(c)
-		name := ui.Text(c, d.Name).FontSize(12.5).SingleLine().Tooltip(d.Name).Grow(1)
+		name := ui.Text(c, d.Name).FontSize(12.5).SingleLine().Grow(1)
 		if selected {
 			name.FontWeight(500)
 		}
