@@ -132,6 +132,7 @@
 
 go build ./... && go vet ./... && go test ./...
 bash scripts/check.sh            # 统一门禁：static 组 + go 组（build/vet/test/race/mygo vet 并行）
+bash scripts/focus.sh CollectionMenu  # 内循环：只跑名字匹配的用例（≈4–12s，非完成判定）
 FORCE=1 bash scripts/check.sh    # 忽略内容戳强制全跑（全冷 ≈48s，Windows ≈85s）
 SKIP_RACE=1 bash scripts/check.sh  # 本地快跑：跳过 race（改代码 ≈46s → 25s），且不写戳
 CROSS=1 bash scripts/check.sh --cross  # 额外跑三平台编译+vet（≈2min，CI 常开）
@@ -182,6 +183,40 @@ bash scripts/build-windows.sh --arch arm64
   这一项没有真的跑过。装一个编译器，或交给 CI。
 - **三平台差异靠 `--cross` 兜底**：本机编译只证明当前平台能过，`//go:build` 写反、
   平台专属 syscall 都会漏到 CI 或用户那里。CI 里常开（`CROSS=1`），本地按需。
+
+### 改动大小决定跑什么（内循环 vs 全量）
+
+不必每次都等全量。按**改动的形状**分两档，判据是"这次改动能影响到的最大范围"，
+不是行数本身——行数只是下面第 1 条的粗略信号。
+
+**A 档：只跑对应用例（内循环）**，用 `bash scripts/focus.sh <模式>`，≈4–12s。
+
+只有**同时满足**全部四条才算 A 档：
+
+1. **总改动 ≤ 30 行**（含新增与删除，`git diff --numstat` 求和），且**只碰 1 个包**。
+   30 行是统计出来的：最近 20 个提交里只有 3 个符合，A 档本就该是少数。
+2. **不加/不改任何 `T("…")` 文案**。改文案必然牵动英文表和截图基线，
+   实测把 `"集合菜单 "` 改成 `"集合操作菜单 "`，`TestEnglishTableHasNoStaleKeys`
+   立刻红——那个门禁在 static 组，`focus.sh` 看不到。
+3. **不碰 `internal/app` 的渲染路径与主题令牌**：`view_*.go`、`app_*.go` 里的布局、
+   `styles/`、`ui_metrics.go` 的尺寸常量。这些会影响 `TestGoldenScreens`
+   的 12 个屏幕 × 2 尺寸基线。
+4. **不碰跨包契约**：`internal/model`、`internal/settings`、`share/`、
+   `frontend/src/lib/ipc.ts` 对应的方法面。
+
+**B 档：全量 `bash scripts/check.sh`**，≈50s。不属于 A 档的一律走这里。
+典型的 B 档：新增/删除文件、改结构体字段、改函数签名、改 UI 布局或样式、
+改 `T()` 文案、动 i18n 表、动 golden 基线、跨包重构、修并发/内存问题。
+
+**为什么不是纯按 10 行切**：这个 repo 的小改动经常是"一行代码 + 一处文案 + 一张基线"，
+行数在 10 以内但影响面跨 static / 截图 / i18n 三组。反过来，一个纯删除 200 行的
+文件拆分在行数上超标，却可能只影响单一包。所以判据必须是"能影响到什么"，
+而 30 行 + 单包 + 不碰文案/渲染/契约 是把它变成可判定条件的方式。
+
+**A 档不是完成判定**：`focus.sh` 开头就会打印这一点。提交前必须跑 B 档；
+`check.sh` 的内容戳会让"刚跑过全量、只改了文档"这类场景自动变快，所以
+频繁跑全量的实际代价比 50s 小。
+
 - **不要**只跑自己改的包就宣布完成；也不要为了快而跳过 static。
 
 ### 为什么 internal/app 要分片
