@@ -273,15 +273,19 @@ func (g *orderGraph) applyOrder(layers [][]*flowNode) {
 //
 // 返回 dropped：被挤得离父太远的组，改为贴父下沉半层（错层显示），调用
 // 方把它们的 Y 加上 dy。
+// droppedGroup 记录一个被挤离父节点的组：它不横向让位，而是下沉到层 r
+// 与 r+1 之间的一条独立「错层带」里，挂在父节点正下方。调用方负责按带
+// 高重排后续层并放置成员。
 type droppedGroup struct {
-	id string // 组内成员（逐个返回）
-	dy float32
+	id string
+	// layer 是组所在的原层号；height 是组内最高成员的高度。
+	layer  int
+	height float32
 }
 
 func alignVerticalByPriority(f *flowchart, layers [][]*flowNode, rank map[string]int,
 	sizes map[string]ui.Point, rects map[string]ui.Rect, layerY []float32, gap float32) []droppedGroup {
 	var dropped []droppedGroup
-	dropDy := map[string]float32{}
 	for r, layer := range layers {
 		if len(layer) == 0 {
 			continue
@@ -417,10 +421,8 @@ func alignVerticalByPriority(f *flowchart, layers [][]*flowNode, rank map[string
 			b := &blocks[bi]
 			center := starts[bi] + b.w/2
 			if absF(center-b.goal) > dropAway {
-				// 贴父放置 + 下沉半层：下沉带了独立纵向空间，横向可与
-				// 未下沉的组交叠（不同 y 带）；与同样下沉的前一组仍按序
-				// 右推避免同带重叠。
-				dy := layerH/2 + gap/2
+				// 贴父放置：横向可与未下沉的组交叠（它将坐进独立的
+				// 错层带）；与同样下沉的前一组仍按序右推避免同带重叠。
 				newStart := b.goal - b.w/2
 				for bj := 0; bj < bi; bj++ {
 					if droppedBlocks[bj] {
@@ -432,9 +434,14 @@ func alignVerticalByPriority(f *flowchart, layers [][]*flowNode, rank map[string
 				}
 				starts[bi] = newStart
 				droppedBlocks[bi] = true
+				h := float32(0)
 				for _, id := range b.ids {
-					dropped = append(dropped, droppedGroup{id: id, dy: dy})
-					dropDy[id] = dy
+					if sh := sizes[id].Y; sh > h {
+						h = sh
+					}
+				}
+				for _, id := range b.ids {
+					dropped = append(dropped, droppedGroup{id: id, layer: r, height: h})
 				}
 			}
 		}
