@@ -366,7 +366,7 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 			spans = append(spans, s)
 		}
 		// 每个间隙：标签高度 + 同源扇出穿过该间隙的额外车道数。
-		laneW := float32(14) // 与 flowEdgePoints laneY 一致
+		laneW := float32(26) // 与 flowEdgePoints laneY 一致：分叉线之间的间距
 		for g := 0; g < len(gapAfter); g++ {
 			var need float32
 			fanOut := map[string]int{}
@@ -789,7 +789,7 @@ func flowEdgePoints(dir string, fromRank, toRank int, from, to ui.Rect, self boo
 	// laneGap spreads a fork's edges over the gap between two layers: each
 	// sibling gets its own horizontal line, so a fan-out's runs do not stack
 	// onto one another (and onto each other's labels).
-	laneY := func(base float32) float32 { return base + float32(lane)*14 }
+	laneY := func(base float32) float32 { return base + float32(lane)*26 }
 	if self {
 		if horizontal {
 			y := from.Y + from.H - 8
@@ -836,7 +836,7 @@ func flowEdgePoints(dir string, fromRank, toRank int, from, to ui.Rect, self boo
 			// The lane nudges the turn point so fork siblings do not share
 			// one vertical.
 			fy1, fy2 := from.Y+from.H/2, to.Y+to.H/2
-			laneX := func(x float32) float32 { return x + float32(lane)*12 }
+			laneX := func(x float32) float32 { return x + float32(lane)*24 }
 			if dir == "RL" {
 				if fy2 > fy1 {
 					turn := laneX(from.X - 14)

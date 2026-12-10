@@ -846,3 +846,39 @@ func TestLayoutFanOutSpreadPorts(t *testing.T) {
 		}
 	}
 }
+
+// A fan-out's fork lines are spaced wide enough to read separately: sibling
+// horizontal runs sit at least one lane width (26px) apart, and the gap budget
+// grew with them.
+func TestLayoutFanForkLaneWidth(t *testing.T) {
+	src := `flowchart TD
+  A["执行目标动作"] --> B["ACCEPT/DROP/REJECT"]
+  A --> C["RETURN"]
+  A --> D["跳转自定义链"]
+`
+	d, err := parseMermaid(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var l *flowLayout
+	ui.NewTester(func(c *ui.Context) {
+		l = layoutFlowchart(c, d.Flow)
+		ui.Box(c).Size(1, 1)
+	}, 900, 600).Frame()
+	var mids []float32
+	for _, ep := range l.Edges {
+		if ep.Edge.From == "A" && len(ep.Pts) >= 3 {
+			mids = append(mids, ep.Pts[1].Y)
+		}
+	}
+	if len(mids) < 2 {
+		t.Fatalf("expected A's fork lines, got %d", len(mids))
+	}
+	for i := 0; i < len(mids); i++ {
+		for j := i + 1; j < len(mids); j++ {
+			if absF(mids[i]-mids[j]) < 20 {
+				t.Errorf("fork lines too close: %.1f vs %.1f", mids[i], mids[j])
+			}
+		}
+	}
+}
