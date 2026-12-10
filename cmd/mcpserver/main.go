@@ -245,7 +245,7 @@ func tools(roots []root) []mcp.Tool {
 						n++
 					}
 				}
-				out = append(out, map[string]any{"name": r.name, "dir": redact.Path(r.dir), "requests": n})
+				out = append(out, map[string]any{"name": r.name, "dir": "", "requests": n})
 			}
 			return jsonText(out)
 		}),
