@@ -43,7 +43,7 @@ LICENSE 文件；本文件只做索引，不替代原始许可证文本。
 | 资源 | 来源/许可 |
 |---|---|
 | `resources/icon.png`、`resources/icon-dev.png` | 本项目应用图标 |
-| `internal/app/resources/api-drawn.svg`、`internal/app/resources/wails-api.svg` | 本项目品牌图标 |
+| `internal/app/resources/api-drawn.svg`、`internal/app/resources/app-icon.png`、`internal/app/resources/app-icon-dev.png` | 本项目品牌图标 |
 | `internal/iconbutton/icons.go` 中的 SVG | 本项目内联图标，未嵌入 Lucide 或 dagre |
 | 字体 | 使用系统字体；未嵌入第三方字体（PDF 导出读取本机 `.ttf`） |
 

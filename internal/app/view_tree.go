@@ -21,7 +21,7 @@ const (
 
 // treeEntry is one child of a container, whichever kind it is. Requests,
 // documents and folders are sorted together by info.seq (the desktop
-// client's order) so the tree reads the same as the Wails version.
+// client's order).
 type treeDrag struct {
 	kind   int
 	id     string

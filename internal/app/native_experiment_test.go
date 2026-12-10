@@ -5,6 +5,8 @@ import (
 	"image/png"
 	"testing"
 
+	"api-doc-mygo/internal/channel"
+
 	"github.com/egoist/mygo"
 )
 
@@ -35,17 +37,13 @@ func checkPNGIcon(t *testing.T, data []byte, want int) {
 	}
 }
 
-func TestWailsSVGCanBeParsed(t *testing.T) {
-	s, err := parseIconSVG(wailsAPISVG)
-	if err != nil {
-		t.Logf("Wails-exported SVG is not accepted by mygo: %v (self-drawn SVG is used as fallback)", err)
-		return
+func TestAppIconPNGDecodes(t *testing.T) {
+	if _, err := png.Decode(bytes.NewReader(appIconPNGSrc)); err != nil {
+		t.Fatalf("release icon PNG is not decodable: %v", err)
 	}
-	w, h := s.Size()
-	if w <= 0 || h <= 0 {
-		t.Fatalf("parsed SVG has no size: %vx%v", w, h)
+	if _, err := png.Decode(bytes.NewReader(appIconDevPNGSrc)); err != nil {
+		t.Fatalf("dev icon PNG is not decodable: %v", err)
 	}
-	t.Logf("Wails-exported SVG parsed: %vx%v", w, h)
 }
 
 func TestSelfDrawnSVGIsUsable(t *testing.T) {
@@ -60,12 +58,35 @@ func TestSelfDrawnSVGIsUsable(t *testing.T) {
 }
 
 func TestWindowAndTrayIconPNG(t *testing.T) {
+	// Pin the release channel: other tests switch the process-wide channel,
+	// and the release source is the 1024 one whose sizes this test asserts.
+	channel.Detect("api-doc-mygo")
 	for _, size := range []int{32, 256} {
 		data, err := appIconPNG(size)
 		if err != nil {
 			t.Fatalf("rasterize %dpx icon: %v", size, err)
 		}
 		checkPNGIcon(t, data, size)
+	}
+}
+
+// The dev channel's icon comes from the smaller pre-rendered PNG the desktop
+// client ships: a 256 request is capped at the source's own side instead of
+// being upscaled, and the mark must still be a valid non-blank PNG.
+func TestDevChannelIconPNG(t *testing.T) {
+	t.Setenv("API_DOC_MYGO_CHANNEL", "dev")
+	channel.Detect("/opt/api-doc-mygo-dev/api-doc-mygo-dev")
+	defer channel.Detect("api-doc-mygo")
+	data, err := appIconPNG(256)
+	if err != nil {
+		t.Fatalf("dev icon: %v", err)
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("decode dev icon: %v", err)
+	}
+	if img.Bounds().Dx() != 200 || img.Bounds().Dy() != 200 {
+		t.Fatalf("dev icon = %v, want 200x200 (source size)", img.Bounds())
 	}
 }
 

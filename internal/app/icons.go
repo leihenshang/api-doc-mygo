@@ -1,7 +1,9 @@
 package app
 
 import (
+	"api-doc-mygo/internal/channel"
 	"api-doc-mygo/internal/iconbutton"
+	"image"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -37,14 +39,31 @@ var (
 )
 
 // appIcon is the mark the task bar and the tray show, drawn in the top bar in
-// its own colors rather than as a tinted glyph. It is parsed once from the same
-// artwork installWindowIcon rasterizes, with the same fallback.
-var appIcon = func() *ui.SVG {
-	if s, err := parseIconSVG(wailsAPISVG); err == nil {
-		return s
+// its own colors rather than as a tinted glyph. It decodes the channel's
+// pre-rendered PNG (blue release / green dev); when that fails the self-drawn
+// SVG takes over, as in installWindowIcon.
+var appIcon = func() *ui.Bitmap {
+	src := appIconPNGSrc
+	if channel.IsDev() {
+		src = appIconDevPNGSrc
+	}
+	if b, err := ui.DecodeBitmapScaled(src, 64); err == nil {
+		return b
 	}
 	if s, err := parseIconSVG(drawnAPISVG); err == nil {
-		return s
+		if b, err := ui.DecodeBitmapScaled(pngMust(s.Image(64, 64, nil)), 64); err == nil {
+			return b
+		}
 	}
 	return nil
 }()
+
+// pngMust PNG-encodes an image for DecodeBitmapScaled; the fallback mark is
+// tiny and static, so an encode error simply yields a nil icon.
+func pngMust(img image.Image) []byte {
+	data, err := pngEncode(img)
+	if err != nil {
+		return nil
+	}
+	return data
+}
