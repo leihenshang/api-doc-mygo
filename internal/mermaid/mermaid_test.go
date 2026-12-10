@@ -667,3 +667,112 @@ func TestFlowEdgeStrokeThreePoint(t *testing.T) {
 		t.Errorf("tangent should follow the run: %+v", tangent)
 	}
 }
+
+// Route-2 ordering: a long merge edge (source → a sink several layers below)
+// carries virtual nodes, so the sweep sees it and the merge target's barycenter
+// pulls the short branch to sit beside the long branch's last node instead of
+// hanging right after the fork. This is the netfilter diagram's shape.
+func TestLayoutLongEdgeVirtualNodes(t *testing.T) {
+	src := `flowchart LR
+    A["入口"] --> B{"决策"}
+    B -->|是| C["长分支一"]
+    C --> D["长分支二"]
+    D --> E["汇合"]
+    B -->|否| F["短分支"]
+    F --> E
+    E --> G["出口"]
+`
+	d, err := parseMermaid(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var l *flowLayout
+	ui.NewTester(func(c *ui.Context) {
+		l = layoutFlowchart(c, d.Flow)
+		ui.Box(c).Size(1, 1)
+	}, 1200, 600).Frame()
+	if l == nil {
+		t.Fatal("no layout")
+	}
+	mid := func(r ui.Rect) float32 { return r.Y + r.H/2 }
+	// The main chain stays on one line.
+	for _, pair := range [][2]string{
+		{"A", "B"}, {"B", "C"}, {"C", "D"}, {"D", "E"}, {"E", "G"},
+	} {
+		a, b := l.Nodes[pair[0]], l.Nodes[pair[1]]
+		if absF(mid(a)-mid(b)) > 1 {
+			t.Errorf("%s and %s off the same line: %+v %+v", pair[0], pair[1], a, b)
+		}
+	}
+	// The short branch sits below the main line, beside the long branch's
+	// end (not right after the fork).
+	fRect := l.Nodes["F"]
+	if fRect.Y <= l.Nodes["C"].Y {
+		t.Errorf("F should sit below the main line: %+v", fRect)
+	}
+	if fRect.X < l.Nodes["D"].X {
+		t.Errorf("F %v should sit beside or after D %v", fRect, l.Nodes["D"])
+	}
+	// Every edge segment is axis-aligned.
+	for _, e := range l.Edges {
+		for i := 0; i+1 < len(e.Pts); i++ {
+			a, b := e.Pts[i], e.Pts[i+1]
+			if absF(a.X-b.X) > 0.01 && absF(a.Y-b.Y) > 0.01 {
+				t.Errorf("edge %s→%s diagonal %v→%v", e.Edge.From, e.Edge.To, a, b)
+			}
+		}
+	}
+	// No overlaps, nothing out of bounds.
+	for id1, r1 := range l.Nodes {
+		for id2, r2 := range l.Nodes {
+			if id1 == id2 {
+				continue
+			}
+			if rectsOverlap(r1, r2) {
+				t.Errorf("%s overlaps %s: %+v %+v", id1, id2, r1, r2)
+			}
+		}
+		if r1.X < 0 || r1.Y < 0 || r1.X+r1.W > l.W || r1.Y+r1.H > l.H {
+			t.Errorf("%s out of bounds: %+v in %gx%g", id1, r1, l.W, l.H)
+		}
+	}
+}
+
+// Route-2 gap budget: a gap that carries a labelled fan gets more room than a
+// bare one, per gap (not a flat global allowance).
+func TestLayoutGapBudget(t *testing.T) {
+	src := `flowchart TD
+  A["顶"] -->|标签甲| B["左"]
+  A -->|标签乙| C["右"]
+  B --> D["底"]
+  C --> D
+`
+	d, err := parseMermaid(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var l *flowLayout
+	ui.NewTester(func(c *ui.Context) {
+		l = layoutFlowchart(c, d.Flow)
+		ui.Box(c).Size(1, 1)
+	}, 800, 600).Frame()
+	// The gap between layer 0 and 1 carries two labelled fork edges: the
+	// chips must not overlap each other.
+	var chips []ui.Rect
+	for _, e := range l.Edges {
+		if e.LabelW == 0 {
+			continue
+		}
+		chips = append(chips, ui.Rect{
+			X: e.Label.X - e.LabelW/2 - 2, Y: e.Label.Y - e.LabelH/2 - 1,
+			W: e.LabelW + 4, H: e.LabelH + 2,
+		})
+	}
+	for i := 0; i < len(chips); i++ {
+		for j := i + 1; j < len(chips); j++ {
+			if rectsOverlap(chips[i], chips[j]) {
+				t.Errorf("label chips overlap: %+v %+v", chips[i], chips[j])
+			}
+		}
+	}
+}

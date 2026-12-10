@@ -53,14 +53,16 @@
 
 皮肤集中在 `internal/mermaid/mermaid_theme.go`：`flowTheme` 结构 + `flowThemeFor(t)`（按 `t.Dark` 二选一），节点/边标签/标题字号提为布局与绘制共用的包级常量（`flowFontSkin` 等，布局 measure 阶段拿不到 Theme）。`mermaid_render.go` 的 `drawFlow`/`drawFlowNode` 从皮肤取色取尺寸，不再直接用 `t.Surface`/`t.Border`/`t.TextMuted`。fallback 提示条、pie 与 sequence 保持应用主题（它们不是图形本体）。
 
-## 4. 路线二：布局层补全到 dagre 水平（待做）
+## 4. 路线二：布局层补全到 dagre 水平（已实施，feature/mermaid-dagre-layout）
 
-官方 v11 及之前的默认引擎是 dagre（标准 Sugiyama 框架）。当前实现是其简化版，之前修的「分支对齐」「车道错开」都是对框架缺失部分的手工补丁。系统性做法按优先级：
+官方 v11 及之前的默认引擎是 dagre（标准 Sugiyama 框架）。此前实现是其简化版，修过的「分支对齐」「车道错开」都是对框架缺失部分的手工补丁。系统性做法（全部落在 `internal/mermaid/mermaid_order.go` 与 `mermaid_layout.go`）：
 
-1. **长边虚拟节点**：跨 N 层的边插入虚拟节点参与排序，barycenter 才能看到长边——根治「FWD 抢轨道」「R3 被甩走」一类问题，替代现在的逐案加权。
-2. **barycenter 多轮迭代 + 交叉计数**：正反扫描跑 3~4 轮，取交叉数最低的序，代替单轮。
-3. **Brandes–Köpf priority 对齐**：同层节点按「链续优先」对齐前驱中心，主链自然成直线（LR 轨道效果的通用版，TD 方向同样受益）。
-4. **边标签计入 gap 预算**：`gap = max(基础间距, 标签高 + 扇出边数 × 车道宽)`，替代固定 `flowLabelGapY`。
+1. **长边虚拟节点**（已实施）：跨 N 层的边拆成链、中间层插虚拟节点参与 barycenter——长边对 merge/fork 的拉力逐层传导，替代此前的逐案加权。`buildOrderGraph`。
+2. **barycenter 多轮迭代 + 交叉计数**（已实施）：正反扫描最多 4 轮，每轮后 `crossings()` 计数，取交叉最少的一版序。`orderByCrossings`。
+3. **Brandes–Köpf priority 对齐**（已实施，简化版）：垂直布局的横向坐标不再「整层居中排开」；每层按声源强度（前驱数 × 邻近度）排序逐个认领前驱中心，冲突向旁推挤，无前驱成员填余位。`alignVerticalByPriority`。
+4. **边标签计入 gap 预算**（已实施）：每个间隙独立预算 `gap = 基础间距 + max(标签高+8, (同源扇出边数-1)×车道宽14)`，替代固定 `flowLabelGapY`（常量已删除）。
+
+回归测试：`TestLayoutLongEdgeVirtualNodes`（长边拉力/主链直线/正交）、`TestLayoutGapBudget`（同间隙标签 chip 不重叠），连同既有全部布局测试通过。
 
 每步独立改动、独立测试（沿用 `ui.NewTester` 断言坐标与线段正交性的方式）。
 
