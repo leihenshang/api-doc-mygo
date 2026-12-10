@@ -9,8 +9,8 @@ import (
 	"golang.org/x/image/font/sfnt"
 )
 
-// The UI/PDF font is the same subset the Wails client ships (HarmonyOS Sans SC,
-// ~7600 glyphs: GB2312 + common punctuation + the UI's own strings). It is
+// The UI/PDF font is a HarmonyOS Sans SC subset (~7600 glyphs: GB2312 +
+// common punctuation + the UI's own strings). It is
 // embedded so a minimal Linux install with no CJK fonts still renders Chinese
 // instead of tofu, and so PDF export no longer depends on a system .ttf.
 //
