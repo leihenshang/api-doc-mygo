@@ -1,0 +1,390 @@
+package mermaid
+
+import (
+	"sort"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// 路线二（dagre 级布局）的排序层：长边虚拟节点 + barycenter 多轮迭代 +
+// 交叉计数择优。设计依据 doc/api-doc-mygo设计文档/Mermaid渲染方案.md 第 4 节。
+//
+// 一条跨 N 层的边在中间各层插入“虚拟节点”，排序时它们与其他节点一样参与
+// 中值计算——这正是长边此前“看不见”的根治方案：merge/fork 的拉扯通过链
+// 上的虚拟节点逐层传导，而不是靠逐案加权补丁。
+
+// orderNode 是排序阶段的一个成员：真实节点，或一条长边链上的虚拟节点。
+type orderNode struct {
+	id   string // 虚拟节点是 "from\x00to\x00rank"，真实节点是自身 ID
+	real *flowNode
+	// chain 是该虚拟节点所属的长边链：链上每一层一个成员，rank 从 from
+	// 侧到 to 侧递增。真实节点为 nil。
+	chain *edgeChain
+	// chainIdx 是本成员在 chain.members 里的下标。
+	chainIdx int
+}
+
+// edgeChain 是一条被虚拟节点拆开的长边（from→to 跨多层）。
+type edgeChain struct {
+	from, to *flowNode
+	// members 按层序：members[0] 占 fromRank+1 层…最后占 toRank-1 层。
+	members []*orderNode
+}
+
+// orderGraph 是排序阶段的分层结构：layer r 的成员（真实 + 虚拟）。
+type orderGraph struct {
+	layers [][]*orderNode
+	byID   map[string]*orderNode
+	// edges 是所有相邻层之间的 (from, to) 有序对，其中长边只保留相邻
+	// 段：from→v1、v1→v2、…、vLast→to。交叉计数与中值都基于它。
+	edges [][2]string
+	// groupOf 与 order 保持 subgraph 成员聚集（与旧实现相同的语义）。
+	groupOf map[string]int
+}
+
+// buildOrderGraph 把已分层的真实节点与长边链装进排序结构。
+func buildOrderGraph(f *flowchart, rank map[string]int, layers [][]*flowNode) *orderGraph {
+	g := &orderGraph{byID: map[string]*orderNode{}}
+	for _, layer := range layers {
+		var row []*orderNode
+		for _, n := range layer {
+			on := &orderNode{id: n.ID, real: n}
+			g.byID[n.ID] = on
+			row = append(row, on)
+		}
+		g.layers = append(g.layers, row)
+	}
+	// 长边（跨 >1 层且非自环）拆成链，虚拟节点落进中间层。
+	for _, e := range f.Edges {
+		if e.From == e.To {
+			continue
+		}
+		r1, r2 := rank[e.From], rank[e.To]
+		if r2 < r1 { // backward edge 走外侧通道，不参与链拆分
+			continue
+		}
+		span := r2 - r1
+		if span < 2 {
+			continue
+		}
+		ch := &edgeChain{from: f.ByID[e.From], to: f.ByID[e.To]}
+		for r := r1 + 1; r < r2; r++ {
+			on := &orderNode{
+				id:       e.From + "\x00" + e.To + "\x00" + string(rune('0'+r)),
+				chain:    ch,
+				chainIdx: len(ch.members),
+			}
+			ch.members = append(ch.members, on)
+			g.byID[on.id] = on
+			g.layers[r] = append(g.layers[r], on)
+		}
+	}
+	// 相邻段：真实边保持原样，长边按链分段。
+	for _, e := range f.Edges {
+		if e.From == e.To {
+			continue
+		}
+		r1, r2 := rank[e.From], rank[e.To]
+		if r2 < r1 {
+			g.edges = append(g.edges, [2]string{e.From, e.To})
+			continue
+		}
+		if r2-r1 < 2 {
+			g.edges = append(g.edges, [2]string{e.From, e.To})
+			continue
+		}
+		var prev = e.From
+		chID := e.From + "\x00" + e.To + "\x00"
+		for r := r1 + 1; r < r2; r++ {
+			id := chID + string(rune('0'+r))
+			g.edges = append(g.edges, [2]string{prev, id})
+			prev = id
+		}
+		g.edges = append(g.edges, [2]string{prev, e.To})
+	}
+	return g
+}
+
+// crossings 统计相邻两层之间同层内的交叉数：对每对共享层位的边 (a→b),
+// (c→d)，若 a、c 在同层且 b、d 在同层而顺序相反，记一次交叉。backward 边
+// 的两端可能同层或隔层反向，跳过不在此层配对的情况即可。
+func (g *orderGraph) crossings() int {
+	pos := map[string]int{}
+	for _, row := range g.layers {
+		for i, on := range row {
+			pos[on.id] = i
+		}
+	}
+	total := 0
+	for i := 0; i < len(g.edges); i++ {
+		a, b := g.edges[i][0], g.edges[i][1]
+		pa, oka := pos[a]
+		pb, okb := pos[b]
+		if !oka || !okb {
+			continue
+		}
+		ra, rb := g.rankOf(a), g.rankOf(b)
+		for j := i + 1; j < len(g.edges); j++ {
+			c, d := g.edges[j][0], g.edges[j][1]
+			pc, okc := pos[c]
+			pd, okd := pos[d]
+			if !okc || !okd {
+				continue
+			}
+			rc, rd := g.rankOf(c), g.rankOf(d)
+			if ra != rc || rb != rd {
+				continue
+			}
+			if (pa < pc) != (pb < pd) {
+				total++
+			}
+		}
+	}
+	return total
+}
+
+// rankOf 用成员所在层回答 id 的层号（小图，线性查找可接受）。
+func (g *orderGraph) rankOf(id string) int {
+	for r, row := range g.layers {
+		for _, on := range row {
+			if on.id == id {
+				return r
+			}
+		}
+	}
+	return -1
+}
+
+// sweep 按方向做一轮 barycenter 排序：down=true 从第 1 层向下扫，false 从
+// 倒数第 2 层向上扫。无邻居的成员保持当前位次。
+func (g *orderGraph) sweep(down bool) {
+	posIn := func(row []*orderNode) map[string]int {
+		m := map[string]int{}
+		for i, on := range row {
+			m[on.id] = i
+		}
+		return m
+	}
+	neighbors := func(id string) []string {
+		var out []string
+		for _, e := range g.edges {
+			if down && e[1] == id {
+				out = append(out, e[0])
+			} else if !down && e[0] == id {
+				out = append(out, e[1])
+			}
+		}
+		return out
+	}
+	r0, r1, step := 1, len(g.layers)-1, 1
+	if !down {
+		r0, r1, step = len(g.layers)-2, 0, -1
+	}
+	for r := r0; step > 0 && r <= r1 || step < 0 && r >= r1; r += step {
+		adjRow := r - 1
+		if !down {
+			adjRow = r + 1
+		}
+		adj := posIn(g.layers[adjRow])
+		cur := posIn(g.layers[r])
+		key := func(id string) float32 {
+			var sum, cnt float32
+			for _, nb := range neighbors(id) {
+				if p, ok := adj[nb]; ok {
+					sum += float32(p)
+					cnt++
+				}
+			}
+			if cnt == 0 {
+				return float32(cur[id])
+			}
+			return sum / cnt
+		}
+		sort.SliceStable(g.layers[r], func(i, j int) bool {
+			ka, kb := key(g.layers[r][i].id), key(g.layers[r][j].id)
+			if ka != kb {
+				return ka < kb
+			}
+			// 平局按群组聚集，保持 subgraph 成员相邻。
+			if g.groupOf != nil {
+				ga, gb := g.groupOf[g.layers[r][i].id], g.groupOf[g.layers[r][j].id]
+				if ga != gb {
+					return ga < gb
+				}
+			}
+			return cur[g.layers[r][i].id] < cur[g.layers[r][j].id]
+		})
+	}
+}
+
+// orderByCrossings 跑多轮正反 barycenter，每轮后统计交叉，取交叉最少的一
+// 个序。返回每个真实节点在其层内的最终下标。
+func (g *orderGraph) orderByCrossings() {
+	best := g.cloneLayers()
+	bestCross := g.crossings()
+	for round := 0; round < 4; round++ {
+		g.sweep(true)
+		g.sweep(false)
+		g.sweep(true)
+		if c := g.crossings(); c < bestCross {
+			bestCross = c
+			best = g.cloneLayers()
+		}
+		if bestCross == 0 {
+			break
+		}
+	}
+	g.restoreLayers(best)
+}
+
+func (g *orderGraph) cloneLayers() [][]*orderNode {
+	out := make([][]*orderNode, len(g.layers))
+	for r, row := range g.layers {
+		out[r] = append([]*orderNode(nil), row...)
+	}
+	return out
+}
+
+func (g *orderGraph) restoreLayers(from [][]*orderNode) {
+	for r := range g.layers {
+		g.layers[r] = from[r]
+	}
+}
+
+// applyOrder 把排序结果写回 layers（真实节点层，虚拟节点被丢弃，长边由
+// 布局层的 flowEdgePoints 照常路由）。
+func (g *orderGraph) applyOrder(layers [][]*flowNode) {
+	for r, row := range g.layers {
+		layer := make([]*flowNode, 0, len(row))
+		for _, on := range row {
+			if on.real != nil {
+				layer = append(layer, on.real)
+			}
+		}
+		layers[r] = layer
+	}
+}
+
+// alignVerticalByPriority 是 Brandes–Köpf priority 方法的简化实现，用于垂
+// 直布局的横向坐标：第 0 层按层宽居中落下；从第 1 层起，按“声源强度”排序
+// 逐个认领位置——目标是前驱中心的均值（多前驱时）。已放置的低优先级成员
+// 会被推向旁边（保持层内顺序），不会被跨越。无前驱的成员最后填空。
+// 结果写进 rects（Y 用 layerY[r] 按层高居中）。
+func alignVerticalByPriority(f *flowchart, layers [][]*flowNode, rank map[string]int,
+	sizes map[string]ui.Point, rects map[string]ui.Rect, layerY []float32, gap float32) {
+	for r, layer := range layers {
+		if len(layer) == 0 {
+			continue
+		}
+		layerH := float32(0)
+		for _, n := range layer {
+			if h := sizes[n.ID].Y; h > layerH {
+				layerH = h
+			}
+		}
+		yFor := func(n *flowNode) float32 { return layerY[r] + (layerH-sizes[n.ID].Y)/2 }
+		// 第 0 层：在以 0 为中心的坐标系里从左排开（收尾统一平移）。
+		if r == 0 {
+			var w float32
+			for _, n := range layer {
+				w += sizes[n.ID].X
+			}
+			w += gap * float32(len(layer)-1)
+			x := -w / 2
+			for _, n := range layer {
+				nw := sizes[n.ID].X
+				rects[n.ID] = ui.Rect{X: x, Y: yFor(n), W: nw, H: sizes[n.ID].Y}
+				x += nw + gap
+			}
+			continue
+		}
+		// 声源强度：多前驱强于少前驱；前驱越近权重越高（链续优先）。
+		type claim struct {
+			n     *flowNode
+			score float32
+			goal  float32 // 前驱中心均值
+			has   bool
+		}
+		claims := make([]claim, len(layer))
+		for i, n := range layer {
+			claims[i] = claim{n: n}
+			var sum float32
+			var cnt float32
+			for _, e := range f.Edges {
+				if e.To != n.ID || rank[e.From] >= rank[n.ID] {
+					continue
+				}
+				pr, ok := rects[e.From]
+				if !ok {
+					continue
+				}
+				d := rank[n.ID] - rank[e.From]
+				if d < 1 {
+					d = 1
+				}
+				claims[i].score += 1 / float32(d)
+				sum += pr.X + pr.W/2
+				cnt++
+			}
+			if cnt > 0 {
+				claims[i].has = true
+				claims[i].goal = sum / cnt
+			}
+		}
+		sort.SliceStable(claims, func(i, j int) bool { return claims[i].score > claims[j].score })
+		// 逐个放置：有 goal 的贴目标，无 goal 的填到最右；与已放置成员重
+		// 叠则贴其右侧（按放置顺序单向推挤，不跨过任何已占位置）。
+		type placedEntry struct {
+			id   string
+			x, w float32
+		}
+		var placed []placedEntry
+		placedID := map[string]float32{}
+		place := func(i int, x float32) {
+			w := sizes[claims[i].n.ID].X
+			for _, other := range placed {
+				if x < other.x+other.w+gap && x+w > other.x-gap {
+					if other.x+other.w+gap > x {
+						x = other.x + other.w + gap
+					}
+				}
+			}
+			placed = append(placed, placedEntry{id: claims[i].n.ID, x: x, w: w})
+			placedID[claims[i].n.ID] = x
+		}
+		for i := range claims {
+			if claims[i].has {
+				place(i, claims[i].goal-sizes[claims[i].n.ID].X/2)
+			}
+		}
+		for i := range claims {
+			if !claims[i].has {
+				var right float32
+				for _, p := range placed {
+					if p.x+p.w > right {
+						right = p.x + p.w
+					}
+				}
+				place(i, right+gap)
+			}
+		}
+		for _, n := range layer {
+			rects[n.ID] = ui.Rect{X: placedID[n.ID], Y: yFor(n), W: sizes[n.ID].X, H: sizes[n.ID].Y}
+		}
+	}
+	// 收尾：把以 0 为中心的坐标系平移到 flowPad 起。
+	minX := float32(1 << 30)
+	for _, r := range rects {
+		if r.X < minX {
+			minX = r.X
+		}
+	}
+	if minX == float32(1<<30) {
+		return
+	}
+	dx := -minX + flowPad
+	for id, r := range rects {
+		r.X += dx
+		rects[id] = r
+	}
+}
