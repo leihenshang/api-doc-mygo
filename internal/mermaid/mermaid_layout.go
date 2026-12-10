@@ -445,7 +445,34 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 				y += layerH[r] + gapAfter[r]
 			}
 		}
-		alignVerticalByPriority(f, layers, rank, sizes, rects, layerY, flowGapX)
+		dropped := alignVerticalByPriority(f, layers, rank, sizes, rects, layerY, flowGapX)
+		// 错层显示：一个被挤得离父很远（解冲突右推超过阈值）的组，下沉
+		// 到层间隙里挂在自己父节点正下方——同层横向挤不下时，宁可占一
+		// 条半层带，也不把分组推到画布边缘看不清。层的间隙预算里有标签
+		// 与车道的空间，下沉带（半层高）从下一层的间隙里扣。
+		if len(dropped) > 0 {
+			dropShift := map[string]float32{}
+			for _, d := range dropped {
+				dropShift[d.id] = d.dy
+			}
+			for id, r := range rects {
+				if dy, ok := dropShift[id]; ok {
+					r.Y += dy
+					rects[id] = r
+				}
+			}
+			// 下沉的组需要在下一层之前占额外纵向空间：为所有下沉组
+			// 所在的层加高（统一在 totalH 上补，简单但充足）。
+			maxBottom := float32(0)
+			for _, r := range rects {
+				if r.Y+r.H > maxBottom {
+					maxBottom = r.Y + r.H
+				}
+			}
+			if want := maxBottom + flowPad; want > totalH {
+				totalH = want
+			}
+		}
 	}
 
 	// Mirror for BT/RL after the natural top-down/left-right placement.
