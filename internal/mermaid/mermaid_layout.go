@@ -13,6 +13,10 @@ const (
 	flowGapY    float32 = 46
 	flowFont    float32 = 12.5
 	flowLineGap float32 = 4
+	// flowLabelGapY is the extra room between two layers when any edge
+	// carries a label: the chip rides the line in that gap, so without it
+	// the nodes above and below crowd the text.
+	flowLabelGapY float32 = 18
 	// framePad and frameTitleH are the room a subgraph frame takes around its
 	// members: an inset on every side, plus a strip for its title.
 	framePad    float32 = 8
@@ -76,11 +80,6 @@ type flowEdgePath struct {
 	Label ui.Point
 	// LabelW/H are zero without a label.
 	LabelW, LabelH float32
-	// Out and In are the unit directions the smooth curve leaves the source
-	// node and enters the target one, so a fork's edge bends out of its node
-	// instead of cutting the corner diagonally. Zero means "follow the
-	// polyline", which multi-point routes already spell out.
-	Out, In ui.Point
 }
 
 type flowLayout struct {
@@ -132,10 +131,12 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 		}
 	}
 	done := map[string]bool{}
+	var topo []string
 	for len(queue) > 0 {
 		id := queue[0]
 		queue = queue[1:]
 		done[id] = true
+		topo = append(topo, id)
 		for _, e := range out[id] {
 			if e.To == id {
 				continue
@@ -163,6 +164,25 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 			next++
 		}
 	}
+	// Pull each node as late as its earliest successor allows: a short
+	// branch that merges back into the main flow then lines up beside where
+	// the paths meet (under the long branch's row), instead of hanging
+	// right after the fork with a long slack line to the merge point.
+	for i := len(topo) - 1; i >= 0; i-- {
+		v := topo[i]
+		best := -1
+		for _, e := range out[v] {
+			if e.To == v || !done[e.To] {
+				continue
+			}
+			if best < 0 || rank[e.To] < best {
+				best = rank[e.To]
+			}
+		}
+		if best > 0 && rank[v] < best-1 {
+			rank[v] = best - 1
+		}
+	}
 
 	var layers [][]*flowNode
 	for _, n := range f.Nodes {
@@ -179,40 +199,44 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 		}
 		return m
 	}
-	// Forward sweep: order each layer by the median of its predecessors.
-	for r := 1; r < len(layers); r++ {
-		prev := orderIn(layers[r-1])
-		cur := orderIn(layers[r])
-		sort.SliceStable(layers[r], func(i, j int) bool {
-			a, b := layers[r][i], layers[r][j]
-			sa, oka := medianPrev(f, a.ID, prev)
-			sb, okb := medianPrev(f, b.ID, prev)
-			if oka != okb {
-				return oka
+	// Forward sweep: order each layer by the median of its predecessors. A
+	// node without one keeps its current spot instead of being shoved to
+	// the end of the row, which is what scattered a ladder's "..." rule
+	// away from its parent.
+	sweepFwd := func() {
+		for r := 1; r < len(layers); r++ {
+			prev := orderIn(layers[r-1])
+			cur := orderIn(layers[r])
+			key := func(id string) float32 {
+				if s, ok := medianPrev(f, id, prev); ok {
+					return s
+				}
+				return float32(cur[id])
 			}
-			if oka && sa != sb {
-				return sa < sb
-			}
-			return cur[a.ID] < cur[b.ID]
-		})
+			sort.SliceStable(layers[r], func(i, j int) bool {
+				return key(layers[r][i].ID) < key(layers[r][j].ID)
+			})
+		}
 	}
-	// Backward sweep: then by successors, from the bottom up.
+	sweepFwd()
+	// Backward sweep: then by successors, from the bottom up — and one more
+	// forward sweep after it, because the backward pass pulls a node toward
+	// its successors and, without the final pass, a chain that continues
+	// below the row lands on the far side of the drawing from its parent.
 	for r := len(layers) - 2; r >= 0; r-- {
 		next := orderIn(layers[r+1])
 		cur := orderIn(layers[r])
+		key := func(id string) float32 {
+			if s, ok := medianNext(f, id, next); ok {
+				return s
+			}
+			return float32(cur[id])
+		}
 		sort.SliceStable(layers[r], func(i, j int) bool {
-			a, b := layers[r][i], layers[r][j]
-			sa, oka := medianNext(f, a.ID, next)
-			sb, okb := medianNext(f, b.ID, next)
-			if oka != okb {
-				return oka
-			}
-			if oka && sa != sb {
-				return sa < sb
-			}
-			return cur[a.ID] < cur[b.ID]
+			return key(layers[r][i].ID) < key(layers[r][j].ID)
 		})
 	}
+	sweepFwd()
 
 	// Subgraph members stay next to each other within a layer: otherwise one
 	// frame wraps around another group's nodes and the drawing reads as boxes
@@ -254,12 +278,124 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 	}
 
 	horizontal := f.Direction == "LR" || f.Direction == "RL"
+	// A horizontal layout runs on tracks: one node per track per column, and a
+	// chain stays on the track it started on. A main flow then holds one
+	// straight line and a branch sits on its own row under it, instead of
+	// every column re-centring itself and zig-zagging the flow. Each track
+	// is as tall as its tallest member, so the rows line up.
+	trackOf := map[string]int{}
+	trackMax := map[int]float32{}
+	trackTop := map[int]float32{}
+	numTracks := 0
+	if horizontal {
+		for _, layer := range layers {
+			// Assign tracks in order of preference strength: a node whose
+			// predecessors sit close by (an immediate chain continuation)
+			// claims its track before a long edge's target that was pulled
+			// into this column — otherwise a displaced branch shoves the
+			// main chain off its own line.
+			type cand struct {
+				n     *flowNode
+				score float32
+			}
+			order := make([]cand, len(layer))
+			for i, n := range layer {
+				order[i] = cand{n: n}
+			}
+			// Score by predecessor proximity: each incoming edge from a
+			// node already on a track adds weight 1/rank-distance, so an
+			// immediate predecessor outweighs a fork three columns back.
+			for i := range order {
+				id := order[i].n.ID
+				for _, e := range f.Edges {
+					if e.To != id {
+						continue
+					}
+					if _, ok := trackOf[e.From]; !ok {
+						continue
+					}
+					d := rank[id] - rank[e.From]
+					if d < 1 {
+						d = 1
+					}
+					order[i].score += 1 / float32(d)
+				}
+			}
+			sort.SliceStable(order, func(i, j int) bool { return order[i].score > order[j].score })
+			taken := map[int]bool{}
+			for _, oc := range order {
+				n := oc.n
+				// The preferred track is where this node's predecessors sit,
+				// weighted by closeness (a merge picks the heaviest one,
+				// lowest on a tie); a fork's later children take the next
+				// free track below.
+				votes := map[int]float32{}
+				for _, e := range f.Edges {
+					if e.To != n.ID {
+						continue
+					}
+					if t, ok := trackOf[e.From]; ok {
+						d := rank[n.ID] - rank[e.From]
+						if d < 1 {
+							d = 1
+						}
+						votes[t] += 1 / float32(d)
+					}
+				}
+				pref := -1
+				for t, v := range votes {
+					if pref < 0 || v > votes[pref] || (v == votes[pref] && t < pref) {
+						pref = t
+					}
+				}
+				t := pref
+				if t < 0 || taken[t] {
+					t = 0
+					for taken[t] {
+						t++
+					}
+				}
+				trackOf[n.ID] = t
+				taken[t] = true
+				if t >= numTracks {
+					numTracks = t + 1
+				}
+			}
+		}
+		for _, n := range f.Nodes {
+			t := trackOf[n.ID]
+			if h := sizes[n.ID].Y; h > trackMax[t] {
+				trackMax[t] = h
+			}
+		}
+		y := flowPad
+		for t := 0; t < numTracks; t++ {
+			trackTop[t] = y
+			y += trackMax[t] + flowGapY
+		}
+	}
 	// A frame takes a title strip above its top row, so two frames on
 	// neighbouring layers would touch at the default gap. One extra title
 	// height of room keeps a visible seam between them.
+	//
+	// A layer that any outgoing edge leaves with a label gets more room
+	// still: the chip rides the line between the layers, so the gap has to
+	// fit the text, not just the bare line.
+	hasLabelOut := map[int]bool{}
+	for _, e := range f.Edges {
+		if e.Label == "" {
+			continue
+		}
+		if r := rank[e.From]; r >= 0 && r < len(layers) {
+			hasLabelOut[r] = true
+		}
+	}
 	layerGapY := flowGapY
 	if len(f.Groups) > 0 {
 		layerGapY += frameTitleH
+	}
+	if len(hasLabelOut) > 0 {
+		layerGapY += flowLabelGapY
 	}
 	rects := map[string]ui.Rect{}
 	var totalW, totalH float32
@@ -268,14 +404,10 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 		for _, w := range layerW {
 			totalW += w
 		}
-		for _, layer := range layers {
-			h := flowGapY * float32(len(layer)-1)
-			for _, n := range layer {
-				h += sizes[n.ID].Y
-			}
-			if h > totalH {
-				totalH = h
-			}
+		// The tracks already stacked up the whole height, padding included.
+		totalH = trackMax[0]
+		for t := 1; t < numTracks; t++ {
+			totalH += flowGapY + trackMax[t]
 		}
 	} else {
 		totalH = layerGapY * float32(len(layers)-1)
@@ -292,15 +424,14 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 	x := flowPad
 	for r, layer := range layers {
 		if horizontal {
-			h := flowGapY * float32(len(layer)-1)
 			for _, n := range layer {
-				h += sizes[n.ID].Y
-			}
-			y := flowPad + (totalH-h)/2
-			for _, n := range layer {
-				w := sizes[n.ID].X
-				rects[n.ID] = ui.Rect{X: x + (layerW[r]-w)/2, Y: y, W: w, H: sizes[n.ID].Y}
-				y += sizes[n.ID].Y + flowGapY
+				w, h := sizes[n.ID].X, sizes[n.ID].Y
+				t := trackOf[n.ID]
+				// Centre on the track: all nodes on a track align by their
+				// middles, so a chain reads as one straight line even when
+				// box heights differ.
+				ty := trackTop[t] + (trackMax[t]-h)/2
+				rects[n.ID] = ui.Rect{X: x + (layerW[r]-w)/2, Y: ty, W: w, H: h}
 			}
 			x += layerW[r] + flowGapX
 			continue
@@ -411,17 +542,47 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 	if f.Direction == "LR" || f.Direction == "RL" {
 		channel = maxBottom + 26
 	}
+	// fanLane numbers a node's outgoing edges left-to-right by target
+	// position, so siblings of one fork do not share a lane and their runs
+	// in the shared gap do not stack onto the same line.
+	outLane := map[string]map[string]int{}
+	for _, e := range f.Edges {
+		_, okF := rects[e.From]
+		_, okT := rects[e.To]
+		if !okF || !okT {
+			continue
+		}
+		if _, ok := outLane[e.From]; !ok {
+			outLane[e.From] = map[string]int{}
+		}
+		outLane[e.From][e.To] = 0
+	}
+	for _, lanes := range outLane {
+		if len(lanes) < 2 {
+			continue
+		}
+		type target struct {
+			id string
+			x  float32
+		}
+		var ts []target
+		for to := range lanes {
+			ts = append(ts, target{id: to, x: rects[to].X + rects[to].W/2})
+		}
+		sort.Slice(ts, func(i, j int) bool { return ts[i].x < ts[j].x })
+		for i, t := range ts {
+			lanes[t.id] = i - len(ts)/2 // centred: -1, 0, 1 for three targets
+		}
+	}
 	for _, e := range f.Edges {
 		from, okF := rects[e.From]
 		to, okT := rects[e.To]
 		if !okF || !okT {
 			continue
 		}
-		pts := flowEdgePoints(f.Direction, rank[e.From], rank[e.To], from, to, e.From == e.To, channel)
+		lane := outLane[e.From][e.To]
+		pts := flowEdgePoints(f.Direction, rank[e.From], rank[e.To], from, to, e.From == e.To, channel, lane)
 		ep := flowEdgePath{Edge: e, Pts: pts}
-		if len(pts) == 2 {
-			ep.Out, ep.In = edgePorts(from, to)
-		}
 		if e.Label != "" {
 			ep.LabelW, ep.LabelH = measureLines(c, e.Label, 11.5)
 			at, ok := longestSegmentMidpoint(pts)
@@ -594,9 +755,13 @@ func medianNeighbors(f *flowchart, id string, index map[string]int, prev bool) (
 	return float32(xs[len(xs)/2]), true
 }
 
-func flowEdgePoints(dir string, fromRank, toRank int, from, to ui.Rect, self bool, channel float32) []ui.Point {
+func flowEdgePoints(dir string, fromRank, toRank int, from, to ui.Rect, self bool, channel float32, lane int) []ui.Point {
 	horizontal := dir == "LR" || dir == "RL"
 	backward := toRank < fromRank
+	// laneGap spreads a fork's edges over the gap between two layers: each
+	// sibling gets its own horizontal line, so a fan-out's runs do not stack
+	// onto one another (and onto each other's labels).
+	laneY := func(base float32) float32 { return base + float32(lane)*14 }
 	if self {
 		if horizontal {
 			y := from.Y + from.H - 8
@@ -635,15 +800,63 @@ func flowEdgePoints(dir string, fromRank, toRank int, from, to ui.Rect, self boo
 					{X: to.X + to.W/2, Y: to.Y + to.H},
 				}
 			}
+			// Different tracks: an elbow instead of a diagonal. Going down,
+			// the line turns right after the source column and runs along
+			// the target's track (below the main row); going up, it runs on
+			// its own track and turns up just before the target column.
+			// Either way it never cuts through a node on the row it leaves.
+			// The lane nudges the turn point so fork siblings do not share
+			// one vertical.
+			fy1, fy2 := from.Y+from.H/2, to.Y+to.H/2
+			laneX := func(x float32) float32 { return x + float32(lane)*12 }
 			if dir == "RL" {
+				if fy2 > fy1 {
+					turn := laneX(from.X - 14)
+					if turn < to.X+to.W+4 {
+						turn = to.X + to.W + 4
+					}
+					return []ui.Point{
+						{X: from.X, Y: fy1},
+						{X: turn, Y: fy1},
+						{X: turn, Y: fy2},
+						{X: to.X + to.W, Y: fy2},
+					}
+				}
+				turn := laneX(to.X + to.W + 14)
+				if turn > from.X-4 {
+					turn = from.X - 4
+				}
 				return []ui.Point{
-					{X: from.X, Y: from.Y + from.H/2},
-					{X: to.X + to.W, Y: to.Y + to.H/2},
+					{X: from.X, Y: fy1},
+					{X: turn, Y: fy1},
+					{X: turn, Y: fy2},
+					{X: to.X + to.W, Y: fy2},
 				}
 			}
+			if absF(fy1-fy2) < 1 {
+				return []ui.Point{{X: from.X + from.W, Y: fy1}, {X: to.X, Y: fy2}}
+			}
+			if fy2 > fy1 {
+				turn := laneX(from.X + from.W + 14)
+				if turn > to.X-4 {
+					turn = to.X - 4
+				}
+				return []ui.Point{
+					{X: from.X + from.W, Y: fy1},
+					{X: turn, Y: fy1},
+					{X: turn, Y: fy2},
+					{X: to.X, Y: fy2},
+				}
+			}
+			turn := laneX(to.X - 14)
+			if turn < from.X+from.W+4 {
+				turn = from.X + from.W + 4
+			}
 			return []ui.Point{
-				{X: from.X + from.W, Y: from.Y + from.H/2},
-				{X: to.X, Y: to.Y + to.H/2},
+				{X: from.X + from.W, Y: fy1},
+				{X: turn, Y: fy1},
+				{X: turn, Y: fy2},
+				{X: to.X, Y: fy2},
 			}
 		}
 		return []ui.Point{
@@ -670,15 +883,33 @@ func flowEdgePoints(dir string, fromRank, toRank int, from, to ui.Rect, self boo
 				{X: to.X + to.W, Y: to.Y + to.H/2},
 			}
 		}
+		// Different columns: leave the bottom, run across the gap between
+		// the two layers, and enter the target's top — the orthogonal elbow
+		// a layered flowchart expects, not a diagonal. The fork's lane
+		// shifts the horizontal run inside the gap, so siblings of one fan
+		// do not share the same line.
+		fx1, fx2 := from.X+from.W/2, to.X+to.W/2
 		if dir == "BT" {
+			if absF(fx1-fx2) < 1 {
+				return []ui.Point{{X: fx1, Y: from.Y}, {X: fx2, Y: to.Y + to.H}}
+			}
+			mid := laneY((from.Y + to.Y + to.H) / 2)
 			return []ui.Point{
-				{X: from.X + from.W/2, Y: from.Y},
-				{X: to.X + to.W/2, Y: to.Y + to.H},
+				{X: fx1, Y: from.Y},
+				{X: fx1, Y: mid},
+				{X: fx2, Y: mid},
+				{X: fx2, Y: to.Y + to.H},
 			}
 		}
+		if absF(fx1-fx2) < 1 {
+			return []ui.Point{{X: fx1, Y: from.Y + from.H}, {X: fx2, Y: to.Y}}
+		}
+		mid := laneY((from.Y + from.H + to.Y) / 2)
 		return []ui.Point{
-			{X: from.X + from.W/2, Y: from.Y + from.H},
-			{X: to.X + to.W/2, Y: to.Y},
+			{X: fx1, Y: from.Y + from.H},
+			{X: fx1, Y: mid},
+			{X: fx2, Y: mid},
+			{X: fx2, Y: to.Y},
 		}
 	}
 	return []ui.Point{
@@ -689,37 +920,22 @@ func flowEdgePoints(dir string, fromRank, toRank int, from, to ui.Rect, self boo
 	}
 }
 
-// edgePorts returns the outward direction a two-point straight edge leaves the
-// source and enters the target with, for the renderer to bend the ends of a
-// forking edge into its nodes. The ports describe the departure/arrival sides:
-// a flow downwards leaves through the bottom (0,+1) and enters through the
-// top (0,-1), an LR edge the right side and left side, and so on.
-func edgePorts(from, to ui.Rect) (out, in ui.Point) {
-	cx1, cy1 := from.X+from.W/2, from.Y+from.H/2
-	cx2, cy2 := to.X+to.W/2, to.Y+to.H/2
-	dx, dy := cx2-cx1, cy2-cy1
-	if absF(dx) >= absF(dy) {
-		if dx >= 0 {
-			return ui.Point{X: 1}, ui.Point{X: -1}
-		}
-		return ui.Point{X: -1}, ui.Point{X: 1}
-	}
-	if dy >= 0 {
-		return ui.Point{Y: 1}, ui.Point{Y: -1}
-	}
-	return ui.Point{Y: -1}, ui.Point{Y: 1}
-}
-
-// placeEdgeLabel keeps the label off nodes, nudging it above, below or beside
-// its edge's midpoint when a shortcut would otherwise cover a node.
+// placeEdgeLabel puts the label right on its edge, centred at the midpoint of
+// the longest run. Only when a node sits under that point does it nudge aside
+// (nearest offset first), so the chip keeps hugging the line instead of
+// floating far from it.
 func placeEdgeLabel(at ui.Point, w, h float32, nodes map[string]ui.Rect) ui.Point {
+	// The nearest workable offsets, closest first: on the line itself, then
+	// just above or below it, then a bit farther. The chip has a background
+	// fill, so covering the line reads as a label riding the line.
 	offsets := []ui.Point{
-		{X: 0, Y: -14}, {X: 0, Y: 14}, {X: 0, Y: -26}, {X: 0, Y: 26},
-		{X: -18, Y: -14}, {X: 18, Y: -14}, {X: -18, Y: 14}, {X: 18, Y: 14},
+		{X: 0, Y: 0}, {X: 0, Y: -h/2 - 4}, {X: 0, Y: h/2 + 4},
+		{X: 0, Y: -h/2 - 14}, {X: 0, Y: h/2 + 14},
+		{X: -w/2 - 8, Y: 0}, {X: w/2 + 8, Y: 0},
 	}
 	for _, off := range offsets {
 		p := ui.Point{X: at.X + off.X, Y: at.Y + off.Y}
-		chip := ui.Rect{X: p.X - w/2 - 4, Y: p.Y - h/2 - 2, W: w + 8, H: h + 4}
+		chip := ui.Rect{X: p.X - w/2 - 2, Y: p.Y - h/2 - 1, W: w + 4, H: h + 2}
 		hit := false
 		for _, r := range nodes {
 			if rectsOverlap(chip, r) {
@@ -731,7 +947,7 @@ func placeEdgeLabel(at ui.Point, w, h float32, nodes map[string]ui.Rect) ui.Poin
 			return p
 		}
 	}
-	return ui.Point{X: at.X, Y: at.Y - 26}
+	return ui.Point{X: at.X, Y: at.Y - h/2 - 14}
 }
 
 func rectsOverlap(a, b ui.Rect) bool {

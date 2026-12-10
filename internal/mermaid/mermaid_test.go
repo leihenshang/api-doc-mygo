@@ -6,6 +6,84 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// An LR fork that merges back: the main chain holds one horizontal line, the
+// short branch sits on its own track under it (beside the long branch's last
+// node), and every edge runs axis-aligned. This is the netfilter packet-flow
+// shape: IN→PROC→OUTPUT on one line, FORWARD under OUTPUT.
+func TestLayoutLRForkMergeTracks(t *testing.T) {
+	src := `flowchart LR
+    NIC["网卡收到报文"] --> PRE["PREROUTING（路由前）"]
+    PRE --> ROUTE{"路由决策目标是本机？"}
+    ROUTE -->|是| IN["INPUT（进入本机）"]
+    ROUTE -->|否| FWD["FORWARD（转发）"]
+    IN --> PROC["本地进程"]
+    PROC --> OUT["OUTPUT（本机发出）"]
+    OUT --> POST
+    FWD --> POST["POSTROUTING（路由后）"]
+    POST --> SEND["网卡发出"]
+`
+	d, err := parseMermaid(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var l *flowLayout
+	ui.NewTester(func(c *ui.Context) {
+		l = layoutFlowchart(c, d.Flow)
+		ui.Box(c).Size(1, 1)
+	}, 1200, 500).Frame()
+	if l == nil {
+		t.Fatal("no layout")
+	}
+	mid := func(r ui.Rect) float32 { return r.Y + r.H/2 }
+	// The main chain shares one horizontal line.
+	for _, pair := range [][2]string{
+		{"NIC", "PRE"}, {"PRE", "ROUTE"}, {"ROUTE", "IN"},
+		{"IN", "PROC"}, {"PROC", "OUT"}, {"OUT", "POST"}, {"POST", "SEND"},
+	} {
+		a, b := l.Nodes[pair[0]], l.Nodes[pair[1]]
+		if absF(mid(a)-mid(b)) > 1 {
+			t.Errorf("%s and %s are off the same line: %+v %+v", pair[0], pair[1], a, b)
+		}
+	}
+	// The short branch sits strictly below the main line.
+	fwd := l.Nodes["FWD"]
+	if fwd.Y <= l.Nodes["IN"].Y {
+		t.Errorf("FWD should sit below the main line: %+v", fwd)
+	}
+	// FORWARD lines up beside OUTPUT, just before the merge, not right after
+	// the fork.
+	if fwd.X < l.Nodes["OUT"].X {
+		t.Errorf("FWD %v should sit beside or after OUT %v", fwd, l.Nodes["OUT"])
+	}
+	// No node overlaps another.
+	for id1, r1 := range l.Nodes {
+		for id2, r2 := range l.Nodes {
+			if id1 == id2 {
+				continue
+			}
+			if rectsOverlap(r1, r2) {
+				t.Errorf("%s overlaps %s: %+v %+v", id1, id2, r1, r2)
+			}
+		}
+	}
+	// Every edge segment is axis-aligned: horizontal runs stay horizontal,
+	// vertical turns stay vertical.
+	for _, e := range l.Edges {
+		for i := 0; i+1 < len(e.Pts); i++ {
+			a, b := e.Pts[i], e.Pts[i+1]
+			if absF(a.X-b.X) > 0.01 && absF(a.Y-b.Y) > 0.01 {
+				t.Errorf("edge %s→%s has a diagonal segment %v→%v", e.Edge.From, e.Edge.To, a, b)
+			}
+		}
+	}
+	// Nothing leaves the drawing.
+	for id, r := range l.Nodes {
+		if r.X < 0 || r.Y < 0 || r.X+r.W > l.W || r.Y+r.H > l.H {
+			t.Errorf("%s out of bounds: %+v in %gx%g", id, r, l.W, l.H)
+		}
+	}
+}
+
 func TestParseMermaidFlowchart(t *testing.T) {
 	src := `flowchart TD
   A[开始] --> B{是否继续?}
@@ -525,30 +603,20 @@ func TestParsePie(t *testing.T) {
 	}
 }
 
-// A two-point fork edge bends: the path is a curve whose controls sit on the
-// port sides, so the tangent at the tip points into the target's face and the
-// first segment leaves the source outward instead of cutting the corner.
+// A two-point fork edge is a straight run: the path leaves and arrives along
+// the chord, and the tip tangent points into the target.
 func TestFlowEdgeStrokeForkCurves(t *testing.T) {
-	from := ui.Rect{X: 0, Y: 0, W: 100, H: 40}
-	to := ui.Rect{X: 120, Y: 0, W: 100, H: 40}
-	out, in := edgePorts(from, to)
 	ep := flowEdgePath{
 		Edge: &flowEdge{Style: flowSolid, Head: flowArrow},
 		Pts:  []ui.Point{{X: 100, Y: 20}, {X: 120, Y: 20}},
-		Out:  out, In: in,
 	}
 	path, tangent := flowEdgeStroke(ep, ep.Pts)
 	if path == nil {
 		t.Fatal("nil path")
 	}
-	// LR: the edge leaves the source through its right side and enters the
-	// target through its left. The side's normal points outward, so the tip
-	// tangent — the direction of travel into the node — is its opposite.
-	if out.X != 1 || in.X != -1 {
-		t.Fatalf("ports = out %+v in %+v", out, in)
-	}
+	// LR: the run travels rightward into the target.
 	if tangent.X <= 0 {
-		t.Errorf("tip tangent %+v should travel into the target (rightward, opposite of in=%+v)", tangent, in)
+		t.Errorf("tip tangent %+v should travel into the target (rightward)", tangent)
 	}
 	// The tangent is unit length.
 	if d := sqrt32(tangent.X*tangent.X + tangent.Y*tangent.Y); d < 0.99 || d > 1.01 {
@@ -556,17 +624,15 @@ func TestFlowEdgeStrokeForkCurves(t *testing.T) {
 	}
 }
 
-// A diagonal fork edge is actually curved: the cubic bows away from the
-// straight chord between the nodes, which is what Mermaid's basis curve does
-// with a fan-out edge. Sampling the curve at t=1/4 must land off the chord.
+// A diagonal fork edge is a straight line: the path's bounds match the chord
+// exactly, with no bowing away from it.
 func TestFlowEdgeStrokeDiagonalBows(t *testing.T) {
-	// Source bottom-center to a target below-left: a two-point diagonal run.
+	// Source bottom-centre to a target below-left: a two-point diagonal run.
 	a := ui.Point{X: 50, Y: 40}
 	b := ui.Point{X: 100, Y: 120}
 	ep := flowEdgePath{
 		Edge: &flowEdge{Style: flowSolid, Head: flowArrow},
 		Pts:  []ui.Point{a, b},
-		Out:  ui.Point{Y: 1}, In: ui.Point{Y: -1},
 	}
 	path, tangent := flowEdgeStroke(ep, ep.Pts)
 	if path == nil {
@@ -580,24 +646,9 @@ func TestFlowEdgeStrokeDiagonalBows(t *testing.T) {
 		bounds.X+bounds.W < b.X || bounds.Y+bounds.H < b.Y {
 		t.Fatalf("path bounds %+v do not cover %+v → %+v", bounds, a, b)
 	}
-	// The curve's quarter point vs the chord's quarter point.
-	dist := sqrt32((b.X-a.X)*(b.X-a.X) + (b.Y-a.Y)*(b.Y-a.Y))
-	c1 := add(a, scaled(normalized(ep.Out), dist/3))
-	c2 := add(b, scaled(normalized(ep.In), dist/3))
-	tq := bezierQuarter(a, c1, c2, b)
-	cq := ui.Point{X: a.X + (b.X-a.X)*0.25, Y: a.Y + (b.Y-a.Y)*0.25}
-	if dx, dy := tq.X-cq.X, tq.Y-cq.Y; dx*dx+dy*dy < 1 {
-		t.Errorf("curve follows the chord at t=1/4: curve %+v chord %+v", tq, cq)
-	}
-}
-
-// bezierQuarter evaluates a cubic at t=0.25 with the standard weights.
-func bezierQuarter(a, c1, c2, b ui.Point) ui.Point {
-	w := func(v float32) float32 { return v }
-	_ = w
-	return ui.Point{
-		X: 0.421875*a.X + 0.421875*c1.X + 0.140625*c2.X + 0.015625*b.X,
-		Y: 0.421875*a.Y + 0.421875*c1.Y + 0.140625*c2.Y + 0.015625*b.Y,
+	// Straight line: the bounds hug the chord, not a bow around it.
+	if bounds := path.Bounds(); bounds.W > (b.X-a.X)+1 || bounds.H > (b.Y-a.Y)+1 {
+		t.Errorf("path bows off the chord: bounds %+v for %+v → %+v", bounds, a, b)
 	}
 }
 
