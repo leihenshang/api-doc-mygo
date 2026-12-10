@@ -10,7 +10,6 @@ import (
 
 	"api-doc-mygo/internal/explorer"
 	"api-doc-mygo/internal/mcp"
-	"api-doc-mygo/internal/redact"
 )
 
 // mcpToolCount is the number of registered tools. It is asserted by tests so a
@@ -107,8 +106,10 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			out := make([]map[string]any, 0, len(cols))
 			for _, c := range cols {
 				writable := a.mcpWritable && !a.mcpCollectionReadOnly(c)
+				// dir 留空：集合目录是用户的机器布局，MCP 客户端不需要它
+				// 来定位集合（用 name），交出去只会进入第三方日志与模型上下文。
 				entry := map[string]any{
-					"name": c.Name, "dir": redact.Path(c.Dir),
+					"name": c.Name, "dir": "",
 					"requests": len(allRequests(c)), "docs": len(allDocs(c)),
 					"writable": writable,
 				}
@@ -131,7 +132,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			return mcpJSON(map[string]any{"name": c.Name, "dir": redact.Path(c.Dir), "requests": len(allRequests(c)), "docs": len(allDocs(c)), "environments": c.EnvOrder})
+			return mcpJSON(map[string]any{"name": c.Name, "dir": "", "requests": len(allRequests(c)), "docs": len(allDocs(c)), "environments": c.EnvOrder})
 		}),
 		read("list_requests", "列出请求", "read", mcpSchema(map[string]any{"collection": collection, "folder": mcpProp("string", "按分组过滤")}), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))

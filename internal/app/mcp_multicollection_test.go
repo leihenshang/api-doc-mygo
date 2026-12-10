@@ -58,6 +58,10 @@ func TestMCPMultiCollectionVisibility(t *testing.T) {
 		if w, _ := c["writable"].(bool); !w {
 			t.Errorf("%v 的 writable 应为 true（全局写入已开）", c["name"])
 		}
+		// dir 一律留空：集合目录不进 MCP 返回值。
+		if d, _ := c["dir"].(string); d != "" {
+			t.Errorf("%v 的 dir 应为空，实际 %q", c["name"], d)
+		}
 	}
 
 	// 只授权乙：甲既不在列表里，也不能被直接访问。
@@ -106,11 +110,15 @@ func TestMCPAmbiguousCollectionName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("空 collection 应解析到当前集合：%v", err)
 	}
-	if !strings.Contains(outCur, redact.Path(b.Dir)) && !strings.Contains(outCur, "同名") {
+	if !strings.Contains(outCur, "同名") {
 		t.Errorf("空 collection 落到了别处：%s", outCur)
 	}
-	if strings.Contains(outCur, b.Dir) {
-		t.Errorf("集合概况泄露了绝对路径：%s", outCur)
+	// get_collection 的 dir 留空：集合目录不进 MCP 返回值。
+	if strings.Contains(outCur, b.Dir) || strings.Contains(outCur, redact.Path(b.Dir)) {
+		t.Errorf("集合概况不该带目录：%s", outCur)
+	}
+	if !strings.Contains(outCur, `"dir":""`) && !strings.Contains(outCur, `"dir": ""`) {
+		t.Errorf("集合概况的 dir 应为空：%s", outCur)
 	}
 	// 用目录仍然精确。
 	out, err := mcpInvoke(t, tools, "get_collection", map[string]any{"collection": a1.Dir})
