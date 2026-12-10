@@ -10,6 +10,7 @@ import (
 
 	"api-doc-mygo/internal/explorer"
 	"api-doc-mygo/internal/mcp"
+	"api-doc-mygo/internal/redact"
 )
 
 // mcpToolCount is the number of registered tools. It is asserted by tests so a
@@ -107,7 +108,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			for _, c := range cols {
 				writable := a.mcpWritable && !a.mcpCollectionReadOnly(c)
 				entry := map[string]any{
-					"name": c.Name, "dir": c.Dir,
+					"name": c.Name, "dir": redact.Path(c.Dir),
 					"requests": len(allRequests(c)), "docs": len(allDocs(c)),
 					"writable": writable,
 				}
@@ -130,7 +131,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			return mcpJSON(map[string]any{"name": c.Name, "dir": c.Dir, "requests": len(allRequests(c)), "docs": len(allDocs(c)), "environments": c.EnvOrder})
+			return mcpJSON(map[string]any{"name": c.Name, "dir": redact.Path(c.Dir), "requests": len(allRequests(c)), "docs": len(allDocs(c)), "environments": c.EnvOrder})
 		}),
 		read("list_requests", "列出请求", "read", mcpSchema(map[string]any{"collection": collection, "folder": mcpProp("string", "按分组过滤")}), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))

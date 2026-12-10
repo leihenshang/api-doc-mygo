@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"api-doc-mygo/internal/redact"
 )
 
 // Tool is one callable MCP tool.
@@ -149,13 +151,35 @@ func redactMap(in map[string]any) map[string]any {
 			out[k] = "[REDACTED]"
 			continue
 		}
+		// A caller may pass an absolute directory as an argument; the audit
+		// file is exported and read outside the app, so keep only the name.
+		if s, ok := v.(string); ok && looksLikeAbsPath(s) {
+			out[k] = redact.Path(s)
+			continue
+		}
 		out[k] = redactValue(v)
 	}
 	return out
 }
 
+// looksLikeAbsPath reports whether a string argument is an absolute path, which
+// the audit record reduces to its last element rather than storing whole.
+func looksLikeAbsPath(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return false
+	}
+	if strings.HasPrefix(s, "/") || strings.HasPrefix(s, `\\`) {
+		return true
+	}
+	return len(s) > 2 && s[1] == ':' && (s[2] == '\\' || s[2] == '/')
+}
+
 func redactValue(v any) any {
 	switch x := v.(type) {
+	case string:
+		// Error text and free-form arguments can embed a path mid-sentence.
+		return redact.Message(x)
 	case map[string]any:
 		return redactMap(x)
 	case []any:
@@ -341,11 +365,15 @@ func (s *Server) callTool(name string, args map[string]any) (any, *rpcError) {
 	text, err := tool.Handler(args)
 	entry := AuditEntry{Time: start, Tool: name, Args: args, OK: err == nil, DurationMs: time.Since(start).Milliseconds()}
 	if err != nil {
-		entry.Error = err.Error()
+		// The handler's error is the OS's own text most of the time, and an
+		// os error names the file it failed on. The audit log and the client
+		// both read this field, so the path is reduced to its last element
+		// before it leaves the process.
+		entry.Error = redact.Error(err)
 	}
 	s.Audit.Record(entry)
 	if err != nil {
-		return map[string]any{"content": []any{map[string]any{"type": "text", "text": err.Error()}}, "isError": true}, nil
+		return map[string]any{"content": []any{map[string]any{"type": "text", "text": entry.Error}}, "isError": true}, nil
 	}
 	return toolText(text), nil
 }
