@@ -110,6 +110,7 @@ func mermaidView(c *ui.Context, d *mermaidDiagram) {
 }
 
 func drawFlow(p *ui.Painter, r ui.Rect, l *flowLayout, t *ui.Theme) {
+	skin := flowThemeFor(t)
 	at := func(q ui.Point) ui.Point { return ui.Point{X: r.X + q.X, Y: r.Y + q.Y} }
 	box := func(b ui.Rect) ui.Rect {
 		return ui.Rect{X: r.X + b.X, Y: r.Y + b.Y, W: b.W, H: b.H}
@@ -118,10 +119,10 @@ func drawFlow(p *ui.Painter, r ui.Rect, l *flowLayout, t *ui.Theme) {
 	// which is what makes a crossing edge legible.
 	for _, frame := range l.Frames {
 		fr := box(frame.Rect)
-		p.Fill(fr, t.Accent.Alpha(0.05), 8)
-		p.Stroke(fr, t.Border, 8, 1)
+		p.Fill(fr, skin.ClusterFill, 8)
+		p.Stroke(fr, skin.ClusterBorder, 8, 1)
 		if label := frame.Group.Label; label != "" {
-			p.RichText(fr.X+10, fr.Y+3, fr.W-20, ui.Span{Text: label, Size: 11, Color: t.TextMuted})
+			p.RichText(fr.X+10, fr.Y+3, fr.W-20, ui.Span{Text: label, Size: skin.TitleFont, Color: skin.ClusterLabel})
 		}
 	}
 	for _, e := range l.Edges {
@@ -129,21 +130,21 @@ func drawFlow(p *ui.Painter, r ui.Rect, l *flowLayout, t *ui.Theme) {
 		for i, q := range e.Pts {
 			pts[i] = at(q)
 		}
-		width := float32(1.2)
+		width := skin.LineWidth
 		if e.Edge.Style == flowThick {
-			width = 2.2
+			width = skin.ThickWidth
 		}
 		path, tangent := flowEdgeStroke(e, pts)
-		p.StrokePath(path, width, t.TextMuted)
+		p.StrokePath(path, width, skin.Line)
 		if e.Edge.Head != flowNone {
 			tip := pts[len(pts)-1]
 			// The arrow follows the curve's tangent, not the chord between the
 			// last two points, so it keeps pointing into the node on a bend.
-			drawArrowHead(p, tip, ui.Point{X: tip.X - tangent.X*10, Y: tip.Y - tangent.Y*10}, e.Edge.Head, t.TextMuted)
+			drawArrowHead(p, tip, ui.Point{X: tip.X - tangent.X*10, Y: tip.Y - tangent.Y*10}, e.Edge.Head, skin.Line)
 		}
 	}
 	for _, n := range l.NodeList {
-		drawFlowNode(p, box(n.Rect), n.Node, t)
+		drawFlowNode(p, box(n.Rect), n.Node, t, skin)
 	}
 	for _, e := range l.Edges {
 		if e.LabelW == 0 {
@@ -151,12 +152,12 @@ func drawFlow(p *ui.Painter, r ui.Rect, l *flowLayout, t *ui.Theme) {
 		}
 		x, y := r.X+e.Label.X, r.Y+e.Label.Y
 		chip := ui.Rect{X: x - e.LabelW/2 - 2, Y: y - e.LabelH/2 - 1, W: e.LabelW + 4, H: e.LabelH + 2}
-		p.Fill(chip, t.Background, 3)
-		p.Text(chip.X+2, chip.Y+1, e.Edge.Label, 11.5, t.TextMuted)
+		p.Fill(chip, skin.EdgeLabelBg, 3)
+		p.Text(chip.X+2, chip.Y+1, e.Edge.Label, skin.EdgeFont, skin.EdgeLabel)
 	}
 }
 
-func drawFlowNode(p *ui.Painter, r ui.Rect, n *flowNode, t *ui.Theme) {
+func drawFlowNode(p *ui.Painter, r ui.Rect, n *flowNode, t *ui.Theme, skin flowTheme) {
 	switch n.Shape {
 	case flowDiamond:
 		path := ui.Path{}
@@ -165,22 +166,22 @@ func drawFlowNode(p *ui.Painter, r ui.Rect, n *flowNode, t *ui.Theme) {
 		path.LineTo(r.X+r.W/2, r.Y+r.H)
 		path.LineTo(r.X, r.Y+r.H/2)
 		path.Close()
-		p.FillPath(&path, t.Surface)
-		p.StrokePath(&path, 1, t.Border)
+		p.FillPath(&path, skin.NodeFill)
+		p.StrokePath(&path, 1, skin.NodeBorder)
 	case flowCircle:
 		path := ellipsePath(r.X+r.W/2, r.Y+r.H/2, r.W/2, r.H/2)
-		p.FillPath(path, t.Surface)
-		p.StrokePath(path, 1, t.Border)
+		p.FillPath(path, skin.NodeFill)
+		p.StrokePath(path, 1, skin.NodeBorder)
 	default:
-		radius := float32(6)
+		radius := skin.RectRadius
 		if n.Shape == flowRounded {
-			radius = 12
+			radius = skin.RoundedRadius
 			if r.H/2 < radius {
 				radius = r.H / 2
 			}
 		}
-		p.Fill(r, t.Surface, radius)
-		p.Stroke(r, t.Border, radius, 1)
+		p.Fill(r, skin.NodeFill, radius)
+		p.Stroke(r, skin.NodeBorder, radius, 1)
 	}
 	text := n.Label
 	if text == "" {
@@ -193,7 +194,7 @@ func drawFlowNode(p *ui.Painter, r ui.Rect, n *flowNode, t *ui.Theme) {
 		inner.X += 8
 		inner.W -= 16
 	}
-	drawCenteredText(p, inner, text, flowFont, t.Text)
+	drawCenteredText(p, inner, text, skin.Font, skin.NodeText)
 }
 
 func drawSequence(p *ui.Painter, r ui.Rect, l *seqLayout, t *ui.Theme) {
@@ -363,27 +364,27 @@ func drawArrowHead(p *ui.Painter, tip, from ui.Point, head flowHead, color ui.Co
 	case flowCross:
 		ax, ay := -uy, ux
 		path := ui.Path{}
-		path.MoveTo(tip.X-ax*4, tip.Y-ay*4)
-		path.LineTo(tip.X+ax*4, tip.Y+ay*4)
-		path.MoveTo(tip.X+ax*4, tip.Y-ay*4)
-		path.LineTo(tip.X-ax*4, tip.Y+ay*4)
+		path.MoveTo(tip.X-ax*4.8, tip.Y-ay*4.8)
+		path.LineTo(tip.X+ax*4.8, tip.Y+ay*4.8)
+		path.MoveTo(tip.X+ax*4.8, tip.Y-ay*4.8)
+		path.LineTo(tip.X-ax*4.8, tip.Y+ay*4.8)
 		p.StrokePath(&path, 1.4, color)
 	case flowCircleHead:
-		path := ellipsePath(tip.X-ux*4, tip.Y-uy*4, 4, 4)
+		path := ellipsePath(tip.X-ux*4.8, tip.Y-uy*4.8, 4.8, 4.8)
 		p.StrokePath(path, 1.4, color)
 	case flowOpen:
-		back := ui.Point{X: tip.X - ux*8, Y: tip.Y - uy*8}
+		back := ui.Point{X: tip.X - ux*9.6, Y: tip.Y - uy*9.6}
 		path := ui.Path{}
-		path.MoveTo(back.X-uy*4, back.Y+ux*4)
+		path.MoveTo(back.X-uy*4.8, back.Y+ux*4.8)
 		path.LineTo(tip.X, tip.Y)
-		path.LineTo(back.X+uy*4, back.Y-ux*4)
+		path.LineTo(back.X+uy*4.8, back.Y-ux*4.8)
 		p.StrokePath(&path, 1.4, color)
 	default:
-		base := ui.Point{X: tip.X - ux*9, Y: tip.Y - uy*9}
+		base := ui.Point{X: tip.X - ux*10.8, Y: tip.Y - uy*10.8}
 		path := ui.Path{}
 		path.MoveTo(tip.X, tip.Y)
-		path.LineTo(base.X-uy*4.5, base.Y+ux*4.5)
-		path.LineTo(base.X+uy*4.5, base.Y-ux*4.5)
+		path.LineTo(base.X-uy*5.4, base.Y+ux*5.4)
+		path.LineTo(base.X+uy*5.4, base.Y-ux*5.4)
 		path.Close()
 		p.FillPath(&path, color)
 	}

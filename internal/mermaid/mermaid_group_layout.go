@@ -215,7 +215,7 @@ func layoutGrouped(c *ui.Context, f *flowchart) *flowLayout {
 		}
 		ep := flowEdgePath{Edge: e, Pts: groupEdgePoints(from, to)}
 		if e.Label != "" {
-			ep.LabelW, ep.LabelH = measureLines(c, e.Label, 11.5)
+			ep.LabelW, ep.LabelH = measureLines(c, e.Label, flowEdgeFontSkin)
 			if at, ok := longestSegmentMidpoint(ep.Pts); ok {
 				ep.Label = placeEdgeLabel(at, ep.LabelW, ep.LabelH, l.Nodes)
 			}
