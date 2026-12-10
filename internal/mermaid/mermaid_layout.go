@@ -75,6 +75,11 @@ type flowEdgePath struct {
 	Label ui.Point
 	// LabelW/H are zero without a label.
 	LabelW, LabelH float32
+	// Smooth marks a fan-out edge that bends out of its node: the renderer
+	// draws it as straight run → cubic corner → straight run instead of a
+	// hard elbow, so siblings leaving the same port never stack their
+	// verticals onto each other's horizontals.
+	Smooth bool
 }
 
 type flowLayout struct {
@@ -572,7 +577,13 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 		}
 		lane := outLane[e.From][e.To]
 		pts := flowEdgePoints(f.Direction, rank[e.From], rank[e.To], from, to, e.From == e.To, channel, lane)
-		ep := flowEdgePath{Edge: e, Pts: pts}
+		// A fan-out (several edges from one node) bends its elbows smoothly:
+		// the hard folds used to stack one sibling's vertical onto another's
+		// horizontal run. Only forward edges with an actual bend (more than
+		// two points) are smoothed; a straight two-point run stays straight,
+		// and folds into a merge point keep the crisp orthogonal shape.
+		smooth := len(outLane[e.From]) > 1 && rank[e.To] > rank[e.From] && len(pts) > 2
+		ep := flowEdgePath{Edge: e, Pts: pts, Smooth: smooth}
 		if e.Label != "" {
 			ep.LabelW, ep.LabelH = measureLines(c, e.Label, flowEdgeFontSkin)
 			at, ok := longestSegmentMidpoint(pts)
@@ -845,10 +856,21 @@ func flowEdgePoints(dir string, fromRank, toRank int, from, to ui.Rect, self boo
 		}
 		// Different columns: leave the bottom, run across the gap between
 		// the two layers, and enter the target's top — the orthogonal elbow
-		// a layered flowchart expects, not a diagonal. The fork's lane
-		// shifts the horizontal run inside the gap, so siblings of one fan
-		// do not share the same line.
+		// a layered flowchart expects, not a diagonal. A fork's siblings
+		// leave the source on spread ports (lane-spaced x on the bottom
+		// face) instead of all through the centre, so their verticals
+		// never share one line; the lane also shifts the horizontal run
+		// inside the gap.
 		fx1, fx2 := from.X+from.W/2, to.X+to.W/2
+		if lane != 0 {
+			fx1 = from.X + from.W/2 + float32(lane)*12
+			if fx1 < from.X+4 {
+				fx1 = from.X + 4
+			}
+			if fx1 > from.X+from.W-4 {
+				fx1 = from.X + from.W - 4
+			}
+		}
 		if dir == "BT" {
 			if absF(fx1-fx2) < 1 {
 				return []ui.Point{{X: fx1, Y: from.Y}, {X: fx2, Y: to.Y + to.H}}
