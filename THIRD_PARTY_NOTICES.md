@@ -43,7 +43,7 @@ LICENSE 文件；本文件只做索引，不替代原始许可证文本。
 | 资源 | 来源/许可 |
 |---|---|
 | `resources/icon.png`、`resources/icon-dev.png` | 本项目应用图标 |
-| `internal/app/resources/api-drawn.svg`、`internal/app/resources/wails-api.svg` | 本项目品牌图标 |
+| `internal/app/resources/api-drawn.svg`、`internal/app/resources/app-icon.png`、`internal/app/resources/app-icon-dev.png` | 本项目品牌图标 |
 | `internal/iconbutton/icons.go` 中的 SVG | 本项目内联图标，未嵌入 Lucide 或 dagre |
 | 字体 | `internal/app/assets/HarmonyOS_Sans_SC_Regular.ttf`：HarmonyOS Sans SC，Copyright 2021 Huawei Device Co., Ltd.，按 HarmonyOS Sans Fonts License Agreement 随包嵌入；许可原文见 `internal/app/assets/HarmonyOS-Sans-LICENSE.txt` 与发布资源 `resources/HarmonyOS-Sans-LICENSE.txt`。字形数据与 Wails 客户端共用同一份 GB2312 子集（约 7600 字），未改动字形；仅从 WOFF2 还原为 TrueType 供 fpdf/MyGo 使用。 |
 

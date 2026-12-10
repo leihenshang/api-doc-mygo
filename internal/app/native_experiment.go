@@ -1,36 +1,44 @@
 package app
 
-// Native desktop experiments: SVG icons, a system tray icon and a fused
-// title bar. MyGo's UI widgets draw SVG directly, but Window.SetIcon and
-// TrayOptions.Icon take PNG bytes, so the SVG has to be rasterized first.
-// The rasterizer is mygo's own ui.SVG.Image, which keeps this a pure-Go
-// experiment with no external image tooling at runtime.
+// Native desktop integration: window and tray icons, and a fused title bar.
+// MyGo's SVG rasterizer mangles the multi-path artwork the desktop client
+// ships (its blue and green marks come out recoloured), so both channels
+// embed the pre-rendered PNGs the Wails client already produces instead:
+// Chromium bakes the colours and the 8-10% breathing room in once, and the
+// window/tray code only rescales them.
 
 import (
 	"api-doc-mygo/internal/channel"
 	"bytes"
 	_ "embed"
+	"image"
 	"image/png"
 	"log"
 	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"golang.org/x/image/draw"
 )
 
-// wailsAPISVG is copied verbatim from the Wails client's design/icon.
+// appIconPNGSrc is the release artwork (blue), 1024×1024, and appIconDevPNGSrc
+// the green development variant (200×200), so the two installed builds tell
+// themselves apart on a task bar.
 //
-//go:embed resources/wails-api.svg
-var wailsAPISVG []byte
+//go:embed resources/app-icon.png
+var appIconPNGSrc []byte
 
-// drawnAPISVG is a fallback drawn here if the exported SVG cannot be parsed.
+//go:embed resources/app-icon-dev.png
+var appIconDevPNGSrc []byte
+
+// drawnAPISVG is a fallback drawn here if the embedded PNGs cannot be decoded.
 //
 //go:embed resources/api-drawn.svg
 var drawnAPISVG []byte
 
 // parseIconSVG parses an exported SVG, retrying without the XML doctype and
-// editor-only attributes that Wails/Figma exports carry. MyGo's SVG parser
-// handles paths and fills but not DTD declarations.
+// editor-only attributes that Figma exports carry. MyGo's SVG parser handles
+// paths and fills but not DTD declarations.
 func parseIconSVG(data []byte) (*ui.SVG, error) {
 	if s, err := ui.ParseSVG(data); err == nil {
 		return s, nil
@@ -61,17 +69,39 @@ func cleanSVG(data []byte) []byte {
 	return []byte(s)
 }
 
-// appIconPNG rasterizes the best available SVG to square PNG bytes.
+// appIconPNG returns the channel's icon as square PNG bytes of the requested
+// side. The source PNG already carries the padding the desktop client's icon
+// pipeline bakes in, so the task-bar mark reads the same size as the Wails
+// build's. The dev source is only 200×200: Windows' icon API refuses images
+// over 256, and upscaling past the source only blurs it, so a larger request
+// is capped at the source's own side.
 func appIconPNG(size int) ([]byte, error) {
-	s, err := parseIconSVG(wailsAPISVG)
+	src := appIconPNGSrc
+	if channel.IsDev() {
+		src = appIconDevPNGSrc
+	}
+	img, err := png.Decode(bytes.NewReader(src))
 	if err != nil {
-		s, err = parseIconSVG(drawnAPISVG)
-		if err != nil {
+		// Fall back to the self-drawn mark rather than shipping no icon.
+		s, serr := parseIconSVG(drawnAPISVG)
+		if serr != nil {
 			return nil, err
 		}
+		return pngEncode(s.Image(size, size, nil))
 	}
+	b := img.Bounds()
+	side := size
+	if side > b.Dx() {
+		side = b.Dx()
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, side, side))
+	draw.CatmullRom.Scale(dst, dst.Bounds(), img, b, draw.Src, nil)
+	return pngEncode(dst)
+}
+
+func pngEncode(img image.Image) ([]byte, error) {
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, s.Image(size, size, nil)); err != nil {
+	if err := png.Encode(&buf, img); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
@@ -146,7 +176,7 @@ func (a *app) shutdown() {
 	a.closeSyncIndexes()
 }
 
-// installWindowIcon applies the same rasterized SVG to the window/taskbar.
+// installWindowIcon applies the channel's PNG to the window/taskbar.
 func installWindowIcon(w *mygo.Window) {
 	icon, err := appIconPNG(256)
 	if err != nil {
