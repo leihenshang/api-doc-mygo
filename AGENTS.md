@@ -134,8 +134,13 @@ go build ./... && go vet ./... && go test ./...
 bash scripts/check.sh            # 统一门禁：static 组 + go 组（build/vet/test/race/mygo vet 并行）
 FORCE=1 bash scripts/check.sh    # 忽略内容戳强制全跑（全冷 ≈48s，Windows ≈85s）
 SKIP_RACE=1 bash scripts/check.sh  # 本地快跑：跳过 race（改代码 ≈46s → 25s），且不写戳
+CROSS=1 bash scripts/check.sh --cross  # 额外跑三平台编译+vet（≈2min，CI 常开）
 bash scripts/race.sh             # 只跑 race：internal/app 分 6 片并行，冷 ≈31s / 热 ≈12s
 RACE_SHARDS=1 bash scripts/race.sh # 不分片，回到单次 go test -race -short ./...
+bash scripts/test-all.sh         # 全量测试：internal/app 按测试名分片并行，其余包同时跑
+bash scripts/shard-test.sh -- ./internal/app   # 只跑一个包，分片（SHARD_COUNT / SHARD_MAX 可调）
+bash scripts/crossbuild.sh       # 三平台（linux/amd64、darwin/arm64+amd64、windows/amd64）编译+vet
+bash scripts/crossbuild.sh linux # 只验一个平台
 bash scripts/static.sh           # 只跑 gofmt/遗留标记/结构/文档一致性
 go test -run TestGoldenScreens ./internal/app  # 只跑截图门禁（可走测试缓存）
 UPDATE_GOLDEN=1 go test -run TestGoldenScreens ./internal/app  # 重建截图基线（需人工复核）
@@ -164,9 +169,10 @@ bash scripts/build-windows.sh --arch arm64
 | 改了什么 | 跑什么 | 实测 |
 |---|---|---|
 | 文档 / README / 规范 | 只跑 static 组 | ~4s |
-| Go 代码 / 修 bug / 重构 | static + go 组（test 与 race 并行） | ~46s（Windows ~72s） |
-| `testdata/golden/*.png` | go 组会重跑并比对基线 | ~46s |
+| Go 代码 / 修 bug / 重构 | static + go 组（test 分片，与 race 并行） | ~50s（Windows） |
+| `testdata/golden/*.png` | go 组会重跑并比对基线 | ~50s |
 | 什么都没改 | 两组都跳过 | ~0.3s |
+| 加 `--cross` 或 `CROSS=1` | 上述 + 三平台编译与 vet | +~280s |
 
 - 戳在 `.mygo/gate/`（gitignore），只在整组通过后写入；失败会清戳。
 - 发布前、CI、刚 clone：`FORCE=1 bash scripts/check.sh`（全冷 ≈48s，Windows ≈85s）。
@@ -174,7 +180,27 @@ bash scripts/build-windows.sh --arch arm64
 - **没有 C 编译器**（gcc/cc/clang，Windows 默认就没有）时 `race.sh` 打印
   `race: no C compiler` 并以 78 退出：门禁仍算通过，但**不写 go 戳**，因为竞态检测
   这一项没有真的跑过。装一个编译器，或交给 CI。
+- **三平台差异靠 `--cross` 兜底**：本机编译只证明当前平台能过，`//go:build` 写反、
+  平台专属 syscall 都会漏到 CI 或用户那里。CI 里常开（`CROSS=1`），本地按需。
 - **不要**只跑自己改的包就宣布完成；也不要为了快而跳过 static。
+
+### 为什么 internal/app 要分片
+
+`go test` 在包内串行执行测试，而 `internal/app` 有 521 个顶层测试、25k 行，
+每个都会建一整个 app（`internal/app` 单包 ≈65s，其余包合计 ≈15s）。一个目录
+只能产出一个测试二进制，所以只能按**测试名**切块并行：
+
+- `scripts/test-all.sh`：`internal/app` 走 `shard-test.sh` 分片，其余包同时跑。
+- `scripts/shard-test.sh`：通用分片器，`-run` 列表按包源码哈希缓存
+  （`-list` 每次要重建 64MB 二进制，约 4–8s，不缓存会吃掉收益）。
+- 分片边界取**连续块**而非轮流分配，包内声明的顺序得以保留。
+
+实测（16 核 Windows，改一个文件后测试缓存失效）：串行 84s → 分片 58s。
+冷跑上限仍受**编译**主导（`go clean -cache` 后全量编译 ≈141s），分片只作用于
+执行阶段；想让冷跑更快，优先保住构建缓存，而不是加更多分片。
+
+分片数默认 `min(核数, SHARD_MAX=4)`：Windows 上每个分片都要重新加载 64MB
+二进制（约 3s），分得比核数还碎会得不偿失。`SHARD_COUNT` / `SHARD_MAX` 可覆盖。
 
 ### Windows 与 Linux 的差异（门禁已按平台放宽，不要改回去）
 

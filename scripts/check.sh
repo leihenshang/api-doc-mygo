@@ -12,23 +12,35 @@
 # Each group stores a content hash in .mygo/gate/ after a green run and is
 # skipped when that hash is unchanged: a doc-only change runs static alone
 # (~4s), a rerun over an untouched tree is instant, and a Go change runs the Go
-# group — whose five steps are independent, so they run concurrently.
+# group — whose steps are independent, so they run concurrently. The test step
+# shards internal/app (see scripts/test-all.sh) because one package cannot be
+# split into several binaries.
 #
 # FORCE=1 (or --force) ignores the stamps. SKIP_RACE=1 drops the race pass and
 # keeps the Go group unstamped, so the next run still checks it.
+# --cross (or CROSS=1) adds a compile+vet pass for linux/darwin/windows, the only
+# check that sees a build-tag or platform-syscall mistake before CI does.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 export GOWORK=off
 
 force=${FORCE:-0}
+cross=0
 case "${1:-}" in
 --force | -f) force=1 ;;
+# The cross-platform pass compiles and vets for linux/darwin/windows, which is
+# what catches a build-tag mistake or a platform-only syscall before CI or a
+# user does. It costs a full recompile per platform (~2 min cold), so it is opt
+# in locally and always on in CI (CROSS=1 in the workflow).
+--cross) cross=1 ;;
+--all) force=1 cross=1 ;;
 --help | -h)
-  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
   ;;
 esac
+[ "${CROSS:-0}" = "1" ] && cross=1
 
 step() {
   local name=$1
@@ -132,7 +144,13 @@ launch vet go vet ./...
 # -count=1 here, and E2E runs in the same pass. To re-render baselines:
 # UPDATE_GOLDEN=1 go test -run TestGoldenScreens ./internal/app, then review the
 # PNGs before committing.
-launch test go test ./...
+#
+# It goes through test-all.sh rather than `go test ./...`: internal/app is 520+
+# tests that each build an application, and one package cannot be split into
+# several binaries, so the only way to use the cores is to hand each shard a
+# -run list. Measured on a 16-core Windows box after one file changed: 84s
+# serial, 58s sharded. The other packages run alongside it.
+launch test bash scripts/test-all.sh
 
 if [ "${SKIP_RACE:-0}" = "1" ]; then
   echo "==> race (skipped: SKIP_RACE=1)"
@@ -140,6 +158,12 @@ else
   launch race bash scripts/race.sh
 fi
 launch "mygo vet" go tool mygo vet .
+
+# Optional sixth step: compile + vet for every supported platform. Runs last so
+# the labels stay aligned with the five unconditional steps above.
+if [ "$cross" -eq 1 ]; then
+  launch "cross-build" bash scripts/crossbuild.sh
+fi
 
 failed=0
 # race_skipped distinguishes "the race pass did not run" (no C compiler) from
