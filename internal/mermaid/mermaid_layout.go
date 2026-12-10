@@ -446,32 +446,62 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 			}
 		}
 		dropped := alignVerticalByPriority(f, layers, rank, sizes, rects, layerY, flowGapX)
-		// 错层显示：一个被挤得离父很远（解冲突右推超过阈值）的组，下沉
-		// 到层间隙里挂在自己父节点正下方——同层横向挤不下时，宁可占一
-		// 条半层带，也不把分组推到画布边缘看不清。层的间隙预算里有标签
-		// 与车道的空间，下沉带（半层高）从下一层的间隙里扣。
+		// 错层带：一个被挤得离父很远的组不再横向让位，而是在层 r 与 r+1
+		// 之间插入一条独立行，贴在父节点正下方。带高 = 组高 + 上下间隙；
+		// r+1 及之后的层整体下移，所有成员与上下两行都有完整间隙——
+		// 「叠在一起」的观感正来自半层偏移与邻行挤在同一纵向窗口。
 		if len(dropped) > 0 {
-			dropShift := map[string]float32{}
+			// 每层的下沉带高度（同层多组取最大）。
+			dropH := map[int]float32{}
+			dropIDs := map[string]int{}
 			for _, d := range dropped {
-				dropShift[d.id] = d.dy
+				if d.height+flowGapY > dropH[d.layer] {
+					dropH[d.layer] = d.height + flowGapY
+				}
+				dropIDs[d.id] = d.layer
 			}
-			for id, r := range rects {
-				if dy, ok := dropShift[id]; ok {
-					r.Y += dy
-					rects[id] = r
+			// 重排层 y：层 0 在 flowPad，每层加上层高 + 间隙 + （若该层
+			// 有下沉组）带高。
+			layerY := make([]float32, len(layers))
+			layerH := make([]float32, len(layers))
+			for r, layer := range layers {
+				for _, n := range layer {
+					if h := sizes[n.ID].Y; h > layerH[r] {
+						layerH[r] = h
+					}
 				}
 			}
-			// 下沉的组需要在下一层之前占额外纵向空间：为所有下沉组
-			// 所在的层加高（统一在 totalH 上补，简单但充足）。
-			maxBottom := float32(0)
+			y := flowPad
+			for r := range layers {
+				layerY[r] = y
+				if r+1 < len(layers) {
+					y += layerH[r] + gapAfter[r]
+				}
+				if h, ok := dropH[r]; ok {
+					y += h
+				}
+			}
+			// 常规成员按新层 y 落位；下沉组成员坐在层 r 的带中间。
+			for r, layer := range layers {
+				for _, n := range layer {
+					rect := rects[n.ID]
+					rect.Y = layerY[r] + (layerH[r]-rect.H)/2
+					if dr, ok := dropIDs[n.ID]; ok && dr == r {
+						// 带（dropH[r] = 组高 + flowGapY）位于层 r 底与
+						// r+1 层顶之间，成员在带内按剩余高度居中。
+						rect.Y = layerY[r] + layerH[r] + (dropH[r]-rect.H)/2
+					}
+					rects[n.ID] = rect
+				}
+			}
+			// totalH 重算：以最大底边为准。
+			maxBottom := flowPad
 			for _, r := range rects {
-				if r.Y+r.H > maxBottom {
-					maxBottom = r.Y + r.H
+				if r.Y+r.H+flowPad > maxBottom {
+					maxBottom = r.Y + r.H + flowPad
 				}
 			}
-			if want := maxBottom + flowPad; want > totalH {
-				totalH = want
-			}
+			totalH = maxBottom
 		}
 	}
 
