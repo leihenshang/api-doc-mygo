@@ -777,9 +777,9 @@ func TestLayoutGapBudget(t *testing.T) {
 	}
 }
 
-// A fan-out's siblings leave the source on spread ports and render with
-// rounded bends: no two sibling verticals share one line, and the smooth flag
-// marks exactly the bent forward fan edges.
+// A fan-out's siblings share one trunk out of the source and split on
+// lane-spaced lines inside the gap (a branch reads as one line that forks),
+// and the smooth flag marks exactly the bent forward fan edges.
 func TestLayoutFanOutSpreadPorts(t *testing.T) {
 	src := `flowchart TD
   A["规则"] -->|匹配| B["执行"]
@@ -799,7 +799,7 @@ func TestLayoutFanOutSpreadPorts(t *testing.T) {
 		l = layoutFlowchart(c, d.Flow)
 		ui.Box(c).Size(1, 1)
 	}, 1200, 800).Frame()
-	// Collect the fan edges from B and check their leaving x (first point).
+	// B's fan edges all leave through B's bottom centre: one shared trunk.
 	var xs []float32
 	for _, ep := range l.Edges {
 		if ep.Edge.From == "B" && ep.Pts[0].Y >= l.Nodes["B"].Y+l.Nodes["B"].H-1 {
@@ -809,10 +809,24 @@ func TestLayoutFanOutSpreadPorts(t *testing.T) {
 	if len(xs) < 2 {
 		t.Fatalf("expected B's fan edges, got %d", len(xs))
 	}
-	for i := 0; i < len(xs); i++ {
-		for j := i + 1; j < len(xs); j++ {
-			if absF(xs[i]-xs[j]) < 6 {
-				t.Errorf("fan siblings share one leaving port: %v vs %v", xs[i], xs[j])
+	bc := l.Nodes["B"].X + l.Nodes["B"].W/2
+	for i := range xs {
+		if absF(xs[i]-bc) > 1 {
+			t.Errorf("fan sibling leaves at x=%v, want the shared trunk at %v", xs[i], bc)
+		}
+	}
+	// After the trunk, siblings split onto different horizontal lines: no
+	// two sibling elbows share the same mid-gap y.
+	var mids []float32
+	for _, ep := range l.Edges {
+		if ep.Edge.From == "B" && len(ep.Pts) >= 3 {
+			mids = append(mids, ep.Pts[1].Y)
+		}
+	}
+	for i := 0; i < len(mids); i++ {
+		for j := i + 1; j < len(mids); j++ {
+			if absF(mids[i]-mids[j]) < 6 {
+				t.Errorf("fan siblings share one fork line: %v vs %v", mids[i], mids[j])
 			}
 		}
 	}
