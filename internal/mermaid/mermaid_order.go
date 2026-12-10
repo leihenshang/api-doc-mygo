@@ -270,8 +270,18 @@ func (g *orderGraph) applyOrder(layers [][]*flowNode) {
 // 逐个认领位置——目标是前驱中心的均值（多前驱时）。已放置的低优先级成员
 // 会被推向旁边（保持层内顺序），不会被跨越。无前驱的成员最后填空。
 // 结果写进 rects（Y 用 layerY[r] 按层高居中）。
+//
+// 返回 dropped：被挤得离父太远的组，改为贴父下沉半层（错层显示），调用
+// 方把它们的 Y 加上 dy。
+type droppedGroup struct {
+	id string // 组内成员（逐个返回）
+	dy float32
+}
+
 func alignVerticalByPriority(f *flowchart, layers [][]*flowNode, rank map[string]int,
-	sizes map[string]ui.Point, rects map[string]ui.Rect, layerY []float32, gap float32) {
+	sizes map[string]ui.Point, rects map[string]ui.Rect, layerY []float32, gap float32) []droppedGroup {
+	var dropped []droppedGroup
+	dropDy := map[string]float32{}
 	for r, layer := range layers {
 		if len(layer) == 0 {
 			continue
@@ -342,6 +352,11 @@ func alignVerticalByPriority(f *flowchart, layers [][]*flowNode, rank map[string
 		}
 		var blocks []block
 		byGoal := map[float32]int{}
+		// 组内间距（与下方展开时一致：舒适下限 + 5/6 gap）。
+		inGap := gap * 5 / 6
+		if inGap < 44 {
+			inGap = 44
+		}
 		for i := range claims {
 			if !claims[i].has {
 				continue
@@ -354,15 +369,12 @@ func alignVerticalByPriority(f *flowchart, layers [][]*flowNode, rank map[string
 			}
 			b := &blocks[gi]
 			if len(b.ids) > 0 {
-				b.w += gap * 2 / 3
+				b.w += inGap
 			}
 			b.w += sizes[claims[i].n.ID].X
 			b.ids = append(b.ids, claims[i].n.ID)
 		}
-		// 组内间距比常规 gap 紧、组间比常规 gap 松：同父的孩子读作一
-		// 组（贴得近），不同父的组之间留出明显的分界（这正是「分组看
-		// 不清」的观感来源——同层所有节点等距排开，组边界淹没在队列里）。
-		inGap := gap * 2 / 3
+		// 组间比常规 gap 松：不同父的组之间留出明显的分界。
 		outGap := gap * 5 / 3
 		sort.SliceStable(blocks, func(i, j int) bool {
 			return blocks[i].goal-blocks[i].w/2 < blocks[j].goal-blocks[j].w/2
@@ -383,7 +395,9 @@ func alignVerticalByPriority(f *flowchart, layers [][]*flowNode, rank map[string
 			havePrev = true
 		}
 		// 第二遍：向各自 goal 回拉——组仍按序排列、不与前组重叠，但尽量
-		// 挪回自己的父节点下方，避免被上一组一路推到画布边缘。
+		// 挪回自己的父节点下方，避免被上一组一路推到画布边缘。回拉后仍
+		// 离父超过阈值的组，改为「贴父 + 下沉半层」：横向挤不下时宁可
+		// 占一条半层带，也不把分组推到画布边缘看不清。
 		for bi := 1; bi < len(blocks); bi++ {
 			want := blocks[bi].goal - blocks[bi].w/2
 			floor := starts[bi-1] + blocks[bi-1].w + outGap
@@ -394,6 +408,33 @@ func alignVerticalByPriority(f *flowchart, layers [][]*flowNode, rank map[string
 				shift := starts[bi] - want
 				for bj := bi; bj < len(blocks); bj++ {
 					starts[bj] -= shift
+				}
+			}
+		}
+		const dropAway = 120 // 组中心偏离父中心超过此值即下沉
+		droppedBlocks := map[int]bool{}
+		for bi := range blocks {
+			b := &blocks[bi]
+			center := starts[bi] + b.w/2
+			if absF(center-b.goal) > dropAway {
+				// 贴父放置 + 下沉半层：下沉带了独立纵向空间，横向可与
+				// 未下沉的组交叠（不同 y 带）；与同样下沉的前一组仍按序
+				// 右推避免同带重叠。
+				dy := layerH/2 + gap/2
+				newStart := b.goal - b.w/2
+				for bj := 0; bj < bi; bj++ {
+					if droppedBlocks[bj] {
+						over := starts[bj] + blocks[bj].w + outGap
+						if newStart < over {
+							newStart = over
+						}
+					}
+				}
+				starts[bi] = newStart
+				droppedBlocks[bi] = true
+				for _, id := range b.ids {
+					dropped = append(dropped, droppedGroup{id: id, dy: dy})
+					dropDy[id] = dy
 				}
 			}
 		}
@@ -430,11 +471,12 @@ func alignVerticalByPriority(f *flowchart, layers [][]*flowNode, rank map[string
 		}
 	}
 	if minX == float32(1<<30) {
-		return
+		return dropped
 	}
 	dx := -minX + flowPad
 	for id, r := range rects {
 		r.X += dx
 		rects[id] = r
 	}
+	return dropped
 }
