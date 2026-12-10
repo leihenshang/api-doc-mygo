@@ -92,11 +92,30 @@ fi
 names=()
 pids=()
 logs=()
+# Logs live under the workspace, not $TMPDIR. Two reasons, both about a gate
+# silently dying instead of failing:
+#
+#   - A sandbox or delete policy (this repo's safe-delete hook, a container
+#     mount) can refuse to touch a path outside the tree. `rm` then returns
+#     non-zero, and under `set -e` that aborts the whole script — mid-run, with
+#     a green-looking exit code and the remaining steps never launched.
+#   - On Windows $TMPDIR is often on another drive than the workspace, which
+#     costs a copy on every write.
+#
+# The directory is inside .mygo/ (gitignored), and removal is best-effort: a
+# failure to clean up must never change the gate's verdict.
+log_dir=.mygo/tmp
+mkdir -p "$log_dir"
+cleanup_logs() {
+  rm -f "$log_dir"/*.log 2>/dev/null || true
+}
+cleanup_logs
+
 launch() {
   local name=$1
   shift
   local log
-  log=$(mktemp)
+  log="$log_dir/$RANDOM$RANDOM.log"
   ( "$@" >"$log" 2>&1 ) &
   names+=("$name")
   pids+=("$!")
@@ -123,8 +142,21 @@ fi
 launch "mygo vet" go tool mygo vet .
 
 failed=0
+# race_skipped distinguishes "the race pass did not run" (no C compiler) from
+# "it ran and passed". Both are a green gate, but only the latter may be stamped:
+# the stamp claims the whole group was checked.
+race_skipped=0
 for i in "${!pids[@]}"; do
-  if ! wait "${pids[$i]}"; then
+  # `wait` returns the child's status, and a non-zero one would abort the script
+  # under `set -e` before anything could read it. `||` keeps the assignment the
+  # last command of the list, so the status is captured and never triggers exit.
+  status=0
+  wait "${pids[$i]}" || status=$?
+  if [ "$status" -eq 78 ]; then
+    race_skipped=1
+    echo "==> ${names[$i]} skipped"
+    tail -5 "${logs[$i]}"
+  elif [ "$status" -ne 0 ]; then
     failed=1
     echo "==> ${names[$i]} failed"
     tail -40 "${logs[$i]}"
@@ -135,20 +167,20 @@ for i in "${!pids[@]}"; do
     [ -n "$last" ] || last=ok
     printf '    %s: %s\n' "${names[$i]}" "$last"
   fi
-  rm -f "${logs[$i]}"
+  rm -f "${logs[$i]}" 2>/dev/null || true
 done
 printf '    %ss\n' "$((SECONDS - start))"
 
 if [ "$failed" -ne 0 ]; then
   # A failed run must not leave a stamp behind: the stamp means "this exact tree
   # was green", and a red run is the one time that claim could be wrong.
-  rm -f "$stamp_dir/go"
+  rm -f "$stamp_dir/go" 2>/dev/null || true
   exit 1
 fi
 
 # Only a fully green run earns the stamp; a skipped race means the group was not
 # fully checked, so the next run still has work to do.
-if [ "${SKIP_RACE:-0}" != "1" ]; then
+if [ "${SKIP_RACE:-0}" != "1" ] && [ "$race_skipped" -eq 0 ]; then
   printf '%s\n' "$go_hash" >"$stamp_dir/go"
 fi
 

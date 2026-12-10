@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"api-doc-mygo/internal/channel"
+
 	_ "modernc.org/sqlite"
 )
 
@@ -37,7 +39,7 @@ type Index struct {
 // lives in the app config directory, not in the collection: a collection is a
 // document users commit and sync, and a binary cache there is noise.
 func Open(root string) (*Index, error) {
-	dir, err := os.UserConfigDir()
+	dir, err := channel.ConfigDir()
 	if err != nil {
 		return nil, err
 	}

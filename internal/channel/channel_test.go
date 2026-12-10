@@ -1,6 +1,10 @@
 package channel
 
-import "testing"
+import (
+	"os"
+	"runtime"
+	"testing"
+)
 
 func TestDetectReleaseAndDev(t *testing.T) {
 	defer Detect("api-doc-mygo")
@@ -49,5 +53,55 @@ func TestChannelEnvOverride(t *testing.T) {
 	Detect("api-doc-mygo-dev")
 	if IsDev() {
 		t.Fatal("env override did not force release")
+	}
+}
+
+// ConfigDir must honour XDG_CONFIG_HOME on every platform. On Windows
+// os.UserConfigDir reads %AppData% and ignores it, which silently broke the
+// isolation every test relies on (t.Setenv("XDG_CONFIG_HOME", t.TempDir())):
+// those tests wrote to the developer's real settings, session and secrets.
+func TestConfigDirHonoursXDGOnEveryPlatform(t *testing.T) {
+	want := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", want)
+	got, err := ConfigDir()
+	if err != nil {
+		t.Fatalf("ConfigDir: %v", err)
+	}
+	if got != want {
+		t.Errorf("ConfigDir() = %q, want the XDG dir %q (GOOS=%s)", got, want, runtime.GOOS)
+	}
+}
+
+// A relative XDG_CONFIG_HOME is not a config root: XDG specifies absolute paths,
+// and resolving a relative one would put files somewhere neither the user nor a
+// test expects. It falls back to the platform default instead.
+func TestConfigDirIgnoresRelativeXDG(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "relative/dir")
+	got, err := ConfigDir()
+	if err != nil {
+		t.Fatalf("ConfigDir: %v", err)
+	}
+	want, err := os.UserConfigDir()
+	if err != nil {
+		t.Skipf("no platform config dir: %v", err)
+	}
+	if got != want {
+		t.Errorf("ConfigDir() = %q, want the platform default %q", got, want)
+	}
+}
+
+// Unset, it is the platform default: %AppData% on Windows, ~/.config elsewhere.
+func TestConfigDirFallsBackToPlatformDefault(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "")
+	got, err := ConfigDir()
+	if err != nil {
+		t.Fatalf("ConfigDir: %v", err)
+	}
+	want, err := os.UserConfigDir()
+	if err != nil {
+		t.Skipf("no platform config dir: %v", err)
+	}
+	if got != want {
+		t.Errorf("ConfigDir() = %q, want %q", got, want)
 	}
 }

@@ -13,6 +13,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"api-doc-mygo/internal/channel"
 )
 
 const Prefix = "seal:v1:"
@@ -20,7 +22,7 @@ const Prefix = "seal:v1:"
 var mu sync.Mutex
 
 func keyPath() (string, error) {
-	dir, err := os.UserConfigDir()
+	dir, err := channel.ConfigDir()
 	if err != nil {
 		return "", err
 	}

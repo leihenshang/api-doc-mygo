@@ -17,6 +17,21 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export GOWORK=off
 
+# -race needs cgo and a C compiler. Without one, `go test -race` fails on the
+# tool chain rather than on the code — a red gate that says nothing about the
+# change. Report it and pass, the way SKIP_RACE=1 does: the Go group keeps its
+# stamp unwritten (check.sh only stamps a fully green run), so CI, which has a
+# compiler, still runs the pass.
+# Exit 78 (EX_CONFIG) means "not run", which check.sh distinguishes from pass so
+# it does not stamp the Go group as fully checked.
+if [ -z "${CGO_ENABLED:-}" ] || [ "${CGO_ENABLED}" = "0" ]; then
+  if ! { command -v gcc || command -v cc || command -v clang; } >/dev/null 2>&1; then
+    echo "race: no C compiler (gcc/cc/clang), skipping the race pass"
+    echo "      install one, or leave this to CI where -race runs"
+    exit 78
+  fi
+fi
+
 big=./internal/app
 shards=${RACE_SHARDS:-6}
 if nproc >/dev/null 2>&1; then
@@ -28,8 +43,13 @@ fi
 
 # Every other package runs while the big one is being split: they are small
 # (~7s together) and independent, so they cost nothing on top.
-others_log=$(mktemp)
-trap 'rm -f "$others_log"' EXIT
+# Logs live in the workspace, not $TMPDIR: a sandbox or delete policy can refuse
+# a path outside the tree, and `rm` returning non-zero under `set -e` would kill
+# the pass instead of reporting it. Cleanup is best-effort.
+log_dir=.mygo/tmp
+mkdir -p "$log_dir"
+others_log="$log_dir/race-others.log"
+trap 'rm -f "$others_log" "$log_dir"/race-shard-*.log 2>/dev/null || true' EXIT
 
 other_list="$(go list ./... | grep -v "^api-doc-mygo/internal/app$")"
 other_pkgs=()
@@ -84,7 +104,7 @@ for ((s = 0; s < shards; s++)); do
     [ -n "$re" ] && re="$re|"
     re="$re^${tests[$i]}$"
   done
-  log=$(mktemp)
+  log="$log_dir/race-shard-$s.log"
   logs+=("$log")
   names+=("$((start + 1))-$end")
   ( go test -race -short -run "^($re)$" "$big" >"$log" 2>&1 ) &
@@ -98,7 +118,7 @@ for i in "${!pids[@]}"; do
     echo "race shard $i (tests ${names[$i]}) failed:"
     tail -40 "${logs[$i]}"
   fi
-  rm -f "${logs[$i]}"
+  rm -f "${logs[$i]}" 2>/dev/null || true
 done
 
 if ! wait "$others_pid"; then

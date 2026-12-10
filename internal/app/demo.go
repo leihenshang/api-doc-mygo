@@ -13,7 +13,7 @@ import (
 // demoCollectionDir is where the built-in demo is materialized: a folder under
 // the user's config directory, per app.
 func demoCollectionDir() (string, error) {
-	cfg, err := os.UserConfigDir()
+	cfg, err := channel.ConfigDir()
 	if err != nil {
 		return "", err
 	}

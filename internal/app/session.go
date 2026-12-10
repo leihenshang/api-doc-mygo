@@ -54,7 +54,7 @@ const sessionVersion = 1
 // sessionFile is the JSON under the user's config directory, e.g.
 // ~/.config/api-doc-mygo/session.json on Linux.
 func sessionFile() (string, error) {
-	dir, err := os.UserConfigDir()
+	dir, err := channel.ConfigDir()
 	if err != nil {
 		return "", err
 	}

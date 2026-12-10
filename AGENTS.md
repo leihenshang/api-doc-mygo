@@ -132,7 +132,7 @@
 
 go build ./... && go vet ./... && go test ./...
 bash scripts/check.sh            # 统一门禁：static 组 + go 组（build/vet/test/race/mygo vet 并行）
-FORCE=1 bash scripts/check.sh    # 忽略内容戳强制全跑（全冷 ≈48s）
+FORCE=1 bash scripts/check.sh    # 忽略内容戳强制全跑（全冷 ≈48s，Windows ≈85s）
 SKIP_RACE=1 bash scripts/check.sh  # 本地快跑：跳过 race（改代码 ≈46s → 25s），且不写戳
 bash scripts/race.sh             # 只跑 race：internal/app 分 6 片并行，冷 ≈31s / 热 ≈12s
 RACE_SHARDS=1 bash scripts/race.sh # 不分片，回到单次 go test -race -short ./...
@@ -164,14 +164,32 @@ bash scripts/build-windows.sh --arch arm64
 | 改了什么 | 跑什么 | 实测 |
 |---|---|---|
 | 文档 / README / 规范 | 只跑 static 组 | ~4s |
-| Go 代码 / 修 bug / 重构 | static + go 组（test 与 race 并行） | ~46s |
+| Go 代码 / 修 bug / 重构 | static + go 组（test 与 race 并行） | ~46s（Windows ~72s） |
 | `testdata/golden/*.png` | go 组会重跑并比对基线 | ~46s |
 | 什么都没改 | 两组都跳过 | ~0.3s |
 
 - 戳在 `.mygo/gate/`（gitignore），只在整组通过后写入；失败会清戳。
-- 发布前、CI、刚 clone：`FORCE=1 bash scripts/check.sh`（全冷 ≈48s）。
+- 发布前、CI、刚 clone：`FORCE=1 bash scripts/check.sh`（全冷 ≈48s，Windows ≈85s）。
 - `SKIP_RACE=1` 只用于立刻会再跑全量的场景；它不写 go 戳，下次仍会补跑。
+- **没有 C 编译器**（gcc/cc/clang，Windows 默认就没有）时 `race.sh` 打印
+  `race: no C compiler` 并以 78 退出：门禁仍算通过，但**不写 go 戳**，因为竞态检测
+  这一项没有真的跑过。装一个编译器，或交给 CI。
 - **不要**只跑自己改的包就宣布完成；也不要为了快而跳过 static。
+
+### Windows 与 Linux 的差异（门禁已按平台放宽，不要改回去）
+
+同一份代码在这两个平台上必然有差异，门禁按平台放宽的地方都带了注释，理由如下：
+
+| 项目 | Linux | Windows | 处理 |
+|---|---|---|---|
+| `0600` / `0700` 权限断言 | 成立 | Windows 用 ACL，`Mode` 只带只读位，恒为 `0666` | 断言加 `runtime.GOOS != "windows"` 守卫，不跳过整条用例 |
+| 截图基线 | 生成于此 | 字体 hinting 不同，品牌区文字差异 6–14% | `goldenToleranceFor(GOOS)`：Linux 2%，Windows 18%（布局回归仍会远超阈值） |
+| 1000 文件加载耗时 | ~6s | 同机两次实测 5.8s / 14.1s（杀软过滤驱动） | `largeLoadBudget()`：Windows 3 倍，只放宽 I/O 预算，不跳过用例 |
+| `-race` | 可用 | 需自装 MinGW | 缺编译器时降级并**不盖章** |
+
+`XDG_CONFIG_HOME` 在 Windows 上原先被忽略（`os.UserConfigDir` 只读 `%AppData%`），
+导致 `t.Setenv("XDG_CONFIG_HOME", …)` 的隔离全部失效——测试会读写真实用户配置。
+现在统一走 `channel.ConfigDir()`，它在所有平台优先认 `XDG_CONFIG_HOME`（须为绝对路径）。
 
 ## 文件地图
 

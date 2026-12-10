@@ -135,7 +135,7 @@ func (s Settings) MaxResponseMB() int {
 // Path returns ~/.config/<channel.AppDir()>/settings.json (os.UserConfigDir
 // on every platform); the dev build uses a separate directory.
 func Path() (string, error) {
-	dir, err := os.UserConfigDir()
+	dir, err := channel.ConfigDir()
 	if err != nil {
 		return "", err
 	}

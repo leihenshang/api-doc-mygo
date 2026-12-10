@@ -1,7 +1,6 @@
 package app
 
 import (
-	"os"
 	"path/filepath"
 
 	"api-doc-mygo/internal/channel"
@@ -48,7 +47,7 @@ type cookieJar = sendpkg.CookieJar
 // the user's config dir. Working it out here keeps the network layer free of the
 // process channel.
 func cookiesPath() string {
-	dir, err := os.UserConfigDir()
+	dir, err := channel.ConfigDir()
 	if err != nil {
 		return ""
 	}

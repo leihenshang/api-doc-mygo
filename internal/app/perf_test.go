@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +22,14 @@ import (
 const (
 	// A 1000-request collection is the largest realistic hand-maintained one.
 	// Loading it means reading 1000 YAML files, so the bar is generous.
-	largeLoadBudget = 8 * time.Second
+	//
+	// The budget scales on Windows: creating and closing 1000 small files there
+	// is several times slower than on Linux, and the antivirus filter driver
+	// adds a burst of variance — the same unchanged run measured 5.8s and 14.1s
+	// back to back. Wall-clock I/O is not the property this guards, so the
+	// Windows budget is looser rather than the test being skipped; an O(n²)
+	// regression still blows past it.
+	largeLoadBudgetBase = 8 * time.Second
 	// One frame of the tree with 1000 rows. Text layout dominates; a frame
 	// budget keeps the app at least around 10 fps while scrolling, and a
 	// per-frame re-parse of every request would blow far past it.
@@ -31,6 +39,19 @@ const (
 	// Searching across 30 tags and 1000 rows, per keystroke.
 	largeSearchBudget = 200 * time.Millisecond
 )
+
+// largeLoadBudget is the wall-clock ceiling for loading 1000 request files. It
+// is looser on Windows: creating and closing 1000 small files costs several
+// times more there than on Linux, and the antivirus filter driver makes the same
+// unchanged run swing from ~6s to ~14s. The number guards against an O(n²)
+// regression, not against I/O speed, so widening it on Windows keeps the gate
+// honest without skipping the check.
+func largeLoadBudget() time.Duration {
+	if runtime.GOOS == "windows" {
+		return 3 * largeLoadBudgetBase
+	}
+	return largeLoadBudgetBase
+}
 
 // buildLargeCollection writes a collection with n requests spread over folders
 // and returns its directory. Each request has params, headers, a body and an
@@ -105,8 +126,8 @@ func TestLargeCollectionStaysResponsive(t *testing.T) {
 		t.Fatalf("loaded %d requests, want %d", got, n)
 	}
 	t.Logf("load %d requests: %v", n, loadTook)
-	if loadTook > largeLoadBudget {
-		t.Errorf("loading %d requests took %v, budget %v", n, loadTook, largeLoadBudget)
+	if loadTook > largeLoadBudget() {
+		t.Errorf("loading %d requests took %v, budget %v", n, loadTook, largeLoadBudget())
 	}
 
 	a := newApp([]*collection{col})

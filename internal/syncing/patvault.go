@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"api-doc-mygo/internal/channel"
 )
 
 // A PAT is a long-lived credential. It is stored only as ciphertext in
@@ -25,7 +27,7 @@ const (
 
 // PATKeyPath resolves the local sealing key for the app's config directory.
 func PATKeyPath() (string, error) {
-	dir, err := os.UserConfigDir()
+	dir, err := channel.ConfigDir()
 	if err != nil {
 		return "", err
 	}
