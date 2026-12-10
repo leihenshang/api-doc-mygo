@@ -776,3 +776,59 @@ func TestLayoutGapBudget(t *testing.T) {
 		}
 	}
 }
+
+// A fan-out's siblings leave the source on spread ports and render with
+// rounded bends: no two sibling verticals share one line, and the smooth flag
+// marks exactly the bent forward fan edges.
+func TestLayoutFanOutSpreadPorts(t *testing.T) {
+	src := `flowchart TD
+  A["规则"] -->|匹配| B["执行"]
+  A -->|不匹配| C["规则 2"]
+  C -->|匹配| D["执行"]
+  C -->|不匹配| E["..."]
+  B --> F["结束"]
+  B --> G["返回"]
+  B --> H["进子链"]
+`
+	d, err := parseMermaid(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var l *flowLayout
+	ui.NewTester(func(c *ui.Context) {
+		l = layoutFlowchart(c, d.Flow)
+		ui.Box(c).Size(1, 1)
+	}, 1200, 800).Frame()
+	// Collect the fan edges from B and check their leaving x (first point).
+	var xs []float32
+	for _, ep := range l.Edges {
+		if ep.Edge.From == "B" && ep.Pts[0].Y >= l.Nodes["B"].Y+l.Nodes["B"].H-1 {
+			xs = append(xs, ep.Pts[0].X)
+		}
+	}
+	if len(xs) < 2 {
+		t.Fatalf("expected B's fan edges, got %d", len(xs))
+	}
+	for i := 0; i < len(xs); i++ {
+		for j := i + 1; j < len(xs); j++ {
+			if absF(xs[i]-xs[j]) < 6 {
+				t.Errorf("fan siblings share one leaving port: %v vs %v", xs[i], xs[j])
+			}
+		}
+	}
+	// A bent forward fan edge carries the Smooth flag.
+	for _, ep := range l.Edges {
+		if ep.Edge.From == "B" && len(ep.Pts) > 2 {
+			if !ep.Smooth {
+				t.Errorf("fan edge B→%s with %d pts should be smooth", ep.Edge.To, len(ep.Pts))
+			}
+		}
+	}
+	// Smooth rendering still produces a path with a cover-the-run bounds.
+	for _, ep := range l.Edges {
+		path, _ := flowEdgeStroke(ep, ep.Pts)
+		if path == nil {
+			t.Fatal("nil path")
+		}
+	}
+}

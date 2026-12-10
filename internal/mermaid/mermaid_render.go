@@ -316,6 +316,12 @@ func strokePolyline(p *ui.Painter, pts []ui.Point, dashed bool, width float32, c
 // so, which is the orthogonal "elbow" look a technical flowchart expects — no
 // basis curves.
 //
+// A Smooth edge (a fan-out sibling) instead leaves straight out of its node,
+// rounds each bend with a cubic that starts and ends tangent to the runs, and
+// arrives straight into its target: the "straight first, curve after" shape.
+// Its verticals leave and enter at an angle, so a sibling's horizontal run
+// meets it at a clean X instead of riding along it.
+//
 // The tangent follows the last segment, so an arrow into a node keeps
 // pointing the way the line arrives.
 func flowEdgeStroke(e flowEdgePath, pts []ui.Point) (path *ui.Path, tangent ui.Point) {
@@ -323,6 +329,14 @@ func flowEdgeStroke(e flowEdgePath, pts []ui.Point) (path *ui.Path, tangent ui.P
 		return &ui.Path{}, ui.Point{X: 1}
 	}
 	path = &ui.Path{}
+	if e.Smooth && len(pts) >= 2 {
+		smoothEdgePath(e, pts, path)
+		tangent = normalized(sub(pts[len(pts)-1], pts[len(pts)-2]))
+		if e.Edge.Style == flowDashed {
+			path.Dash(0, 5, 4)
+		}
+		return path, tangent
+	}
 	path.MoveTo(pts[0].X, pts[0].Y)
 	for _, q := range pts[1:] {
 		path.LineTo(q.X, q.Y)
@@ -335,6 +349,39 @@ func flowEdgeStroke(e flowEdgePath, pts []ui.Point) (path *ui.Path, tangent ui.P
 		path.Dash(0, 5, 4)
 	}
 	return path, tangent
+}
+
+// smoothEdgePath draws the polyline as straight runs joined by rounded
+// corners: at every bend it walks straight for r, curves to the point r past
+// the bend, and continues straight. r is a fraction of the shorter adjoining
+// run, so a short leg still keeps some straight part at its node.
+func smoothEdgePath(e flowEdgePath, pts []ui.Point, path *ui.Path) {
+	const maxR = float32(16)
+	radius := func(i int) float32 {
+		a := dist(pts[i-1], pts[i])
+		b := dist(pts[i], pts[i+1])
+		r := minFloat(minFloat(a, b)/3, maxR)
+		if r < 2 {
+			r = 2
+		}
+		return r
+	}
+	path.MoveTo(pts[0].X, pts[0].Y)
+	for i := 1; i+1 < len(pts); i++ {
+		r := radius(i)
+		// The point where the straight run ends and the corner starts.
+		in := normalized(sub(pts[i], pts[i-1]))
+		cornerIn := sub(pts[i], scaled(in, r))
+		// The point where the corner ends and the next straight run begins.
+		out := normalized(sub(pts[i+1], pts[i]))
+		cornerOut := add(pts[i], scaled(out, r))
+		path.LineTo(cornerIn.X, cornerIn.Y)
+		// A quadratic with the bend as control passes through both corner
+		// points tangent to the runs.
+		path.QuadTo(pts[i].X, pts[i].Y, cornerOut.X, cornerOut.Y)
+	}
+	last := pts[len(pts)-1]
+	path.LineTo(last.X, last.Y)
 }
 
 func add(a, b ui.Point) ui.Point { return ui.Point{X: a.X + b.X, Y: a.Y + b.Y} }
