@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 
+	"api-doc-mygo/internal/redact"
+
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -53,7 +55,7 @@ func (a *app) runnerDialog(c *ui.Context) {
 func (a *app) exportJUnit() {
 	data, err := junitXML(a.runnerRecords)
 	if err != nil {
-		a.setStatus(err.Error(), true)
+		a.setStatus(redact.Error(err), true)
 		return
 	}
 	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{DefaultPath: "runner-junit.xml"})
@@ -67,7 +69,7 @@ func (a *app) exportJUnit() {
 		a.setStatus(err.Error(), true)
 		return
 	}
-	a.setStatus(T("已导出 JUnit ")+path, false)
+	a.setStatus(T("已导出 JUnit ")+redact.Path(path), false)
 }
 
 // runnerTable is one table, not two columns. The panel used to keep the request

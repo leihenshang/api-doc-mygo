@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"api-doc-mygo/internal/mcp"
+	"api-doc-mygo/internal/redact"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -341,7 +342,7 @@ func (a *app) mcpAllowGroup(c *ui.Context) {
 				if ui.Checkbox(c, &on, "").Label(T("MCP 可见集合 ") + col.Name).Changed() {
 					a.mcpSetRootAllowed(col, on)
 				}
-				ui.Textf(c, "%d. %s", i+1, col.Name).FontSize(12).Grow(1).SingleLine().Tooltip(col.Dir)
+				ui.Textf(c, "%d. %s", i+1, col.Name).FontSize(12).Grow(1).SingleLine().Tooltip(redact.Path(col.Dir))
 				// 只读开关只在「可以写」的前提下有意义：全局写入关掉时整列都不可写，
 				// 再给每行一个开关只会让人以为还有别的路。
 				if on && a.mcpWritable {
@@ -468,9 +469,9 @@ func (a *app) mcpAuditActions(c *ui.Context) {
 	if ui.Button(c, T("导出")).Label(T("导出 MCP 审计到文件")).Height(24).Clicked() {
 		path, err := a.exportMCPAudit()
 		if err != nil {
-			a.setStatus(T("导出审计失败：")+err.Error(), true)
+			a.setStatus(T("导出审计失败：")+redact.Error(err), true)
 		} else {
-			a.setStatus(T("已导出审计：")+path, false)
+			a.setStatus(T("已导出审计：")+redact.Path(path), false)
 		}
 	}
 	if ui.Button(c, T("清空")).Label(T("清空 MCP 审计")).Height(24).Clicked() {

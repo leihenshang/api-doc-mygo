@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"api-doc-mygo/internal/channel"
+	"api-doc-mygo/internal/redact"
 	"api-doc-mygo/internal/settings"
 
 	"github.com/egoist/mygo"
@@ -102,7 +103,7 @@ func Main() {
 		}
 		c, err := loadCollection(dir)
 		if err != nil {
-			log.Fatal(err)
+			log.Fatal(redact.Error(err))
 		}
 		collections = append(collections, c)
 	}
@@ -162,7 +163,7 @@ func Main() {
 		a.panelOpen = true
 	}
 	if client, err := newHTTPClient(clientOptions(prefs)); err != nil {
-		log.Println("HTTP 客户端设置：", err)
+		log.Println("HTTP 客户端设置：", redact.Error(err))
 	} else {
 		a.client = client
 		a.cookies, _ = client.Jar.(*cookieJar)
@@ -259,12 +260,12 @@ func Main() {
 		}
 		if prefs.MCPEnabled {
 			if err := a.startMCP(); err != nil {
-				log.Println("MCP 启动：", err)
+				log.Println("MCP 启动：", redact.Error(err))
 			}
 		}
 	})
 	if err := mygo.App.Run(); err != nil {
-		log.Fatal(err)
+		log.Fatal(redact.Error(err))
 	}
 	a.shutdown()
 }

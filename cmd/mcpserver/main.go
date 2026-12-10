@@ -17,6 +17,7 @@ import (
 
 	"api-doc-mygo/internal/explorer"
 	"api-doc-mygo/internal/mcp"
+	"api-doc-mygo/internal/redact"
 )
 
 func main() {
@@ -30,14 +31,14 @@ func main() {
 
 	cols, err := loadRoots(roots)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "mcpserver:", err)
+		fmt.Fprintln(os.Stderr, "mcpserver:", redact.Error(err))
 		os.Exit(1)
 	}
 	srv := mcp.NewServer()
 	srv.Audit = mcp.NewAuditLog("")
 	srv.SetTools(tools(cols))
 	if err := srv.ServeStdio(os.Stdin, os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "mcpserver:", err)
+		fmt.Fprintln(os.Stderr, "mcpserver:", redact.Error(err))
 		os.Exit(1)
 	}
 }
@@ -244,7 +245,7 @@ func tools(roots []root) []mcp.Tool {
 						n++
 					}
 				}
-				out = append(out, map[string]any{"name": r.name, "dir": r.dir, "requests": n})
+				out = append(out, map[string]any{"name": r.name, "dir": redact.Path(r.dir), "requests": n})
 			}
 			return jsonText(out)
 		}),

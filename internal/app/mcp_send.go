@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"api-doc-mygo/internal/redact"
 )
 
 func (a *app) mcpSend(c *collection, r *Request) (map[string]any, *result) {
@@ -28,7 +30,7 @@ func (a *app) mcpSend(c *collection, r *Request) (map[string]any, *result) {
 			"body": res.Body, "messages": res.Messages,
 		}
 		if res.Err != nil {
-			out["error"] = res.Err.Error()
+			out["error"] = redact.Error(res.Err)
 		}
 		return out, res
 	}
@@ -44,7 +46,7 @@ func (a *app) mcpSend(c *collection, r *Request) (map[string]any, *result) {
 		"passed": res.Passed, "failed": res.Failed, "failures": res.Failures,
 	}
 	if res.Err != nil {
-		out["error"] = res.Err.Error()
+		out["error"] = redact.Error(res.Err)
 	}
 	if len(res.Body) > 1<<20 {
 		out["body"] = res.Body[:1<<20]
@@ -86,7 +88,7 @@ func (a *app) mcpStream(c *collection, r *Request) map[string]any {
 		"events": events, "truncated": truncated,
 	}
 	if res.Err != nil && ctx.Err() == nil {
-		out["error"] = res.Err.Error()
+		out["error"] = redact.Error(res.Err)
 	}
 	return out
 }
@@ -116,5 +118,7 @@ func errorText(err error) string {
 	if err == nil {
 		return ""
 	}
-	return err.Error()
+	// History entries can be read over MCP: an os error there names the file
+	// it failed on, so the text is reduced before it is handed out.
+	return redact.Error(err)
 }

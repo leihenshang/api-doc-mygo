@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"api-doc-mygo/internal/redact"
 )
 
 func (a *app) mcpCollection(name string) (*collection, error) {
@@ -36,11 +38,13 @@ func (a *app) mcpCollection(name string) (*collection, error) {
 	if len(matches) > 1 {
 		// 不按「当前集合优先」猜：同一个名字在不同时刻可能落到不同集合上，
 		// 调用方看到的将是随机的行为。要当前集合就别传 collection。
+		// 这里只给出目录的末级名：这条错误会原样回给 MCP 客户端，
+		// 完整路径会暴露用户机器上的目录结构。
 		dirs := make([]string, 0, len(matches))
 		for _, c := range matches {
-			dirs = append(dirs, c.Dir)
+			dirs = append(dirs, redact.Path(c.Dir))
 		}
-		return nil, fmt.Errorf(T("集合名不唯一：%s 对应 %d 个集合，请用目录指定：%s"),
+		return nil, fmt.Errorf(T("集合名不唯一：%s 对应 %d 个集合，请用目录名指定：%s"),
 			name, len(matches), strings.Join(dirs, "、"))
 	}
 	c := matches[0]

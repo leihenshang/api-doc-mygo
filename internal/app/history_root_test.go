@@ -116,7 +116,9 @@ func TestHistoryScopesListCollections(t *testing.T) {
 }
 
 // Root and the request identity survive a JSONL round trip, so a restart keeps
-// isolating history and can still jump back to the saved request.
+// isolating history and can still jump back to the saved request. The root is
+// stored as the directory's name only: history.jsonl is a plain file that
+// backups and MCP can read, and the absolute path is the user's own layout.
 func TestHistoryRootRoundTrip(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a := newApp(nil)
@@ -131,7 +133,10 @@ func TestHistoryRootRoundTrip(t *testing.T) {
 		t.Fatalf("reloaded = %d", len(back))
 	}
 	h := back[0]
-	if h.Root != "/r/a" || h.RootName != "A" || h.ReqID != "folder/req.yml" || h.ReqName != "更新用户" {
+	if h.Root != "a" {
+		t.Errorf("stored root should be the directory name only, got %q", h.Root)
+	}
+	if h.RootName != "A" || h.ReqID != "folder/req.yml" || h.ReqName != "更新用户" {
 		t.Errorf("identity lost: %+v", h)
 	}
 	if len(h.Headers) != 1 || h.Headers[0].Name != "X-Trace" || h.Proto != "HTTP/2.0" || h.TLS != "TLS 1.3" {

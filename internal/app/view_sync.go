@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"api-doc-mygo/internal/redact"
 	"api-doc-mygo/internal/syncing"
 
 	"github.com/egoist/mygo/ui"
@@ -167,9 +168,11 @@ func (a *app) syncPassphraseForm(c *ui.Context) {
 	_, saved, _ := syncing.LoadPassphrase(path)
 	status := T("未设置：secret 变量不会推送")
 	if saved {
-		status = T("已设置（") + path + "，0600）"
+		// The status line only names the file: the full path is the user's own
+		// home layout, and a window is not where it needs showing.
+		status = T("已设置（") + redact.Path(path) + "，0600）"
 	}
-	ui.Text(c, status).FontSize(10.5).TextColor(t.TextMuted).SingleLine().Tooltip(path)
+	ui.Text(c, status).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
 	singleLineInput(c, &a.syncPassphrase).Password().Placeholder(T("同步口令（至少 8 位）")).Width(300).Label(T("同步口令"))
 	ui.Row(c).Gap(8).Children(func() {
 		if controlButton(c, T("保存口令"), T("保存同步口令")).Clicked() {

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"api-doc-mygo/internal/mcp"
+	"api-doc-mygo/internal/redact"
 )
 
 // mcpMultiApp builds an app with two collections, each with its own temp dir
@@ -91,8 +92,12 @@ func TestMCPAmbiguousCollectionName(t *testing.T) {
 	if err == nil {
 		t.Fatal("同名集合应报歧义，而不是取第一个")
 	}
-	if !strings.Contains(err.Error(), "不唯一") || !strings.Contains(err.Error(), a1.Dir) {
-		t.Errorf("错误应说明歧义并给出候选目录，实际：%v", err)
+	if !strings.Contains(err.Error(), "不唯一") || !strings.Contains(err.Error(), redact.Path(a1.Dir)) {
+		t.Errorf("错误应说明歧义并给出候选目录名，实际：%v", err)
+	}
+	// 这条错误会原样回给 MCP 客户端：候选只能给目录名，不能给完整路径。
+	if strings.Contains(err.Error(), a1.Dir) {
+		t.Errorf("歧义错误泄露了绝对路径：%v", err)
 	}
 
 	// 想要「当前集合」就别传 collection：空参数永远落到当前集合，不受重名影响。
@@ -101,8 +106,11 @@ func TestMCPAmbiguousCollectionName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("空 collection 应解析到当前集合：%v", err)
 	}
-	if !strings.Contains(outCur, b.Dir) && !strings.Contains(outCur, "同名") {
+	if !strings.Contains(outCur, redact.Path(b.Dir)) && !strings.Contains(outCur, "同名") {
 		t.Errorf("空 collection 落到了别处：%s", outCur)
+	}
+	if strings.Contains(outCur, b.Dir) {
+		t.Errorf("集合概况泄露了绝对路径：%s", outCur)
 	}
 	// 用目录仍然精确。
 	out, err := mcpInvoke(t, tools, "get_collection", map[string]any{"collection": a1.Dir})

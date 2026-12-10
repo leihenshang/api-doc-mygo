@@ -2,6 +2,7 @@ package app
 
 import (
 	"api-doc-mygo/internal/channel"
+	"api-doc-mygo/internal/redact"
 	"bufio"
 	"encoding/json"
 	"errors"
@@ -129,7 +130,10 @@ func saveHistoryFile(rows []*result) error {
 			Status: r.Status, StatusText: r.StatusText, DurationMs: r.Duration.Milliseconds(),
 			Size: r.Size, URL: r.URL, Method: r.Method, At: r.At, Passed: r.Passed,
 			Failed: r.Failed, ContentType: r.ContentType, Body: r.Body,
-			Root: r.Root, RootName: r.RootName, ReqID: r.ReqID, ReqName: r.ReqName,
+			// Root names the collection's directory. The history file is a plain
+			// JSONL on disk that sync, MCP and backups can read, so only the
+			// last element is stored: enough to scope the pane, never the layout.
+			Root: redact.Path(r.Root), RootName: r.RootName, ReqID: r.ReqID, ReqName: r.ReqName,
 			Headers: r.Headers, Proto: r.Proto, TLS: r.TLS,
 			Truncated: r.Truncated, Binary: r.Binary, Assertions: r.Assertions,
 			Actor: r.Actor, Channel: r.Channel, Action: r.Action, Digest: r.Digest,
@@ -207,7 +211,13 @@ func (a *app) historyInScope(h *result, scope string) bool {
 	if h.Root == "" {
 		return true
 	}
-	return h.Root == scope
+	if h.Root == scope {
+		return true
+	}
+	// The stored root is only the directory's name (see saveHistoryFile): a
+	// row reloaded from disk is scoped by comparing that name to the live
+	// collection's, so a name that matches still belongs to this scope.
+	return h.Root == redact.Path(scope)
 }
 
 // historyMatches filters by the collection scope first, then by the text box.

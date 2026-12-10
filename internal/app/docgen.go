@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 
+	"api-doc-mygo/internal/redact"
+
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -285,8 +287,8 @@ func (a *app) saveDocGen() {
 		return
 	}
 	if err := os.WriteFile(path, []byte(a.docGenText), 0o644); err != nil {
-		a.setStatus(T("保存失败：")+err.Error(), true)
+		a.setStatus(T("保存失败：")+redact.Error(err), true)
 		return
 	}
-	a.setStatus(T("已生成接口文档 ")+path, false)
+	a.setStatus(T("已生成接口文档 ")+redact.Path(path), false)
 }
