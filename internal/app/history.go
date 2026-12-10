@@ -65,7 +65,7 @@ type historyEntry struct {
 }
 
 func historyFile() (string, error) {
-	dir, err := os.UserConfigDir()
+	dir, err := channel.ConfigDir()
 	if err != nil {
 		return "", err
 	}

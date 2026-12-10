@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"api-doc-mygo/internal/channel"
+
 	"golang.org/x/crypto/pbkdf2"
 )
 
@@ -121,7 +123,7 @@ func IsEncrypted(value string) bool {
 
 // PassphrasePath resolves the passphrase file for the app's config directory.
 func PassphrasePath() (string, error) {
-	dir, err := os.UserConfigDir()
+	dir, err := channel.ConfigDir()
 	if err != nil {
 		return "", err
 	}

@@ -3,6 +3,7 @@ package secretbox
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -29,7 +30,10 @@ func TestSealRoundTripAndKeyMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o600 {
+	// Windows reports 0666 for a file created 0600: its access control is an
+	// ACL, and Go's Mode only synthesises the read-only bit. The mode is a Unix
+	// guarantee, so check it only where the platform has one.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("key mode = %o", info.Mode().Perm())
 	}
 }

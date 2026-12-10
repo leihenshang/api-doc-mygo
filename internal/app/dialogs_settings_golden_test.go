@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -85,7 +86,7 @@ func TestSettingsSectionGolden(t *testing.T) {
 					if err != nil {
 						t.Fatalf("baseline missing (%v); run SETTINGS_GOLDEN_UPDATE=1 go test ./internal/app -run TestSettingsSectionGolden first", err)
 					}
-					if err := comparePNG(want, img, goldenTolerance); err != nil {
+					if err := comparePNG(want, img, goldenToleranceFor(runtime.GOOS)); err != nil {
 						t.Errorf("%s: %v", name, err)
 					}
 				})

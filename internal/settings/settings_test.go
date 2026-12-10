@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 )
 
@@ -89,7 +90,10 @@ func TestSaveLoadRoundTripAllFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o600 {
+	// Windows has ACLs, not POSIX modes: a file written 0600 reads back as 0666
+	// because Go's Mode only carries the read-only bit there. Enforcement is a
+	// Unix guarantee, so it is asserted only where the platform has modes.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("mode = %o, want 600", info.Mode().Perm())
 	}
 	entries, err := os.ReadDir(filepath.Dir(path))

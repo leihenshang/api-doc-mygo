@@ -132,7 +132,7 @@ func TestSyncPullAndPush(t *testing.T) {
 	defer ts.Close()
 
 	c := syncTestCollection(t)
-	a := newApp([]*collection{c})
+	a := newAppForTest(t, c)
 	bindTestRoot(t, a, c, ts.URL)
 
 	srv.items = []syncing.Item{
@@ -251,7 +251,7 @@ func TestSyncMirrorNeverPushes(t *testing.T) {
 	ts := httptest.NewServer(srv.handler())
 	defer ts.Close()
 	c := syncTestCollection(t)
-	a := newApp([]*collection{c})
+	a := newAppForTest(t, c)
 	sealed, _ := syncing.SealPAT("tok", "")
 	if err := a.setSyncBinding(c, syncBinding{Linked: true, ServerURL: ts.URL, ProjectID: 7, Mode: syncModeMirror, TokenEnc: sealed}); err != nil {
 		t.Fatal(err)
@@ -279,7 +279,7 @@ func TestSyncBindSealsTokenAndPulls(t *testing.T) {
 	defer ts.Close()
 
 	c := syncTestCollection(t)
-	a := newApp([]*collection{c})
+	a := newAppForTest(t, c)
 	a.syncServerDraft = ts.URL
 	a.syncTokenDraft = "super-secret-pat"
 	a.syncProjectDraft = "7"
@@ -374,7 +374,7 @@ func TestSyncSecretVariable(t *testing.T) {
 	ts := httptest.NewServer(srv.handler())
 	defer ts.Close()
 	c := syncTestCollection(t)
-	a := newApp([]*collection{c})
+	a := newAppForTest(t, c)
 	bindTestRoot(t, a, c, ts.URL)
 	a.syncPassphrase = "correct horse battery"
 
@@ -417,7 +417,7 @@ func TestSyncSecretVariable(t *testing.T) {
 func TestSyncIndexRebuild(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	c := syncTestCollection(t)
-	a := newApp([]*collection{c})
+	a := newAppForTest(t, c)
 	for i := 0; i < 20; i++ {
 		r, err := createRequest(c, "", fmt.Sprintf("请求 %d", i))
 		if err != nil {
@@ -453,7 +453,7 @@ func TestSyncIndexRebuild(t *testing.T) {
 func TestSyncPanelUI(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	c := syncTestCollection(t)
-	a := newApp([]*collection{c})
+	a := newAppForTest(t, c)
 	tt := ui.NewTester(a.view, 1120, 760)
 	if err := tt.Click("绑定同步"); err != nil {
 		t.Fatalf("open sync panel: %v", err)
@@ -484,7 +484,7 @@ func TestAutoSyncRespectsMode(t *testing.T) {
 	defer ts.Close()
 
 	c := syncTestCollection(t)
-	a := newApp([]*collection{c})
+	a := newAppForTest(t, c)
 	bindTestRoot(t, a, c, ts.URL)
 	now := time.Now()
 
@@ -521,7 +521,7 @@ func TestSyncPullsDefaultsDictionaryAndGlobals(t *testing.T) {
 	defer ts.Close()
 
 	c := syncTestCollection(t)
-	a := newApp([]*collection{c})
+	a := newAppForTest(t, c)
 	bindTestRoot(t, a, c, ts.URL)
 
 	srv.items = []syncing.Item{
@@ -607,7 +607,7 @@ func TestSyncPushesDocSeqAndDictionary(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	a := newApp([]*collection{c})
+	a := newAppForTest(t, c)
 	bindTestRoot(t, a, c, ts.URL)
 	rep := a.runSync(c, false, true)
 	if rep.hasErrors() {
@@ -645,7 +645,7 @@ func TestSyncLifecycleIsPullOnly(t *testing.T) {
 	defer ts.Close()
 
 	c := syncTestCollection(t)
-	a := newApp([]*collection{c})
+	a := newAppForTest(t, c)
 	bindTestRoot(t, a, c, ts.URL)
 	srv.items = []syncing.Item{
 		{Type: "api", UID: "api-life", Op: "upsert", ItemRev: 1, Payload: payloadJSON(t, syncing.Payload{
@@ -698,7 +698,7 @@ func TestSyncDeletesRemovedFieldMapping(t *testing.T) {
 	if err := saveFieldMappings(c.Dir, []fieldMapping{{UID: "fm-x", Field: "a.b", Type: "string"}}); err != nil {
 		t.Fatal(err)
 	}
-	a := newApp([]*collection{c})
+	a := newAppForTest(t, c)
 	bindTestRoot(t, a, c, ts.URL)
 	if rep := a.runSync(c, false, true); rep.hasErrors() {
 		t.Fatalf("first push: %v", rep.Errors)
@@ -722,4 +722,16 @@ func TestSyncDeletesRemovedFieldMapping(t *testing.T) {
 	if !deleted {
 		t.Errorf("no delete op: %+v", srv.pushes[before:])
 	}
+}
+
+// newAppForTest builds an app and closes its sqlite indexes when the test ends.
+// The index keeps the .db file open; Windows refuses to delete a directory with
+// an open handle, so without this t.TempDir cleanup fails there. Linux unlinks
+// the file regardless, which is why the leak went unnoticed until XDG_CONFIG_HOME
+// started being honoured on Windows.
+func newAppForTest(t *testing.T, cols ...*collection) *app {
+	t.Helper()
+	a := newApp(cols)
+	t.Cleanup(func() { a.closeSyncIndexes() })
+	return a
 }

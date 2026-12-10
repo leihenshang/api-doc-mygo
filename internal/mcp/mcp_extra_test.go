@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -140,8 +141,9 @@ func TestAuditLogWritesJSONL(t *testing.T) {
 	if e.Tool != "two" || e.Error != "bad" {
 		t.Errorf("第二行内容不对：%+v", e)
 	}
-	// 目录应当收紧到 0700（里面可能有请求参数）。
-	if fi, err := os.Stat(filepath.Dir(path)); err == nil {
+	// 目录应当收紧到 0700（里面可能有请求参数）。Windows 没有 POSIX 模式位，
+	// 权限靠 ACL，Go 的 Mode 只带只读位，这条限制在那边无法断言。
+	if fi, err := os.Stat(filepath.Dir(path)); err == nil && runtime.GOOS != "windows" {
 		if fi.Mode().Perm()&0o077 != 0 {
 			t.Errorf("审计目录权限 %v，应为 0700", fi.Mode().Perm())
 		}

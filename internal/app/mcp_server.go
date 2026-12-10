@@ -16,7 +16,7 @@ import (
 )
 
 func (a *app) mcpConfigPath() string {
-	dir, err := os.UserConfigDir()
+	dir, err := channel.ConfigDir()
 	if err != nil {
 		return ""
 	}
@@ -24,7 +24,7 @@ func (a *app) mcpConfigPath() string {
 }
 
 func (a *app) mcpAuditPath() string {
-	dir, err := os.UserConfigDir()
+	dir, err := channel.ConfigDir()
 	if err != nil {
 		return ""
 	}
