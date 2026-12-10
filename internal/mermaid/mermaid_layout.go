@@ -11,7 +11,6 @@ const (
 	flowPad     float32 = 18
 	flowGapX    float32 = 54
 	flowGapY    float32 = 46
-	flowFont    float32 = 12.5
 	flowLineGap float32 = 4
 	// flowLabelGapY is the extra room between two layers when any edge
 	// carries a label: the chip rides the line in that gap, so without it
@@ -46,7 +45,7 @@ func flowNodeSize(c *ui.Context, n *flowNode) (w, h float32) {
 	if n.FixedW > 0 && n.FixedH > 0 {
 		return n.FixedW, n.FixedH
 	}
-	tw, th := measureLines(c, n.Label, flowFont)
+	tw, th := measureLines(c, n.Label, flowFontSkin)
 	w, h = tw+24, th+16
 	if w < 52 {
 		w = 52
@@ -584,7 +583,7 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 		pts := flowEdgePoints(f.Direction, rank[e.From], rank[e.To], from, to, e.From == e.To, channel, lane)
 		ep := flowEdgePath{Edge: e, Pts: pts}
 		if e.Label != "" {
-			ep.LabelW, ep.LabelH = measureLines(c, e.Label, 11.5)
+			ep.LabelW, ep.LabelH = measureLines(c, e.Label, flowEdgeFontSkin)
 			at, ok := longestSegmentMidpoint(pts)
 			if ok {
 				ep.Label = placeEdgeLabel(at, ep.LabelW, ep.LabelH, rects)
@@ -667,7 +666,7 @@ func flowGroupFrames(c *ui.Context, f *flowchart, rects map[string]ui.Rect) []fl
 		box.W += framePad * 2
 		box.H += framePad*2 + frameTitleH
 		if g := byID[id]; g != nil && g.Label != "" {
-			if tw, _ := measureLines(c, g.Label, 11); box.W < tw+framePad*2+8 {
+			if tw, _ := measureLines(c, g.Label, flowTitleFontSkin); box.W < tw+framePad*2+8 {
 				// Grow around the members instead of to one side, so a wide
 				// title does not push the frame into its neighbour.
 				need := tw + framePad*2 + 8
