@@ -857,20 +857,11 @@ func flowEdgePoints(dir string, fromRank, toRank int, from, to ui.Rect, self boo
 		// Different columns: leave the bottom, run across the gap between
 		// the two layers, and enter the target's top — the orthogonal elbow
 		// a layered flowchart expects, not a diagonal. A fork's siblings
-		// leave the source on spread ports (lane-spaced x on the bottom
-		// face) instead of all through the centre, so their verticals
-		// never share one line; the lane also shifts the horizontal run
-		// inside the gap.
+		// all leave through the source's centre and share a short trunk
+		// first, then split inside the gap on lane-spaced lines (a branch
+		// reads as one line coming off the node that forks, not as several
+		// separate stitches), so their verticals never stack either.
 		fx1, fx2 := from.X+from.W/2, to.X+to.W/2
-		if lane != 0 {
-			fx1 = from.X + from.W/2 + float32(lane)*12
-			if fx1 < from.X+4 {
-				fx1 = from.X + 4
-			}
-			if fx1 > from.X+from.W-4 {
-				fx1 = from.X + from.W - 4
-			}
-		}
 		if dir == "BT" {
 			if absF(fx1-fx2) < 1 {
 				return []ui.Point{{X: fx1, Y: from.Y}, {X: fx2, Y: to.Y + to.H}}

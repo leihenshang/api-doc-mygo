@@ -332,41 +332,91 @@ func alignVerticalByPriority(f *flowchart, layers [][]*flowNode, rank map[string
 			}
 		}
 		sort.SliceStable(claims, func(i, j int) bool { return claims[i].score > claims[j].score })
-		// 逐个放置：有 goal 的贴目标，无 goal 的填到最右；与已放置成员重
-		// 叠则贴其右侧（按放置顺序单向推挤，不跨过任何已占位置）。
-		type placedEntry struct {
-			id   string
-			x, w float32
+		// 同一目标（同一前驱群）的成员作为一组：整组围绕 goal 对称展开，
+		// 组按 goal 排序后从左到右解冲突。一个扇出的孩子们因此居中挂在
+		// 父节点下方，而不是逐个向右级联堆叠。
+		type block struct {
+			goal float32
+			w    float32
+			ids  []string
 		}
-		var placed []placedEntry
-		placedID := map[string]float32{}
-		place := func(i int, x float32) {
-			w := sizes[claims[i].n.ID].X
-			for _, other := range placed {
-				if x < other.x+other.w+gap && x+w > other.x-gap {
-					if other.x+other.w+gap > x {
-						x = other.x + other.w + gap
-					}
-				}
-			}
-			placed = append(placed, placedEntry{id: claims[i].n.ID, x: x, w: w})
-			placedID[claims[i].n.ID] = x
-		}
-		for i := range claims {
-			if claims[i].has {
-				place(i, claims[i].goal-sizes[claims[i].n.ID].X/2)
-			}
-		}
+		var blocks []block
+		byGoal := map[float32]int{}
 		for i := range claims {
 			if !claims[i].has {
-				var right float32
-				for _, p := range placed {
-					if p.x+p.w > right {
-						right = p.x + p.w
-					}
-				}
-				place(i, right+gap)
+				continue
 			}
+			gi, ok := byGoal[claims[i].goal]
+			if !ok {
+				gi = len(blocks)
+				byGoal[claims[i].goal] = gi
+				blocks = append(blocks, block{goal: claims[i].goal})
+			}
+			b := &blocks[gi]
+			if len(b.ids) > 0 {
+				b.w += gap * 2 / 3
+			}
+			b.w += sizes[claims[i].n.ID].X
+			b.ids = append(b.ids, claims[i].n.ID)
+		}
+		// 组内间距比常规 gap 紧、组间比常规 gap 松：同父的孩子读作一
+		// 组（贴得近），不同父的组之间留出明显的分界（这正是「分组看
+		// 不清」的观感来源——同层所有节点等距排开，组边界淹没在队列里）。
+		inGap := gap * 2 / 3
+		outGap := gap * 5 / 3
+		sort.SliceStable(blocks, func(i, j int) bool {
+			return blocks[i].goal-blocks[i].w/2 < blocks[j].goal-blocks[j].w/2
+		})
+		placedID := map[string]float32{}
+		var prevEnd float32
+		havePrev := false
+		// 第一遍：按 goal 排序、从左到右解冲突（右推）。
+		starts := make([]float32, len(blocks))
+		for bi := range blocks {
+			b := &blocks[bi]
+			start := b.goal - b.w/2
+			if havePrev && start < prevEnd+outGap {
+				start = prevEnd + outGap
+			}
+			starts[bi] = start
+			prevEnd = start + b.w
+			havePrev = true
+		}
+		// 第二遍：向各自 goal 回拉——组仍按序排列、不与前组重叠，但尽量
+		// 挪回自己的父节点下方，避免被上一组一路推到画布边缘。
+		for bi := 1; bi < len(blocks); bi++ {
+			want := blocks[bi].goal - blocks[bi].w/2
+			floor := starts[bi-1] + blocks[bi-1].w + outGap
+			if want < floor {
+				want = floor
+			}
+			if want < starts[bi] {
+				shift := starts[bi] - want
+				for bj := bi; bj < len(blocks); bj++ {
+					starts[bj] -= shift
+				}
+			}
+		}
+		for bi := range blocks {
+			b := &blocks[bi]
+			start := starts[bi]
+			for _, id := range b.ids {
+				placedID[id] = start
+				start += sizes[id].X + inGap
+			}
+		}
+		// 无前驱的成员填在所有组的右侧。
+		for i := range claims {
+			if claims[i].has {
+				continue
+			}
+			x := float32(0)
+			if havePrev {
+				x = prevEnd + gap
+			}
+			placedID[claims[i].n.ID] = x
+			prevEnd = x + sizes[claims[i].n.ID].X
+			havePrev = true
 		}
 		for _, n := range layer {
 			rects[n.ID] = ui.Rect{X: placedID[n.ID], Y: yFor(n), W: sizes[n.ID].X, H: sizes[n.ID].Y}
