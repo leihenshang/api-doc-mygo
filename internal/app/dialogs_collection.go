@@ -116,9 +116,12 @@ func (a *app) newDocDialog(c *ui.Context) {
 			in = singleLineInput(c, &a.newDocName).Placeholder(T("文档名")).FillWidth().AutoFocus().Label(T("文档名称"))
 		})
 		submit := func() {
-			idx := indexOf(locs, a.newDocLoc)
-			folder := ""
-			if idx >= 0 && idx < len(folders) {
+			// The dialog carries a folder path, but the Select shows labels.
+			// Resolve the chosen label back to its path; if that ever fails
+			// (stale label, renamed group), fall back to the folder the dialog
+			// was opened for — never silently drop into docs/.
+			folder := a.newDocFolder
+			if idx := indexOf(locs, a.newDocLoc); idx >= 0 && idx < len(folders) {
 				folder = folders[idx]
 			}
 			a.newDocAt(folder, a.newDocName)
@@ -355,8 +358,11 @@ func docLocations(c *collection) ([]string, []string) {
 		var walk func(*folder)
 		walk = func(f *folder) {
 			// "" already means docs/, so do not list the docs folder twice.
+			// The label must come from locLabel(f.Path): the dialog selects by
+			// label and maps back with indexOf, so using f.Name here would give
+			// nested folders a label that cannot be resolved to their path.
 			if f.Path != "docs" {
-				labels = append(labels, f.Name+"/")
+				labels = append(labels, locLabel(f.Path))
 				folders = append(folders, f.Path)
 			}
 			for _, child := range f.Children {

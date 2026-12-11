@@ -188,6 +188,15 @@ func CreateDoc(c *collection, folder, name string) (*mdDoc, error) {
 		// collection root
 	default:
 		docFolder = strings.Trim(filepath.ToSlash(folder), "/")
+		// A folder may not be in the in-memory tree yet (MCP can create a doc
+		// in a group the next reload will discover), so do not require
+		// FindFolder. But reject ".." segments: without them a caller could
+		// escape the collection root through the path alone.
+		for _, seg := range strings.Split(docFolder, "/") {
+			if seg == ".." {
+				return nil, fmt.Errorf(i18n.T("分组 %q 不存在"), folder)
+			}
+		}
 		base = filepath.Join(base, filepath.FromSlash(docFolder))
 	}
 	if err := os.MkdirAll(base, 0o755); err != nil {
