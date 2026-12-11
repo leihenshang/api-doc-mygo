@@ -59,7 +59,7 @@
 - 规范没覆盖的新形态（新宽度档、新按钮层级、新反馈方式）**先补规范再写代码**；
   「待定」项落地前必须定稿。
 - 改规范必须同步：根 `AGENTS.md`、[`doc/README.md`](doc/README.md)、
-  `mygo版本ui优化/README.md`，以及 `.workbuddy/skills/` 下三个 UI skill 的口径
+  `mygo版本ui优化/README.md`，以及 `skills/` 下三个 UI skill 的口径
   （`ui-to-native-delivery` / `native-ui-contract-test` / `html-visual-mock`）。
 - 交付对话框改动时，附三样：规范条款编号、改前/改后截图（800×520 与 1440×900、明暗各一）、
   门禁命令结果。
@@ -93,7 +93,7 @@
   `mygo-native-modules` 讲 Swift、Kotlin、Rust、Zig 原生模块——**本项目目前没有 `_native.go`
   或 `swift/`、`kotlin/`、`rust/`、`zig/` 目录，暂不涉及**，但保留技能不要删。
   这两个技能是上游 mygo 随版本拷贝进来的，**不要就地改**；升 mygo 后重新拷贝。
-- **有项目级 UI 流程 skill**：本仓库 `.workbuddy/skills/` 下三个，是**本仓库自己的、可改**：
+- **有项目级 UI 流程 skill**：本仓库 `skills/` 下三个，是**本仓库自己的、可改**：
   `ui-to-native-delivery`（UI 改动的 7 阶段交付流程，含给实现 AI 的规格模板）、
   `native-ui-contract-test`（语义/几何/视觉三层契约测试的写法与坑）、
   `html-visual-mock`（单文件 HTML 原型 + 浏览器验证）。
@@ -301,8 +301,10 @@ bash scripts/build-windows.sh --arch arm64
    `source`）；文件名过 `safeFileName`，并拒绝 `/ \ : * ? " < > |`。保存位置默认 `docs/`，
    `"."` 表示集合根。`docs/` 在树里是**普通分组**（新建时 `docFolder="docs"`，先 `ensureFolder`
    再 `attachDoc`），不要再把 `docs/*.md` 摊到集合根。
-7. **环境变量编辑只在内存**：`environment.set/remove` 没有写盘，「刷新集合」会重新加载并丢弃。
-   不要声称它持久化，也不要在 `.secrets.yml` 上做写操作（只读合入）。
+7. **环境变量编辑会写盘**：界面「环境设置」的保存，以及 MCP `create_environment` /
+   `update_environment` / `delete_environment`，都经 `store.SaveEnvironment` 写
+   `environments/<环境>.yml`；敏感值用 `secretbox` 加密后写 `<环境>.secrets.yml`（没有敏感值时删掉该文件），
+   加载集合时只读合入 `.secrets.yml`。本项目没有 `environment.set/remove` 工具，别照旧口径说「只改内存」。
 8. **发送侧限制**：响应最多读 1 MiB；`body.type=json` 发送前必须能通过 `json.Valid`；超时默认
    20s；`insecureSsl` 只复制本次请求的 transport，不改全局。
 9. **图标不要用字体符号**（`×`、`⋯` 在部分系统是豆腐块）：界面用 `ui.Icon` +
@@ -531,7 +533,7 @@ bash scripts/build-windows.sh --arch arm64
 4. 新增交互有 `Label` 与至少一条测试；
 5. 没有提交 `.mygo/`、`build/`、`api-doc-mygo` 二进制、临时集合或截图；
 6. 两处 skills 别混：`.agents/skills/` 是上游 mygo 拷来的，**只读、不要改**；
-   `.workbuddy/skills/` 是本仓库自己的 UI 流程 skill，**改了 UI 约定必须同步更新它**；
+   `skills/` 是本仓库自己的 UI 流程 skill，**改了 UI 约定必须同步更新它**；
 7. 新增/拆分文件符合 [`doc/api-doc-mygo设计文档/代码结构规范.md`](doc/api-doc-mygo设计文档/代码结构规范.md)：有域前缀、单文件 ≤ 900 行、
    领域层不 import `internal/app`（`bash scripts/static.sh` 的 import direction / file size / root is entry only 三段）。
    注意该规范 §4 有张「谁在守这些约束」表：**不 import 根包是编译器保证的，别再加检查**；

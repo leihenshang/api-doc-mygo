@@ -163,7 +163,7 @@ version: 0.1.0
 三个 skill 已按上述方案创建，采用**项目级**而非用户级（用户要求「放项目中，不放系统目录」）：
 
 ```
-api-doc-mygo/.workbuddy/skills/   ← 2026-12-04 已从仓库根移入本仓库（可随 git 提交）
+api-doc-mygo/skills/             ← 仓库根、随 git 提交；原 .workbuddy/skills/ 已迁出并保留
 ├── ui-to-native-delivery/          # 主 skill（7 阶段编排）
 │   ├── SKILL.md
 │   └── references/  (4 个：phase0 / phase1 / phase3 / phase6)
@@ -174,7 +174,9 @@ api-doc-mygo/.workbuddy/skills/   ← 2026-12-04 已从仓库根移入本仓库�
     └── SKILL.md
 ```
 
-- 作用域：项目级 skill，随仓库共享，仅本项目会话可触发；**未写入** `~/.workbuddy/skills/`。
+- 作用域：项目级 skill，随仓库共享，仅本项目会话可触发；**未写入**用户级 `~/.workbuddy/skills/`。
+- 2026-12-11：三个 skill 从被 gitignore 的 `.workbuddy/skills/` 迁到仓库根 `skills/`；
+  `.workbuddy/` 按用户要求保留在历史里，不再清理。上文 §4 的 `~/.workbuddy/skills/` 是当时讨论的用户级备选方案，不是当前落点。
 - frontmatter 均含 `name` / `description` / `agent_created: true` / `version`。
 - 三个 skill 均通过官方 `quick_validate.py` 校验（`Skill is valid!`）；所有 references 引用路径可达。
 - 本文 §4 的「需要的确认」问题已由用户答复：三个一起做 + 放项目级。
