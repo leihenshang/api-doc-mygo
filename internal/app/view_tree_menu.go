@@ -37,9 +37,7 @@ func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 		a.newScratchKind("sse")
 	}
 	if m.Item(T("新建 MD 文档")).Chosen() {
-		a.newDocOpen = true
-		a.newDocName = ""
-		a.newDocFolder = ""
+		a.openNewDoc("")
 	}
 	if m.Item(T("新建分组")).Chosen() {
 		a.newFolderOpen = true
@@ -106,9 +104,7 @@ func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
 		a.newRequestInFolderKind(f.Path, "sse")
 	}
 	if m.Item(T("在此新建 MD 文档")).Chosen() {
-		a.newDocOpen = true
-		a.newDocName = ""
-		a.newDocFolder = f.Path
+		a.openNewDoc(f.Path)
 	}
 	m.Separator()
 	// 文件位置

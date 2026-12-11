@@ -340,9 +340,7 @@ func (a *app) overviewActions(c *ui.Context) {
 			a.newScratchKind("sse")
 		}
 		if controlButton(c, T("新建文档"), T("概览新建文档")).Clicked() {
-			a.newDocOpen = true
-			a.newDocName = ""
-			a.newDocFolder = ""
+			a.openNewDoc("")
 		}
 		if controlButton(c, T("导入 / 导出"), T("概览导入导出")).Clicked() {
 			a.openTransfer(transferImport)

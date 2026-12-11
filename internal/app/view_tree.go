@@ -68,9 +68,7 @@ func (a *app) tree(c *ui.Context) ui.Element {
 func (a *app) treeToolbar(c *ui.Context) {
 	ui.Row(c).Padding(6, 8, 0, 8).Gap(2).AlignItems(ui.Center).Children(func() {
 		if treeIconButton(c, iconPlus, "新建文档").Clicked() {
-			a.newDocOpen = true
-			a.newDocName = ""
-			a.newDocFolder = ""
+			a.openNewDoc("")
 		}
 		// Straight to the system picker: the directory dialog that used to sit
 		// in between only restated what the picker already asks.
