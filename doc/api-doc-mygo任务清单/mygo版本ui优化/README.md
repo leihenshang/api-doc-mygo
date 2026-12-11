@@ -245,7 +245,7 @@ appTabFrame       = 37.4   // ButtonBase 实际画出来的外框（34 + 内建 
 |---|---|
 | `ui_metrics.go` | `appControlFrame/appTextLineHeight/appControlPadY` 常量与推导 |
 | `ui_controls.go` / `ui_stepper.go` | `singleLineInput` / `numberStepper` / `controlButton` / `sectionTab` 实现 |
-| `api-doc-mygo/AGENTS.md` 硬规则 21 | 给 AI 的项目级约束 |
+| `api-doc-mygo/doc/api-doc-mygo操作手册/硬规则.md` 第 10 条 | 给 AI 的项目级约束（控件高度口径） |
 | `skills/ui-to-native-delivery`（本仓库内） | 规格模板 P0-0「控件高度口径」+ 规则 10/11 |
 | `skills/native-ui-contract-test`（本仓库内） | 规则 14/15/16 + `assertion-patterns.md` §3c |
 | `skills/html-visual-mock`（本仓库内） | 原型侧规则 6/7/8（轮廓、等高、分段溢出复验） |

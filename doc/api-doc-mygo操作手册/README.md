@@ -6,8 +6,9 @@
 ## 1. 开工前（5 分钟）
 
 1. `git status --short`、`git log -5 --oneline`：看清上一轮改动，别覆盖未提交内容。
-2. 读根 `AGENTS.md` 的硬规则；涉及界面再读 `ui设计/` 的 `01`（弹窗）和 `02`（基线），
-   以及 `.agents/skills/mygo-maintenance/SKILL.md`；代码落点看 `代码结构规范.md`。
+2. 读根 `AGENTS.md`，动代码前过一遍 [`硬规则.md`](硬规则.md) 里相关的几节；涉及界面再读
+   `ui设计/` 的 `01`（弹窗）和 `02`（基线），以及 `.agents/skills/mygo-maintenance/SKILL.md`；
+   代码落点看 `代码结构规范.md`，查上游 API 看 [`上游资料与skills.md`](上游资料与skills.md)。
 3. 翻本目录最新的 `YYYYMMDD.md`（最近踩过的坑）；需求有歧义先看源码与测试，再问，不猜。
 4. 事实优先级：**源码 > 测试 > 规格文档 > 注释 > 记忆**。文档与代码冲突时先查源码。
 
