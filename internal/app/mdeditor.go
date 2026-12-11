@@ -412,6 +412,7 @@ func (e *mdEditor) sourceView(c *ui.Context) {
 		editor.View(c, e.code).Grow(1).FillWidth()
 	})
 	if v1 := e.code.Buffer.Version(); v1 != v0 {
+		println("PROBE sourceView changed", v0, v1)
 		e.source = e.code.Buffer.String()
 		e.status = T("源码已编辑，预览已同步")
 		e.markEdited()
