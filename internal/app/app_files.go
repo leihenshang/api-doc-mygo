@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"api-doc-mygo/internal/store"
 )
 
 func (a *app) saveActive() {
@@ -553,12 +555,27 @@ func (a *app) deleteDoc(id string) {
 func (a *app) addCollection(dir string) {
 	c, err := loadCollection(dir)
 	if err != nil {
+		// A directory without opencollection.yml is the one failure the user can
+		// resolve, so it becomes a question instead of an error. Everything else
+		// is a real failure and is reported as such.
+		if errors.Is(err, store.ErrNeedsInit) {
+			a.confirmInitCollection(dir)
+			return
+		}
 		// The picker now leads straight here, so the failure has to say what
 		// failed: the raw message ("目录里没有 opencollection.yml") reads as if
 		// the app broke rather than the chosen folder.
 		a.setStatus(T("打开集合失败：")+err.Error(), true)
 		return
 	}
+	a.adoptCollection(c)
+}
+
+// adoptCollection adds an already loaded collection to the open set and makes
+// it active. Split out of addCollection so the init path can share it: after
+// initialising the directory the collection loads normally and must go through
+// exactly the same bookkeeping.
+func (a *app) adoptCollection(c *collection) {
 	for _, existing := range a.collections {
 		if existing.Dir == c.Dir {
 			a.setStatus(T("这个集合已经打开"), true)
@@ -575,4 +592,38 @@ func (a *app) addCollection(dir string) {
 	}
 	a.remember()
 	a.setStatus(T("已打开集合 ")+c.Name, false)
+}
+
+// confirmInitCollection asks whether to initialise a directory that has no
+// opencollection.yml. Yes creates the manifest and the folder structure, then
+// opens the collection; No closes the dialog and leaves the disk untouched.
+func (a *app) confirmInitCollection(dir string) {
+	name := filepath.Base(filepath.Clean(dir))
+	a.confirmTitle = T("初始化集合")
+	a.confirmText = T("所选目录不是集合：缺少 opencollection.yml。") +
+		"「" + name + "」" +
+		T("初始化会创建 opencollection.yml，并让目录里已有的 .yml 文件成为这个集合的接口。") +
+		T("是否继续？")
+	a.confirmOK = T("初始化")
+	a.confirmRun = func() { a.initCollectionDir(dir, name) }
+	a.confirmOpen = true
+}
+
+// initCollectionDir creates the manifest and folder structure, then opens the
+// collection. A failure leaves the status explaining what went wrong and does
+// not add anything to the open set.
+func (a *app) initCollectionDir(dir, name string) {
+	if err := initCollectionDir(dir, name); err != nil {
+		a.setStatus(T("初始化集合失败：")+err.Error(), true)
+		return
+	}
+	c, err := loadCollection(dir)
+	if err != nil {
+		// The manifest now exists but the directory still will not load (bad
+		// permissions, a malformed file written by someone else). Say so rather
+		// than claiming the collection opened.
+		a.setStatus(T("初始化后打开集合失败：")+err.Error(), true)
+		return
+	}
+	a.adoptCollection(c)
 }
