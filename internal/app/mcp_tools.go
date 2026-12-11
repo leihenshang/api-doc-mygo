@@ -134,12 +134,17 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(map[string]any{"uid": c.UID, "name": c.Name, "dir": "", "requests": len(allRequests(c)), "docs": len(allDocs(c)), "environments": c.EnvOrder})
 		}),
-		read("list_requests", "列出请求", "read", mcpSchema(map[string]any{"collection": collection, "folder": mcpProp("string", "按分组过滤")}), func(args map[string]any) (string, error) {
+		read("list_requests", "列出请求（folder 接受分组 uid、路径或名称；分组不存在时报错，空分组返回空数组）", "read", mcpSchema(map[string]any{"collection": collection, "folder": mcpProp("string", "按分组过滤：uid / 路径 / 名称")}), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
 			}
-			folder := strings.Trim(mcpArgString(args, "folder"), "/")
+			// 先把分组解析出来：解析失败就报错，而不是让「分组不存在」和
+			// 「分组是空的」都返回 []。后者会让调用方以为目标存在但没有内容。
+			folder, err := a.mcpFolderPath(c, mcpArgString(args, "folder"), false)
+			if err != nil {
+				return "", err
+			}
 			out := make([]map[string]any, 0)
 			for _, r := range allRequests(c) {
 				if folder != "" && strings.Trim(r.Folder, "/") != folder {
@@ -433,7 +438,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"trashed": r.ID})
 		}),
-		write("move_request", "移动请求到分组", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "folder": mcpProp("string", "目标分组")}, "id"), func(args map[string]any) (string, error) {
+		write("move_request", "移动请求到分组（folder 接受分组 uid、路径或名称）", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "folder": mcpProp("string", "目标分组 uid / 路径 / 名称；留空为集合根")}, "id"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -445,14 +450,18 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			id, err := moveRequestFile(c, r, mcpArgString(args, "folder"))
+			folder, err := a.mcpFolderPath(c, mcpArgString(args, "folder"), false)
+			if err != nil {
+				return "", err
+			}
+			id, err := moveRequestFile(c, r, folder)
 			if err != nil {
 				return "", err
 			}
 			a.mcpReload(c)
-			return mcpJSON(map[string]any{"id": id})
+			return mcpJSON(map[string]any{"id": id, "uid": r.UID, "folder": folder})
 		}),
-		write("create_folder", "创建分组", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "分组名"), "parent": mcpProp("string", "父分组")}, "name"), func(args map[string]any) (string, error) {
+		write("create_folder", "创建分组（parent 接受分组 uid、路径或名称）", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "分组名"), "parent": mcpProp("string", "父分组 uid / 路径 / 名称；留空为集合根")}, "name"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -460,14 +469,18 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			rel, err := createFolder(c, mcpArgString(args, "parent"), mcpArgString(args, "name"))
+			parent, err := a.mcpFolderPath(c, mcpArgString(args, "parent"), false)
+			if err != nil {
+				return "", err
+			}
+			rel, err := createFolder(c, parent, mcpArgString(args, "name"))
 			if err != nil {
 				return "", err
 			}
 			a.mcpReload(c)
-			return mcpJSON(map[string]any{"folder": rel})
+			return mcpJSON(folderResult(c, rel))
 		}),
-		write("rename_folder", "重命名分组", "write", mcpSchema(map[string]any{"collection": collection, "path": mcpProp("string", "分组路径"), "name": mcpProp("string", "新名称")}, "path", "name"), func(args map[string]any) (string, error) {
+		write("rename_folder", "重命名分组（path 接受分组 uid、路径或名称）", "write", mcpSchema(map[string]any{"collection": collection, "path": mcpProp("string", "分组 uid / 路径 / 名称"), "name": mcpProp("string", "新名称")}, "path", "name"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -475,18 +488,18 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			f := findFolder(c, mcpArgString(args, "path"))
-			if f == nil {
-				return "", errors.New(T("分组不存在"))
+			f, err := a.mcpFolder(c, mcpArgString(args, "path"))
+			if err != nil {
+				return "", err
 			}
 			rel, err := renameFolder(c, f, mcpArgString(args, "name"))
 			if err != nil {
 				return "", err
 			}
 			a.mcpReload(c)
-			return mcpJSON(map[string]any{"folder": rel})
+			return mcpJSON(folderResult(c, rel))
 		}),
-		write("delete_folder", "把分组移入回收站", "write", mcpSchema(map[string]any{"collection": collection, "path": mcpProp("string", "分组路径")}, "path"), func(args map[string]any) (string, error) {
+		write("delete_folder", "把分组移入回收站（path 接受分组 uid、路径或名称）", "write", mcpSchema(map[string]any{"collection": collection, "path": mcpProp("string", "分组 uid / 路径 / 名称")}, "path"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -494,16 +507,16 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			f := findFolder(c, mcpArgString(args, "path"))
-			if f == nil {
-				return "", errors.New(T("分组不存在"))
+			f, err := a.mcpFolder(c, mcpArgString(args, "path"))
+			if err != nil {
+				return "", err
 			}
 			rel, err := deleteFolder(c, f)
 			if err != nil {
 				return "", err
 			}
 			a.mcpReload(c)
-			return mcpJSON(map[string]any{"trashed": rel})
+			return mcpJSON(map[string]any{"trashed": rel, "path": rel})
 		}),
 		write("create_doc", "创建 Markdown 文档（name 不带 .md 扩展名，会自动补）", "write", mcpSchema(map[string]any{
 			"collection": collection,

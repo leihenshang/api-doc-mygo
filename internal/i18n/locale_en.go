@@ -510,7 +510,6 @@ var enText = map[string]string{
 	"分组 %d":       "Group %d",
 	"分组 %q 不存在":   "Folder %q does not exist",
 	"分组 %q 已存在":   "Folder %q already exists",
-	"分组不存在":       "The folder does not exist",
 	"分组名":         "Folder name",
 	"分组已不存在":      "The folder no longer exists",
 	"分组名称 ":       "Folder name ",

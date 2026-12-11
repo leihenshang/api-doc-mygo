@@ -102,6 +102,31 @@ func (a *app) mcpFolder(c *collection, id string) (*folder, error) {
 	}
 }
 
+// mcpFolderPath turns whatever the caller passed into a collection-relative
+// path, which is what the store functions take.
+//
+// The store only knows paths, so a uid had to be resolved somewhere. Doing it
+// here — rather than teaching every store function about uids — keeps one rule:
+// a folder argument accepts a uid, a path or a unique name, everywhere.
+//
+// An empty argument means "the collection root" and stays empty: create_folder
+// uses that for a top-level folder, and renaming or deleting the root is not a
+// thing, so callers that need a real folder pass require=true.
+func (a *app) mcpFolderPath(c *collection, arg string, require bool) (string, error) {
+	arg = strings.Trim(strings.TrimSpace(arg), "/")
+	if arg == "" {
+		if require {
+			return "", errors.New(T("缺少分组 id"))
+		}
+		return "", nil
+	}
+	f, err := a.mcpFolder(c, arg)
+	if err != nil {
+		return "", err
+	}
+	return f.Path, nil
+}
+
 func (a *app) mcpDoc(c *collection, id string) (*mdDoc, error) {
 	if id == "" {
 		return nil, errors.New(T("缺少文档 id"))

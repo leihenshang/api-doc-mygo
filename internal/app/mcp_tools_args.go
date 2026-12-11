@@ -5,6 +5,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"strings"
 )
@@ -51,6 +52,27 @@ func mcpArgBool(args map[string]any, key string) bool {
 func mcpJSON(v any) (string, error) {
 	b, err := json.MarshalIndent(v, "", "  ")
 	return string(b), err
+}
+
+// folderResult describes a folder the caller just created or renamed, by every
+// id it can be addressed with: the uid it must quote in the next call, the path
+// the store uses, and its parent. A write that returned only the path left the
+// caller guessing whether it had touched the folder it meant.
+func folderResult(c *collection, path string) map[string]any {
+	out := map[string]any{"path": path, "uid": "", "name": filepath.Base(path), "parent": ""}
+	if i := strings.LastIndex(path, "/"); i >= 0 {
+		out["parent"] = path[:i]
+	}
+	if f := findFolder(c, path); f != nil {
+		out["uid"] = f.UID
+		out["name"] = f.Name
+		if i := strings.LastIndex(f.Path, "/"); i >= 0 {
+			out["parent"] = f.Path[:i]
+		} else {
+			out["parent"] = ""
+		}
+	}
+	return out
 }
 
 // mcpLookup reads one key from a tool argument map, exact match first and then

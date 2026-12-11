@@ -8,6 +8,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"reflect"
 	"sort"
 	"strings"
@@ -24,9 +25,16 @@ type mcpUpsertAction struct {
 }
 
 // mcpMatchRequests finds the requests that identify the same interface: same
-// folder, same method, same URL. The match is exact on purpose — a fuzzy one
-// would silently rewrite a neighbouring interface.
-func mcpMatchRequests(c *collection, folder, method, url string) []*Request {
+// folder, same method, same URL — with the query string included.
+//
+// The query string has to be part of the identity: the editor stores params in
+// their own table, so two interfaces on /tasks that differ only by
+// ?action=list_network and ?action=list_equipment both have the bare URL in
+// r.URL. Matching on the bare URL made the second upsert overwrite the first,
+// silently losing an interface. A stored request is compared with its params
+// merged in, so a hand-typed URL and a params row agree.
+func mcpMatchRequests(c *collection, folder, method, wantURL string) []*Request {
+	want := normMatchURL(wantURL)
 	var out []*Request
 	for _, r := range allRequests(c) {
 		if strings.Trim(r.Folder, "/") != folder {
@@ -35,13 +43,58 @@ func mcpMatchRequests(c *collection, folder, method, url string) []*Request {
 		if strings.ToUpper(r.Method) != method {
 			continue
 		}
-		if r.URL != url {
+		got := r.URL
+		if q := kvQuery(r.Params); q != "" {
+			got = mergeQuery(r.URL, q)
+		}
+		if normMatchURL(got) != want {
 			continue
 		}
 		out = append(out, r)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
+}
+
+// mergeQuery appends query to raw, keeping a ? already present and letting the
+// caller's value win on a duplicate key (the params table is the newer intent).
+func mergeQuery(raw, query string) string {
+	if query == "" {
+		return raw
+	}
+	sep := "?"
+	if strings.Contains(raw, "?") {
+		sep = "&"
+	}
+	return raw + sep + query
+}
+
+// normMatchURL puts a URL in the form the comparison uses: no fragment, and the
+// query parameters sorted, so the order the caller happened to write them in is
+// not part of the identity.
+func normMatchURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return strings.TrimSpace(raw)
+	}
+	u.Fragment = ""
+	q := u.Query()
+	u.RawQuery = q.Encode() // Encode sorts by key
+	return u.String()
+}
+
+// kvQuery renders enabled params as a query string, skipping the editor's blank
+// draft row and disabled entries, which are not part of the request's identity.
+func kvQuery(params []KV) string {
+	v := url.Values{}
+	for _, p := range params {
+		name := strings.TrimSpace(p.Name)
+		if name == "" || !p.Enabled {
+			continue
+		}
+		v.Set(name, p.Value)
+	}
+	return v.Encode()
 }
 
 // mcpUpsertOne creates or updates one request and reports what it did. It does
@@ -53,11 +106,21 @@ func (a *app) mcpUpsertOne(c *collection, args map[string]any, dryRun bool) (mcp
 	if method == "" {
 		method = "GET"
 	}
-	url := mcpArgString(args, "url")
-	if url == "" {
+	rawURL := mcpArgString(args, "url")
+	if rawURL == "" {
 		return mcpUpsertAction{}, errors.New(T("缺少 url：按「目录 + 方法 + URL」匹配接口"))
 	}
-	matches := mcpMatchRequests(c, folder, method, url)
+	// The query string is part of the identity, and it arrives two ways: in the
+	// URL, or in the params table. Merge the incoming params into the URL before
+	// comparing, or two interfaces that differ only by ?action=… look identical.
+	params, _ := args["params"]
+	wantURL := rawURL
+	if p := mcpKVs(params); len(p) > 0 {
+		if q := kvQuery(p); q != "" {
+			wantURL = mergeQuery(rawURL, q)
+		}
+	}
+	matches := mcpMatchRequests(c, folder, method, wantURL)
 	switch len(matches) {
 	case 0:
 		if dryRun {
