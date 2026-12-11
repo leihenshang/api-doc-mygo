@@ -378,4 +378,4 @@ SETTINGS_GOLDEN=1 go test ./internal/app -run TestSettingsSectionGolden -count=1
 1. 改 token、字阶、控件高度、页面骨架：先改本文 + `ui_metrics.go`，再改调用点。
 2. 新增模块：在 `mygo版本ui优化/modules/` 建 `NN-模块名/`（HTML + 实现规格 + 任务清单 + verify 脚本），并在 `02 §12` 加一行。
 3. 改界面必须过视觉基线（§10）；新增界面要加 `goldenCases()`。
-4. 本文与 `skills/` 三个 UI skill 的约定冲突时，以本文为准，并同步 skill。
+4. 本文与 `.workbuddy/skills/` 三个 UI skill 的约定冲突时，以本文为准，并同步 skill。
