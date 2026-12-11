@@ -102,8 +102,8 @@ func TestOpenCollectionPickerError(t *testing.T) {
 	if len(a.collections) != 1 {
 		t.Errorf("collections = %d, want 1", len(a.collections))
 	}
-	if !strings.Contains(a.status, "选择目录失败") || !a.statusErr {
-		t.Errorf("status = %q (err=%v), want a 选择目录失败 error", a.status, a.statusErr)
+	if !toastMentions(a, "选择目录失败") || !a.statusErr {
+		t.Errorf("toasts = %+v (err=%v), want a 选择目录失败 error", a.errToasts, a.statusErr)
 	}
 }
 

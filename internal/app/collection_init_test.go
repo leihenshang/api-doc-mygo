@@ -138,8 +138,8 @@ func TestInitFailureReportsAndDoesNotOpen(t *testing.T) {
 	if len(a.collections) != 0 {
 		t.Errorf("failed init still opened a collection: %+v", a.collections)
 	}
-	if !strings.Contains(a.status, "初始化集合失败") {
-		t.Errorf("status should report the init failure, got %q", a.status)
+	if !toastMentions(a, "初始化集合失败") {
+		t.Errorf("the init failure should be in the corner stack, got %+v", a.errToasts)
 	}
 }
 
