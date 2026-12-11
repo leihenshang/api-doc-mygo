@@ -17,10 +17,10 @@ func (a *app) mcpCollection(name string) (*collection, error) {
 	if name == "" {
 		c := a.currentCollection()
 		if c == nil {
-			return nil, errors.New(T("没有打开的集合"))
+			return nil, errNotFound(T("没有打开的集合"))
 		}
 		if !a.mcpRootAllowed(c) {
-			return nil, fmt.Errorf(T("集合未授权：%s"), c.Name)
+			return nil, errReadOnly(T("集合未授权：%s"), c.Name)
 		}
 		return c, nil
 	}
@@ -35,7 +35,7 @@ func (a *app) mcpCollection(name string) (*collection, error) {
 		}
 	}
 	if len(matches) == 0 {
-		return nil, fmt.Errorf(T("集合不存在：%s"), name)
+		return nil, errNotFound(fmt.Sprintf(T("集合不存在：%s"), name))
 	}
 	if len(matches) > 1 {
 		// 不按「当前集合优先」猜：同一个名字在不同时刻可能落到不同集合上，
@@ -46,19 +46,19 @@ func (a *app) mcpCollection(name string) (*collection, error) {
 		for _, c := range matches {
 			dirs = append(dirs, redact.Path(c.Dir))
 		}
-		return nil, fmt.Errorf(T("集合名不唯一：%s 对应 %d 个集合，请用目录名指定：%s"),
+		return nil, errAmbiguous(T("集合名不唯一：%s 对应 %d 个集合，请用目录名指定：%s"),
 			name, len(matches), strings.Join(dirs, "、"))
 	}
 	c := matches[0]
 	if !a.mcpRootAllowed(c) {
-		return nil, fmt.Errorf(T("集合未授权：%s"), name)
+		return nil, errReadOnly(T("集合未授权：%s"), name)
 	}
 	return c, nil
 }
 
 func (a *app) mcpRequest(c *collection, id string) (*Request, error) {
 	if id == "" {
-		return nil, errors.New(T("缺少请求 id"))
+		return nil, errMissingArg(T("缺少请求 id"))
 	}
 	for _, r := range allRequests(c) {
 		// UID matches first-class so a copied prompt keeps working after the
@@ -67,7 +67,7 @@ func (a *app) mcpRequest(c *collection, id string) (*Request, error) {
 			return r, nil
 		}
 	}
-	return nil, fmt.Errorf(T("请求不存在：%s"), id)
+	return nil, errNotFound(fmt.Sprintf(T("请求不存在：%s"), id))
 }
 
 // mcpFolder resolves a folder by uid or by its collection-relative path. There
@@ -76,7 +76,7 @@ func (a *app) mcpRequest(c *collection, id string) (*Request, error) {
 // names".
 func (a *app) mcpFolder(c *collection, id string) (*folder, error) {
 	if id == "" {
-		return nil, errors.New(T("缺少分组 id"))
+		return nil, errMissingArg(T("缺少分组 id"))
 	}
 	var named []*folder
 	for _, f := range allFolders(c) {
@@ -91,13 +91,13 @@ func (a *app) mcpFolder(c *collection, id string) (*folder, error) {
 	case 1:
 		return named[0], nil
 	case 0:
-		return nil, fmt.Errorf(T("分组不存在：%s"), id)
+		return nil, errNotFound(fmt.Sprintf(T("分组不存在：%s"), id))
 	default:
 		paths := make([]string, 0, len(named))
 		for _, f := range named {
 			paths = append(paths, f.Path)
 		}
-		return nil, fmt.Errorf(T("分组名不唯一：%s 对应 %d 个分组，请用路径指定：%s"),
+		return nil, errAmbiguous(T("分组名不唯一：%s 对应 %d 个分组，请用路径指定：%s"),
 			id, len(named), strings.Join(paths, "、"))
 	}
 }
@@ -116,7 +116,7 @@ func (a *app) mcpFolderPath(c *collection, arg string, require bool) (string, er
 	arg = strings.Trim(strings.TrimSpace(arg), "/")
 	if arg == "" {
 		if require {
-			return "", errors.New(T("缺少分组 id"))
+			return "", errMissingArg(T("缺少分组 id"))
 		}
 		return "", nil
 	}
@@ -129,7 +129,7 @@ func (a *app) mcpFolderPath(c *collection, arg string, require bool) (string, er
 
 func (a *app) mcpDoc(c *collection, id string) (*mdDoc, error) {
 	if id == "" {
-		return nil, errors.New(T("缺少文档 id"))
+		return nil, errMissingArg(T("缺少文档 id"))
 	}
 	// 按名字兜底只在唯一时成立：两个分组各有一个「说明」时，静默取第一个
 	// 会让 update_doc 改到另一篇文档上。
@@ -146,13 +146,13 @@ func (a *app) mcpDoc(c *collection, id string) (*mdDoc, error) {
 	case 1:
 		return named[0], nil
 	case 0:
-		return nil, fmt.Errorf(T("文档不存在：%s"), id)
+		return nil, errNotFound(fmt.Sprintf(T("文档不存在：%s"), id))
 	default:
 		paths := make([]string, 0, len(named))
 		for _, d := range named {
 			paths = append(paths, d.Path)
 		}
-		return nil, fmt.Errorf(T("文档名不唯一：%s 对应 %d 个文档，请用路径指定：%s"),
+		return nil, errAmbiguous(T("文档名不唯一：%s 对应 %d 个文档，请用路径指定：%s"),
 			id, len(named), strings.Join(paths, "、"))
 	}
 }

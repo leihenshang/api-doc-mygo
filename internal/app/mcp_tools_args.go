@@ -171,6 +171,26 @@ func mcpFields(v any) []Field {
 	return out
 }
 
+// mcpAssertions reads the assertion table. A row needs an expression to be worth
+// saving; the name is a label only, so a missing one falls back to the expression
+// rather than dropping the check.
+func mcpAssertions(v any) []Assertion {
+	rows := mcpRows(v)
+	out := make([]Assertion, 0, len(rows))
+	for _, m := range rows {
+		expr := mcpLookupString(m, "expr")
+		if expr == "" {
+			continue
+		}
+		name := mcpLookupString(m, "name")
+		if name == "" {
+			name = expr
+		}
+		out = append(out, Assertion{Name: name, Expr: expr})
+	}
+	return out
+}
+
 // mcpRows normalizes an argument that should be an array of objects. A JSON-RPC
 // client sends []any, but an in-process caller can hand over a typed slice
 // ([]map[string]any). Type-asserting to []any alone dropped every row of the
@@ -222,6 +242,12 @@ func applyRequestArgs(r *Request, args map[string]any) {
 	}
 	if v, ok := mcpLookup(args, "fields"); ok {
 		r.Fields = mcpFields(v)
+	}
+	// assertions is returned by get_request, so a client that reads a request and
+	// writes it back had to be able to set it: without this the rows were
+	// silently dropped and the request came back with no checks.
+	if v, ok := mcpLookup(args, "assertions"); ok {
+		r.Assertions = mcpAssertions(v)
 	}
 	applyResponseArg(r, args)
 	if r.Method == "" {

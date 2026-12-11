@@ -1,8 +1,6 @@
 package app
 
 import (
-	"errors"
-	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -84,6 +82,10 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 		"bodyForm":   kvList("表单字段；传数组即整体替换"),
 		"vars":       kvList("请求变量；传数组即整体替换"),
 		"fields":     fieldList,
+		"assertions": map[string]any{"type": "array", "description": "断言表；传数组即整体替换", "items": mcpSchema(map[string]any{
+			"name": mcpProp("string", "断言名；留空用表达式"),
+			"expr": mcpProp("string", "断言表达式，如 res.status == 200"),
+		}, "expr")},
 		"response":   map[string]any{"type": "object", "description": "响应文档（UI「响应字段」）", "properties": respProps},
 		"timeoutSec": mcpProp("number", "超时秒数"),
 	}
@@ -246,7 +248,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			env := c.Envs[mcpArgString(args, "name")]
 			if env == nil {
-				return "", errors.New(T("环境不存在"))
+				return "", errNotFound(T("环境不存在"))
 			}
 			return mcpJSON(map[string]any{"name": env.Name, "vars": env.Vars})
 		}),
@@ -276,7 +278,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 		read("get_history", "读取一条历史详情", "read", mcpSchema(map[string]any{"index": mcpProp("number", "从 0 开始")}, "index"), func(args map[string]any) (string, error) {
 			i := mcpArgInt(args, "index")
 			if i < 0 || i >= len(a.history) {
-				return "", errors.New(T("历史条目不存在"))
+				return "", errNotFound(T("历史条目不存在"))
 			}
 			h := a.history[i]
 			return mcpJSON(map[string]any{
@@ -368,10 +370,10 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 				}
 				rows := mcpRows(args["requests"])
 				if len(rows) == 0 {
-					return "", errors.New(T("缺少 requests：至少要有一条"))
+					return "", errMissingArg(T("缺少 requests：至少要有一条"))
 				}
 				if len(rows) > mcpImportLimit {
-					return "", fmt.Errorf(T("一次最多导入 %d 条，本次 %d 条"), mcpImportLimit, len(rows))
+					return "", errInvalidArg(T("一次最多导入 %d 条，本次 %d 条"), mcpImportLimit, len(rows))
 				}
 				dry := mcpArgBool(args, "dryRun")
 				items := make([]map[string]any, 0, len(rows))
@@ -664,7 +666,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			env := c.Envs[mcpArgString(args, "name")]
 			if env == nil {
-				return "", errors.New(T("环境不存在"))
+				return "", errNotFound(T("环境不存在"))
 			}
 			env.Vars = mcpKVs(args["vars"])
 			if err := saveEnvironment(c, env); err != nil {

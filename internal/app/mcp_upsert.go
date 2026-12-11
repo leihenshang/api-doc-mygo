@@ -6,8 +6,6 @@ package app
 // 一串同 URL 的重复接口。upsert 让第二次导入变成更新；dryRun 让调用方先校验再落盘。
 
 import (
-	"errors"
-	"fmt"
 	"net/url"
 	"reflect"
 	"sort"
@@ -108,7 +106,7 @@ func (a *app) mcpUpsertOne(c *collection, args map[string]any, dryRun bool) (mcp
 	}
 	rawURL := mcpArgString(args, "url")
 	if rawURL == "" {
-		return mcpUpsertAction{}, errors.New(T("缺少 url：按「目录 + 方法 + URL」匹配接口"))
+		return mcpUpsertAction{}, errMissingArg(T("缺少 url：按「目录 + 方法 + URL」匹配接口"))
 	}
 	// The query string is part of the identity, and it arrives two ways: in the
 	// URL, or in the params table. Merge the incoming params into the URL before
@@ -161,7 +159,7 @@ func (a *app) mcpUpsertOne(c *collection, args map[string]any, dryRun bool) (mcp
 		for _, r := range matches {
 			ids = append(ids, r.ID)
 		}
-		return mcpUpsertAction{}, fmt.Errorf(
+		return mcpUpsertAction{}, errConflict(
 			T("同一个「目录 + 方法 + URL」匹配到 %d 个请求，请先用 id 精确指定：%s"),
 			len(matches), strings.Join(ids, "、"))
 	}

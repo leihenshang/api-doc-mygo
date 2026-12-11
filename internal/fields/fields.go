@@ -8,12 +8,16 @@ import (
 )
 
 // Field describes one JSON field in a body or response.
+//
+// The json tags are lower-case to match the rest of the MCP payload: this
+// struct is returned inside a request's `fields` and copied back by a client
+// that edits the table.
 type Field struct {
-	Name        string `yaml:"name"`
-	Type        string `yaml:"type"`
-	Required    bool   `yaml:"required"`
-	Example     string `yaml:"example,omitempty"`
-	Description string `yaml:"description,omitempty"`
+	Name        string `yaml:"name" json:"name"`
+	Type        string `yaml:"type" json:"type"`
+	Required    bool   `yaml:"required" json:"required"`
+	Example     string `yaml:"example,omitempty" json:"example,omitempty"`
+	Description string `yaml:"description,omitempty" json:"description,omitempty"`
 }
 
 // Derive flattens a JSON object into the field table the checklist calls

@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -32,6 +33,34 @@ type Tool struct {
 	InputSchema map[string]any `json:"inputSchema"`
 	Handler     func(args map[string]any) (string, error)
 }
+
+// ToolError is a tool failure with a stable machine-readable code.
+//
+// The message stays human text (and is still translated), but a client must not
+// have to match on it: "分组不存在：x" and "文档不存在：x" differ by one character
+// in Chinese, and every wording change would break a caller. The code names the
+// condition, the message explains it.
+type ToolError struct {
+	Code    string
+	Message string
+}
+
+func (e *ToolError) Error() string { return e.Message }
+
+// Error codes. They are part of the tool contract: adding one is a new value,
+// changing or removing one breaks clients that branch on it.
+const (
+	CodeNotFound   = "NOT_FOUND"   // the named object does not exist
+	CodeAmbiguous  = "AMBIGUOUS"   // the name matches more than one object
+	CodeMissingArg = "MISSING_ARG" // a required argument was empty
+	CodeInvalidArg = "INVALID_ARG" // an argument had the wrong value or shape
+	CodeReadOnly   = "READ_ONLY"   // the write switch or the collection forbids it
+	CodeConflict   = "CONFLICT"    // the write collided with existing state
+	CodeFailed     = "FAILED"      // anything else; the message says what
+)
+
+// toolErr builds a ToolError.
+func toolErr(code, msg string) *ToolError { return &ToolError{Code: code, Message: msg} }
 
 // AuditEntry is one JSONL audit row. Arguments are redacted before storage.
 type AuditEntry struct {
@@ -373,13 +402,51 @@ func (s *Server) callTool(name string, args map[string]any) (any, *rpcError) {
 	}
 	s.Audit.Record(entry)
 	if err != nil {
-		return map[string]any{"content": []any{map[string]any{"type": "text", "text": entry.Error}}, "isError": true}, nil
+		return toolError(entry.Error, err), nil
 	}
 	return toolText(text), nil
 }
 
 func toolText(text string) map[string]any {
-	return map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}}
+	out := map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}}
+	// Every tool but export_markdown answers with JSON. When it parses, the same
+	// value goes out as structuredContent: a client can then read fields instead
+	// of parsing content[].text, while a plain-text tool keeps working unchanged.
+	if v, ok := structuredPayload(text); ok {
+		out["structuredContent"] = v
+	}
+	return out
+}
+
+// structuredPayload returns the decoded JSON value, or ok=false when the text is
+// not a single JSON document (export_markdown returns Markdown).
+func structuredPayload(text string) (any, bool) {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" || (trimmed[0] != '{' && trimmed[0] != '[') {
+		return nil, false
+	}
+	var v any
+	if err := json.Unmarshal([]byte(trimmed), &v); err != nil {
+		return nil, false
+	}
+	return v, true
+}
+
+// toolError renders a tool failure. The text keeps the human message, and
+// structuredContent carries {code, message} so a client can branch on the code
+// instead of matching Chinese text. Both are filled: a client that only reads
+// content[].text still sees what went wrong.
+func toolError(message string, err error) map[string]any {
+	code := CodeFailed
+	var te *ToolError
+	if errors.As(err, &te) && te.Code != "" {
+		code = te.Code
+	}
+	return map[string]any{
+		"content":           []any{map[string]any{"type": "text", "text": message}},
+		"structuredContent": map[string]any{"code": code, "message": message},
+		"isError":           true,
+	}
 }
 
 func (s *Server) authorized(header string) bool {

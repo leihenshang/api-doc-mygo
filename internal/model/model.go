@@ -9,14 +9,20 @@ import (
 )
 
 // KV is one enabled row of a query-string, header or variable table.
+//
+// The json tags are lower-case because this struct is what an MCP client reads
+// when it fetches a request and what it writes back. Before them, JSON carried
+// the Go field names (Name/Value/Enabled) while every other MCP key was
+// lower-case, so a response mixed `headers[].Name` with `fields[].name`. YAML
+// keeps its own tags: the on-disk format is unchanged.
 type KV struct {
-	UID         string `yaml:"uid,omitempty"`
-	Name        string `yaml:"name"`
-	Value       string `yaml:"value"`
-	Description string `yaml:"description,omitempty"`
-	Enabled     bool   `yaml:"enabled"`
-	Type        string `yaml:"type,omitempty"`
-	Secret      bool   `yaml:"secret,omitempty"`
+	UID         string `yaml:"uid,omitempty" json:"uid,omitempty"`
+	Name        string `yaml:"name" json:"name"`
+	Value       string `yaml:"value" json:"value"`
+	Description string `yaml:"description,omitempty" json:"description,omitempty"`
+	Enabled     bool   `yaml:"enabled" json:"enabled"`
+	Type        string `yaml:"type,omitempty" json:"type,omitempty"`
+	Secret      bool   `yaml:"secret,omitempty" json:"secret,omitempty"`
 }
 
 // Field is the field-table row shared with internal/fields.
@@ -24,8 +30,8 @@ type Field = fields.Field
 
 // Assertion is a check evaluated after a response arrives.
 type Assertion struct {
-	Name string `yaml:"name"`
-	Expr string `yaml:"expr"`
+	Name string `yaml:"name" json:"name"`
+	Expr string `yaml:"expr" json:"expr"`
 }
 
 // ExtractRule pulls a value out of a response into a runner variable.
@@ -86,25 +92,26 @@ type MockRule struct {
 
 // GRPCTLS mirrors settings for a gRPC request.
 type GRPCTLS struct {
-	Mode               string
-	CA                 string
-	Cert               string
-	Key                string
-	InsecureSkipVerify bool
+	Mode               string `json:"mode,omitempty"`
+	CA                 string `json:"ca,omitempty"`
+	Cert               string `json:"cert,omitempty"`
+	Key                string `json:"key,omitempty"`
+	InsecureSkipVerify bool   `json:"insecureSkipVerify,omitempty"`
 }
 
-// GRPCConfig is the request-level gRPC definition.
+// GRPCConfig is the request-level gRPC definition. Its json tags are lower-case
+// because get_request returns this struct as-is under "grpc".
 type GRPCConfig struct {
-	Target   string
-	Service  string
-	Method   string
-	Proto    string
-	Imports  []string
-	Metadata []KV
-	Message  string
-	Stream   string // unary | server
-	Compress string
-	TLS      *GRPCTLS
+	Target   string   `json:"target,omitempty"`
+	Service  string   `json:"service,omitempty"`
+	Method   string   `json:"method,omitempty"`
+	Proto    string   `json:"proto,omitempty"`
+	Imports  []string `json:"imports,omitempty"`
+	Metadata []KV     `json:"metadata,omitempty"`
+	Message  string   `json:"message,omitempty"`
+	Stream   string   `json:"stream,omitempty"` // unary | server
+	Compress string   `json:"compress,omitempty"`
+	TLS      *GRPCTLS `json:"tls,omitempty"`
 }
 
 // MDDoc is a Markdown document inside a collection.
