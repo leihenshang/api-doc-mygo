@@ -10,7 +10,7 @@ func (a *app) welcomePane(c *ui.Context) {
 	ui.Column(c).Fill().Center().Gap(12).Padding(24).Children(func() {
 		ui.Icon(c, iconBrand).FontSize(32).TextColor(t.Accent)
 		ui.Text(c, Tf("欢迎使用 %s", appBrand)).FontSize(20).Bold()
-		ui.Text(c, T("还没有打开的集合。打开一个含 opencollection.yml 的目录，或先用示例集合。")).FontSize(12).TextColor(t.TextMuted)
+		ui.Text(c, T("还没有打开的集合。打开一个目录（没有 opencollection.yml 时会询问是否初始化），或先用示例集合。")).FontSize(12).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).Children(func() {
 			// The one button that is deliberately taller than the control frame:
 			// this is the first screen's call to action, alone on an empty page,

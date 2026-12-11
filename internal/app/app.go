@@ -21,6 +21,14 @@ import (
 // changes without driving mygo's real main loop.
 var setThemeSource = func(s mygo.ThemeSource) { mygo.Theme.SetSource(s) }
 
+// errToast is one system-level error shown in the window's corner. At is when
+// it arrived, so the stack can keep the newest on top without depending on
+// slice order alone.
+type errToast struct {
+	Text string
+	At   time.Time
+}
+
 // app holds all state the window draws. It is read and changed on the main
 // thread; send results come back through Window.Update.
 type app struct {
@@ -50,6 +58,11 @@ type app struct {
 	rootUI        map[string]rootUIState // per-root filter/selected snapshot
 	status        string
 	statusErr     bool
+	// errToasts holds the system-level errors shown in the corner. Each entry
+	// is one message with its own close state: a failure to open a collection
+	// or export a file stays on screen until the user dismisses it, because the
+	// bottom bar could show it only until the next status replaced it.
+	errToasts     []errToast
 	mock          *mockServer
 	mockOn        bool
 	mockErr       string
@@ -348,8 +361,50 @@ func (a *app) activeRequestTab() *tab {
 	return t
 }
 
+// setStatus records the bottom bar's message. A failure goes to the corner
+// stack instead of the bar: the bar is a single line that the next status
+// overwrites, so a message saying a file could not be opened or exported has to
+// live somewhere the user can still read and dismiss. The bar only keeps the
+// fact that something failed, so its text is cleared rather than duplicated.
 func (a *app) setStatus(s string, err bool) {
-	a.status, a.statusErr = s, err
+	if err {
+		a.status, a.statusErr = "", true
+		if s != "" {
+			a.pushErrorToast(s)
+		}
+		return
+	}
+	a.status, a.statusErr = s, false
+}
+
+// errToastLimit bounds the stack so a burst of failures cannot cover the
+// window. The oldest goes first: the newest error is the one being acted on.
+const errToastLimit = 3
+
+// pushErrorToast adds a system-level error to the corner stack. Repeating the
+// same message replaces the existing entry instead of stacking duplicates,
+// which is what a retried action would otherwise produce.
+func (a *app) pushErrorToast(msg string) {
+	for i := range a.errToasts {
+		if a.errToasts[i].Text == msg {
+			a.errToasts[i].At = time.Now()
+			return
+		}
+	}
+	a.errToasts = append(a.errToasts, errToast{Text: msg, At: time.Now()})
+	if len(a.errToasts) > errToastLimit {
+		a.errToasts = a.errToasts[len(a.errToasts)-errToastLimit:]
+	}
+}
+
+// dismissErrorToast closes one entry by index. The stack is rebuilt rather
+// than sliced in place so the click handlers that captured an index cannot
+// remove the wrong entry after an earlier one went away.
+func (a *app) dismissErrorToast(i int) {
+	if i < 0 || i >= len(a.errToasts) {
+		return
+	}
+	a.errToasts = append(a.errToasts[:i], a.errToasts[i+1:]...)
 }
 
 // toggleTheme flips between a forced light and dark appearance. mygo's
@@ -438,6 +493,9 @@ func (a *app) view(c *ui.Context) {
 		a.statusBar(c)
 	})
 	a.dialogs(c)
+	// After the dialogs so a floating error stays visible over a modal that is
+	// still open behind it.
+	a.errToastStack(c)
 }
 
 // Top bar: the brand block is fixed to the sidebar's width, then the
@@ -635,20 +693,22 @@ func (a *app) toggleSplit() {
 
 func (a *app) statusBar(c *ui.Context) {
 	t := c.Theme()
+	// Errors are not shown here: they go to the corner stack (see
+	// errToastStack), where they stay readable until dismissed instead of being
+	// overwritten by the next status. The bar keeps a single line of state, and
+	// points at the corner while an error is still waiting to be dismissed.
 	col := t.TextMuted
-	if a.statusErr {
-		col = t.Danger
-	}
 	ui.Row(c).Height(appControlHeight).Padding(0, 12).Gap(8).AlignItems(ui.Center).
 		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 		status := a.status
 		if status == "" {
-			status = T("就绪 · Mock 服务") + map[bool]string{true: T("运行中"), false: T("未启动")}[a.mockOn]
+			if len(a.errToasts) > 0 {
+				status = T("操作未完成，详见右下角提示")
+			} else {
+				status = T("就绪 · Mock 服务") + map[bool]string{true: T("运行中"), false: T("未启动")}[a.mockOn]
+			}
 		}
 		ui.Text(c, status).FontSize(11).Font("monospace").TextColor(col).Grow(1).SingleLine().Tooltip(status)
-		if a.mockErr != "" {
-			ui.Text(c, a.mockErr).FontSize(11).Font("monospace").TextColor(t.Danger).SingleLine().Tooltip(a.mockErr)
-		}
 
 		statusAction(c, iconClock, T("请求历史"), false, func() { a.historyOpen = true })
 		if col := a.currentCollection(); col != nil && len(col.Globals) > 0 {

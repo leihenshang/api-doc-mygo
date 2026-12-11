@@ -50,7 +50,7 @@ func (a *app) tree(c *ui.Context) ui.Element {
 		a.treeSearch(c)
 		ui.Scroll(c).Grow(1).Padding(4, 0, 10, 0).Children(func() {
 			if len(a.collections) == 0 {
-				emptyState(c, T("没有打开的集合"), T("点「打开集合」选一个含 opencollection.yml 的目录。"))
+				emptyState(c, T("没有打开的集合"), T("点「打开集合」选一个目录；没有 opencollection.yml 的目录可以初始化成集合。"))
 				return
 			}
 			tree := ui.TreeBase(c)

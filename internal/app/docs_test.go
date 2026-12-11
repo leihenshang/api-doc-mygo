@@ -274,8 +274,9 @@ func TestHTTPActionsOnDocTabAreNoops(t *testing.T) {
 	a.newDocAt("", "文档")
 
 	a.send()
-	if !a.statusErr || !strings.Contains(a.status, "请求") {
-		t.Errorf("send status = %q err=%v", a.status, a.statusErr)
+	// The message is in the corner stack now, not the bar.
+	if !a.statusErr || !toastMentions(a, "请求") {
+		t.Errorf("send should report a missing request; err=%v toasts=%+v", a.statusErr, a.errToasts)
 	}
 	a.saveAs("不该创建")
 	if !a.statusErr {

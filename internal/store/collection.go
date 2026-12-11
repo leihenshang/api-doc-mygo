@@ -98,8 +98,15 @@ func ToFields(in []fieldFile) []Field {
 	return out
 }
 
+// ErrNeedsInit reports a directory that has no opencollection.yml. It is
+// distinct from every other load failure because it is the one case the user
+// can resolve: the caller may offer to initialise the directory instead of
+// showing an error. Errors from LoadCollection wrap it, so errors.Is works.
+var ErrNeedsInit = errors.New(i18n.T("目录不是集合（缺少 opencollection.yml）"))
+
 // LoadCollection reads one collection root. A missing manifest is reported
-// so callers can tell a bad directory from an empty one.
+// as ErrNeedsInit so callers can offer to initialise the directory; any other
+// failure means the directory cannot be read as a collection.
 func LoadCollection(dir string) (*collection, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
@@ -107,6 +114,9 @@ func LoadCollection(dir string) (*collection, error) {
 	}
 	manifest := filepath.Join(abs, "opencollection.yml")
 	if _, err := os.Stat(manifest); err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("%s: %w", dir, ErrNeedsInit)
+		}
 		return nil, fmt.Errorf(i18n.T("%s: %w（目录需要 opencollection.yml）"), dir, err)
 	}
 	mf, err := explorer.ReadManifest(manifest)

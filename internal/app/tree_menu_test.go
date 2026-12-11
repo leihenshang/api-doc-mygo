@@ -102,13 +102,14 @@ func TestOpenCollectionPickerError(t *testing.T) {
 	if len(a.collections) != 1 {
 		t.Errorf("collections = %d, want 1", len(a.collections))
 	}
-	if !strings.Contains(a.status, "选择目录失败") || !a.statusErr {
-		t.Errorf("status = %q (err=%v), want a 选择目录失败 error", a.status, a.statusErr)
+	if !toastMentions(a, "选择目录失败") || !a.statusErr {
+		t.Errorf("toasts = %+v (err=%v), want a 选择目录失败 error", a.errToasts, a.statusErr)
 	}
 }
 
-// Picking a folder that is not a collection says so, and adds nothing.
-func TestOpenCollectionRejectsPlainFolder(t *testing.T) {
+// Picking a folder that is not a collection asks whether to initialise it, and
+// adds nothing until the user answers.
+func TestOpenCollectionAsksToInitPlainFolder(t *testing.T) {
 	dir := t.TempDir()
 	orig := pickDirectory
 	pickDirectory = func(*mygo.Window, string) ([]string, error) { return []string{dir}, nil }
@@ -123,10 +124,16 @@ func TestOpenCollectionRejectsPlainFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(a.collections) != 1 {
-		t.Errorf("collections = %d, want 1: a plain folder must not open", len(a.collections))
+		t.Errorf("collections = %d, want 1: a plain folder must not open before the user agrees", len(a.collections))
 	}
-	if !strings.Contains(a.status, "打开集合失败") || !a.statusErr {
-		t.Errorf("status = %q (err=%v), want a 打开集合失败 error", a.status, a.statusErr)
+	// The plain folder now leads to a question rather than an error: it is the
+	// one outcome the user can act on. See TestConfirmingInitCreatesManifestAndOpens
+	// for the yes path and TestDecliningInitLeavesDirectoryUntouched for the no path.
+	if !a.confirmOpen || a.confirmOK != "初始化" {
+		t.Errorf("want an initialise confirmation, got open=%v ok=%q status=%q", a.confirmOpen, a.confirmOK, a.status)
+	}
+	if a.statusErr {
+		t.Errorf("status %q marked as error; a missing manifest is a question, not a failure", a.status)
 	}
 }
 
