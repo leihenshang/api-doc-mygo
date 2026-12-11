@@ -1,7 +1,5 @@
 /build/
 /.mygo/
-# AI 工作区记忆，不进仓库
-/.workbuddy/
 mygo_windows_*.syso
 api-doc-mygo
 .tmp

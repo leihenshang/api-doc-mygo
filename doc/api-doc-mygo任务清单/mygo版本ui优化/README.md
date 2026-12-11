@@ -170,7 +170,7 @@ bash verify-settings.sh
   本目录的模块规格只描述「这一屏改什么」，**不得另立 token 或尺寸**；冲突时以规范为准。
 - **怎么做**：[UI设计到项目落地流程.md](UI设计到项目落地流程.md) — 7 阶段（盘点→评审→原型→交付→门禁→实现→归档）的目标/产出/质量门、环境约束、反模式清单、复用 checklist。
 - **能否自动化沉淀**：[流程Skill化分析.md](流程Skill化分析.md) — 分析结论与拆分方案。
-- **已落地的 skill**（项目级，仅本项目可用，路径 `api-doc-mygo/.workbuddy/skills/`，随仓库提交）：
+- **已落地的 skill**（项目级，仅本项目可用，路径 `api-doc-mygo/skills/`，随仓库提交）：
 
   | Skill | 用途 | 对应阶段 |
   |---|---|---|
@@ -246,9 +246,9 @@ appTabFrame       = 37.4   // ButtonBase 实际画出来的外框（34 + 内建 
 | `ui_metrics.go` | `appControlFrame/appTextLineHeight/appControlPadY` 常量与推导 |
 | `ui_controls.go` / `ui_stepper.go` | `singleLineInput` / `numberStepper` / `controlButton` / `sectionTab` 实现 |
 | `api-doc-mygo/AGENTS.md` 硬规则 21 | 给 AI 的项目级约束 |
-| `.workbuddy/skills/ui-to-native-delivery`（本仓库内） | 规格模板 P0-0「控件高度口径」+ 规则 10/11 |
-| `.workbuddy/skills/native-ui-contract-test`（本仓库内） | 规则 14/15/16 + `assertion-patterns.md` §3c |
-| `.workbuddy/skills/html-visual-mock`（本仓库内） | 原型侧规则 6/7/8（轮廓、等高、分段溢出复验） |
+| `skills/ui-to-native-delivery`（本仓库内） | 规格模板 P0-0「控件高度口径」+ 规则 10/11 |
+| `skills/native-ui-contract-test`（本仓库内） | 规则 14/15/16 + `assertion-patterns.md` §3c |
+| `skills/html-visual-mock`（本仓库内） | 原型侧规则 6/7/8（轮廓、等高、分段溢出复验） |
 
 ---
 
@@ -303,7 +303,7 @@ Runner 原来是「左边 380 宽的请求列表 + 右边结果列」，没跑�
 | 日期 | 变更 |
 |---|---|
 | 2026-12-04 | 建立总览；设置页产物从平铺目录重组为 `modules/01-设置页/`；新增流程手册与 skill 化分析；修正所有路径引用并验证一键脚本可用 |
-| 2026-12-04 | 将 skill 化分析的结论落地为 3 个项目级 skill（`ui-to-native-delivery` / `native-ui-contract-test` / `html-visual-mock`），写入 `.workbuddy/skills/` 并通过官方校验 |
+| 2026-12-04 | 将 skill 化分析的结论落地为 3 个项目级 skill（`ui-to-native-delivery` / `native-ui-contract-test` / `html-visual-mock`），写入 `skills/` 并通过官方校验 |
 | 2026-12-04 | 新增 `modules/02-集合概览页/collection-overview.html`（16 项逐条修正对照 + 交互原型） |
 | 2026-12-04 | 02 模块补齐 native 四件套：实现规格（O0–O6）、三层契约测试（基线 24/6/4）、`verify-overview.sh`；HTML 对照清单扩到 22 项 |
 | 2026-12-04 | 新增 03-环境管理原型：把「新建/重命名/删除 + 变量输入行」的垂直流改为「左环境列表 + 右变量表格」，用 MyGo token 着色 |
