@@ -78,8 +78,21 @@ func AppDir() string {
 // An empty or relative value is ignored: XDG requires an absolute path, and
 // quietly resolving a relative one would put config somewhere surprising.
 func ConfigDir() (string, error) {
-	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" && filepath.IsAbs(xdg) {
-		return xdg, nil
+	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
+		if filepath.IsAbs(xdg) {
+			return xdg, nil
+		}
+		// A relative XDG_CONFIG_HOME is not a config root. os.UserConfigDir()
+		// would happily return it as-is on Unix, so hide it for the fallback.
+		old, had := os.LookupEnv("XDG_CONFIG_HOME")
+		_ = os.Unsetenv("XDG_CONFIG_HOME")
+		defer func() {
+			if had {
+				_ = os.Setenv("XDG_CONFIG_HOME", old)
+			} else {
+				_ = os.Unsetenv("XDG_CONFIG_HOME")
+			}
+		}()
 	}
 	return os.UserConfigDir()
 }

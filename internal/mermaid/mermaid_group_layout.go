@@ -5,7 +5,11 @@ package mermaid
 // 参与外层分层。这样组框不会因为各层独立居中而互相压住，组内的 `direction`
 // 也能生效。
 
-import "github.com/egoist/mygo/ui"
+import (
+	"sort"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // groupNodePrefix marks the placeholder that stands for a whole subgraph in the
 // outer layout. A NUL byte cannot appear in a Mermaid id, so it never collides.
@@ -304,4 +308,120 @@ func absF(v float32) float32 {
 		return -v
 	}
 	return v
+}
+
+// flowGroupFrames boxes every subgraph around its members. Groups nest, so the
+// frames are built leaves first: a parent wraps its children's frames as well
+// as the nodes listed in it directly. A frame also has to be wide enough for
+// its title, which is often longer than the nodes under it.
+func flowGroupFrames(c *ui.Context, f *flowchart, rects map[string]ui.Rect) []flowFrame {
+	if len(f.Groups) == 0 {
+		return nil
+	}
+	byID := map[string]*flowGroup{}
+	children := map[string][]string{}
+	for _, g := range f.Groups {
+		byID[g.ID] = g
+		if g.Parent != "" {
+			children[g.Parent] = append(children[g.Parent], g.ID)
+		}
+	}
+	boxes := map[string]ui.Rect{}
+	var build func(id string)
+	build = func(id string) {
+		if _, done := boxes[id]; done {
+			return
+		}
+		var box ui.Rect
+		has := false
+		add := func(r ui.Rect) {
+			if !has {
+				box, has = r, true
+				return
+			}
+			x, y := minFloat(box.X, r.X), minFloat(box.Y, r.Y)
+			box = ui.Rect{
+				X: x, Y: y,
+				W: maxFloat(box.X+box.W, r.X+r.W) - x,
+				H: maxFloat(box.Y+box.H, r.Y+r.H) - y,
+			}
+		}
+		for nid, gid := range f.GroupOf {
+			if gid != id {
+				continue
+			}
+			if r, ok := rects[nid]; ok {
+				add(r)
+			}
+		}
+		for _, cid := range children[id] {
+			build(cid)
+			if r, ok := boxes[cid]; ok {
+				add(r)
+			}
+		}
+		if !has {
+			return
+		}
+		box.X -= framePad
+		box.Y -= framePad + frameTitleH
+		box.W += framePad * 2
+		box.H += framePad*2 + frameTitleH
+		if g := byID[id]; g != nil && g.Label != "" {
+			if tw, _ := measureLines(c, g.Label, flowTitleFontSkin); box.W < tw+framePad*2+8 {
+				// Grow around the members instead of to one side, so a wide
+				// title does not push the frame into its neighbour.
+				need := tw + framePad*2 + 8
+				box.X -= (need - box.W) / 2
+				box.W = need
+			}
+		}
+		boxes[id] = box
+	}
+	for _, g := range f.Groups {
+		if g.Parent == "" {
+			build(g.ID)
+		}
+	}
+	out := make([]flowFrame, 0, len(boxes))
+	for _, g := range f.Groups {
+		if r, ok := boxes[g.ID]; ok {
+			out = append(out, flowFrame{Group: g, Rect: r})
+		}
+	}
+	// Outermost first, so an inner frame is filled over its parent's wash.
+	sort.SliceStable(out, func(i, j int) bool {
+		return flowGroupDepth(byID, out[i].Group.ID) < flowGroupDepth(byID, out[j].Group.ID)
+	})
+	return out
+}
+
+// flowGroupDepth is how many parents a group sits inside; 0 for a top-level one.
+func flowGroupDepth(byID map[string]*flowGroup, id string) int {
+	depth := 0
+	for g := byID[id]; g != nil && g.Parent != ""; g = byID[g.Parent] {
+		depth++
+		if depth > len(byID) {
+			break // a cycle in Parent, which the parser cannot produce
+		}
+	}
+	return depth
+}
+
+func minFloat(a, b float32) float32 {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func flowLayerWidth(layer []*flowNode, sizes map[string]ui.Point) float32 {
+	var w float32
+	for i, n := range layer {
+		if i > 0 {
+			w += flowGapX
+		}
+		w += sizes[n.ID].X
+	}
+	return w
 }
