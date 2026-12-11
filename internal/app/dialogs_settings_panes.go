@@ -5,6 +5,8 @@ package app
 
 import (
 	"api-doc-mygo/internal/channel"
+	"api-doc-mygo/internal/settings"
+
 	"github.com/egoist/mygo/ui"
 )
 
@@ -184,6 +186,17 @@ func (a *app) settingsLocal(c *ui.Context) {
 	t := c.Theme()
 	settingsStack(c, func() {
 		settingsPage(c, T("本地"), T("自动保存、集合与 Mock 服务"))
+
+		settingsGroup(c, T("AI 提示信息"), func() {
+			settingsField(c, T("复制提示信息模板"), func() {
+				singleLineInput(c, &a.prefs.CopyPromptTemplate).
+					Placeholder(settings.DefaultCopyPromptTemplate).
+					Background(t.Background).FillWidth().Label(T("复制提示信息模板"))
+			})
+			// 占位符是给用户看的清单，不是可翻译的句子片段：模板正文属于用户数据，
+			// 只有这行说明走 T()。
+			settingsNote(c, T("可用占位符：{id} {collection} {kind} {name}。留空使用默认句子。"))
+		})
 
 		settingsGroup(c, T("保存与集合"), func() {
 			settingsGrid(c, func() {

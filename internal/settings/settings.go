@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"api-doc-mygo/internal/channel"
 )
@@ -84,6 +85,12 @@ type Settings struct {
 	// candidates are tried; fpdf cannot read .ttc or CFF outlines, so a user
 	// whose only CJK font is one of those has to point this at a .ttf.
 	PDFFont string `json:"pdfFont,omitempty"`
+	// CopyPromptTemplate is the sentence the tree's 复制提示信息 writes to the
+	// clipboard. It carries one resource so a user can hand it to an agent
+	// without explaining where to look. Placeholders: {id} {collection} {kind}
+	// {name}. Empty falls back to DefaultCopyPromptTemplate, so an old
+	// settings.json keeps working without a migration.
+	CopyPromptTemplate string `json:"copyPromptTemplate,omitempty"`
 
 	// SyncDeviceID is this machine's stable id in sync pushes. One machine has
 	// one id even when it syncs several roots.
@@ -94,6 +101,28 @@ type Settings struct {
 	SyncServer     string `json:"syncServer,omitempty"`
 	SyncProject    uint64 `json:"syncProject,omitempty"`
 	SyncDeviceName string `json:"syncDeviceName,omitempty"`
+}
+
+// DefaultCopyPromptTemplate is what 复制提示信息 writes before the user edits
+// the setting. It names the tool the agent has to call, because a bare id tells
+// it nothing about which of mygo's tools takes one.
+const DefaultCopyPromptTemplate = "使用 mygo 获取集合「{collection}」中 id 为 {id} 的{kind}「{name}」，接着按需读取或修改。"
+
+// CopyPrompt renders the template for one resource. An empty template falls
+// back to the default so callers never have to check. Placeholders are plain
+// string replacement rather than fmt: the text is user data and may legitimately
+// contain braces or percent signs.
+func (s Settings) CopyPrompt(id, collection, kind, name string) string {
+	tpl := s.CopyPromptTemplate
+	if tpl == "" {
+		tpl = DefaultCopyPromptTemplate
+	}
+	return strings.NewReplacer(
+		"{id}", id,
+		"{collection}", collection,
+		"{kind}", kind,
+		"{name}", name,
+	).Replace(tpl)
 }
 
 // Default returns the launch defaults used before a settings file exists.

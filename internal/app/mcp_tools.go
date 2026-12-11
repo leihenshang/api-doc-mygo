@@ -14,7 +14,7 @@ import (
 
 // mcpToolCount is the number of registered tools. It is asserted by tests so a
 // tool added without updating this constant (and the panel text) fails loudly.
-const mcpToolCount = 42
+const mcpToolCount = 43
 
 func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 	collection := mcpProp("string", T("集合名称或目录；留空为当前集合"))
@@ -109,7 +109,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 				// dir 留空：集合目录是用户的机器布局，MCP 客户端不需要它
 				// 来定位集合（用 name），交出去只会进入第三方日志与模型上下文。
 				entry := map[string]any{
-					"name": c.Name, "dir": "",
+					"name": c.Name, "uid": c.UID, "dir": "",
 					"requests": len(allRequests(c)), "docs": len(allDocs(c)),
 					"writable": writable,
 				}
@@ -132,7 +132,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			return mcpJSON(map[string]any{"name": c.Name, "dir": "", "requests": len(allRequests(c)), "docs": len(allDocs(c)), "environments": c.EnvOrder})
+			return mcpJSON(map[string]any{"uid": c.UID, "name": c.Name, "dir": "", "requests": len(allRequests(c)), "docs": len(allDocs(c)), "environments": c.EnvOrder})
 		}),
 		read("list_requests", "列出请求", "read", mcpSchema(map[string]any{"collection": collection, "folder": mcpProp("string", "按分组过滤")}), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
@@ -145,7 +145,26 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 				if folder != "" && strings.Trim(r.Folder, "/") != folder {
 					continue
 				}
-				out = append(out, map[string]any{"id": r.ID, "name": r.Name, "method": r.Method, "url": r.URL, "folder": r.Folder, "kind": r.Kind})
+				out = append(out, map[string]any{"id": r.ID, "uid": r.UID, "name": r.Name, "method": r.Method, "url": r.URL, "folder": r.Folder, "kind": r.Kind})
+			}
+			return mcpJSON(out)
+		}),
+		read("get_folder", "读取分组概况（uid 或集合内路径）", "read", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
+			c, err := a.mcpCollection(mcpArgString(args, "collection"))
+			if err != nil {
+				return "", err
+			}
+			f, err := a.mcpFolder(c, mcpArgString(args, "id"))
+			if err != nil {
+				return "", err
+			}
+			sub := make([]string, 0, len(f.Children))
+			for _, ch := range f.Children {
+				sub = append(sub, ch.Path)
+			}
+			out := map[string]any{
+				"uid": f.UID, "name": f.Name, "path": f.Path,
+				"requests": len(f.Requests), "folders": sub,
 			}
 			return mcpJSON(out)
 		}),
@@ -188,7 +207,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			out := make([]map[string]any, 0)
 			for _, d := range allDocs(c) {
-				out = append(out, map[string]any{"id": d.ID, "name": d.Name, "folder": d.Folder, "path": d.Path})
+				out = append(out, map[string]any{"id": d.ID, "uid": d.UID, "name": d.Name, "folder": d.Folder, "path": d.Path})
 			}
 			return mcpJSON(out)
 		}),

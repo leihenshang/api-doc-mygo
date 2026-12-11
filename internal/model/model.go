@@ -109,7 +109,11 @@ type GRPCConfig struct {
 
 // MDDoc is a Markdown document inside a collection.
 type MDDoc struct {
-	ID       string
+	ID string
+	// UID is the document's frontmatter uid when it has one; empty for a file
+	// written before the field existed. ID falls back to the path in that case,
+	// so this is the only value that stays with the document across a rename.
+	UID      string
 	Name     string
 	Folder   string
 	Path     string

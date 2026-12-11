@@ -85,7 +85,7 @@ func TestCollectionMenuGrouped(t *testing.T) {
 	assertDifferentGroup(t, menuGroups(menu), "集合菜单", "在文件管理器中打开", "关闭集合")
 
 	// Order preserved: the original sequence is still a subsequence.
-	want := []string{"概览", "集合设置", "新建请求", "新建 gRPC 请求", "新建 WebSocket 请求",
+	want := []string{"概览", "集合设置", "复制提示信息", "新建请求", "新建 gRPC 请求", "新建 WebSocket 请求",
 		"新建 SSE 请求", "新建 MD 文档", "新建分组", "导入集合…", "导出集合…",
 		"刷新集合", "展开全部", "折叠全部", "在文件管理器中打开", "关闭集合"}
 	var got []string

@@ -88,6 +88,7 @@ func LoadDocFile(path, folderPath, root string) *mdDoc {
 		if yaml.Unmarshal([]byte(head), &fm) == nil {
 			if fm.UID != "" {
 				d.ID = fm.UID
+				d.UID = fm.UID
 			}
 			if fm.Name != "" {
 				d.Name = fm.Name

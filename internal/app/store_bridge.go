@@ -6,6 +6,7 @@ type importReport = store.ImportReport
 
 var (
 	allDocs                      = store.AllDocs
+	allFolders                   = store.AllFolders
 	allRequests                  = store.AllRequests
 	applyCollectionDefaults      = store.ApplyCollectionDefaults
 	attachDoc                    = store.AttachDoc

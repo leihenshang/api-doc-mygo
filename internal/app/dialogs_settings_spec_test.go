@@ -39,6 +39,7 @@ var settingsSpecFields = map[string][]string{
 	"本地": {
 		"自动保存", "自动保存间隔", "默认集合根", "集合排序模式",
 		"启动 Mock", "Mock 地址", "快捷键",
+		"AI 提示信息", "复制提示信息模板",
 	},
 	"关于": {
 		"api-doc-mygo", "轻量的 API 文档与请求测试桌面客户端",

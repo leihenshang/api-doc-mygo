@@ -28,7 +28,9 @@ func (a *app) mcpCollection(name string) (*collection, error) {
 	// 所以先收集候选，出现多个就报错并要求用目录区分。
 	var matches []*collection
 	for _, c := range a.collections {
-		if c.Name == name || c.Dir == name || filepath.Base(c.Dir) == name {
+		// The uid is what a copied prompt carries, so it has to resolve here;
+		// name and directory stay for callers that never saw a uid.
+		if c.Name == name || c.Dir == name || filepath.Base(c.Dir) == name || (c.UID != "" && c.UID == name) {
 			matches = append(matches, c)
 		}
 	}
@@ -59,11 +61,45 @@ func (a *app) mcpRequest(c *collection, id string) (*Request, error) {
 		return nil, errors.New(T("缺少请求 id"))
 	}
 	for _, r := range allRequests(c) {
-		if r.ID == id || r.Name == id {
+		// UID matches first-class so a copied prompt keeps working after the
+		// file is renamed. ID and name stay for existing callers.
+		if r.ID == id || r.Name == id || (r.UID != "" && r.UID == id) {
 			return r, nil
 		}
 	}
 	return nil, fmt.Errorf(T("请求不存在：%s"), id)
+}
+
+// mcpFolder resolves a folder by uid or by its collection-relative path. There
+// was no lookup at all before get_folder: folder actions took a path argument,
+// which is fine for creating but useless for "find the folder this prompt
+// names".
+func (a *app) mcpFolder(c *collection, id string) (*folder, error) {
+	if id == "" {
+		return nil, errors.New(T("缺少分组 id"))
+	}
+	var named []*folder
+	for _, f := range allFolders(c) {
+		if f.Path == id || (f.UID != "" && f.UID == id) {
+			return f, nil
+		}
+		if f.Name == id {
+			named = append(named, f)
+		}
+	}
+	switch len(named) {
+	case 1:
+		return named[0], nil
+	case 0:
+		return nil, fmt.Errorf(T("分组不存在：%s"), id)
+	default:
+		paths := make([]string, 0, len(named))
+		for _, f := range named {
+			paths = append(paths, f.Path)
+		}
+		return nil, fmt.Errorf(T("分组名不唯一：%s 对应 %d 个分组，请用路径指定：%s"),
+			id, len(named), strings.Join(paths, "、"))
+	}
 }
 
 func (a *app) mcpDoc(c *collection, id string) (*mdDoc, error) {
@@ -74,7 +110,7 @@ func (a *app) mcpDoc(c *collection, id string) (*mdDoc, error) {
 	// 会让 update_doc 改到另一篇文档上。
 	var named []*mdDoc
 	for _, d := range allDocs(c) {
-		if d.ID == id || d.Path == id {
+		if d.ID == id || d.Path == id || (d.UID != "" && d.UID == id) {
 			return d, nil
 		}
 		if d.Name == id {

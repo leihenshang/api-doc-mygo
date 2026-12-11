@@ -127,7 +127,7 @@ func LoadCollection(dir string) (*collection, error) {
 	if name == "" {
 		name = filepath.Base(abs)
 	}
-	c := &collection{Name: name, Dir: abs, Envs: map[string]*environment{}, Settings: LoadCollectionScope(abs)}
+	c := &collection{Name: name, UID: mf.Meta.UID, Dir: abs, Envs: map[string]*environment{}, Settings: LoadCollectionScope(abs)}
 	c.Binding = LoadSyncBinding(abs)
 	// A missing version means a file from before the field existed: it is
 	// 1.0.0 by definition. A newer major still loads, with a warning, because
@@ -213,7 +213,28 @@ func LoadCollection(dir string) (*collection, error) {
 	c.Docs = SortDocs(c.Docs)
 	c.Folders = root.Children
 	ApplyCollectionDefaults(c, root)
+	adoptCollectionUID(c, manifest, mf)
 	return c, nil
+}
+
+// adoptCollectionUID gives a collection a stable identity when its manifest has
+// none, which is the case for collections created before meta.uid existed.
+//
+// It has to be written back, not computed per load: the uid is what an MCP
+// client uses to name the collection, so a value that changed between sessions
+// would make every copied prompt stale. A write failure is not fatal — the
+// collection still opens, and the next load retries — but it does leave the uid
+// empty, so callers must treat empty as "no id yet" rather than as a name.
+func adoptCollectionUID(c *collection, manifestPath string, mf *explorer.Manifest) {
+	if c.UID != "" || c.Dir == "" {
+		return
+	}
+	c.UID = NewPackageUID("collection")
+	updated := *mf
+	updated.Meta.UID = c.UID
+	if err := explorer.WriteManifest(manifestPath, &updated, c.Version); err != nil {
+		return
+	}
 }
 
 // mergeScope layers a folder's local settings over the inherited scope.
@@ -683,6 +704,25 @@ func AllRequests(c *collection) []*Request {
 	walk = func(folders []*folder) {
 		for _, f := range folders {
 			out = append(out, f.Requests...)
+			walk(f.Children)
+		}
+	}
+	walk(c.Folders)
+	return out
+}
+
+// AllFolders returns every folder in a collection, nested ones included, in
+// tree order. MCP resolves a folder by uid or path and cannot do that by
+// recursing the tree itself.
+func AllFolders(c *collection) []*folder {
+	if c == nil {
+		return nil
+	}
+	var out []*folder
+	var walk func([]*folder)
+	walk = func(folders []*folder) {
+		for _, f := range folders {
+			out = append(out, f)
 			walk(f.Children)
 		}
 	}

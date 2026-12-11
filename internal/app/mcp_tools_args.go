@@ -312,7 +312,7 @@ func respDocMap(d *respDoc) map[string]any {
 
 func requestMap(r *Request) map[string]any {
 	out := map[string]any{
-		"id": r.ID, "name": r.Name, "folder": r.Folder, "method": r.Method,
+		"id": r.ID, "uid": r.UID, "name": r.Name, "folder": r.Folder, "method": r.Method,
 		"url": r.URL, "summary": r.Summary,
 		"headers": nonBlankKVs(r.Headers), "params": nonBlankKVs(r.Params),
 		"bodyType": r.BodyType, "bodyRaw": r.BodyRaw, "bodyForm": nonBlankKVs(r.BodyForm),
@@ -359,7 +359,7 @@ func compactRequestMap(m map[string]any) map[string]any {
 }
 
 func docMap(d *mdDoc) map[string]any {
-	return map[string]any{"id": d.ID, "name": d.Name, "folder": d.Folder, "path": d.Path, "content": d.Content}
+	return map[string]any{"id": d.ID, "uid": d.UID, "name": d.Name, "folder": d.Folder, "path": d.Path, "content": d.Content}
 }
 
 // docSlice returns a document, optionally a line window or just its heading
@@ -369,7 +369,7 @@ func docSlice(d *mdDoc, startLine, maxLines int, outlineOnly bool) map[string]an
 	lines := strings.Split(d.Content, "\n")
 	total := len(lines)
 	out := map[string]any{
-		"id": d.ID, "name": d.Name, "folder": d.Folder, "path": d.Path, "totalLines": total,
+		"id": d.ID, "uid": d.UID, "name": d.Name, "folder": d.Folder, "path": d.Path, "totalLines": total,
 	}
 	if outlineOnly {
 		out["outline"] = docOutline(lines)

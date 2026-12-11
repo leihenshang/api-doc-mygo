@@ -117,7 +117,12 @@ func cloneKVs(in []KV) []KV { return append([]KV(nil), in...) }
 
 // Collection is one root opened in the tree.
 type Collection struct {
-	Name           string
+	Name string
+	// UID is the collection's identity across machines, from opencollection.yml's
+	// meta.uid. It is the id an MCP client uses to name this root, so it has to
+	// be stable: a rename of the directory must not change it. The built-in
+	// sample collection is not backed by a manifest and leaves it empty.
+	UID            string
 	DefaultHeaders []KV
 	DefaultAuth    *AuthDefaults
 	// Local settings editable from the overview page. They mirror the

@@ -10,6 +10,28 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// writeClipboard is a variable so headless tests can observe a copy: mygo's
+// Clipboard needs a real window, so the menus would otherwise panic under the
+// UI tester. Same convention as openPath and pickDirectory above.
+var writeClipboard = mygo.Clipboard.WriteText
+
+// copyPromptTo writes the agent prompt for one resource to the clipboard. The
+// four menus share it so the placeholder names, the collection name and the
+// feedback can never drift apart between row types.
+//
+// An empty uid means the resource has no stable identity to hand out (a request
+// saved before meta.uid existed, the built-in sample collection). Callers pass
+// Disabled instead of reaching this, so an empty id here is a programming
+// mistake rather than something to paper over with the path.
+func (a *app) copyPromptTo(col *collection, uid, kind, name string) {
+	colName := ""
+	if col != nil {
+		colName = col.Name
+	}
+	writeClipboard(a.prefs.CopyPrompt(uid, colName, kind, name))
+	a.setStatus(T("已复制提示信息"), false)
+}
+
 // collectionMenu groups the collection's actions by what they do, each group
 // separated by a line: view/settings · create · import-export · tree & file ·
 // close. Separators are the only change; every item keeps its wording and its
@@ -21,6 +43,11 @@ func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 	}
 	if m.Item(T("集合设置")).Chosen() {
 		a.openCollectionScope()
+	}
+	// 复制提示信息：内置示例集合没有清单，也就没有 uid，菜单项灰显而不是
+	// 复制一句 id 为空的提示。
+	if m.Item(T("复制提示信息")).Disabled(col.UID == "").Chosen() {
+		a.copyPromptTo(col, col.UID, T("集合"), col.Name)
 	}
 	m.Separator()
 	// 新建
@@ -84,6 +111,15 @@ func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
 	if m.Item(T("分组设置")).Chosen() {
 		a.openFolderScope(f)
 	}
+	// 老分组可能没有 folder.yml，也就没有 uid：退到集合内路径，它同样是
+	// MCP 能解析的 id。
+	if m.Item(T("复制提示信息")).Chosen() {
+		id := f.UID
+		if id == "" {
+			id = f.Path
+		}
+		a.copyPromptTo(col, id, T("分组"), f.Name)
+	}
 	m.Separator()
 	// 新建
 	if m.Item(T("新建子分组")).Chosen() {
@@ -144,6 +180,10 @@ func (a *app) requestMenu(m *ui.Menu, r *Request) {
 		mygo.Clipboard.WriteText(r.URL)
 		a.setStatus(T("已复制 URL"), false)
 	}
+	// 老请求没有 meta.uid：灰显，而不是拿相对路径冒充唯一 id。
+	if m.Item(T("复制提示信息")).Disabled(r.UID == "").Chosen() {
+		a.copyPromptTo(a.currentCollection(), r.UID, T("请求"), r.Name)
+	}
 	if r.ID != "" && m.Item(T("在文件管理器中打开")).Chosen() {
 		a.openContainingDir(r.ID)
 	}
@@ -175,6 +215,11 @@ func (a *app) docMenu(m *ui.Menu, d *mdDoc) {
 	if m.Item(T("复制路径")).Chosen() {
 		mygo.Clipboard.WriteText(d.Path)
 		a.setStatus(T("已复制文档路径 ")+d.Path, false)
+	}
+	// 文档的 ID 在有 frontmatter 时就是 uid；老文档退化成相对路径，get_doc
+	// 同样认，所以这里不灰显。
+	if m.Item(T("复制提示信息")).Chosen() {
+		a.copyPromptTo(a.currentCollection(), d.ID, T("文档"), d.Name)
 	}
 	if d.Path != "" && m.Item(T("在文件管理器中打开")).Chosen() {
 		a.openContainingDir(d.Path)
