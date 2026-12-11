@@ -11,14 +11,29 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// docEditor builds an MD editor wired to the app's preferences: the split
-// sync switch follows settings.json, and toggling it is remembered.
+// docEditor builds an MD editor already wired to the app: the split-sync switch
+// follows settings.json, saving and exporting go through the active tab, and an
+// edit marks the tab dirty.
+//
+// The per-tab callbacks live here rather than at each call site because there
+// are several ways to get an editor — opening a document, rebuilding one whose
+// tab was created before the collection loaded, the standalone experiment
+// window — and a site that forgot to set them produced a tab that edited
+// silently and showed no unsaved dot.
 func (a *app) docEditor(src string) *mdEditor {
 	ed := newMDEditor(src)
 	ed.syncScroll = !a.prefs.NoSyncScroll
 	ed.onSync = func(on bool) {
 		a.prefs.NoSyncScroll = !on
 		a.remember()
+	}
+	ed.onSave = a.saveActiveDoc
+	ed.onExport = a.exportDoc
+	ed.onEdit = func() {
+		if tb := a.activeTab(); tb != nil && tb.Md == ed {
+			tb.Dirty = true
+			tb.lastEdit = time.Now()
+		}
 	}
 	return ed
 }
@@ -156,13 +171,6 @@ func (a *app) openDoc(d *mdDoc) {
 	if col := a.currentCollection(); col != nil {
 		ed.setImageLoader(docImageLoader(col, d.Path))
 	}
-	var tb *tab
-	ed.onEdit = func() {
-		if tb != nil {
-			tb.Dirty = true
-			tb.lastEdit = time.Now()
-		}
-	}
 	ed.onLayout = func(mode int, split float32) {
 		a.docModes[d.ID] = mode
 		a.docSplits[d.ID] = split
@@ -176,7 +184,7 @@ func (a *app) openDoc(d *mdDoc) {
 	} else if a.prefs.DocSplit >= 10 && a.prefs.DocSplit <= 90 {
 		ed.splitPercent = a.prefs.DocSplit
 	}
-	tb = &tab{Doc: d, Md: ed, Seq: a.seq}
+	tb := &tab{Doc: d, Md: ed, Seq: a.seq}
 	a.tabs = append(a.tabs, tb)
 	a.overview = false
 	a.active = len(a.tabs) - 1

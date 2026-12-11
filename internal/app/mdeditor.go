@@ -83,19 +83,26 @@ const mdDemoSource = "# MyGo MD 编辑器 · 可行性实验\n\n" +
 // mdEditor 是 MD 编辑器的状态。source 是唯一真相源，其余视图都是它的投影。
 // 它既用于独立实验窗口，也内嵌在集合的文档页签里。
 type mdEditor struct {
-	mode         int
-	lastMode     int
-	source       string
-	code         *editor.State // 源码视图编辑的 buffer
-	mdOpts       markdown.Options
-	status       string
-	showHints    bool
-	onSave       func() // 文档页签的保存回调；nil 表示实验窗口
-	onExport     func() // 文档导出回调
-	onEdit       func() // 文档内容变化回调
-	dirty        bool   // 自上次保存以来有改动
-	splitPercent float32
-	onLayout     func(mode int, split float32)
+	mode      int
+	lastMode  int
+	source    string
+	code      *editor.State // 源码视图编辑的 buffer
+	mdOpts    markdown.Options
+	status    string
+	showHints bool
+	onSave    func() // 文档页签的保存回调；nil 表示实验窗口
+	onExport  func() // 文档导出回调
+	onEdit    func() // 文档内容变化回调
+	dirty     bool   // 自上次保存以来有改动
+	// syncedVersion is the buffer version e.source was last copied from. The
+	// comparison has to span frames: the editor applies keystrokes while the
+	// previous frame's view is being built, so a version read at the top of
+	// sourceView already includes the edit and comparing it with a fresh read
+	// finds no change. Keeping the last synced version across frames is what
+	// makes a keystroke visible on the next one.
+	syncedVersion uint64
+	splitPercent  float32
+	onLayout      func(mode int, split float32)
 	// syncScroll makes the preview follow the source's scroll in split view,
 	// and onSync remembers that choice. Both panes scroll otherwise.
 	syncScroll bool
@@ -310,6 +317,10 @@ func (e *mdEditor) switchMode(from, to int) {
 	}
 	if to == modeSource {
 		e.code.Buffer.Reset(e.source)
+		// Reset bumps the buffer version without the user editing anything.
+		// Adopt it now, or the next frame would read it as a keystroke and mark
+		// the tab dirty the moment a document is opened in source view.
+		e.syncedVersion = e.code.Buffer.Version()
 	}
 	if to == modeSplit {
 		// Align the preview as soon as the split shows, even when the source
@@ -404,17 +415,35 @@ func (e *mdEditor) replaceSource(start, end int, text string) {
 	e.status = T("源码已编辑")
 }
 
+// syncFromBuffer copies the buffer into e.source when it changed since the
+// last sync, and records the edit. Callers run it after the source view has
+// been drawn.
+//
+// The version is compared with syncedVersion, not with a value read before
+// drawing: the editor applies a keystroke while the frame is built, so a
+// same-frame comparison sees the new version on both sides and misses the edit.
+// Across frames the previous value is older than the buffer, so the change
+// shows up on the frame after the keystroke.
+func (e *mdEditor) syncFromBuffer() {
+	v := e.code.Buffer.Version()
+	if v == e.syncedVersion {
+		return
+	}
+	e.syncedVersion = v
+	e.source = e.code.Buffer.String()
+	e.markEdited()
+}
+
 // sourceView 是带 Markdown 语法高亮的源码编辑区，编辑后回写 source。
 func (e *mdEditor) sourceView(c *ui.Context) {
 	t := c.Theme()
-	v0 := e.code.Buffer.Version()
 	ui.Column(c).Grow(1).MinHeight(0).Border(1, t.Border).Radius(t.Radius).Children(func() {
 		editor.View(c, e.code).Grow(1).FillWidth()
 	})
-	if v1 := e.code.Buffer.Version(); v1 != v0 {
-		e.source = e.code.Buffer.String()
+	before := e.syncedVersion
+	e.syncFromBuffer()
+	if e.syncedVersion != before {
 		e.status = T("源码已编辑，预览已同步")
-		e.markEdited()
 	}
 }
 
@@ -433,12 +462,8 @@ func (e *mdEditor) splitView(c *ui.Context) {
 	e.mdOpts.Anchor = e.anchor
 	left := func() {
 		ui.Column(c).Fill().MinWidth(0).Border(1, t.Border).Radius(t.Radius).Children(func() {
-			v0 := e.code.Buffer.Version()
 			editor.View(c, e.code).Grow(1).FillWidth()
-			if e.code.Buffer.Version() != v0 {
-				e.source = e.code.Buffer.String()
-				e.markEdited()
-			}
+			e.syncFromBuffer()
 		})
 	}
 	right := func() {

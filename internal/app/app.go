@@ -549,14 +549,15 @@ func (a *app) workspace(c *ui.Context) {
 	a.trimInactiveResponseCaches(tb)
 	if tb.isDoc() {
 		// Document tabs use the embedded MD editor across the whole workspace.
+		// docEditor wires the callbacks, so a tab rebuilt here (its editor was
+		// never built because the collection had not loaded) behaves the same as
+		// one opened normally.
 		if tb.Md == nil {
 			tb.Md = a.docEditor(tb.Doc.Content)
 			if col := a.currentCollection(); col != nil {
 				tb.Md.setImageLoader(docImageLoader(col, tb.Doc.Path))
 			}
 		}
-		tb.Md.onSave = a.saveActiveDoc
-		tb.Md.onExport = a.exportDoc
 		ui.Column(c).Fill().MinHeight(0).Children(func() {
 			tb.Md.embeddedView(c)
 		})
