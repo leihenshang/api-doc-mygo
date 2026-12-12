@@ -255,6 +255,9 @@ func (a *app) reloadCollectionQuiet(col *collection) {
 	if col == nil || col.Dir == "" {
 		return
 	}
+	// 同 reloadCollection：重载必须反映磁盘真实状态，短路先失效；省下的是
+	// 未变文件的 YAML 解析（per-file 缓存）。
+	dropCollectionCache(col.Dir)
 	nc, err := loadCollection(col.Dir)
 	if err != nil {
 		return

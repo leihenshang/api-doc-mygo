@@ -65,6 +65,8 @@ func SaveEnvironment(c *collection, env *environment) error {
 	if err := explorer.WriteEnv(mainPath, f); err != nil {
 		return err
 	}
+	// 内容改写不改目录 mtime：打破集合级短路，否则 reload 拿回旧树。
+	DropCollectionCache(c.Dir)
 	if len(secrets) > 0 {
 		return explorer.WriteSecrets(secretPath, &explorer.SecretsFile{Secrets: secrets})
 	}

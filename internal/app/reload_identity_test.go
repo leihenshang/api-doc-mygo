@@ -13,19 +13,25 @@ func TestCollectionIndexMatchesAfterReload(t *testing.T) {
 	a, col := diskCollectionApp(t)
 
 	before := col // the pointer a caller captured
-	if _, err := a.reloadCollectionForTest(col); err != nil {
-		t.Fatalf("reload: %v", err)
-	}
-	if a.collections[0] == before {
-		t.Fatal("reload did not replace the collection; the test cannot prove anything")
+	// forceReloadCollection, not reloadCollection: the structural shortcut is
+	// allowed to hand back the same tree when nothing changed, and this test is
+	// about locating a stale pointer, not about whether a rebuild happened.
+	a.forceReloadCollection(col)
+	if len(a.collections) != 1 {
+		t.Fatalf("collection list changed size: %d", len(a.collections))
 	}
 
-	// The stale pointer must still resolve to the live slot.
+	// The stale pointer must still resolve to the live slot, whether or not the
+	// reload replaced the struct.
 	if got := a.collectionIndex(before); got != 0 {
 		t.Errorf("collectionIndex(stale) = %d, want 0", got)
 	}
 	if got := a.collectionIndex(a.collections[0]); got != 0 {
 		t.Errorf("collectionIndex(current) = %d, want 0", got)
+	}
+	// And the stale pointer must not resolve to a slot after the root is gone.
+	if got := a.collectionIndex(&collection{Dir: filepath.Join(t.TempDir(), "不存在")}); got != -1 {
+		t.Errorf("collectionIndex(unknown) = %d, want -1", got)
 	}
 }
 
@@ -95,12 +101,15 @@ func diskCollectionApp(t *testing.T) (*app, *collection) {
 	return newApp([]*collection{c}), c
 }
 
-// reloadCollectionForTest is reloadCollection with an error return, so a failure
-// shows up as a failed test instead of a status string the test has to parse.
+// reloadCollectionForTest rebuilds unconditionally and returns the new tree, so a
+// test can assert that the swap happened. reloadCollection itself may legitimately
+// hand back the cached tree when the directory is unchanged, which would make
+// "did the stale pointer still resolve" untestable.
 func (a *app) reloadCollectionForTest(col *collection) (*collection, error) {
 	if col == nil || col.Dir == "" {
 		return nil, nil
 	}
+	dropCollectionCache(col.Dir)
 	nc, err := loadCollection(col.Dir)
 	if err != nil {
 		return nil, err

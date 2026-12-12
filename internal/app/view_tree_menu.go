@@ -82,7 +82,8 @@ func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 	m.Separator()
 	// 树的展开与文件位置
 	if m.Item(T("刷新集合")).Chosen() {
-		a.reloadCollection(col)
+		// 手动刷新必须反映磁盘真相，不能被短路当成「没变」。
+		a.forceReloadCollection(col)
 	}
 	if m.Item(T("展开全部")).Chosen() {
 		a.expandAll()
@@ -163,7 +164,8 @@ func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
 	m.Separator()
 	// 刷新
 	if m.Item(T("刷新集合")).Chosen() {
-		a.reloadCollection(col)
+		// 手动刷新必须反映磁盘真相，不能被短路当成「没变」。
+		a.forceReloadCollection(col)
 	}
 }
 
@@ -256,9 +258,30 @@ func (a *app) collapseAll() {
 }
 
 func (a *app) reloadCollection(col *collection) {
+	a.reloadCollectionInner(col, false)
+}
+
+// forceReloadCollection rebuilds regardless of the structural shortcut. The
+// "refresh collection" action uses it: a manual refresh must never be a no-op
+// just because the directory looks unchanged.
+func (a *app) forceReloadCollection(col *collection) {
+	a.reloadCollectionInner(col, true)
+}
+
+// reloadCollectionInner rebuilds one collection from disk. Unless forced it lets
+// the structural shortcut decide whether a rebuild is needed at all: an unchanged
+// directory returns the previous tree in about a millisecond.
+//
+// Content edits are what the shortcut cannot see (writing a file does not move
+// its directory's mtime); those are covered by the write paths, the file watcher
+// and setSyncBinding, each of which drops the shortcut where it changes state.
+func (a *app) reloadCollectionInner(col *collection, force bool) {
 	if col.Dir == "" {
 		a.setStatus(T("内置示例集合没有可刷新的目录"), true)
 		return
+	}
+	if force {
+		dropCollectionCache(col.Dir)
 	}
 	nc, err := loadCollection(col.Dir)
 	if err != nil {

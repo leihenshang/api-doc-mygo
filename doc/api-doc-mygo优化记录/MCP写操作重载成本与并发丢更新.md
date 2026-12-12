@@ -96,6 +96,20 @@ for i, existing := range a.collections {
 **实测（300 请求，`TestCachedLoadIsFaster`）**：冷 100ms → 热 41ms。
 **实测（1000 请求，重载场景）**：首次 8.66s，热加载显著更快。
 
+#### 4.2.1 复用 `ReadDir` 的 `DirEntry` 取 stat
+
+第一版缓存仍有每文件一次 `os.Stat`，而 `ReadDir` 本来就返回 `DirEntry`，它的
+`Info()` 在多数平台上由目录读取批量提供。实测 500 个文件：逐个 `stat` 23ms，
+`ReadDir + Info` 1ms（**5%**）。
+
+- `LoadRequestFile` 拆出 `loadRequestFileWithStat(path, folder, root, entry)`，
+  旧签名保留（传 nil 退回 `os.Stat`）；
+- 根目录与 `LoadFolder` 的循环把 `e` 传下去；
+- 顺带修掉第一版自引入的重复 stat：`LoadRequestFile` 与 `cachedRequestFile`
+  各做一次，改为把 stat 结果传进缓存查询。
+
+**实测（500 请求）**：冷 227ms → 204ms，热 73ms → 54ms。
+
 ### 4.3 缓存正确性
 
 四个用例把边界钉死：
@@ -104,6 +118,95 @@ for i, existing := range a.collections {
 - 改写一个文件后必须重新解析（不依赖 mtime 精度，因为 `SaveRequest` 显式失效）；
 - 删除文件的请求必须消失；
 - `DropRequestCache` 只影响指定根，不误伤其它集合。
+
+### 4.4 目录结构短路（方案 1）
+
+即使有解析缓存，一次「什么都没变」的重载仍要走完 `ReadDir` × 目录数、装配全部
+`*Request`、`syncMockRoutes`。500 请求实测 54ms。而这类重载非常常见：切页签、
+点刷新、watcher 被别的目录触发。
+
+新增 `collectionCache`：`LoadCollection` 先取一个**结构快照**，与上次建树时的快照
+一致就直接返回旧树，一个文件都不解析。
+
+**快照由两部分组成，缺一不可**：
+
+| 组成 | 抓什么 | 为什么需要 |
+|---|---|---|
+| 目录条目名集合（排序去重后拼接） | 增 / 删 / 改名 | 不依赖任何时间戳语义，`ReadDir` 本来就要枚举 |
+| 每个目录的 mtime | 结构的廉价判据 | 有它才能让「未变」的判断走快速路径 |
+| `opencollection.yml` 的内容哈希 | 清单变化 | 该文件在根目录内，其内容改动不动目录 mtime |
+
+内容哈希只算清单，因为清单极小；请求文件的内容变化由 §4.2 的文件级缓存负责，
+那层用 mtime+size，不需要读内容。
+
+**为什么两者都要**：目录 mtime 在「改文件内容」时**不变**（实测见下表），所以它
+永远无法覆盖内容修改；而条目名集合在「时间戳不可靠的文件系统」上仍是准的。合起来
+才能既快又不漏。
+
+#### 平台语义（实测，`TestDirMtimeSemantics`）
+
+| 操作 | 目录 mtime | 条目名集合 |
+|---|---|---|
+| 新建文件 | 变 | 变 |
+| 删除文件 | 变 | 变 |
+| 改名 | 变 | 变 |
+| 新建子目录 | 变 | 变 |
+| **改写文件内容** | **不变** | **不变** |
+| 子目录内新建 | **父目录不变**，子目录变 | 父不变，子变 |
+
+由此得出两条实现约束：
+
+1. **必须递归遍历所有子目录**——子目录内的变化不会冒泡到父目录。
+2. **内容改写必须由写路径显式失效**——目录快照看不见它。
+
+第 2 条是本方案唯一的正确性风险，处理方式见 §4.5。
+
+#### 平台验证状态
+
+本文的语义结论在 **Windows 10/11（NTFS）** 上实测得出。Linux 与 macOS 的语义由
+POSIX 定义（目录 mtime 在条目增删改名时更新），与上表一致，但**本机无法运行
+Linux/macOS 测试**（WSL 被安全策略拦截，且无 CI 工作流），所以：
+
+- 三个平台的**代码可编译**已确认：`GOOS={linux,darwin,windows} go build ./internal/store` 全部通过；
+- 三平台的**行为断言**写在 `TestDirMtimeSemantics` 里，**不跳过任何平台**，
+  在任一平台跑 `go test ./internal/store -run TestDirMtimeSemantics` 即可验证；
+- 关键的是：**方案的正确性不依赖 mtime 语义**。条目名集合那一半在任何平台都成立，
+  所以即使某个平台的目录 mtime 不可靠（网络盘、部分 FUSE 挂载），最坏情况是
+  「少了一次快速路径、多解析几个文件」，**不会读到旧数据**。
+
+`TestCollectionShortcutDetectsStructureWithoutMtime` 专门证明这一点：把缓存的快照
+改成「时间戳看起来没变」，新增文件仍被检测到——因为名字集合变了。
+
+#### 失效点
+
+| 位置 | 场景 |
+|---|---|
+| `SaveRequest` | MCP / UI 保存请求 |
+| `SaveDoc` / `writeCollectionFile` | 保存文档 |
+| `SaveEnvironment` | 保存环境 |
+| `setSyncBinding` | 推进同步游标（写 `.sync.json`） |
+| `reloadCollectionQuiet` | 外部改动（watcher 确认内容真的变了） |
+| `forceReloadCollection` | 用户手动「刷新集合」 |
+| `dropRequestCache` | 集合关闭 |
+
+**`setSyncBinding` 是实测抓出来的**：第一版短路漏了它，`TestSyncPullAndPush` 立刻
+失败（`base_rev = 0, want 5`）。原因很典型——`.sync.json` 的游标既不在目录条目名
+里，也不在 manifest 里，目录结构完全没变，但它是 collection 结构体上的状态。短路
+返回缓存的旧结构体，游标退回绑定时的值，下次同步会重放已经拉过的修订。
+这类「状态存在第三处文件里」的地方是短路的盲区，`TestCollectionShortcutRereadsBinding`
+把它钉死。
+
+注意 `reloadCollection`（MCP 写后调用）**不无条件失效**：写路径已经失效了，短路
+在这里生效才有价值。而**手动刷新**走 `forceReloadCollection`，它强制失效——用户
+点刷新就是想看磁盘真相，不能被缓存糊弄。
+
+#### 实测
+
+| 场景（500 请求） | 耗时 |
+|---|---|
+| 冷加载 | 214ms |
+| 结构未变（短路） | **< 1ms** |
+| 写后重载（走文件级缓存） | 56ms |
 
 ## 5. 未采用的方案
 

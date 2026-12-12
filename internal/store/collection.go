@@ -112,6 +112,13 @@ func LoadCollection(dir string) (*collection, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 结构未变时直接返回上次的树：目录 mtime 覆盖增删改名，文件内容变化由
+	// per-file 缓存覆盖，两层互补。快照必须在解析前取，解析期间发生的写入
+	// 会让下一次比较失败——失败方向是安全的（多一次全量，不会读到旧数据）。
+	snap := takeDirSnapshot(abs)
+	if c := cachedCollection(abs, snap); c != nil {
+		return c, nil
+	}
 	manifest := filepath.Join(abs, "opencollection.yml")
 	if _, err := os.Stat(manifest); err != nil {
 		if os.IsNotExist(err) {
@@ -214,6 +221,9 @@ func LoadCollection(dir string) (*collection, error) {
 	c.Folders = root.Children
 	ApplyCollectionDefaults(c, root)
 	adoptCollectionUID(c, manifest, mf)
+	// 补写 uid 会改 opencollection.yml 与根目录 mtime，所以用补写后的快照存：
+	// 否则下一次加载永远比不上，短路形同虚设。
+	storeCollection(abs, takeDirSnapshot(abs), c)
 	return c, nil
 }
 
@@ -655,9 +665,11 @@ func SaveRequest(c *collection, r *Request) error {
 	if err := explorer.WriteRequest(path, rf); err != nil {
 		return err
 	}
-	// 写盘后必须让缓存失效：mtime 可能因文件系统精度停在原地，
-	// 不清的话下一次重载会命中写之前的解析结果，界面显示旧内容。
+	// 写盘后必须让两级缓存都失效：
+	// - 文件级：mtime 精度可能停在原地，命中写之前的解析结果；
+	// - 集合级：改内容不改目录 mtime，短路会直接返回旧树。
 	InvalidateRequest(path)
+	DropCollectionCache(c.Dir)
 	if b, err := os.ReadFile(path); err == nil {
 		r.DiskHash = FileHash(b)
 	}

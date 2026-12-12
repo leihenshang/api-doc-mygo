@@ -328,7 +328,7 @@ func SaveDoc(c *collection, d *mdDoc) error {
 	if !strings.HasSuffix(d.Content, "\n") {
 		b.WriteString("\n")
 	}
-	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+	if err := writeCollectionFile(c.Dir, path, []byte(b.String()), 0o644); err != nil {
 		return err
 	}
 	if data, err := os.ReadFile(path); err == nil {
