@@ -73,7 +73,7 @@ func markdownEntries(reqs []*Request, docs []*mdDoc) []markdownEntry {
 			dir:   dir,
 			name:  name,
 			title: r.Method + " " + r.Name,
-			body:  RequestMarkdown(r),
+			body:  requestFileMarkdown(r),
 		})
 	}
 	for _, d := range docs {
@@ -96,6 +96,26 @@ func markdownEntries(reqs []*Request, docs []*mdDoc) []markdownEntry {
 		return out[i].name < out[j].name
 	})
 	return out
+}
+
+// requestFileMarkdown renders one request as a standalone file: a level-one
+// heading, then the body. The request's own docs go in a fenced block, because
+// that text is free-form Markdown written for the app's editor — left inline it
+// can open its own headings or lists and reorder the page.
+//
+// Separate from RequestMarkdown, which keeps "## " because it is concatenated
+// under a collection heading in the single-file export.
+func requestFileMarkdown(r *Request) string {
+	if r == nil {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("# " + r.Method + " " + r.Name + "\n\n")
+	b.WriteString(requestBodyMarkdown(r))
+	if docs := strings.TrimSpace(r.Docs); docs != "" {
+		b.WriteString("```markdown\n" + docs + "\n```\n\n")
+	}
+	return b.String()
 }
 
 // markdownIndex is the README: one linked line per file, grouped by folder so

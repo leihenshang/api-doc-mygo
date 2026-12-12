@@ -302,7 +302,23 @@ func RequestMarkdown(r *Request) string {
 	return "## " + r.Method + " " + r.Name + "\n\n" + RequestBodyMarkdown(r)
 }
 
+// RequestBodyMarkdown renders a request's body without a heading: URL, summary,
+// headers, body and fields, then the request's own docs.
 func RequestBodyMarkdown(r *Request) string {
+	s := requestBodyMarkdown(r)
+	if s == "" {
+		return ""
+	}
+	if r.Docs != "" {
+		s += r.Docs + "\n\n"
+	}
+	return s
+}
+
+// requestBodyMarkdown is the part without the docs, so a caller that wants to
+// present them differently (a fenced block in the ZIP export) does not include
+// them twice.
+func requestBodyMarkdown(r *Request) string {
 	var b strings.Builder
 	b.WriteString("`" + r.Method + " " + r.URL + "`\n\n")
 	if r.Summary != "" {
@@ -330,9 +346,6 @@ func RequestBodyMarkdown(r *Request) string {
 			b.WriteString("| " + EscapeMD(f.Name) + " | " + EscapeMD(f.Type) + " | " + map[bool]string{true: "yes", false: "no"}[f.Required] + " | " + EscapeMD(f.Example) + " |\n")
 		}
 		b.WriteString("\n")
-	}
-	if r.Docs != "" {
-		b.WriteString(r.Docs + "\n\n")
 	}
 	return b.String()
 }

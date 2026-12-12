@@ -73,9 +73,13 @@ func TestExportMarkdownZipKeepsFolderTree(t *testing.T) {
 		t.Fatalf("zip entries:\n got %v\nwant %v", got, want)
 	}
 
-	// A request file is the same Markdown the single-file export writes.
-	if !strings.Contains(files["示例集合/用户中心/新增用户.md"], "## POST 新增用户") {
-		t.Errorf("request markdown missing heading: %q", files["示例集合/用户中心/新增用户.md"])
+	// A request file stands alone, so its heading is level one.
+	body := files["示例集合/用户中心/新增用户.md"]
+	if !strings.HasPrefix(body, "# POST 新增用户\n") {
+		t.Errorf("request file should start with a level-one heading: %q", body)
+	}
+	if strings.Contains(body, "## POST 新增用户") {
+		t.Errorf("standalone file should not use a level-two heading: %q", body)
 	}
 	// A document is copied as it is.
 	if files["示例集合/快速开始.md"] != "# 快速开始\n" {
@@ -185,4 +189,45 @@ func TestExportMarkdownZipIsValidArchive(t *testing.T) {
 		t.Fatalf("archive invalid: %v", err)
 	}
 	_ = json.Valid
+}
+
+// A request's own docs are free-form Markdown: headings and lists in them must
+// not escape into the page, so they go inside a fenced block.
+func TestExportMarkdownZipFencesRequestDocs(t *testing.T) {
+	c := &collection{Name: "带文档"}
+	docs := "## 这个标题会打乱页面\n\n- 列表项\n- 另一个"
+	reqs := []*Request{{
+		Name: "列表", Method: "GET", URL: "http://x/1", Docs: docs,
+	}}
+	var buf bytes.Buffer
+	if err := ExportMarkdownZip(c, reqs, nil, &buf); err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	body := zipFiles(t, buf.Bytes())["带文档/列表.md"]
+
+	if !strings.Contains(body, "```markdown\n"+docs+"\n```") {
+		t.Fatalf("request docs should be fenced:/n%s", body)
+	}
+	// The fence means the docs' own heading appears once, inside the block;
+	// outside it the only level-two heading would be a real one.
+	if strings.Count(body, "## 这个标题会打乱页面") != 1 {
+		t.Errorf("docs appear more than once: %s", body)
+	}
+	// And the file still opens with its own level-one heading.
+	if !strings.HasPrefix(body, "# GET 列表\n") {
+		t.Errorf("wrong opening heading: %q", body[:min(30, len(body))])
+	}
+}
+
+// Without docs there is no empty fence left behind.
+func TestExportMarkdownZipNoEmptyFence(t *testing.T) {
+	c := &collection{Name: "无文档"}
+	var buf bytes.Buffer
+	if err := ExportMarkdownZip(c, []*Request{{Name: "a", Method: "GET", URL: "http://x"}}, nil, &buf); err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	body := zipFiles(t, buf.Bytes())["无文档/a.md"]
+	if strings.Contains(body, "```markdown") {
+		t.Errorf("empty docs left a fence: %s", body)
+	}
 }
