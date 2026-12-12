@@ -547,7 +547,7 @@ var enText = map[string]string{
 	"前置脚本（发送前）":   "Pre-request script (before sending)",
 	"加粗选中文本":      "Bold the selected text",
 	"加载客户端证书：%w":  "Failed to load the client certificate: %w",
-	"勾选导出范围；Markdown/HTML/PDF 含请求、字段、文档；OpenAPI 为 3.0 JSON。": "Choose what to export; Markdown/HTML/PDF include requests, fields and documents; OpenAPI is 3.0 JSON.",
+	"勾选导出范围；Markdown 按集合目录结构打成 ZIP；HTML/PDF 含请求、字段、文档；OpenAPI 为 3.0 JSON。": "Choose what to export; Markdown packs the collection's folder structure into a ZIP; HTML/PDF include requests, fields and documents; OpenAPI is 3.0 JSON.",
 	"区分大小写":   "Match case",
 	"历史 ":     "History ",
 	"历史条目不存在": "The history entry does not exist",
