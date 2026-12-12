@@ -50,9 +50,11 @@ var requestCache = struct {
 
 // cachedRequestFile returns the parsed file when the on-disk file is unchanged
 // since it was read. A miss returns nil so the caller reads and parses.
-func cachedRequestFile(path, root string) (*explorer.RequestFile, string) {
-	info, err := os.Stat(path)
-	if err != nil {
+//
+// info is the stat the caller already took: LoadRequestFile needs one per file
+// either way, and stat is the syscall this cache is trying to avoid doubling.
+func cachedRequestFile(path, root string, info os.FileInfo) (*explorer.RequestFile, string) {
+	if info == nil {
 		return nil, ""
 	}
 	key := filepath.Clean(path)
@@ -151,7 +153,11 @@ func evictOldestLocked() {
 // cachedRequestFileFor is cachedRequestFile for callers that already know the
 // root, returning just the parsed file.
 func cachedRequestFileFor(path, root string) *explorer.RequestFile {
-	rf, _ := cachedRequestFile(path, root)
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil
+	}
+	rf, _ := cachedRequestFile(path, root, info)
 	return rf
 }
 
@@ -187,4 +193,16 @@ func cloneDescs(in map[string]string) map[string]string {
 		out[k] = v
 	}
 	return out
+}
+
+// statFor returns the file's stat, reusing the directory walk's DirEntry when
+// the caller has one. DirEntry.Info() is served from the directory read on most
+// platforms, so this avoids a syscall per file.
+func statFor(entry os.DirEntry, path string) (os.FileInfo, error) {
+	if entry != nil {
+		if info, err := entry.Info(); err == nil {
+			return info, nil
+		}
+	}
+	return os.Stat(path)
 }
