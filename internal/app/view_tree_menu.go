@@ -265,11 +265,10 @@ func (a *app) reloadCollection(col *collection) {
 		a.setStatus(err.Error(), true)
 		return
 	}
-	for i, existing := range a.collections {
-		if existing == col {
-			a.collections[i] = nc
-			break
-		}
+	// 按 Dir 定位而不是指针：并发写时后到的请求拿着重载前的旧指针，
+	// 指针比较会落空，新树被静默丢弃，客户端随后读到旧数据。
+	if i := a.collectionIndex(col); i >= 0 {
+		a.collections[i] = nc
 	}
 	a.syncMockRoutes()
 	a.setStatus(T("已刷新集合 ")+nc.Name, false)
@@ -293,29 +292,28 @@ func (a *app) closeCollection(col *collection) {
 		return
 	}
 	a.saveRootUI()
-	for i, existing := range a.collections {
-		if existing == col {
-			a.collections = append(a.collections[:i], a.collections[i+1:]...)
-			delete(a.envNames, col.Name)
-			// Closing the root of an open share ends the session with it; the
-			// pane would otherwise draw a collection that is no longer listed.
-			if a.share != nil && a.share.Col == col {
-				a.share = nil
-			}
-			if a.activeCol > i {
-				a.activeCol--
-			}
-			if a.activeCol >= len(a.collections) {
-				a.activeCol = len(a.collections) - 1
-			}
-			if a.activeCol < 0 {
-				a.activeCol = 0
-			}
-			a.restoreRootUI()
-			a.remember()
-			a.setStatus(T("已关闭集合 ")+col.Name, false)
-			return
+	if i := a.collectionIndex(col); i >= 0 {
+		a.collections = append(a.collections[:i], a.collections[i+1:]...)
+		delete(a.envNames, col.Name)
+		// Closing the root of an open share ends the session with it; the
+		// pane would otherwise draw a collection that is no longer listed.
+		if a.share != nil && a.share.Col == col {
+			a.share = nil
 		}
+		if a.activeCol > i {
+			a.activeCol--
+		}
+		if a.activeCol >= len(a.collections) {
+			a.activeCol = len(a.collections) - 1
+		}
+		if a.activeCol < 0 {
+			a.activeCol = 0
+		}
+		a.restoreRootUI()
+		a.remember()
+		// 关掉的集合不再重载，它缓存下来的解析结果没有用了。
+		dropRequestCache(col.Dir)
+		a.setStatus(T("已关闭集合 ")+col.Name, false)
 	}
 }
 

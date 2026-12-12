@@ -259,11 +259,10 @@ func (a *app) reloadCollectionQuiet(col *collection) {
 	if err != nil {
 		return
 	}
-	for i, existing := range a.collections {
-		if existing == col {
-			nc.Binding = col.Binding
-			a.collections[i] = nc
-			return
-		}
+	// 按 Dir 定位：pull 期间可能已有一次 MCP 重载把结构体换掉，
+	// 此时用旧指针比较会找不到，拉取结果被静默丢弃。
+	if i := a.collectionIndex(col); i >= 0 {
+		nc.Binding = col.Binding
+		a.collections[i] = nc
 	}
 }

@@ -324,6 +324,35 @@ func (a *app) currentCollection() *collection {
 	return a.collections[a.activeCol]
 }
 
+// collectionIndex finds the slot holding col.
+//
+// It matches on Dir rather than pointer identity, because reloadCollection
+// replaces the struct: a caller that captured a collection before a reload holds
+// a stale pointer, and comparing pointers then finds nothing and the update is
+// dropped without a word. Dir is the one field that survives a reload.
+//
+// Falls back to identity for a collection with no directory (the built-in
+// sample), which cannot be reloaded and so cannot go stale.
+func (a *app) collectionIndex(col *collection) int {
+	if col == nil {
+		return -1
+	}
+	if col.Dir != "" {
+		for i, existing := range a.collections {
+			if existing.Dir == col.Dir {
+				return i
+			}
+		}
+		return -1
+	}
+	for i, existing := range a.collections {
+		if existing == col {
+			return i
+		}
+	}
+	return -1
+}
+
 func (a *app) currentEnv() *environment {
 	c := a.currentCollection()
 	if c == nil {

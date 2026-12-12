@@ -391,9 +391,23 @@ func LoadRequestFile(path, folderPath, root string) *Request {
 		!strings.HasSuffix(name, ".yml") && !strings.HasSuffix(name, ".yaml") {
 		return nil
 	}
-	rf, err := explorer.ReadRequest(path)
-	if err != nil {
-		return nil
+	// 解析结果按 mtime+size 复用：重载时绝大多数文件没变，省掉读盘与两次 YAML
+	// 解析。*Request 每次都是新对象，装配段只读 rf，所以共享 rf 不会让两处编辑
+	// 互相污染。DiskHash 也一并缓存，否则命中后仍要读一次文件算哈希。
+	info, statErr := os.Stat(path)
+	rf, diskHash := cachedRequestFile(path, root)
+	if rf == nil {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return nil
+		}
+		diskHash = FileHash(b)
+		if rf, err = explorer.DecodeRequest(b); err != nil {
+			return nil
+		}
+		if statErr == nil {
+			storeRequestFile(path, root, rf, diskHash, info)
+		}
 	}
 	if rf.Info.Type != "" && rf.Info.Type != "http" && rf.Info.Type != "grpc" && rf.Info.Type != "sse" && rf.Info.Type != "websocket" {
 		return nil
@@ -495,9 +509,7 @@ func LoadRequestFile(path, folderPath, root string) *Request {
 		r.Mock = &mock
 	}
 	r.Extract = extracts
-	if b, err := os.ReadFile(path); err == nil {
-		r.DiskHash = FileHash(b)
-	}
+	r.DiskHash = diskHash
 	return r
 }
 
@@ -578,7 +590,17 @@ func SaveRequest(c *collection, r *Request) error {
 		}
 	}
 	// Preserve top-level unknown fields and the known data Mygo does not edit.
-	if old, err := explorer.ReadRequest(path); err == nil {
+	// 走缓存：重载通常刚刚解析过这个文件，`SaveRequest` 又要读同一次内容。
+	// Extra 必须深拷贝——缓存里的 map 是只读的共享值，直接挂给 rf 后下面的
+	// rf.Extra["vars"] = … 会污染缓存，让下一次装载读到本次写入的字段。
+	if old := cachedRequestFileFor(path, c.Dir); old != nil {
+		rf.Meta = old.Meta
+		rf.Extra = cloneExtra(old.Extra)
+		if kind != "grpc" {
+			rf.HTTP.Body.Data = old.HTTP.Body.Data
+			rf.HTTP.Body.Descs = cloneDescs(old.HTTP.Body.Descs)
+		}
+	} else if old, err := explorer.ReadRequest(path); err == nil {
 		rf.Meta = old.Meta
 		rf.Extra = old.Extra
 		if kind != "grpc" {
@@ -625,6 +647,9 @@ func SaveRequest(c *collection, r *Request) error {
 	if err := explorer.WriteRequest(path, rf); err != nil {
 		return err
 	}
+	// 写盘后必须让缓存失效：mtime 可能因文件系统精度停在原地，
+	// 不清的话下一次重载会命中写之前的解析结果，界面显示旧内容。
+	InvalidateRequest(path)
 	if b, err := os.ReadFile(path); err == nil {
 		r.DiskHash = FileHash(b)
 	}

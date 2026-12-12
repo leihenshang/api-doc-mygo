@@ -22,6 +22,7 @@ var (
 	deleteEnvironment            = store.DeleteEnvironment
 	deleteFolder                 = store.DeleteFolder
 	deleteRequestFile            = store.DeleteRequestFile
+	dropRequestCache             = store.DropRequestCache
 	deleteResponseExample        = store.DeleteResponseExample
 	findResponseExample          = store.FindResponseExample
 	renameResponseExample        = store.RenameResponseExample

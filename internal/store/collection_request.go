@@ -153,6 +153,9 @@ func DeleteRequestFile(c *collection, r *Request) error {
 		return errors.New(i18n.T("临时请求没有可删除的文件"))
 	}
 	_, err := MoveToTrash(c, r.ID)
+	if err == nil {
+		InvalidateRequest(filepath.Join(c.Dir, filepath.FromSlash(r.ID)))
+	}
 	return err
 }
 
@@ -183,6 +186,9 @@ func MoveRequestFile(c *collection, r *Request, targetFolder string) (string, er
 	if err := os.Rename(oldPath, newPath); err != nil {
 		return "", err
 	}
+	// 旧路径已不存在，新路径是本次新写的：两个缓存条目都不能再用。
+	InvalidateRequest(oldPath)
+	InvalidateRequest(newPath)
 	r.ID = newID
 	r.Folder = targetFolder
 	return newID, nil
