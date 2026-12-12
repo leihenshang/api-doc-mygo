@@ -39,6 +39,7 @@ var (
 	examplesDir                  = store.ExamplesDir
 	exportMarkdownCollection     = store.ExportMarkdownCollection
 	exportMarkdownScope          = store.ExportMarkdownScope
+	exportMarkdownZip            = store.ExportMarkdownZip
 	requestBodyMarkdown          = store.RequestBodyMarkdown
 	requestMarkdown              = store.RequestMarkdown
 	exportOpenAPI                = store.ExportOpenAPI

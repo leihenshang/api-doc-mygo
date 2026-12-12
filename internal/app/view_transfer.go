@@ -203,7 +203,7 @@ func (a *app) transferDialog(c *ui.Context) {
 						}
 					})
 				} else {
-					ui.Text(c, T("勾选导出范围；Markdown/HTML/PDF 含请求、字段、文档；OpenAPI 为 3.0 JSON。")).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(c, T("勾选导出范围；Markdown 按集合目录结构打成 ZIP；HTML/PDF 含请求、字段、文档；OpenAPI 为 3.0 JSON。")).FontSize(11).TextColor(t.TextMuted)
 					a.ensureExportSelection(col)
 					a.exportScopeTree(c, col)
 					dialogField(c, T("导出格式"), func() {
@@ -334,6 +334,7 @@ func (a *app) runExport(col *collection, format string) {
 	}
 	var content []byte
 	var markdown string
+	var zipExport bool
 	defaultName := safeFileName(col.Name)
 	switch format {
 	case "PDF":
@@ -354,8 +355,11 @@ func (a *app) runExport(col *collection, format string) {
 		content = b
 		defaultName += "-openapi.json"
 	default:
-		content = []byte(exportMarkdownScope(col, reqs, docs))
-		defaultName += ".md"
+		// Markdown keeps the collection's folder structure: a ZIP with one file
+		// per request and the documents as they are, so the reader sees where
+		// each endpoint lives instead of one long list.
+		zipExport = true
+		defaultName += "-markdown.zip"
 	}
 	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{DefaultPath: defaultName})
 	if err != nil || path == "" {
@@ -375,10 +379,31 @@ func (a *app) runExport(col *collection, format string) {
 		a.setStatus(a.transferMsg, false)
 		return
 	}
+	if zipExport {
+		if err := writeMarkdownZip(col, reqs, docs, path); err != nil {
+			a.transferMsg = err.Error()
+			a.setStatus(err.Error(), true)
+			return
+		}
+		a.transferMsg = Tf("已导出 %s", path)
+		a.setStatus(a.transferMsg, false)
+		return
+	}
 	if err := os.WriteFile(path, content, 0o644); err != nil {
 		a.transferMsg = err.Error()
 		return
 	}
 	a.transferMsg = Tf("已导出 %s", path)
 	a.setStatus(a.transferMsg, false)
+}
+
+// writeMarkdownZip streams the export straight to the chosen file so a large
+// collection never sits in memory whole.
+func writeMarkdownZip(col *collection, reqs []*Request, docs []*mdDoc, path string) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return exportMarkdownZip(col, reqs, docs, f)
 }
