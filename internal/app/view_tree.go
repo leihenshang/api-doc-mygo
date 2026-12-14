@@ -208,6 +208,24 @@ func (a *app) setBranchOpen(key string, open bool) {
 	a.treeOpen[key] = open
 }
 
+// commitBranchOpen writes back a branch state the tree changed on its own.
+//
+// The framework's Left/Right (and assistive technology) set the *bool passed to
+// tree.Item directly; the app passed a variable read from treeOpen at the top
+// of the frame, so the change vanished on the next rebuild. Comparing after the
+// build and storing the difference is what makes a keyboard collapse stick.
+func (a *app) commitBranchOpen(key string, want bool) {
+	// While searching, an expanded branch is a per-frame effect of the filter
+	// (see the auto-expand above): writing it back would make the search change
+	// the user's collapse state, which they never asked for.
+	if a.filter != "" {
+		return
+	}
+	if a.branchOpen(key) != want {
+		a.setBranchOpen(key, want)
+	}
+}
+
 // requestMenuKey and docMenuKey name a request's and a document's "···" menu in
 // app.treeMenuOpen. Roots and folders already carry a key and reuse it; these
 // two row kinds have none, so they get their own prefix.
@@ -595,6 +613,8 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 			a.renderEntries(c, tree, col, nil, entries, 1, nil)
 		})
 	}
+	// A root is a branch too: the same keyboard path must stick for it.
+	a.commitBranchOpen(key, open)
 }
 
 // treeMaxDepth stops the recursive walk. A directory tree deep enough to reach
@@ -714,6 +734,9 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 	item.Group(func() {
 		a.renderEntries(c, tree, col, f, entries, depth+1, next)
 	})
+	// The framework may have set open through the keyboard or assistive
+	// technology; store what it decided.
+	a.commitBranchOpen(key, open)
 }
 
 func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *Request, depth int, last bool, ancestry []bool) {

@@ -5,7 +5,7 @@
 
 | 报告 | 审查对象 | 状态 |
 |---|---|---|
-| [集合树代码审查](集合树代码审查.md) | `internal/app/view_tree*.go`、`internal/store/collection*.go` | 17 项已修；M4 待真窗口复核 |
+| [集合树代码审查](集合树代码审查.md) | `internal/app/view_tree*.go`、`internal/store/collection*.go` | 18 项已修（M4 也已修） |
 | [MCP模块代码审查](MCP模块代码审查.md) | `internal/mcp/`、`internal/app/mcp_*.go`、`view_mcp.go` | 22 项已修；P1、O1 按设计取舍未改 |
 | [请求与发送代码审查](请求与发送代码审查.md) | `internal/send/`、`internal/fields/`、`internal/app/view_request*.go` 等 | 18 项已修；O4 未改；O1 部分修；M6 是不兼容变更 |
 | [环境变量代码审查](环境变量代码审查.md) | `internal/store`、`internal/app` 的环境变量与全局变量 | 12 项已修；P1/P2 附实测依据未改 |
