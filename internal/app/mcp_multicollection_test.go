@@ -114,11 +114,14 @@ func TestMCPAmbiguousCollectionName(t *testing.T) {
 		t.Errorf("空 collection 落到了别处：%s", outCur)
 	}
 	// get_collection 的 dir 留空：集合目录不进 MCP 返回值。
-	if strings.Contains(outCur, b.Dir) || strings.Contains(outCur, redact.Path(b.Dir)) {
-		t.Errorf("集合概况不该带目录：%s", outCur)
+	// 按字段判断，不用子串：redact.Path(b.Dir) 可能是 "003" 这类短数字，
+	// 会撞上 uid 里的随机数字而误报。
+	var info map[string]any
+	if err := json.Unmarshal([]byte(outCur), &info); err != nil {
+		t.Fatalf("get_collection 不是 JSON：%v", err)
 	}
-	if !strings.Contains(outCur, `"dir":""`) && !strings.Contains(outCur, `"dir": ""`) {
-		t.Errorf("集合概况的 dir 应为空：%s", outCur)
+	if dir, ok := info["dir"]; !ok || dir != "" {
+		t.Errorf("集合概况的 dir 应为空字符串，实际 %v（原文 %s）", dir, outCur)
 	}
 	// 用目录仍然精确。
 	out, err := mcpInvoke(t, tools, "get_collection", map[string]any{"collection": a1.Dir})
