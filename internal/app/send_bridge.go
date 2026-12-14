@@ -9,7 +9,6 @@ import (
 )
 
 var (
-	applyAuth           = sendpkg.ApplyAuth
 	buildStreamRequest  = sendpkg.BuildStreamRequest
 	builtinVar          = sendpkg.BuiltinVar
 	compareNumbers      = sendpkg.CompareNumbers

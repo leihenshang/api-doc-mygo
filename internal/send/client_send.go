@@ -222,7 +222,9 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 			httpReq.Header.Set("Content-Type", contentType)
 		}
 	}
-	if err := ApplyAuth(httpReq, r, env, reqVars); err != nil {
+	// The injected key names are for callers that mirror the URL back into a
+	// parameter table; the send path writes no URL back, so it ignores them.
+	if _, err := ApplyAuth(httpReq, r, env, reqVars); err != nil {
 		res.Err = err
 		return res
 	}
@@ -441,7 +443,11 @@ func TlsVersionName(v uint16) string {
 	return "TLS"
 }
 
-func ApplyAuth(req *http.Request, r *Request, env *environment, vars []KV) error {
+// ApplyAuth adds the request's credentials. The returned names are the query
+// keys it injected, so a caller that mirrors a URL back into a parameter table
+// can skip them: an API key belongs in the request being sent, not in the
+// collection file the table is saved to.
+func ApplyAuth(req *http.Request, r *Request, env *environment, vars []KV) ([]string, error) {
 	val := func(s string) string {
 		v, _ := Resolve(s, env, vars)
 		return v
@@ -449,7 +455,7 @@ func ApplyAuth(req *http.Request, r *Request, env *environment, vars []KV) error
 	authType, user, pass, token, keyName, keyValue, in := r.AuthType, r.AuthUser, r.AuthPass, r.AuthToken, r.AuthKey, r.AuthValue, r.AuthIn
 	if authType == "" || authType == "inherit" {
 		if r.DefaultAuth == nil {
-			return nil
+			return nil, nil
 		}
 		authType = r.DefaultAuth.Type
 		user, pass, token = r.DefaultAuth.User, r.DefaultAuth.Pass, r.DefaultAuth.Token
@@ -463,17 +469,17 @@ func ApplyAuth(req *http.Request, r *Request, env *environment, vars []KV) error
 	case "apikey":
 		key, value := val(keyName), val(keyValue)
 		if key == "" {
-			return errors.New(i18n.T("API Key 的名称不能为空"))
+			return nil, errors.New(i18n.T("API Key 的名称不能为空"))
 		}
 		if strings.EqualFold(in, "query") {
 			q := req.URL.Query()
 			q.Set(key, value)
 			req.URL.RawQuery = q.Encode()
-		} else {
-			req.Header.Set(key, value)
+			return []string{key}, nil
 		}
+		req.Header.Set(key, value)
 	}
-	return nil
+	return nil, nil
 }
 
 // CapParams keeps the recorded parameter list small enough for the history

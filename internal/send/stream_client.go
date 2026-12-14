@@ -59,7 +59,7 @@ func BuildStreamRequest(ctx context.Context, r *Request, env *environment) (*htt
 			req.Header.Set(h.Name, h.Value)
 		}
 	}
-	if err := ApplyAuth(req, r, env, r.Vars); err != nil {
+	if _, err := ApplyAuth(req, r, env, r.Vars); err != nil {
 		return nil, err
 	}
 	return req, nil
