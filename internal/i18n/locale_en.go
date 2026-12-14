@@ -1614,4 +1614,5 @@ var enText = map[string]string{
 	"分组路径必须位于集合目录内：%s":                              "The folder path must stay inside the collection: %s",
 	"环境 %q 已存在，导入为 %q":                              "Environment %q already exists; imported as %q",
 	"认证：":                                           "Auth: ",
+	"将彻底删除「%s」，无法恢复。":                               "This will permanently delete \"%s\"; it cannot be undone.",
 }

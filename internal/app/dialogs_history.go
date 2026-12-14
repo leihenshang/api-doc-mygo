@@ -33,11 +33,27 @@ func (a *app) historyDialog(c *ui.Context) {
 	historyModal(c, &a.historyOpen, func() {
 		t := c.Theme()
 		rows := a.historyMatches(a.historyFilter)
+		// Keep the highlight on the same record, not the same index. Filtering
+		// shrank the list and the index was clamped in place, so the detail pane
+		// quietly switched to a different request than the one the user had
+		// selected — with no hint that it had moved.
+		if key := a.historySelectedKey; key != "" {
+			for i, r := range rows {
+				if historyRowKey(r) == key {
+					a.historySelected = i
+					a.historySelectedKey = historyRowKey(r)
+					break
+				}
+			}
+		}
 		if a.historySelected >= len(rows) {
 			a.historySelected = max(0, len(rows)-1)
 		}
 		if a.historySelected < 0 {
 			a.historySelected = 0
+		}
+		if a.historySelected < len(rows) {
+			a.historySelectedKey = historyRowKey(rows[a.historySelected])
 		}
 
 		a.historyHeader(c, t, len(rows))
@@ -46,8 +62,10 @@ func (a *app) historyDialog(c *ui.Context) {
 		winW, winH := c.Size()
 		bodyH := float32(0)
 		if winH > 0 {
-			// 标题栏 56 + 筛选栏 54 + 弹窗上下留一点呼吸。
-			bodyH = winH*0.88 - 122
+			// The two fixed bands plus the modal's own vertical padding. Written
+			// as constants: the bare 122 did not match 56+54, and nobody could
+			// tell whether the extra 12 was intentional or drift.
+			bodyH = winH*0.88 - (historyHeaderH + historyFilterH + historyChromeH)
 			if bodyH < 200 {
 				bodyH = 200
 			}
@@ -67,11 +85,21 @@ func (a *app) historyDialog(c *ui.Context) {
 	})
 }
 
-// historyHeader is the 56-high title bar: title, count pill, clear, close.
+// The dialog's fixed vertical bands, named so the body height is arithmetic on
+// the same numbers the bands are drawn with.
+const (
+	historyHeaderH = 56 // title bar
+	historyFilterH = 54 // filter row
+	// historyChromeH is the modal's remaining vertical padding — the 12 DIP the
+	// old literal carried on top of the two bands.
+	historyChromeH = 12
+)
+
+// historyHeader is the title bar: title, count pill, clear, close.
 // The count replaced the old "共 N 条…" explainer line, which spent a whole
 // row on implementation details (JSONL, 300-row cap) nobody acted on.
 func (a *app) historyHeader(c *ui.Context, t *ui.Theme, n int) {
-	ui.Row(c).Height(56).FillWidth().Padding(0, 16).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Height(historyHeaderH).FillWidth().Padding(0, 16).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, T("请求历史")).Bold().FontSize(16)
 		ui.Box(c).Radius(100).Background(t.Surface).Padding(4, 8).Children(func() {
 			ui.Text(c, fmt.Sprintf(T("%d 条"), n)).FontSize(11).TextColor(t.TextMuted)
@@ -100,7 +128,7 @@ func (a *app) historyFilters(c *ui.Context, t *ui.Theme) {
 			break
 		}
 	}
-	ui.Row(c).Height(54).FillWidth().Padding(0, 12).Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Height(historyFilterH).FillWidth().Padding(0, 12).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Row(c).Grow(1).Height(appControlHeight).Border(1, t.Border).Radius(appControlRadius).
 			Padding(0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconSearch).FontSize(12).TextColor(t.TextMuted)
@@ -799,4 +827,14 @@ func countURLs(lines []string) int {
 		}
 	}
 	return n
+}
+
+// historyRowKey identifies a history row for selection. Time plus URL is unique
+// enough within one history (two requests to the same URL in the same
+// nanosecond are not a case worth encoding), and it survives filtering.
+func historyRowKey(r *result) string {
+	if r == nil {
+		return ""
+	}
+	return r.At.Format("2006-01-02T15:04:05.000000000") + "|" + r.Method + "|" + r.URL
 }

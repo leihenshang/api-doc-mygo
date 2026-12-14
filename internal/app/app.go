@@ -71,22 +71,25 @@ type app struct {
 	mockPanelOpen bool
 	mockRoots     map[string]bool
 
-	history           []*result
-	historyFilter     string
-	historySelected   int
-	historyRootFilter string // "" shows every collection; otherwise a collection root
-	envOpen           bool
-	envNewOpen        bool // the left column's inline "new environment" field
-	envNewName        string
-	envShowSecret     bool
-	historyOpen       bool
-	trashOpen         bool
-	transferOpen      bool
-	transferMode      string
-	exportOpen        map[string]bool // export tree groups the user collapsed
-	transferPath      string
-	transferFormat    string
-	exportSelected    map[string]bool
+	history         []*result
+	historyFilter   string
+	historySelected int
+	// historySelectedKey is the identity of the selected row, so filtering can
+	// keep the highlight on the same record instead of the same index.
+	historySelectedKey string
+	historyRootFilter  string // "" shows every collection; otherwise a collection root
+	envOpen            bool
+	envNewOpen         bool // the left column's inline "new environment" field
+	envNewName         string
+	envShowSecret      bool
+	historyOpen        bool
+	trashOpen          bool
+	transferOpen       bool
+	transferMode       string
+	exportOpen         map[string]bool // export tree groups the user collapsed
+	transferPath       string
+	transferFormat     string
+	exportSelected     map[string]bool
 	// exportSeeded is set once the selection has been filled from the tree, so
 	// the per-frame call in the dialog does not re-walk the whole collection.
 	exportSeeded     bool

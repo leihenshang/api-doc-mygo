@@ -604,10 +604,10 @@ func (a *app) tabListButton(c *ui.Context) {
 		}
 		m.Separator()
 		if m.Item(T("关闭其他")).Disabled(len(a.tabs) <= 1).Chosen() {
-			a.confirmBatchClose(T("关闭其他标签"), func() { a.closeOtherTabs(a.active) })
+			a.confirmBatchClose(T("关闭其他标签"), func(i int) bool { return i != a.active }, func() { a.closeOtherTabs(a.active) })
 		}
 		if m.Item(T("全部关闭")).Chosen() {
-			a.confirmBatchClose(T("关闭全部标签"), a.closeAllTabs)
+			a.confirmBatchClose(T("关闭全部标签"), func(int) bool { return true }, a.closeAllTabs)
 		}
 	})
 }
@@ -666,17 +666,17 @@ func (a *app) tabMenu(m *ui.Menu, i int) {
 	case closeCurrent:
 		a.requestCloseTab(i)
 	case closeOthers:
-		a.confirmBatchClose(T("关闭其他标签"), func() { a.closeOtherTabs(i) })
+		a.confirmBatchClose(T("关闭其他标签"), func(x int) bool { return x != i }, func() { a.closeOtherTabs(i) })
 	case closeLeft:
-		a.confirmBatchClose(T("关闭左侧标签"), func() { a.closeTabsBefore(i) })
+		a.confirmBatchClose(T("关闭左侧标签"), func(x int) bool { return x < i }, func() { a.closeTabsBefore(i) })
 	case closeRight:
-		a.confirmBatchClose(T("关闭右侧标签"), func() { a.closeTabsAfter(i) })
+		a.confirmBatchClose(T("关闭右侧标签"), func(x int) bool { return x > i }, func() { a.closeTabsAfter(i) })
 	case saveAll:
 		a.saveAll()
 	case duplicate:
 		a.duplicateTab(i)
 	case closeAll:
-		a.confirmBatchClose(T("关闭全部标签"), a.closeAllTabs)
+		a.confirmBatchClose(T("关闭全部标签"), func(int) bool { return true }, a.closeAllTabs)
 	}
 }
 
@@ -708,10 +708,18 @@ func (a *app) requestCloseTab(i int) {
 	a.confirmOpen = true
 }
 
-func (a *app) confirmBatchClose(label string, run func()) {
+// confirmBatchClose asks before dropping unsaved edits, counting only the tabs
+// the action will actually close.
+//
+// It used to count every dirty tab in the window, which got it wrong in both
+// directions: closing the tabs to the left of a dirty one still prompted, and
+// "close others" prompted when the tab being kept was the dirty one. A warning
+// that fires when nothing is at risk teaches people to click through it, and
+// then the one time it matters is ignored too.
+func (a *app) confirmBatchClose(label string, willClose func(int) bool, run func()) {
 	dirty := 0
-	for _, tb := range a.tabs {
-		if a.tabDirty(tb) {
+	for i, tb := range a.tabs {
+		if willClose(i) && a.tabDirty(tb) {
 			dirty++
 		}
 	}
@@ -791,39 +799,77 @@ func (a *app) duplicateTab(i int) {
 	r := src.Req.Clone()
 	r.ID = ""
 	r.Name = src.Req.Name + " 副本"
-	a.tabs = append(a.tabs, &tab{Req: r, Section: src.Section, Seq: a.seq, splitSet: true, splitVertical: src.splitVertical, panePercent: src.panePercent, paneVertical: src.paneVertical})
+	// The copy has no ID, so it is an unsaved draft like a new scratch request.
+	// Without Dirty, closing the window or "close all" discarded it without the
+	// unsaved-changes prompt.
+	a.tabs = append(a.tabs, &tab{Req: r, Dirty: true, Section: src.Section, Seq: a.seq, splitSet: true, splitVertical: src.splitVertical, panePercent: src.panePercent, paneVertical: src.paneVertical})
 	a.overview = false
 	a.active = len(a.tabs) - 1
 	a.tabScrollSeq = a.seq
 	a.setStatus(T("已复制新建 ")+r.Name, false)
 }
 
+// closeTabsExcept keeps the tabs the predicate accepts and fixes the active
+// index so the tab the user was looking at stays current whenever it survives.
+//
+// The three close-others/before/after cases were three copies of the same
+// slice surgery, and closeTabsBefore was the copy that got the active index
+// wrong: it always activated index 0, so cleaning up the tabs to the left moved
+// the user off the request they were editing even though it was not closed.
+func (a *app) closeTabsExcept(keep func(i int) bool) {
+	if len(a.tabs) == 0 {
+		return
+	}
+	var activeTab *tab
+	if a.active >= 0 && a.active < len(a.tabs) {
+		activeTab = a.tabs[a.active]
+	}
+	out := make([]*tab, 0, len(a.tabs))
+	for i, tb := range a.tabs {
+		if keep(i) {
+			out = append(out, tb)
+		}
+	}
+	if len(out) == 0 {
+		return
+	}
+	a.tabs = out
+	// Keep the current tab selected when it survived; otherwise fall back to
+	// the nearest one that did, clamped into range.
+	a.active = -1
+	if activeTab != nil {
+		for i, tb := range a.tabs {
+			if tb == activeTab {
+				a.active = i
+				break
+			}
+		}
+	}
+	if a.active < 0 {
+		a.active = 0
+	}
+	a.activateTab(a.active)
+}
+
 func (a *app) closeOtherTabs(i int) {
 	if i < 0 || i >= len(a.tabs) {
 		return
 	}
-	keep := a.tabs[i]
-	a.tabs = []*tab{keep}
-	a.activateTab(0)
+	a.closeTabsExcept(func(x int) bool { return x == i })
 }
 
 func (a *app) closeTabsBefore(i int) {
 	if i <= 0 || i >= len(a.tabs) {
 		return
 	}
-	a.tabs = a.tabs[i:]
-	a.activateTab(0)
+	a.closeTabsExcept(func(x int) bool { return x >= i })
 }
 
 func (a *app) closeTabsAfter(i int) {
 	if i < 0 || i >= len(a.tabs)-1 {
 		return
 	}
-	a.tabs = a.tabs[:i+1]
-	if a.active > i {
-		a.active = i
-	}
-	a.activateTab(a.active)
+	a.closeTabsExcept(func(x int) bool { return x <= i })
 }
 
 func (a *app) closeAllTabs() {

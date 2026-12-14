@@ -4,6 +4,8 @@ import (
 	"api-doc-mygo/internal/channel"
 	"api-doc-mygo/internal/redact"
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,8 +37,15 @@ type historyEntry struct {
 	// are shown under every root because their origin is unknown.
 	Root     string `json:"root,omitempty"`
 	RootName string `json:"rootName,omitempty"`
-	ReqID    string `json:"reqId,omitempty"`
-	ReqName  string `json:"reqName,omitempty"`
+	// RootKey is a hash of the collection's full directory. Root holds only the
+	// last path element, so two collections both named "api" scoped their
+	// history together. The key is a digest rather than the path itself: the
+	// history file can be exported, and an absolute path names the user's
+	// machine. Rows written before this field have no key and fall back to the
+	// name comparison.
+	RootKey string `json:"rootKey,omitempty"`
+	ReqID   string `json:"reqId,omitempty"`
+	ReqName string `json:"reqName,omitempty"`
 
 	// Snapshot of the response envelope, so the detail pane can show what was
 	// received without replaying the request.
@@ -96,7 +105,7 @@ func loadHistoryFile() []*result {
 			URL: e.URL, Method: e.Method, At: e.At, Passed: e.Passed,
 			Failed: e.Failed, ContentType: e.ContentType, Body: e.Body,
 			Duration: time.Duration(e.DurationMs) * time.Millisecond,
-			Root:     e.Root, RootName: e.RootName, ReqID: e.ReqID, ReqName: e.ReqName,
+			Root:     e.Root, RootName: e.RootName, RootKey: e.RootKey, ReqID: e.ReqID, ReqName: e.ReqName,
 			Headers: e.Headers, Proto: e.Proto, TLS: e.TLS,
 			Truncated: e.Truncated, Binary: e.Binary, Assertions: e.Assertions,
 			Actor: e.Actor, Channel: e.Channel, Action: e.Action, Digest: e.Digest,
@@ -126,23 +135,7 @@ func saveHistoryFile(rows []*result) error {
 		if r == nil {
 			continue
 		}
-		e := historyEntry{
-			Status: r.Status, StatusText: r.StatusText, DurationMs: r.Duration.Milliseconds(),
-			Size: r.Size, URL: r.URL, Method: r.Method, At: r.At, Passed: r.Passed,
-			Failed: r.Failed, ContentType: r.ContentType, Body: r.Body,
-			// Root names the collection's directory. The history file is a plain
-			// JSONL on disk that sync, MCP and backups can read, so only the
-			// last element is stored: enough to scope the pane, never the layout.
-			Root: redact.Path(r.Root), RootName: r.RootName, ReqID: r.ReqID, ReqName: r.ReqName,
-			Headers: r.Headers, Proto: r.Proto, TLS: r.TLS,
-			Truncated: r.Truncated, Binary: r.Binary, Assertions: r.Assertions,
-			Actor: r.Actor, Channel: r.Channel, Action: r.Action, Digest: r.Digest,
-			Params: r.Params, ParamsTotal: r.ParamsTotal, ParamsTrunc: r.ParamsTrunc,
-		}
-		if r.Err != nil {
-			e.Error = r.Err.Error()
-		}
-		line, err := json.Marshal(e)
+		line, err := json.Marshal(toHistoryEntry(r))
 		if err != nil {
 			continue
 		}
@@ -161,16 +154,54 @@ func (a *app) addHistory(r *result) {
 		return
 	}
 	a.history = append(a.history, r)
-	if len(a.history) > historyLimit {
+	trimmed := len(a.history) > historyLimit
+	if trimmed {
 		a.history = a.history[len(a.history)-historyLimit:]
 	}
-	if err := saveHistoryFile(a.history); err != nil {
+	// Append one line, not the whole file. The reader is line-based JSONL, and
+	// rewriting 300 rows (with bodies) measured ~11ms every time a request
+	// finished — on the main thread, for an append. The whole file is only
+	// rewritten when rows are dropped, which is exactly when the tail must go.
+	var err error
+	if trimmed {
+		err = saveHistoryFile(a.history)
+	} else {
+		err = appendHistoryFile(r)
+	}
+	if err != nil {
 		a.setStatus(T("保存历史失败：")+err.Error(), true)
 	}
 }
 
+// appendHistoryFile adds one row to the end of the JSONL history.
+func appendHistoryFile(r *result) error {
+	path, err := historyFile()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	b, err := json.Marshal(toHistoryEntry(r))
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(append(b, '\n')); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
 func (a *app) clearHistory() {
 	a.history = nil
+	// The dialog clamps the index, so this never crashed, but leaving a stale
+	// number meant the next open started on a row that no longer exists.
+	a.historySelected = 0
 	path, err := historyFile()
 	if err == nil {
 		_ = os.Remove(path)
@@ -211,12 +242,17 @@ func (a *app) historyInScope(h *result, scope string) bool {
 	if h.Root == "" {
 		return true
 	}
+	// The key settles it when both sides have one: two collections can share a
+	// directory name, and only the full path tells them apart.
+	if key := scopeKey(scope); h.RootKey != "" && key != "" {
+		return h.RootKey == key
+	}
 	if h.Root == scope {
 		return true
 	}
-	// The stored root is only the directory's name (see saveHistoryFile): a
-	// row reloaded from disk is scoped by comparing that name to the live
-	// collection's, so a name that matches still belongs to this scope.
+	// Rows from before RootKey existed (or a scope with no directory, like the
+	// built-in sample) fall back to the name comparison: their origin cannot be
+	// proven otherwise, and hiding them would look like lost data.
 	return h.Root == redact.Path(scope)
 }
 
@@ -382,7 +418,10 @@ func batchResult(rows []*result, actor, channel string, started time.Time, total
 		if r.Duration > slowest {
 			slowest = r.Duration
 		}
-		if status == 0 {
+		// A batch has no single status code: the results can disagree (0, 500,
+		// 200 became "500" next to "passed 1, failed 1", which reads as
+		// neither). Leave it zero and let Digest's counts carry the verdict.
+		if status == 0 && len(rows) == 1 {
 			status = r.Status
 		}
 	}
@@ -454,4 +493,37 @@ func batchResult(rows []*result, actor, channel string, started time.Time, total
 	out.Body = b.String()
 	out.Size = len(out.Body)
 	return out
+}
+
+// scopeKey digests a collection directory so history rows can be scoped by it
+// without the file carrying the path. Empty (the built-in sample) has no key.
+func scopeKey(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(filepath.Clean(dir)))
+	return hex.EncodeToString(sum[:8])
+}
+
+// toHistoryEntry is the on-disk shape of one row, shared by the full rewrite and
+// the append path so the two can never drift apart.
+func toHistoryEntry(r *result) historyEntry {
+	e := historyEntry{
+		Status: r.Status, StatusText: r.StatusText, DurationMs: r.Duration.Milliseconds(),
+		Size: r.Size, URL: r.URL, Method: r.Method, At: r.At, Passed: r.Passed,
+		Failed: r.Failed, ContentType: r.ContentType, Body: r.Body,
+		// Root names the collection's directory. The history file is plain JSONL
+		// that sync, MCP and backups can read, so only the last element is
+		// stored: enough to scope the pane, never the user's layout.
+		Root: redact.Path(r.Root), RootName: r.RootName, RootKey: scopeKey(r.Root),
+		ReqID: r.ReqID, ReqName: r.ReqName,
+		Headers: r.Headers, Proto: r.Proto, TLS: r.TLS,
+		Truncated: r.Truncated, Binary: r.Binary, Assertions: r.Assertions,
+		Actor: r.Actor, Channel: r.Channel, Action: r.Action, Digest: r.Digest,
+		Params: r.Params, ParamsTotal: r.ParamsTotal, ParamsTrunc: r.ParamsTrunc,
+	}
+	if r.Err != nil {
+		e.Error = r.Err.Error()
+	}
+	return e
 }

@@ -62,11 +62,20 @@ func (a *app) trashDialog(c *ui.Context) {
 						}
 					}
 					if controlButton(c, T("彻底删除"), T("彻底删除 ")+origin).Clicked() {
-						if err := deleteTrashEntry(col, rel); err != nil {
-							a.setStatus(err.Error(), true)
-						} else {
-							a.setStatus(T("已彻底删除回收站条目"), false)
+						// Same confirmation as 清空回收站: both are irreversible,
+						// and a single row was the easier one to click by
+						// accident.
+						a.confirmTitle = T("彻底删除")
+						a.confirmText = fmt.Sprintf(T("将彻底删除「%s」，无法恢复。"), origin)
+						a.confirmOK = T("彻底删除")
+						a.confirmRun = func() {
+							if err := deleteTrashEntry(col, rel); err != nil {
+								a.setStatus(err.Error(), true)
+							} else {
+								a.setStatus(T("已彻底删除回收站条目"), false)
+							}
 						}
+						a.confirmOpen = true
 					}
 				})
 			}

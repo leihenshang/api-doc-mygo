@@ -59,8 +59,13 @@ type Result struct {
 
 	Root     string
 	RootName string
-	ReqID    string
-	ReqName  string
+	// RootKey is a digest of the collection directory (set when the row is
+	// written to history). Root holds only the last path element, so two
+	// collections named alike could not be told apart; the key can. Runtime
+	// only — the history file stores it, the live result does not need it.
+	RootKey string
+	ReqID   string
+	ReqName string
 
 	// Where the record came from, so history can answer 谁 / 什么时候 / 通过什么方式 /
 	// 做了什么. At already answers 什么时候; these四个 cover the rest.
