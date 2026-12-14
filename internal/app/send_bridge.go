@@ -30,6 +30,7 @@ var (
 	readResponseBody    = sendpkg.ReadResponseBody
 	requestVar          = sendpkg.RequestVar
 	resolve             = sendpkg.Resolve
+	resolveWithGlobals  = sendpkg.ResolveWith
 	resolveKVs          = sendpkg.ResolveKVs
 	resolveValue        = sendpkg.ResolveValue
 	send                = sendpkg.Send

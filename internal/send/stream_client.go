@@ -24,7 +24,7 @@ type StreamEvent struct {
 }
 
 func BuildStreamRequest(ctx context.Context, r *Request, env *environment) (*http.Request, error) {
-	rawURL, missing := Resolve(r.URL, env, r.Vars)
+	rawURL, missing := ResolveWith(r.URL, env, r.Vars, r.Globals)
 	if len(missing) > 0 {
 		return nil, fmt.Errorf(i18n.T("缺少变量：%s"), strings.Join(missing, ", "))
 	}
@@ -36,7 +36,7 @@ func BuildStreamRequest(ctx context.Context, r *Request, env *environment) (*htt
 		return nil, err
 	}
 	q := u.Query()
-	for _, p := range ResolveKVs(r.Params, env, r.Vars) {
+	for _, p := range ResolveKVsWith(r.Params, env, r.Vars, r.Globals) {
 		if p.Enabled && p.Name != "" {
 			q.Add(p.Name, p.Value)
 		}
@@ -172,7 +172,7 @@ func ParseSSE(ctx context.Context, body io.Reader, onEvent func(StreamEvent)) er
 
 func SendWebSocket(ctx context.Context, r *Request, env *environment, onEvent func(StreamEvent)) *result {
 	res := &result{URL: r.URL, Method: "WS", At: time.Now()}
-	rawURL, missing := Resolve(r.URL, env, r.Vars)
+	rawURL, missing := ResolveWith(r.URL, env, r.Vars, r.Globals)
 	if len(missing) > 0 {
 		res.Err = fmt.Errorf(i18n.T("缺少变量：%s"), strings.Join(missing, ", "))
 		return res

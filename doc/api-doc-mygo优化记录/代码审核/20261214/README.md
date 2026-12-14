@@ -8,9 +8,10 @@
 | [集合树代码审查](集合树代码审查.md) | `internal/app/view_tree*.go`、`internal/store/collection*.go` | 17 项已修；M4 待真窗口复核 |
 | [MCP模块代码审查](MCP模块代码审查.md) | `internal/mcp/`、`internal/app/mcp_*.go`、`view_mcp.go` | 22 项已修；P1、O1 按设计取舍未改 |
 | [请求与发送代码审查](请求与发送代码审查.md) | `internal/send/`、`internal/fields/`、`internal/app/view_request*.go` 等 | 18 项已修；O4 未改；O1 部分修；M6 是不兼容变更 |
-| [环境变量代码审查](环境变量代码审查.md) | `internal/store` 的环境变量与 scope | 见该文 |
+| [环境变量代码审查](环境变量代码审查.md) | `internal/store`、`internal/app` 的环境变量与全局变量 | 11 项已修；P1/P2/O2 未改 |
 | [导入导出代码审查](导入导出代码审查.md) | `internal/store/import*.go`、`export*.go`、`internal/app/view_transfer.go`、`codegen.go` | 未修（待排期） |
 | [历史回收站与标签页代码审查](历史回收站与标签页代码审查.md) | `internal/app/history.go`、`dialogs_history.go`、`view_trash.go`、`view_cookies.go`、`app_tabs.go`、`internal/send/cookies.go`、`internal/store/collection_trash.go` | 未修（待排期） |
+| [全局设置代码审查](全局设置代码审查.md) | `internal/settings/settings.go`、`internal/app/settings.go`、`session.go`、`dialogs_settings*.go`、`send_bridge.go` | 未修（待排期） |
 
 ## 约定
 

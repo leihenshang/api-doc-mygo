@@ -73,7 +73,7 @@ func (a *app) saveSettings() {
 		if col.Dir == "" {
 			continue
 		}
-		env := a.envNames[col.Name]
+		env := a.envNames[envKey(col)]
 		a.prefs.LastCollections = append(a.prefs.LastCollections, settings.Collection{Dir: col.Dir, Env: env})
 		if i == a.activeCol {
 			a.prefs.ActiveCollection = len(a.prefs.LastCollections) - 1

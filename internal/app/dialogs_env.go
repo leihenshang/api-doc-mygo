@@ -70,8 +70,8 @@ func (a *app) envDialog(c *ui.Context) {
 			ui.Text(c, T("请先打开集合。")).TextColor(t.TextMuted)
 			return
 		}
-		if a.envNames[col.Name] == "" && len(col.EnvOrder) > 0 {
-			a.envNames[col.Name] = col.EnvOrder[0]
+		if a.envNames[envKey(col)] == "" && len(col.EnvOrder) > 0 {
+			a.envNames[envKey(col)] = col.EnvOrder[0]
 		}
 		// A definite body height: the title bar and the footer keep their
 		// places, and a long list or a long table scrolls inside rather than
@@ -110,7 +110,7 @@ func (a *app) envHeader(c *ui.Context) {
 // tinted row: the accent at 12% says where the table on the right reads from.
 func (a *app) envList(c *ui.Context, col *collection) {
 	t := c.Theme()
-	cur := a.envNames[col.Name]
+	cur := a.envNames[envKey(col)]
 	ui.Column(c).Width(envListWidth).Padding(10, 8).Gap(2).MinHeight(0).
 		BorderWidth(0, 0, 0, 1).BorderColor(t.Border).Children(func() {
 		ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
@@ -145,7 +145,7 @@ func (a *app) envList(c *ui.Context, col *collection) {
 						}
 					})
 					if b.Clicked() {
-						a.envNames[col.Name] = name
+						a.envNames[envKey(col)] = name
 						a.remember()
 					}
 					del := ui.ButtonBase(c).Label(T("删除环境 ") + name).Width(20).Height(20).Radius(5).
@@ -189,7 +189,7 @@ func (a *app) envList(c *ui.Context, col *collection) {
 // variables and the read-only mirror of the collection's globals.
 func (a *app) envPane(c *ui.Context, col *collection) {
 	t := c.Theme()
-	env := col.Envs[a.envNames[col.Name]]
+	env := col.Envs[a.envNames[envKey(col)]]
 	// One scroll for the pane, not one for the table: the design stacks the name,
 	// the hint, the table, the add link and the globals from the top, and the
 	// pane scrolls as a whole when a table grows past it. A scrolling table with
@@ -251,9 +251,16 @@ func (a *app) envVarTable(c *ui.Context, env *environment) {
 			ui.Text(c, T("这个环境还没有变量")).FontSize(11).TextColor(t.TextMuted).Padding(14, 10)
 			return
 		}
+		// Delete after the loop: `range` fixes the length when it starts, so
+		// removing row i mid-loop made the next iteration index past the end.
+		// The fifth copy of this bug — the request tables had the same shape.
+		delAt := -1
 		for i := range env.Vars {
 			i := i
-			a.envVarRow(c, env, i)
+			a.envVarRow(c, env, i, &delAt)
+		}
+		if delAt >= 0 && delAt < len(env.Vars) {
+			envDeleteVar(env, delAt)
 		}
 	})
 }
@@ -274,7 +281,7 @@ func envHeadCell(c *ui.Context, label string, w float32, grow bool, align ui.Ali
 
 // envVarRow is one variable. Its fields look like cells while the pointer is
 // elsewhere, and the row's own controls (order, delete) show on hover only.
-func (a *app) envVarRow(c *ui.Context, env *environment, i int) {
+func (a *app) envVarRow(c *ui.Context, env *environment, i int, delAt *int) {
 	t := c.Theme()
 	v := &env.Vars[i]
 	row := ui.Row(c).Height(envRowHeight).Padding(0, 10).Gap(8).AlignItems(ui.Center)
@@ -320,7 +327,7 @@ func (a *app) envVarRow(c *ui.Context, env *environment, i int) {
 			}
 			del := envRowAction(c, iconTrash, fmt.Sprintf(T("删除环境变量 %d"), i+1), hovered, 0)
 			if del.Clicked() {
-				envDeleteVar(env, i)
+				*delAt = i
 			}
 		})
 	})
@@ -420,7 +427,7 @@ func (a *app) envFooter(c *ui.Context, col *collection) {
 // renames the files first, so the variables land in the renamed environment
 // rather than beside it.
 func (a *app) envSave(col *collection) {
-	key := a.envNames[col.Name]
+	key := a.envNames[envKey(col)]
 	env := col.Envs[key]
 	if env == nil {
 		a.envOpen = false
@@ -431,9 +438,19 @@ func (a *app) envSave(col *collection) {
 			a.setStatus(err.Error(), true)
 			return
 		}
-		a.envNames[col.Name] = env.Name
-	}
-	if err := saveEnvironment(col, env); err != nil {
+		a.envNames[envKey(col)] = env.Name
+		// Renaming already moved the files and the map key. If the save that
+		// follows fails, put the rename back: leaving it done means the dialog
+		// shows the new name while the variables were never written to it, and
+		// the next open reads an environment that is only half saved.
+		if err := saveEnvironment(col, env); err != nil {
+			if undoErr := renameEnvironment(col, env.Name, key); undoErr == nil {
+				a.envNames[envKey(col)] = key
+			}
+			a.setStatus(err.Error(), true)
+			return
+		}
+	} else if err := saveEnvironment(col, env); err != nil {
 		a.setStatus(err.Error(), true)
 		return
 	}
@@ -450,7 +467,7 @@ func (a *app) envCreate(col *collection) {
 		a.setStatus(err.Error(), true)
 		return
 	}
-	a.envNames[col.Name] = env.Name
+	a.envNames[envKey(col)] = env.Name
 	a.envNewName = ""
 	a.envNewOpen = false
 	a.remember()
@@ -469,10 +486,10 @@ func (a *app) envDelete(col *collection, name string) {
 		a.setStatus(err.Error(), true)
 		return
 	}
-	if a.envNames[col.Name] == name {
-		a.envNames[col.Name] = ""
+	if a.envNames[envKey(col)] == name {
+		a.envNames[envKey(col)] = ""
 		if len(col.EnvOrder) > 0 {
-			a.envNames[col.Name] = col.EnvOrder[0]
+			a.envNames[envKey(col)] = col.EnvOrder[0]
 		}
 	}
 	a.envNewOpen = false

@@ -621,7 +621,7 @@ func (a *app) adoptCollection(c *collection) {
 	a.syncMockRoutes()
 	a.restoreRootUI()
 	if len(c.EnvOrder) > 0 {
-		a.envNames[c.Name] = c.EnvOrder[0]
+		a.envNames[envKey(c)] = c.EnvOrder[0]
 	}
 	a.remember()
 	a.setStatus(T("已打开集合 ")+c.Name, false)

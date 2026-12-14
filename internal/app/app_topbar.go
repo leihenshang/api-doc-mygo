@@ -174,8 +174,8 @@ func (a *app) envChip(c *ui.Context) {
 			m.Item(T("没有环境")).Disabled(true)
 		}
 		for _, env := range col.EnvOrder {
-			if m.Item(env).Checked(a.envNames[col.Name] == env).Chosen() {
-				a.envNames[col.Name] = env
+			if m.Item(env).Checked(a.envNames[envKey(col)] == env).Chosen() {
+				a.envNames[envKey(col)] = env
 				a.remember()
 			}
 		}

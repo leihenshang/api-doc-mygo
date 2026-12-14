@@ -147,6 +147,10 @@ func mcpKVs(v any) []KV {
 			Name: name, Value: mcpLookupString(m, "value"),
 			Description: mcpLookupString(m, "description"), Type: mcpLookupString(m, "type"),
 			Enabled: mcpLookupBool(m, "enabled", true),
+			// Without this the caller's secret:true was dropped: SaveEnvironment
+			// only seals a value whose Secret flag is set, so a credential the
+			// caller had marked sensitive went to the plain text yml.
+			Secret: mcpLookupBool(m, "secret", false),
 		})
 	}
 	return out

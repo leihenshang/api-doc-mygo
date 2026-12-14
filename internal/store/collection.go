@@ -344,6 +344,13 @@ func ApplyCollectionDefaults(c *collection, root *folder) {
 	for _, r := range c.Requests {
 		applyScopeToRequest(r, base)
 	}
+	// Every request carries the collection's globals so the send path can
+	// substitute them. A copy per request is what the resolver already takes
+	// (a []KV), and the alternative — a new parameter on every send entry —
+	// would thread the same value through five call sites for no gain.
+	for _, r := range AllRequests(c) {
+		r.Globals = c.Globals
+	}
 }
 
 func SortDocs(in []*mdDoc) []*mdDoc {

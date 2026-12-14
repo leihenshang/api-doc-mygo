@@ -311,7 +311,7 @@ func (a *app) applySyncEnv(col *collection, it syncing.Item) error {
 		if env.UID == it.UID {
 			if env.Name != name {
 				env.Name = name
-				a.envNames[col.Name] = name
+				a.envNames[envKey(col)] = name
 			}
 			return saveEnvironment(col, env)
 		}
@@ -322,7 +322,7 @@ func (a *app) applySyncEnv(col *collection, it syncing.Item) error {
 	if a.envNames == nil {
 		a.envNames = map[string]string{}
 	}
-	a.envNames[col.Name] = name
+	a.envNames[envKey(col)] = name
 	return saveEnvironment(col, env)
 }
 

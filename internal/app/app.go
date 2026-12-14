@@ -320,7 +320,7 @@ func newApp(collections []*collection) *app {
 	}
 	for _, c := range collections {
 		if len(c.EnvOrder) > 0 {
-			a.envNames[c.Name] = c.EnvOrder[0]
+			a.envNames[envKey(c)] = c.EnvOrder[0]
 		}
 		// The settings page picks the sort a freshly opened collection starts
 		// with. The tree's own toolbar button changes it from then on.
@@ -369,14 +369,6 @@ func (a *app) collectionIndex(col *collection) int {
 		}
 	}
 	return -1
-}
-
-func (a *app) currentEnv() *environment {
-	c := a.currentCollection()
-	if c == nil {
-		return nil
-	}
-	return c.Envs[a.envNames[c.Name]]
 }
 
 func (a *app) activeTab() *tab {

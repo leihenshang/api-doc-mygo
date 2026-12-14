@@ -350,7 +350,7 @@ func (a *app) closeCollection(col *collection) {
 	a.saveRootUI()
 	if i := a.collectionIndex(col); i >= 0 {
 		a.collections = append(a.collections[:i], a.collections[i+1:]...)
-		delete(a.envNames, col.Name)
+		delete(a.envNames, envKey(col))
 		// Closing the root of an open share ends the session with it; the
 		// pane would otherwise draw a collection that is no longer listed.
 		if a.share != nil && a.share.Col == col {

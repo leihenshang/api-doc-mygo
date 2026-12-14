@@ -114,7 +114,7 @@ func (a *app) remember() {
 		}
 		st.Collections = append(st.Collections, rememberedCollection{
 			Dir: col.Dir,
-			Env: a.envNames[col.Name],
+			Env: a.envNames[envKey(col)],
 		})
 	}
 	// An empty list is written too: closing the last disk collection must
@@ -167,7 +167,7 @@ func collectionsFromSession(st sessionState) ([]*collection, map[string]string, 
 		}
 		if rc.Env != "" {
 			if _, ok := col.Envs[rc.Env]; ok {
-				envs[col.Name] = rc.Env
+				envs[envKey(col)] = rc.Env
 			}
 		}
 		if i == st.Active {
@@ -194,4 +194,46 @@ func restoreSession() ([]*collection, map[string]string, int, float32) {
 	}
 	collections, envs, active := collectionsFromSession(st)
 	return collections, envs, active, st.Zoom
+}
+
+// envKey is the key for the per-collection environment selection. It used to
+// be the collection's display name, which two different directories can share;
+// they then shared one selection, and switching to the second resolved against
+// an environment it did not have. Dir is what identifies a root everywhere else
+// (treeOpen, rootUI), and it survives a reload.
+func envKey(col *collection) string {
+	if col == nil {
+		return ""
+	}
+	if col.Dir == "" {
+		return "col:" + col.Name
+	}
+	return "col:" + col.Dir
+}
+
+// currentEnv is the environment the active collection resolves {{vars}}
+// against. An empty or unknown selection falls back to the first environment:
+// returning nil made every variable resolve as missing, which reads as "the
+// environment has nothing" rather than "nothing was picked". MCP's send path
+// indexes Envs directly and never had that fallback.
+func (a *app) currentEnv() *environment {
+	return a.envForCollection(a.currentCollection())
+}
+
+// envForCollection is currentEnv for a named collection: MCP can address a
+// root other than the active one, and the fallback must still apply there.
+func (a *app) envForCollection(c *collection) *environment {
+	if c == nil {
+		return nil
+	}
+	key := a.envNames[envKey(c)]
+	if env := c.Envs[key]; env != nil {
+		return env
+	}
+	for _, name := range c.EnvOrder {
+		if env := c.Envs[name]; env != nil {
+			return env
+		}
+	}
+	return nil
 }

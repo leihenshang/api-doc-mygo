@@ -15,8 +15,15 @@ var VarPattern = regexp.MustCompile(`\{\{\s*([^{}]+?)\s*\}\}`)
 // request-level variables, mirroring the checklist's §1.4 substitution.
 // Missing names are returned so the UI can point at exactly what is absent.
 func Resolve(s string, env *environment, reqVars []KV) (string, []string) {
+	return ResolveWith(s, env, reqVars, nil)
+}
+
+// ResolveWith resolves with a global-variable layer as well. Order is request
+// variables, then environment, then globals, then built-ins: the narrowest
+// scope wins, so a per-environment value still overrides a project default.
+func ResolveWith(s string, env *environment, reqVars, globals []KV) (string, []string) {
 	var missing []string
-	out := ResolveValue(s, env, reqVars, map[string]bool{}, &missing)
+	out := resolveValueWith(s, env, reqVars, globals, map[string]bool{}, &missing)
 	seen := map[string]bool{}
 	uniq := missing[:0]
 	for _, name := range missing {
@@ -32,6 +39,10 @@ func Resolve(s string, env *environment, reqVars []KV) (string, []string) {
 // reference another one. seen breaks cycles; a cyclic reference is reported as
 // missing instead of recursing forever.
 func ResolveValue(s string, env *environment, reqVars []KV, seen map[string]bool, missing *[]string) string {
+	return resolveValueWith(s, env, reqVars, nil, seen, missing)
+}
+
+func resolveValueWith(s string, env *environment, reqVars, globals []KV, seen map[string]bool, missing *[]string) string {
 	return VarPattern.ReplaceAllStringFunc(s, func(match string) string {
 		name, fallback, hasFallback := ParseVarExpression(match[2 : len(match)-2])
 		if name == "" {
@@ -46,6 +57,15 @@ func ResolveValue(s string, env *environment, reqVars []KV, seen map[string]bool
 			raw, ok = v, true
 		} else if env != nil {
 			if v, found := env.Value(name); found {
+				raw, ok = v, true
+			}
+		}
+		// Globals rank below the environment but above built-ins, and below
+		// request variables (checked first above). They used to be missing from
+		// this chain entirely, so a variable the hover hint showed as coming
+		// from globals failed at send time with "缺少变量".
+		if !ok && len(globals) > 0 {
+			if v, found := RequestVar(globals, name); found {
 				raw, ok = v, true
 			}
 		}
@@ -68,7 +88,7 @@ func ResolveValue(s string, env *environment, reqVars []KV, seen map[string]bool
 			next[k] = true
 		}
 		next[name] = true
-		return ResolveValue(raw, env, reqVars, next, missing)
+		return resolveValueWith(raw, env, reqVars, globals, next, missing)
 	})
 }
 
@@ -93,13 +113,19 @@ func RequestVar(vars []KV, name string) (string, bool) {
 }
 
 func ResolveKVs(in []KV, env *environment, reqVars []KV) []KV {
+	return ResolveKVsWith(in, env, reqVars, nil)
+}
+
+// ResolveKVsWith is ResolveKVs plus the globals layer, for headers and
+// parameters whose values may name a project-level variable.
+func ResolveKVsWith(in []KV, env *environment, reqVars, globals []KV) []KV {
 	out := make([]KV, 0, len(in))
 	for _, k := range in {
 		if !k.Enabled {
 			continue
 		}
-		n, _ := Resolve(k.Name, env, reqVars)
-		v, _ := Resolve(k.Value, env, reqVars)
+		n, _ := ResolveWith(k.Name, env, reqVars, globals)
+		v, _ := ResolveWith(k.Value, env, reqVars, globals)
 		out = append(out, KV{Name: n, Value: v, Description: k.Description, Enabled: true, Type: k.Type})
 	}
 	return out

@@ -144,10 +144,22 @@ type Environment struct {
 }
 
 // Value resolves one variable, preferring sealed secret values.
+//
+// Duplicate names are not rejected, so the last enabled one wins: that is what
+// Set writes, and reading the first made "edit the second row" appear to do
+// nothing.
 func (e *Environment) Value(name string) (string, bool) {
-	for _, v := range e.Vars {
+	for i := len(e.Vars) - 1; i >= 0; i-- {
+		v := e.Vars[i]
 		if v.Enabled && v.Name == name {
 			if v.Secret {
+				// A secret row may keep its plaintext in Secrets instead of
+				// Value (that is how a loaded environment stores it). Only
+				// fall back there when this row has no inline value, so
+				// duplicate rows each answer with their own.
+				if v.Value != "" {
+					return v.Value, true
+				}
 				if secret, ok := e.Secrets[name]; ok {
 					return secret, true
 				}

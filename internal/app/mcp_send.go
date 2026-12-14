@@ -20,7 +20,7 @@ func (a *app) mcpSend(c *collection, r *Request) (map[string]any, *result) {
 		return a.mcpStream(c, r), nil
 	}
 	if r.Kind == "grpc" {
-		res := a.sendGRPC(context.Background(), r.Clone(), c.Envs[a.envNames[c.Name]])
+		res := a.sendGRPC(context.Background(), r.Clone(), a.envForCollection(c))
 		target := ""
 		if r.GRPC != nil {
 			target = r.GRPC.Target
@@ -35,7 +35,7 @@ func (a *app) mcpSend(c *collection, r *Request) (map[string]any, *result) {
 		}
 		return out, res
 	}
-	env := c.Envs[a.envNames[c.Name]]
+	env := a.envForCollection(c)
 	clone := r.Clone()
 	if clone.TimeoutSec <= 0 {
 		clone.TimeoutSec = a.prefs.TimeoutSec
@@ -63,7 +63,7 @@ func (a *app) mcpSend(c *collection, r *Request) (map[string]any, *result) {
 func (a *app) mcpStream(c *collection, r *Request) map[string]any {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	env := c.Envs[a.envNames[c.Name]]
+	env := a.envForCollection(c)
 	var events []StreamEvent
 	truncated := false
 	onEvent := func(ev StreamEvent) {

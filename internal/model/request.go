@@ -6,30 +6,35 @@ type Request struct {
 	ID string
 	// UID is the file's meta.uid. Sync addresses entries by it, while the tree
 	// addresses requests by their relative path (ID); both must survive a save.
-	UID             string
-	Name            string
-	Folder          string
-	Seq             int
-	Kind            string // http | grpc | sse | websocket
-	GRPC            *GRPCConfig
-	Root            string // collection directory, runtime only
-	Method          string
-	URL             string
-	Summary         string
-	Params          []KV
-	Headers         []KV
-	BodyType        string // none / json / text / form
-	BodyRaw         string
-	BodyForm        []KV
-	Fields          []Field
-	AuthType        string // none / basic / bearer / apikey
-	AuthUser        string
-	AuthPass        string
-	AuthToken       string
-	AuthKey         string
-	AuthValue       string
-	AuthIn          string // header / query
-	Vars            []KV
+	UID       string
+	Name      string
+	Folder    string
+	Seq       int
+	Kind      string // http | grpc | sse | websocket
+	GRPC      *GRPCConfig
+	Root      string // collection directory, runtime only
+	Method    string
+	URL       string
+	Summary   string
+	Params    []KV
+	Headers   []KV
+	BodyType  string // none / json / text / form
+	BodyRaw   string
+	BodyForm  []KV
+	Fields    []Field
+	AuthType  string // none / basic / bearer / apikey
+	AuthUser  string
+	AuthPass  string
+	AuthToken string
+	AuthKey   string
+	AuthValue string
+	AuthIn    string // header / query
+	Vars      []KV
+	// Globals mirrors the collection's globals.yml for variable substitution.
+	// It is a read-only copy filled when the request is loaded: it ranks below
+	// environment and request variables, so a project-level value can still be
+	// overridden per environment. Not persisted per request.
+	Globals         []KV
 	ScriptPre       string
 	ScriptPost      string
 	Assertions      []Assertion
@@ -84,6 +89,7 @@ func (r *Request) Clone() *Request {
 	c.Headers = cloneKVs(r.Headers)
 	c.BodyForm = cloneKVs(r.BodyForm)
 	c.Vars = cloneKVs(r.Vars)
+	c.Globals = cloneKVs(r.Globals)
 	c.Fields = append([]Field(nil), r.Fields...)
 	c.Assertions = append([]Assertion(nil), r.Assertions...)
 	if r.InsecureSSL != nil {

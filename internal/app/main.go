@@ -208,7 +208,7 @@ func Main() {
 	if *envFlag != "" {
 		for _, c := range collections {
 			if _, ok := c.Envs[*envFlag]; ok {
-				a.envNames[c.Name] = *envFlag
+				a.envNames[envKey(c)] = *envFlag
 			}
 		}
 	}

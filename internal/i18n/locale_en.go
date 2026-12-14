@@ -1607,4 +1607,6 @@ var enText = map[string]string{
 	"正文不含 %q（忽略大小写）":               "Body does not contain %q (case-insensitive)",
 	"类型为「无」：下面的内容不会发送。改类型可恢复。":     "Type is \"none\": the content below will not be sent. Change the type to restore it.",
 	"缺少 containsIgnoreCase":        "missing containsIgnoreCase",
+	"环境名不能以 .secrets 结尾":           "An environment name cannot end with .secrets",
+	"环境名不能是 . 或 ..":                "An environment name cannot be . or ..",
 }
