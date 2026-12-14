@@ -254,12 +254,14 @@ func (a *app) envVarTable(c *ui.Context, env *environment) {
 		// Delete after the loop: `range` fixes the length when it starts, so
 		// removing row i mid-loop made the next iteration index past the end.
 		// The fifth copy of this bug — the request tables had the same shape.
+		// envDeleteVar goes through rowDeleteAt and also drops the variable's
+		// secret, which is why the delete is routed through it.
 		delAt := -1
 		for i := range env.Vars {
 			i := i
 			a.envVarRow(c, env, i, &delAt)
 		}
-		if delAt >= 0 && delAt < len(env.Vars) {
+		if delAt >= 0 {
 			envDeleteVar(env, delAt)
 		}
 	})
@@ -312,7 +314,7 @@ func (a *app) envVarRow(c *ui.Context, env *environment, i int, delAt *int) {
 			if i > 0 {
 				up := envRowAction(c, iconChevron, fmt.Sprintf(T("上移环境变量 %d"), i+1), hovered, -90)
 				if up.Clicked() {
-					env.Vars[i-1], env.Vars[i] = env.Vars[i], env.Vars[i-1]
+					rowMoveUp(env.Vars, i)
 				}
 			} else {
 				ui.Box(c).Width(20)
@@ -320,7 +322,7 @@ func (a *app) envVarRow(c *ui.Context, env *environment, i int, delAt *int) {
 			if i < len(env.Vars)-1 {
 				down := envRowAction(c, iconChevron, fmt.Sprintf(T("下移环境变量 %d"), i+1), hovered, 90)
 				if down.Clicked() {
-					env.Vars[i], env.Vars[i+1] = env.Vars[i+1], env.Vars[i]
+					rowMoveDown(env.Vars, i)
 				}
 			} else {
 				ui.Box(c).Width(20)
@@ -384,7 +386,7 @@ func envDeleteVar(env *environment, i int) {
 	if name := env.Vars[i].Name; name != "" {
 		delete(env.Secrets, name)
 	}
-	env.Vars = append(env.Vars[:i], env.Vars[i+1:]...)
+	env.Vars = rowDeleteAt(env.Vars, i)
 }
 
 // envGlobals is the read-only mirror as one line: the design gives it a rule

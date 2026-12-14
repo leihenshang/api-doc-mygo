@@ -89,14 +89,12 @@ func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 				})
 				ui.Row(c).Width(40).Gap(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 					kvOrderButton(c, "↑", fmt.Sprintf(T("上移%s%d"), opts.key, i+1), hovered && i > 0, func() {
-						(*rows)[i-1], (*rows)[i] = (*rows)[i], (*rows)[i-1]
-						if tab != nil {
+						if rowMoveUp(*rows, i) && tab != nil {
 							tab.Dirty = true
 						}
 					}, i > 0)
 					kvOrderButton(c, "↓", fmt.Sprintf(T("下移%s%d"), opts.key, i+1), hovered && i < len(*rows)-1, func() {
-						(*rows)[i], (*rows)[i+1] = (*rows)[i+1], (*rows)[i]
-						if tab != nil {
+						if rowMoveDown(*rows, i) && tab != nil {
 							tab.Dirty = true
 						}
 					}, i < len(*rows)-1)
@@ -123,8 +121,8 @@ func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 				}
 			})
 		}
-		if delAt >= 0 && delAt < len(*rows) {
-			*rows = append((*rows)[:delAt], (*rows)[delAt+1:]...)
+		if delAt >= 0 {
+			*rows = rowDeleteAt(*rows, delAt)
 		}
 	})
 	ui.Spacer(c).Height(8)

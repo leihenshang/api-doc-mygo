@@ -153,8 +153,8 @@ func (a *app) respParamsTable(c *ui.Context, tab *tab, doc *respDoc) {
 				}
 			})
 		}
-		if fieldDel >= 0 && fieldDel < len(doc.Params) {
-			doc.Params = append(doc.Params[:fieldDel], doc.Params[fieldDel+1:]...)
+		if fieldDel >= 0 {
+			doc.Params = rowDeleteAt(doc.Params, fieldDel)
 		}
 	})
 	ui.Spacer(c).Height(8)
@@ -260,8 +260,8 @@ func assertEditor(c *ui.Context, tab *tab) {
 					}
 				})
 			}
-			if assertDel >= 0 && assertDel < len(tab.Req.Assertions) {
-				tab.Req.Assertions = append(tab.Req.Assertions[:assertDel], tab.Req.Assertions[assertDel+1:]...)
+			if assertDel >= 0 {
+				tab.Req.Assertions = rowDeleteAt(tab.Req.Assertions, assertDel)
 			}
 		})
 		ui.Row(c).Children(func() {
