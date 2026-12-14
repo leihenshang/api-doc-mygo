@@ -10,8 +10,6 @@ import (
 	"strings"
 )
 
-// mcpToolCount is the number of registered tools. It is asserted by tests so a
-// tool added without updating this constant (and the panel text) fails loudly.
 func mcpProp(typ, desc string) map[string]any {
 	return map[string]any{"type": typ, "description": desc}
 }
@@ -207,6 +205,32 @@ func mcpRows(v any) []map[string]any {
 		}
 	}
 	return out
+}
+
+// resolveArgsFolder replaces a folder argument that names an existing folder
+// (by uid, path or name) with that folder's real path, so applyRequestArgs
+// writes a path rather than building a directory named after the uid. A
+// argument that resolves to nothing is kept as-is: these write tools create the
+// folder they are given, which is how "import into a new group" works.
+func (a *app) resolveArgsFolder(c *collection, args map[string]any) (map[string]any, error) {
+	raw, ok := mcpLookup(args, "folder")
+	if !ok {
+		return args, nil
+	}
+	arg := fmt.Sprint(raw)
+	if strings.Trim(strings.TrimSpace(arg), "/") == "" {
+		return args, nil
+	}
+	path, err := a.mcpFolderPath(c, arg, false)
+	if err != nil || path == "" || path == arg {
+		return args, nil
+	}
+	out := make(map[string]any, len(args))
+	for k, v := range args {
+		out[k] = v
+	}
+	out["folder"] = path
+	return out, nil
 }
 
 func applyRequestArgs(r *Request, args map[string]any) {

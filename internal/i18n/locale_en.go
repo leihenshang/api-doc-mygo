@@ -1600,5 +1600,8 @@ var enText = map[string]string{
 	"认证 ":    "Auth ",
 	"集合面板 ":  "Collection panel ",
 	"分组面板 ":  "Folder panel ",
-	"内置示例集合没有目录，设置无法落盘": "The built-in sample has no folder, so settings cannot be saved",
+	"内置示例集合没有目录，设置无法落盘":            "The built-in sample has no folder, so settings cannot be saved",
+	"只接受 PNG、JPEG、GIF、WebP 图片":     "Only PNG, JPEG, GIF and WebP images are accepted",
+	"状态码必须在 100–599 之间：%d":         "Status must be between 100 and 599: %d",
+	"请求名「%s」对应 %d 个请求，请用 id 指定：%s": "Request name %q matches %d requests; pass id instead: %s",
 }

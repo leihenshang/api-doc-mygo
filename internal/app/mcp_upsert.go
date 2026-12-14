@@ -99,6 +99,15 @@ func kvQuery(params []KV) string {
 // not reload: the caller reloads once for the whole call, so a 50-item import
 // does not rescan the tree 50 times.
 func (a *app) mcpUpsertOne(c *collection, args map[string]any, dryRun bool) (mcpUpsertAction, error) {
+	// Resolve a uid or a name to the real folder path. Writing the raw argument
+	// created a directory named after the uid, which the tree then showed as a
+	// machine-named group. An argument that matches no folder stays as-is: the
+	// upsert creates it, which is how importing into a new group works.
+	resolved, err := a.resolveArgsFolder(c, args)
+	if err != nil {
+		return mcpUpsertAction{}, err
+	}
+	args = resolved
 	folder := strings.Trim(mcpArgString(args, "folder"), "/")
 	method := strings.ToUpper(mcpArgString(args, "method"))
 	if method == "" {
@@ -144,9 +153,13 @@ func (a *app) mcpUpsertOne(c *collection, args map[string]any, dryRun bool) (mcp
 		if dryRun {
 			return mcpUpsertAction{Action: "updated", ID: r.ID}, nil
 		}
-		snap := *r
+		// Clone, not a struct copy: RespDoc, GRPC, headers and the other slices
+		// are references, so `snap := *r` shared them with r and DeepEqual was
+		// always true whenever applyRequestArgs edited in place. An import that
+		// only changed the response was reported unchanged and never written.
+		snap := r.Clone()
 		applyRequestArgs(r, args)
-		if reflect.DeepEqual(snap, *r) {
+		if requestSame(snap, r) {
 			// 同一份内容再导一次不该产生写盘与同步噪声。
 			return mcpUpsertAction{Action: "unchanged", ID: r.ID}, nil
 		}
@@ -178,4 +191,38 @@ func attachRequest(c *collection, r *Request) {
 	if f := findFolder(c, r.Folder); f != nil {
 		f.Requests = append(f.Requests, r)
 	}
+}
+
+// requestSame reports whether two requests carry the same content. It exists
+// because DeepEqual treats a nil slice and an empty one as different, and the
+// two sides disagree by construction: a request read from disk has nil slices
+// where none were written, while applyRequestArgs builds empty ones. Comparing
+// raw values reported "changed" on every repeat import.
+func requestSame(a, b *Request) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	ac, bc := a.Clone(), b.Clone()
+	ac.Params, ac.Headers, ac.BodyForm, ac.Vars = nilIfEmpty(ac.Params), nilIfEmpty(ac.Headers), nilIfEmpty(ac.BodyForm), nilIfEmpty(ac.Vars)
+	bc.Params, bc.Headers, bc.BodyForm, bc.Vars = nilIfEmpty(bc.Params), nilIfEmpty(bc.Headers), nilIfEmpty(bc.BodyForm), nilIfEmpty(bc.Vars)
+	if len(ac.Fields) == 0 {
+		ac.Fields = nil
+	}
+	if len(bc.Fields) == 0 {
+		bc.Fields = nil
+	}
+	if len(ac.Assertions) == 0 {
+		ac.Assertions = nil
+	}
+	if len(bc.Assertions) == 0 {
+		bc.Assertions = nil
+	}
+	return reflect.DeepEqual(ac, bc)
+}
+
+func nilIfEmpty(kvs []KV) []KV {
+	if len(kvs) == 0 {
+		return nil
+	}
+	return kvs
 }

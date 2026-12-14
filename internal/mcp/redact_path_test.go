@@ -81,3 +81,77 @@ func toolResultText(t *testing.T, res any) string {
 	s, _ := first["text"].(string)
 	return s
 }
+
+// A header row carries its credential in `value`; the key-based check only saw
+// the row's `name`, so a bearer token reached the audit file verbatim.
+func TestAuditRedactsHeaderRowValues(t *testing.T) {
+	srv := NewServer()
+	t.Cleanup(func() { _ = srv.Audit.Close() })
+	srv.SetTools([]Tool{{
+		Name:    "update_request",
+		Handler: func(map[string]any) (string, error) { return "ok", nil },
+	}})
+	srv.callTool("update_request", map[string]any{
+		"headers": []any{
+			map[string]any{"name": "Authorization", "value": "Bearer sk-live-123"},
+			map[string]any{"name": "X-Api-Key", "value": "sk-secret"},
+			map[string]any{"name": "Content-Type", "value": "application/json"},
+		},
+	})
+
+	entries := srv.Audit.Recent(1)
+	if len(entries) != 1 {
+		t.Fatalf("审计条数 = %d", len(entries))
+	}
+	raw := entries[0].Args
+	rows, _ := raw["headers"].([]any)
+	if len(rows) != 3 {
+		t.Fatalf("headers 行数 = %d", len(rows))
+	}
+	for _, r := range rows {
+		row, _ := r.(map[string]any)
+		name, _ := row["name"].(string)
+		value, _ := row["value"].(string)
+		switch name {
+		case "Authorization", "X-Api-Key":
+			if value != "[REDACTED]" {
+				t.Errorf("%s 的值没被打码：%q", name, value)
+			}
+		case "Content-Type":
+			// An ordinary header keeps its value.
+			if value != "application/json" {
+				t.Errorf("普通头被误伤：%q", value)
+			}
+		}
+	}
+}
+
+// A refused write used to leave no audit row at all.
+func TestRefusedWriteIsAudited(t *testing.T) {
+	srv := NewServer()
+	t.Cleanup(func() { _ = srv.Audit.Close() })
+	srv.Confirm = func(string, map[string]any) bool { return false }
+	srv.SetTools([]Tool{{
+		Name:    "delete_everything",
+		Write:   true,
+		Handler: func(map[string]any) (string, error) { return "ok", nil },
+	}})
+	srv.callTool("delete_everything", map[string]any{})
+
+	entries := srv.Audit.Recent(1)
+	if len(entries) != 1 {
+		t.Fatalf("被拒的写操作没有留下审计，条数 = %d", len(entries))
+	}
+	if entries[0].OK {
+		t.Error("被拒的记录不该标成成功")
+	}
+}
+
+// get_audit must serialize an empty log as [] rather than null.
+func TestRecentNeverReturnsNil(t *testing.T) {
+	srv := NewServer()
+	t.Cleanup(func() { _ = srv.Audit.Close() })
+	if got := srv.Audit.Recent(0); got == nil {
+		t.Fatal("Recent(0) 返回 nil，会被序列化成 null")
+	}
+}

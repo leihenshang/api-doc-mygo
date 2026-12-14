@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"runtime/debug"
+	"sync"
 	"time"
 
 	"api-doc-mygo/internal/channel"
@@ -158,18 +159,21 @@ type app struct {
 	mcpReadOnly []string
 	// 集合级 Mock 设置弹窗：底栏只做开关，细节都在这里（概览「Mock 设置」进入）。
 	// 同步的分层与 Mock 一样：底栏是总览 + 每集合开关，细节在集合概览的「同步设置」。
-	syncRoots          map[string]bool
-	syncPanelOpen      bool
-	mockColOpen        bool
-	mockCol            *collection
-	mockSelID          string // 正在编辑的请求
-	mockEditCode       string
-	mockEditDelay      string
-	mockEditBody       string
-	mcpConfirmOpen     bool
-	mcpConfirmTool     string
-	mcpConfirmArgs     string
-	mcpConfirmCh       chan bool
+	syncRoots      map[string]bool
+	syncPanelOpen  bool
+	mockColOpen    bool
+	mockCol        *collection
+	mockSelID      string // 正在编辑的请求
+	mockEditCode   string
+	mockEditDelay  string
+	mockEditBody   string
+	mcpConfirmOpen bool
+	mcpConfirmTool string
+	mcpConfirmArgs string
+	mcpConfirmCh   chan bool
+	// mcpConfirmMu serializes consent dialogs. The server handles requests
+	// concurrently, and the dialog state below holds one request at a time.
+	mcpConfirmMu       sync.Mutex
 	mcpConfirmDeadline time.Time
 	placeholderOpen    bool
 	// 只读分享：session 持有当前打开的链接，输入框与错误跨帧保留。

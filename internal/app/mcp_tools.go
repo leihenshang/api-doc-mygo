@@ -1,17 +1,16 @@
 package app
 
 import (
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
-	"api-doc-mygo/internal/explorer"
 	"api-doc-mygo/internal/mcp"
 )
 
-// mcpToolCount is the number of registered tools. It is asserted by tests so a
-// tool added without updating this constant (and the panel text) fails loudly.
+// mcpToolCount is the number of registered tools, used in the panel's text. A
+// test compares it with len(mcpTools(...)), so adding a tool without bumping
+// this fails the build instead of showing a stale count.
 const mcpToolCount = 43
 
 func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
@@ -201,7 +200,12 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			q := strings.ToLower(mcpArgString(args, "query"))
 			out := make([]map[string]any, 0)
 			for _, r := range allRequests(c) {
-				if strings.Contains(strings.ToLower(r.Name+" "+r.URL+" "+r.Method), q) {
+				// Field by field: joining the three into one string allocated a
+				// new string per request per call, and the search runs on every
+				// keystroke of an agent's loop.
+				if strings.Contains(strings.ToLower(r.Name), q) ||
+					strings.Contains(strings.ToLower(r.URL), q) ||
+					strings.Contains(strings.ToLower(r.Method), q) {
 					out = append(out, map[string]any{"id": r.ID, "name": r.Name, "method": r.Method, "url": r.URL})
 				}
 			}
@@ -334,6 +338,11 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			// 与 CreateRequest 一致：没有 uid 的请求在同步里是二等公民。
 			r.UID = newPackageUID("request")
 			r.Name = "MCP Request"
+			// A uid or name in folder becomes a real path, or the request lands
+			// in a directory named after the uid.
+			if args, err = a.resolveArgsFolder(c, args); err != nil {
+				return "", err
+			}
 			applyRequestArgs(r, args)
 			if err := writeImportedRequest(c, r); err != nil {
 				return "", err
@@ -533,7 +542,15 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			d, err := createDoc(c, mcpArgString(args, "folder"), mcpArgString(args, "name"))
+			// The folder argument accepts a uid, a path or a name, like every
+			// other tool that takes one. Passing it straight to createDoc made
+			// a folder named after the uid. A folder that does not exist yet is
+			// created, so an unresolvable argument is kept as the path.
+			docFolder, err := a.mcpFolderPath(c, mcpArgString(args, "folder"), false)
+			if err != nil || docFolder == "" {
+				docFolder = strings.Trim(mcpArgString(args, "folder"), "/")
+			}
+			d, err := createDoc(c, docFolder, mcpArgString(args, "name"))
 			if err != nil {
 				return "", err
 			}
@@ -697,16 +714,17 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			f := &explorer.EnvFile{}
-			f.Info.Name = "globals"
-			for _, kv := range mcpKVs(args["vars"]) {
-				f.Vars = append(f.Vars, explorer.EnvVar{Name: kv.Name, Value: kv.Value, Enabled: kv.Enabled})
-			}
-			if err := explorer.WriteEnv(filepath.Join(c.Dir, "globals.yml"), f); err != nil {
+			// Through the store, not a hand-built EnvFile: SaveGlobals keeps each
+			// row's secret flag and uid, and the collection cache is invalidated
+			// on the same path every other writer uses. Building the file here
+			// dropped the secret flag (values came back in plain text) and left
+			// a stale snapshot in memory.
+			vars := mcpKVs(args["vars"])
+			if err := saveGlobals(c, vars); err != nil {
 				return "", err
 			}
 			a.mcpReload(c)
-			return mcpJSON(map[string]any{"count": len(f.Vars)})
+			return mcpJSON(map[string]any{"count": len(vars)})
 		}),
 		write("set_mock_route", "设置请求的 Mock 响应", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "status": mcpProp("number", "状态码"), "body": mcpProp("string", "响应体"), "delayMs": mcpProp("number", "延迟毫秒")}, "id"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
@@ -723,6 +741,12 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			status := mcpArgInt(args, "status")
 			if status == 0 {
 				status = 200
+			}
+			// A status outside the HTTP range cannot be sent by any server; it
+			// was written to the file and then failed at mock time instead of
+			// here, where the caller can still fix the argument.
+			if status < 100 || status > 599 {
+				return "", errInvalidArg(T("状态码必须在 100–599 之间：%d"), status)
 			}
 			r.Mock = &mockRule{Status: status, Body: mcpArgString(args, "body"), DelayMs: mcpArgInt(args, "delayMs")}
 			if err := saveRequest(c, r); err != nil {

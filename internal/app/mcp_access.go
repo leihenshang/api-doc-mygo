@@ -60,14 +60,33 @@ func (a *app) mcpRequest(c *collection, id string) (*Request, error) {
 	if id == "" {
 		return nil, errMissingArg(T("缺少请求 id"))
 	}
+	// Exact identifiers first, then a name only when it is unique — the same
+	// rule mcpDoc and mcpFolder follow. Taking the first name match made
+	// update_request edit whichever "同名" happened to come first in the walk.
+	var named []*Request
 	for _, r := range allRequests(c) {
 		// UID matches first-class so a copied prompt keeps working after the
-		// file is renamed. ID and name stay for existing callers.
-		if r.ID == id || r.Name == id || (r.UID != "" && r.UID == id) {
+		// file is renamed. ID and path stay for existing callers.
+		if r.ID == id || (r.UID != "" && r.UID == id) {
 			return r, nil
 		}
+		if r.Name == id {
+			named = append(named, r)
+		}
 	}
-	return nil, errNotFound(fmt.Sprintf(T("请求不存在：%s"), id))
+	switch len(named) {
+	case 1:
+		return named[0], nil
+	case 0:
+		return nil, errNotFound(fmt.Sprintf(T("请求不存在：%s"), id))
+	default:
+		ids := make([]string, 0, len(named))
+		for _, r := range named {
+			ids = append(ids, r.ID)
+		}
+		return nil, errConflict(T("请求名「%s」对应 %d 个请求，请用 id 指定：%s"),
+			id, len(named), strings.Join(ids, "、"))
+	}
 }
 
 // mcpFolder resolves a folder by uid or by its collection-relative path. There

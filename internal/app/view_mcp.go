@@ -26,7 +26,6 @@ var mcpToolGroups = []struct{ key, label string }{
 	{"read", T("读取")},
 	{"write", T("写入")},
 	{"send", T("发送请求")},
-	{"docs", T("文档")},
 }
 
 // mcpGroupLabel names a group the way the panel does. Unknown values fall
@@ -252,24 +251,40 @@ func (a *app) mcpServiceGroup(c *ui.Context) {
 }
 
 func (a *app) mcpGroupsGroup(c *ui.Context) {
+	// An empty list means "every group", which is what the server does; the
+	// panel used to read it as "none selected" and showed an unconfigured
+	// server as fully off. How many groups are enabled is what the boxes show.
+	all := len(a.prefs.MCPGroups) == 0
 	ui.Row(c).Gap(18).AlignItems(ui.Center).Wrap().Children(func() {
 		for _, g := range mcpToolGroups {
 			g := g
-			on := sliceHas(a.prefs.MCPGroups, g.key)
+			on := all || sliceHas(a.prefs.MCPGroups, g.key)
 			if ui.Checkbox(c, &on, g.label).Label(g.label).Changed() {
 				switch {
-				case on && !sliceHas(a.prefs.MCPGroups, g.key):
-					a.prefs.MCPGroups = append(a.prefs.MCPGroups, g.key)
+				case on:
+					// Taking a box on with everything already on narrows the
+					// list to just this one; otherwise it is added.
+					if all {
+						a.prefs.MCPGroups = []string{g.key}
+					} else if !sliceHas(a.prefs.MCPGroups, g.key) {
+						a.prefs.MCPGroups = append(a.prefs.MCPGroups, g.key)
+					}
 					a.mcpApply()
 				case !on:
-					// The last group cannot be turned off: no group means no
-					// tools at all, which reads as a broken server. The box
-					// springs back because the state is read from the list.
-					if len(a.prefs.MCPGroups) <= 1 {
+					// Turning one off starts from the full list when nothing was
+					// configured, so the rest stay on.
+					base := a.prefs.MCPGroups
+					if all {
+						base = make([]string, 0, len(mcpToolGroups))
+						for _, x := range mcpToolGroups {
+							base = append(base, x.key)
+						}
+					}
+					if len(base) <= 1 {
 						a.setStatus(T("至少保留一个工具组"), true)
 						break
 					}
-					a.prefs.MCPGroups = sliceWithout(a.prefs.MCPGroups, g.key)
+					a.prefs.MCPGroups = sliceWithout(base, g.key)
 					a.mcpApply()
 				}
 			}
@@ -525,8 +540,6 @@ func mcpRiskLabel(group string) string {
 		return T("只读")
 	case "write", "send":
 		return T("写操作")
-	case "docs":
-		return T("文档")
 	}
 	return "—"
 }

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"api-doc-mygo/internal/redact"
 )
@@ -49,7 +50,7 @@ func (a *app) mcpSend(c *collection, r *Request) (map[string]any, *result) {
 		out["error"] = redact.Error(res.Err)
 	}
 	if len(res.Body) > 1<<20 {
-		out["body"] = res.Body[:1<<20]
+		out["body"] = truncateUTF8(res.Body, 1<<20)
 		out["truncated"] = true
 	} else {
 		out["body"] = res.Body
@@ -121,4 +122,18 @@ func errorText(err error) string {
 	// History entries can be read over MCP: an os error there names the file
 	// it failed on, so the text is reduced before it is handed out.
 	return redact.Error(err)
+}
+
+// truncateUTF8 cuts s to at most n bytes without splitting a character. A byte
+// slice through a multi-byte rune produces invalid UTF-8, and the JSON encoder
+// would then emit U+FFFD for the broken tail.
+func truncateUTF8(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	s = s[:n]
+	for len(s) > 0 && !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s
 }

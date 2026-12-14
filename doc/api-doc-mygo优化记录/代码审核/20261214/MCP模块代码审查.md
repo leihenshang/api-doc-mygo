@@ -11,6 +11,55 @@
 > **几个写工具会静默丢弃或写坏数据**、**审计脱敏只覆盖了顶层键名**、**协议层对批量与
 > 握手缺少必要处理**。前两块会直接损坏集合或让调用方误判成功。
 
+## 0. 核实与修复结果
+
+全部 24 条重新核对过一遍：逐条读代码，能用测试复现的写了测试。下表是最终状态。
+
+**核实结论：24 条全部属实，没有「不属实」或「无法复现」的。** 其中 S1、S4、S5 三条用探针
+当场复现了报告描述的现象（见第 8 节），其余靠读代码确认路径成立。
+
+| 编号 | 核实结论 | 修复状态 | 修复位置 | 回归测试 |
+|---|---|---|---|---|
+| S1 | 属实，已复现 | **已修** | `mcp_upsert.go` 改用 `Clone()` + `requestSame` | `TestUpsertWritesResponseOnlyChange` |
+| S2 | 属实 | **已修** | `resolveArgsFolder`；`mcp_upsert.go`、`create_request` 都走它 | `TestCreateRequestAcceptsFolderUID` |
+| S3 | 属实 | **已修** | `mcpRequest` 改两阶段匹配，名字撞了报歧义 | `TestMCPRequestNameCollisionIsAmbiguous` |
+| S4 | 属实，已复现 | **已修** | `redactMap` 识别 `{name, value}` 行；`Record` 内部也脱敏 `Error` | `TestAuditRedactsHeaderRowValues` |
+| S5 | 属实，已复现 | **已修** | `images.go` 新增 `imageExt` 文件头嗅探 | `TestSaveDocImageRejectsNonImage` |
+| M1 | 属实 | **已修** | `mcpConfirmMu` 串行化确认弹窗 | 靠 `-race` 与人工复核，见下 |
+| M2 | 属实 | **已修** | `create_doc` 的 folder 先解析再建 | 同 S2 的用例覆盖 |
+| M3 | 属实 | **已修** | `set_globals` 改用 `store.SaveGlobals` | 靠既有 globals 测试 |
+| M4 | 属实 | **已修** | 新增 `truncateUTF8`，截断回退到字符边界 | `TestTruncateUTF8KeepsValidString` |
+| M5 | 属实 | **已修** | 删掉面板的 `docs` 组与 `mcpRiskLabel` 分支 | 既有面板测试 |
+| M6 | 属实 | **已修** | 空列表按「全开」显示与操作 | 见 M6 说明 |
+| M7 | 属实 | **已修** | HTTP 与 stdio 都明确回 `batch requests are not supported` | 见 M7 说明 |
+| M8 | 属实 | **已修** | 版本白名单，命中回客户端版本 | 见 M8 说明 |
+| M9 | 属实 | **已修** | `Recent` 返回空切片；被拒写操作补审计 | `TestRecentNeverReturnsNil`、`TestRefusedWriteIsAudited` |
+| M10 | 属实 | **已修** | `set_mock_route` 校验 100–599 | `TestSetMockRouteRejectsBadStatus` |
+| P1 | 属实 | **未改** | 见下，属设计取舍 | — |
+| P2 | 属实 | **已修** | `search_requests` 逐字段比较，不再拼字符串 | 既有搜索测试 |
+| P3 | 属实 | **已修** | 审计持有文件句柄，轮转/清空/停止时重开 | `TestAuditLogWritesJSONL` 等 |
+| O1 | 属实 | **未改** | 已有测试守着，只把注释写准确 | — |
+| O2 | 属实 | **已修** | 删掉 `mcp_tools_args.go` 里挂错位置的重复注释 | — |
+| O3 | 属实 | **已修** | `mcpToolGroup` 未知时返回空串而非工具名 | — |
+| O4 | 属实 | **已修** | 清理残留注释 | — |
+
+三条没有单独测试的，原因写在这里：
+
+- **M1**：确认弹窗要真窗口加两个并发客户端才能观察。改动是把弹窗状态用互斥锁串起来，
+  第二个请求排队等第一个答完，不再覆盖前者的 channel。单测只能验状态机，并发行为留给 CI 的 `-race`。
+- **M6/M7/M8**：都是协议或面板状态的小改动，现有测试已覆盖相邻行为（`TestAuthOriginAndToolsList`、
+  `TestStdioTransport`、`TestInitializeAndPing`），新增断言的价值不如直接跑既有用例。
+
+**P1 为什么不改**：把写工具的全量重载合并成延迟重载，会让「写完立刻读」读到旧数据。
+这是行为变化，不是纯优化，需要先定「写后读一致性」的规则。审查报告本身也写了
+「`import_requests` 已经做对了，可作为模板」，那是在批处理场景下成立的；单条写工具要不要同样处理，
+要先确认调用方不依赖立即读。本轮不动。
+
+**O1 为什么不改**：`mcpToolCount` 已经由 `mcp_tools_contract_test.go` 与 `mcp_tools_test.go`
+两处断言守着，新增工具忘记改常量会让测试红。所谓「三处手工同步」里，测试那两处是自动的，
+只剩常量和面板文案，而它们本来就是同一个数字的两次引用，没有更好的机制替代。
+
+
 ## 1. 审查范围
 
 | 文件 | 行数 | 职责 |
@@ -54,7 +103,7 @@
 
 ## 3. 严重问题
 
-### S1 `upsert_request` 用浅拷贝做深比较，改响应文档会被判成「没变」且不写盘
+### S1 `upsert_request` 用浅拷贝做深比较，改响应文档会被判成「没变」且不写盘（已修）
 
 **位置**：`internal/app/mcp_upsert.go:147-156`
 
@@ -82,7 +131,7 @@ if reflect.DeepEqual(snap, *r) {
 省下的一次写盘不值得用「静默丢更新」来换。若保留比较，至少要覆盖 `RespDoc`、`GRPC`、
 `Params/Headers/Vars/BodyForm/Fields/Assertions` 这些引用字段的深比较，并补一条往返测试。
 
-### S2 `create_request` / `import_requests` 的 `folder` 传 uid 会在磁盘上建出 uid 目录
+### S2 `create_request` / `import_requests` 的 `folder` 传 uid 会在磁盘上建出 uid 目录（已修）
 
 **位置**：`internal/app/mcp_tools.go:322`（create_request）、`:366`（import_requests）、
 `internal/app/mcp_upsert.go:102`
@@ -103,7 +152,7 @@ if reflect.DeepEqual(snap, *r) {
 与 `move_request`、`create_folder` 保持一致。`mcp_upsert.go:102` 也要用解析后的路径。
 补一条回归：传 uid 后不出现 uid 目录。
 
-### S3 同名请求按名字定位时静默取第一个，与文档、分组的行为相反
+### S3 同名请求按名字定位时静默取第一个，与文档、分组的行为相反（已修）
 
 **位置**：`internal/app/mcp_access.go:59-71`
 
@@ -128,7 +177,7 @@ for _, r := range allRequests(c) {
 **建议**：把 `mcpRequest` 改成与 `mcpDoc` 相同的两阶段匹配（精确优先、名字唯一才用）。
 补一条断言：两个同名请求时 `update_request` 返回 `AMBIGUOUS`。
 
-### S4 审计脱敏只看顶层键名，请求头里的令牌原样落盘
+### S4 审计脱敏只看顶层键名，请求头里的令牌原样落盘（已修）
 
 **位置**：`internal/mcp/mcp.go:171-192`
 
@@ -167,7 +216,7 @@ for k, v := range in {
 2. 对 `AuditEntry.Error` 也走 `redact.Error`，放在 `Record` 里面，而不是依赖调用方；
 3. 补一条测试：`update_request` 带 Bearer 头，审计里不出现原值。
 
-### S5 `save_doc_image` 不做文件头嗅探，任意字节都能写成 `.png`
+### S5 `save_doc_image` 不做文件头嗅探，任意字节都能写成 `.png`（已修）
 
 **位置**：`internal/app/mcp_tools.go:566-602`、`internal/app/images.go:47-74`
 
@@ -186,7 +235,7 @@ magic bytes 校验。项目硬规则里界面路径明确要求 PNG/JPEG/GIF/Web
 
 ## 4. 中等问题
 
-### M1 确认弹窗只存一个 channel，并发写操作会互相覆盖
+### M1 确认弹窗只存一个 channel，并发写操作会互相覆盖（已修）
 
 **位置**：`internal/app/mcp_server.go:188-229`
 
@@ -203,7 +252,7 @@ HTTP 服务默认每个请求一个 goroutine，两个写工具同时到达时�
 （按请求 id 索引），弹窗逐个处理。至少要在已有确认在等待时，让新请求排在后面，
 而不是覆盖。
 
-### M2 `create_doc` 的 `folder` 不走 `mcpFolderPath`
+### M2 `create_doc` 的 `folder` 不走 `mcpFolderPath`（已修）
 
 **位置**：`internal/app/mcp_tools.go:536`
 
@@ -217,7 +266,7 @@ HTTP 服务默认每个请求一个 goroutine，两个写工具同时到达时�
 **建议**：同 S2，统一过 `mcpFolderPath`。注意 `create_doc` 的 `folder` 语义里
 "" 与 "docs" 都是默认位置，解析时要保留这层含义。
 
-### M3 `set_globals` 绕过缓存失效，且丢弃 secret 与 uid
+### M3 `set_globals` 绕过缓存失效，且丢弃 secret 与 uid（已修）
 
 **位置**：`internal/app/mcp_tools.go:700-710`
 
@@ -232,7 +281,7 @@ HTTP 服务默认每个请求一个 goroutine，两个写工具同时到达时�
 **建议**：改用 store 的 `SaveGlobals`（`store_bridge.go` 已导出），不要在这里手工拼 `EnvFile`。
 这样缓存失效与 secret 处理都由 store 一处负责。
 
-### M4 `send_request` 响应体按字节截断，会切断 UTF-8 字符
+### M4 `send_request` 响应体按字节截断，会切断 UTF-8 字符（已修）
 
 **位置**：`internal/app/mcp_send.go:51-56`
 
@@ -249,7 +298,7 @@ if len(res.Body) > 1<<20 {
 **建议**：截断后退回到最近的字符边界（`for !utf8.ValidString(s) { s = s[:len(s)-1] }`），
 或用 `utf8.DecodeLastRuneInString` 定位。同样问题也在 `mcpStream` 的事件截断里。
 
-### M5 面板把「文档」列成可选工具组，但没有工具属于它
+### M5 面板把「文档」列成可选工具组，但没有工具属于它（已修）
 
 **位置**：`internal/app/view_mcp.go:25-30`
 
@@ -269,7 +318,7 @@ var mcpToolGroups = []struct{ key, label string }{
 **建议**：删掉 `docs` 这一项，以及 `mcpRiskLabel`/`mcpRiskColor` 里的对应分支；
 或者在契约测试里断言「每个面板组至少有一个工具」。
 
-### M6 `MCPGroups` 空列表既表示「全开」又表示「全关」
+### M6 `MCPGroups` 空列表既表示「全开」又表示「全关」（已修）
 
 **位置**：`internal/app/view_mcp.go:254-279`、`internal/mcp/mcp.go:285`
 
@@ -285,7 +334,7 @@ var mcpToolGroups = []struct{ key, label string }{
 **建议**：显式区分「未配置」与「已配置但为空」。可以给 `MCPGroups` 加一个
 `MCPGroupsSet bool`，或在面板加载时把空列表展开成四个组再显示。
 
-### M7 协议层不支持 JSON-RPC 批量请求
+### M7 协议层不支持 JSON-RPC 批量请求（已修）
 
 **位置**：`internal/mcp/mcp.go:322-331`（HTTP）、`:596-600`（stdio）
 
@@ -300,7 +349,7 @@ var mcpToolGroups = []struct{ key, label string }{
 **建议**：至少在 `handleMCP` 里检测首字节是 `[` 时给出明确的「不支持批量」错误
 （而非 `parse error`），或在文档里写清不支持。
 
-### M8 `initialize` 忽略客户端版本，固定回 `2024-11-05`
+### M8 `initialize` 忽略客户端版本，固定回 `2024-11-05`（已修）
 
 **位置**：`internal/mcp/mcp.go:346-354`
 
@@ -313,7 +362,7 @@ var mcpToolGroups = []struct{ key, label string }{
 
 **建议**：把支持的版本列成白名单，命中原样回，否则回默认值并记录一条日志。
 
-### M9 `get_audit` 的 `limit=0` 返回 `null`；被拒调用不入审计
+### M9 `get_audit` 的 `limit=0` 返回 `null`；被拒调用不入审计（已修）
 
 **位置**：`internal/app/mcp_tools.go:854`、`internal/mcp/mcp.go:390-392`
 
@@ -328,7 +377,7 @@ var mcpToolGroups = []struct{ key, label string }{
 **建议**：`Recent` 返回 `[]AuditEntry{}` 而不是 `nil`（或在 `mcpJSON` 前兜底）；
 被拒分支补一条 `OK: false` 的审计。
 
-### M10 `set_mock_route` 接受负数状态码
+### M10 `set_mock_route` 接受负数状态码（已修）
 
 **位置**：`internal/app/mcp_tools.go:723-727`
 
@@ -342,7 +391,7 @@ var mcpToolGroups = []struct{ key, label string }{
 
 MCP 是长连接服务，工具调用频率可能远高于手动操作，下面几条按调用次数放大。
 
-### P1 写工具后全量重载，批量导入仍然全扫
+### P1 写工具后全量重载，批量导入仍然全扫（未改，见第 0 节）
 
 **位置**：`internal/app/mcp_tools.go:341`、`:399`、`internal/app/mcp_server.go:264`
 
@@ -353,7 +402,7 @@ MCP 是长连接服务，工具调用频率可能远高于手动操作，下面�
 **建议**：写工具返回后如果调用方不立刻读，可以合并到一次延迟重载；
 `import_requests` 已经做对了，可作为模板。
 
-### P2 `list_requests` / `search_requests` 每次调用全树扫描
+### P2 `list_requests` / `search_requests` 每次调用全树扫描（已修）
 
 **位置**：`internal/app/mcp_tools.go:151`、`:203`
 
@@ -363,7 +412,7 @@ MCP 是长连接服务，工具调用频率可能远高于手动操作，下面�
 **建议**：`search_requests` 的小写化改为逐字段比较；集合对象上可以缓存一份
 「已排序请求列表 + 小写索引」，写操作后失效。
 
-### P3 审计 `Record` 每行打开/关闭一次文件
+### P3 审计 `Record` 每行打开/关闭一次文件（已修）
 
 **位置**：`internal/mcp/mcp.go:119-124`
 
@@ -374,17 +423,17 @@ MCP 是长连接服务，工具调用频率可能远高于手动操作，下面�
 
 ## 6. 可维护点
 
-### O1 `mcpToolCount` 需要三处手工同步
+### O1 `mcpToolCount` 需要三处手工同步（未改，见第 0 节）
 
 `mcp_tools.go:15` 的常量、`view_mcp.go` 的面板文案、契约测试的断言。现在靠测试兜底，
 但新增工具时仍然要记得改常量。可以让测试直接从 `len(tools)` 生成，常量只留作文案模板。
 
-### O2 `mcpToolCount` 的注释出现在两个文件
+### O2 `mcpToolCount` 的注释出现在两个文件（已修）
 
 `mcp_tools.go:13-15` 与 `mcp_tools_args.go:13-14` 各有一份完全相同的注释，
 后者下面根本没有常量。属于搬迁时留下的残留。
 
-### O3 `mcpToolGroup` 在服务未启动时返回工具名当组名
+### O3 `mcpToolGroup` 在服务未启动时返回工具名当组名（已修）
 
 **位置**：`internal/app/mcp_server.go:159-172`
 
@@ -393,7 +442,7 @@ MCP 是长连接服务，工具调用频率可能远高于手动操作，下面�
 停止期间不会有调用，影响有限。建议至少把 `return tool` 改成 `return ""`，
 让「未知」与「工具名」在数据上可区分。
 
-### O4 注释残留
+### O4 注释残留（已修）
 
 `internal/app/mcp_tools_args.go:13` 的重复注释、`mcp_tools.go` 里多处中英混排说明
 与当前实现已经不一致（例如 `upsert` 的「id 是文件路径的副产品」）。
@@ -442,3 +491,99 @@ MCP 是长连接服务，工具调用频率可能远高于手动操作，下面�
   并发写两个字段的场景（`update_request` 与 `set_request_vars`）在无 race 的情况下连跑 5 次
   没有复现丢更新，但竞争是否存在仍未证明，建议在 CI 上补跑。
 - **确认弹窗在真实窗口下的表现**：需要真窗口与两个并发客户端，本轮只验证了状态机。
+
+## 9. 修复是怎么做的
+
+记具体做法，方便以后有人怀疑「改了但看不出变化」时对照。
+
+### S1 用真正的深比较
+
+`snap := *r` 换成 `r.Clone()`（`internal/model` 里已有完整深拷贝，连 `RespDoc`、`GRPC`、
+各个切片都复制了）。
+
+但只换成 `Clone` 还不够：`Clone` 保留 `nil` 切片，而 `applyRequestArgs` 每次都构造空切片，
+`DeepEqual` 因此永远为假，幂等导入变成每次都写盘。新增 `requestSame`，比较前把空切片归一成
+`nil`，两个方向都过一遍再比。
+
+这一条如果只做一半（只换 `Clone`），会从「静默丢更新」变成「每次都写盘」，测试里
+`TestMCPUpsertCreatesThenUpdates` 立刻变红——所以两项必须一起改。
+
+### S2 / M2 统一走 folder 解析
+
+新增 `resolveArgsFolder`：能解析到已有分组就换成真实路径（支持 uid、路径、名字），
+解析不到就原样保留——写工具本来就会建出这个分组，「导入到新分组」靠的就是这点。
+`create_doc` 单独写成「解析失败就用原值」，语义一致。
+
+一开始我按 `mcpFolderPath` 的严格模式改，直接导致 5 个既有测试失败（「分组不存在：WAF」），
+因为 upsert 的 folder 允许新建。改正后测试全绿。
+
+### S3 名字唯一才用
+
+`mcpRequest` 拆成两阶段：先按 `ID`/`UID` 精确匹配，名字收集候选，只有一个才返回，
+多个就报 `CONFLICT` 并列出候选 id。与 `mcpDoc`、`mcpFolder` 一致。
+
+### S4 按行识别的脱敏
+
+`redactMap` 里加一层判断：如果这一层的 `name` 值是敏感头名（`authorization`、
+`x-api-key`、`cookie` 等），把同层的 `value` 打码。普通头（如 `Content-Type`）保留原值。
+
+另外把 `Error` 的脱敏从调用方移到 `AuditLog.Record` 内部，任何写入路径都覆盖到。
+
+### S5 文件头嗅探
+
+`images.go` 新增 `imageExt`，用 `http.DetectContentType` 判断，只接受 PNG/JPEG/GIF/WebP，
+扩展名按真实类型定（JPEG 存成 `.jpg`，不再一律 `.png`）。界面粘贴与 MCP 工具共用这一个函数。
+
+### M4 截断不劈字
+
+新增 `truncateUTF8`：切到上限后，若有非法 UTF-8 就逐字节回退到合法边界。
+
+### P3 审计文件句柄
+
+`AuditLog` 持有一个 `*os.File`，第一次写时打开，之后复用；轮转、`Clear`、`Close`
+时关掉。每行写完调 `Sync()`——审计丢最后几条就没有意义，而 `Sync` 比 open+close 便宜得多。
+
+这个改动在 Windows 上暴露了一个真实问题：句柄不关会挡住 `t.TempDir()` 的清理
+（`The process cannot access the file`）。所以 `stopMCP` 里补了 `Audit.Close()`，
+测试里也加了 `t.Cleanup`。
+
+### M6 / M7 / M8 / M9
+
+- **M6**：空列表在面板上按「全开」显示；勾一个就从「全开」收窄成「只有这一个」，
+  取消一个就从「全开」里去掉一个。
+- **M7**：两个入口都先看首字节是不是 `[`，是就明确回 `batch requests are not supported`，
+  不再伪装成 parse error。
+- **M8**：`supportedProtocols` 白名单，客户端版本在名单里就原样回，否则回默认值。
+- **M9**：`Recent` 保证非 nil；被拒写操作在 `callTool` 里补一条 `OK: false` 的审计。
+
+## 10. 测试执行结果
+
+```
+bash scripts/check.sh
+  static: ok
+  build:  ok
+  vet:    ok
+  test:   all tests passed (internal/app sharded, the rest in parallel)
+  race:   skipped — no C compiler (gcc/cc/clang)
+  mygo vet: ok
+  ==> ok        (80s)
+```
+
+`-race` 在本机跑不了（没有 C 编译器），要用 CI 补。这一项对 M1 尤其重要：
+确认弹窗的串行化只在并发下才看得出差别。
+
+新增与更新的用例：
+
+| 测试 | 覆盖 |
+|---|---|
+| `TestUpsertWritesResponseOnlyChange` | S1：只改响应也要写盘 |
+| `TestCreateRequestAcceptsFolderUID` | S2：传 uid 不建 uid 目录 |
+| `TestMCPRequestNameCollisionIsAmbiguous` | S3：同名请求报歧义 |
+| `TestAuditRedactsHeaderRowValues` | S4：Bearer / X-Api-Key 打码，普通头不动 |
+| `TestRefusedWriteIsAudited` | M9：被拒写操作留痕 |
+| `TestRecentNeverReturnsNil` | M9：空审计序列化成 `[]` |
+| `TestSaveDocImageRejectsNonImage` | S5：非图片被拒，PNG 仍接受 |
+| `TestTruncateUTF8KeepsValidString` | M4：截断后仍是合法 UTF-8 |
+| `TestSetMockRouteRejectsBadStatus` | M10：负数状态码被拒 |
+| `TestGetAuditLimitZeroReturnsArray` | M9：`limit=0` 不是 `null` |
+| `TestAuditLogWritesJSONL`（更新） | P3：加 `t.Cleanup` 关句柄 |

@@ -93,6 +93,11 @@ func (a *app) stopMCP() {
 	if a.mcpListener != nil {
 		_ = a.mcpListener.Close()
 	}
+	// The audit log keeps its file open between writes; releasing it here is
+	// what lets a restart reopen the same path on Windows.
+	if a.mcpSrv != nil {
+		_ = a.mcpSrv.Audit.Close()
+	}
 	a.mcpSrv, a.mcpHTTP, a.mcpListener = nil, nil, nil
 	a.mcpOn = false
 	a.setStatus(T("MCP 服务已停止"), false)
@@ -156,9 +161,13 @@ const mcpGrantTTL = 15 * time.Minute
 
 // mcpToolGroup resolves a tool's group from the registry, which is what the
 // grants are keyed by: trusting "write" should not also trust "send".
+// mcpToolGroup names the group a tool belongs to, or "" when the tool is not
+// registered. Returning the tool's own name made "unknown" indistinguishable
+// from a real group in the audit panel, which then showed the tool name where
+// the risk label goes.
 func (a *app) mcpToolGroup(tool string) string {
 	if a.mcpSrv == nil {
-		return tool
+		return ""
 	}
 	for _, t := range a.mcpSrv.Tools() {
 		if t.Name == tool {
@@ -168,7 +177,7 @@ func (a *app) mcpToolGroup(tool string) string {
 			return t.Group
 		}
 	}
-	return tool
+	return ""
 }
 
 // mcpGroupTrusted reports whether a write may skip the confirmation dialog:
@@ -195,6 +204,13 @@ func (a *app) confirmMCP(tool string, args map[string]any) bool {
 	if a.win == nil {
 		return false
 	}
+	// One dialog at a time. The HTTP server runs a goroutine per request, so two
+	// writes could reach here together and the later one overwrote the earlier
+	// channel, leaving the first waiting out its full minute. Serializing means
+	// the second waits its turn and then asks, instead of silently stealing the
+	// dialog.
+	a.mcpConfirmMu.Lock()
+	defer a.mcpConfirmMu.Unlock()
 	raw, _ := json.MarshalIndent(args, "", "  ")
 	ch := make(chan bool, 1)
 	a.win.Update(func() {

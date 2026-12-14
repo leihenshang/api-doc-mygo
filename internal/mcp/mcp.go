@@ -81,6 +81,11 @@ type AuditLog struct {
 	path    string
 	entries []AuditEntry
 	limit   int
+	// file is held open across writes. Every call used to open, write and close
+	// the same file; an agent loop can call tools many times a minute, and the
+	// open/close pair is the expensive part. It is reopened after rotation,
+	// Clear and Close.
+	file *os.File
 }
 
 func NewAuditLog(path string) *AuditLog {
@@ -92,6 +97,10 @@ func (l *AuditLog) Record(e AuditEntry) {
 		return
 	}
 	e.Args = redactMap(e.Args)
+	// Redact here rather than trusting every caller: the entry is written to a
+	// file the user can export, and one forgotten redact.Error upstream would
+	// put a filesystem path in it.
+	e.Error = redact.Message(e.Error)
 	l.mu.Lock()
 	l.entries = append(l.entries, e)
 	if len(l.entries) > l.limit {
@@ -108,20 +117,77 @@ func (l *AuditLog) Record(e AuditEntry) {
 	// Rotate at 2 MB: a long-running MCP session can log thousands of calls,
 	// and an audit file nobody can open is not an audit. One previous file is
 	// kept (path.1) — enough to cover "what happened just before".
+	rotated := false
 	if fi, err := os.Stat(path); err == nil && fi.Size() > auditRotateBytes {
+		// The handle must be closed before the rename, or the next write goes
+		// to the renamed file.
+		l.mu.Lock()
+		l.closeFileLocked()
+		l.mu.Unlock()
 		_ = os.Remove(path + ".1")
 		_ = os.Rename(path, path+".1")
+		rotated = true
 	}
 	b, err := json.Marshal(e)
 	if err != nil {
 		return
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if rotated {
+		l.closeFileLocked()
+	}
+	f, err := l.fileLocked()
 	if err != nil {
 		return
 	}
-	_, _ = f.Write(append(b, '\n'))
-	_ = f.Close()
+	if _, err := f.Write(append(b, '\n')); err != nil {
+		return
+	}
+	// Flush per row: an audit that loses the last calls on a crash is not an
+	// audit. Sync on an open handle is still far cheaper than open+write+close,
+	// and it keeps a reader (the tests, a tail) seeing what was just written.
+	_ = f.Sync()
+}
+
+// fileLocked returns the open audit file, opening it on first use. The caller
+// holds the lock.
+func (l *AuditLog) fileLocked() (*os.File, error) {
+	if l.file != nil {
+		return l.file, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(l.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	l.file = f
+	return f, nil
+}
+
+func (l *AuditLog) closeFileLocked() {
+	if l.file != nil {
+		_ = l.file.Close()
+		l.file = nil
+	}
+}
+
+// Close releases the audit file. Tests and shutdown call it; a running server
+// keeps the handle for its lifetime.
+func (l *AuditLog) Close() error {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	err := error(nil)
+	if l.file != nil {
+		err = l.file.Close()
+		l.file = nil
+	}
+	return err
 }
 
 func (l *AuditLog) Recent(n int) []AuditEntry {
@@ -137,6 +203,11 @@ func (l *AuditLog) Recent(n int) []AuditEntry {
 	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
 		out[i], out[j] = out[j], out[i]
 	}
+	// Never nil: get_audit serializes this, and null where the schema promises
+	// an array makes stricter clients fail on an empty log.
+	if out == nil {
+		out = []AuditEntry{}
+	}
 	return out
 }
 
@@ -146,6 +217,7 @@ func (l *AuditLog) Clear() {
 	}
 	l.mu.Lock()
 	l.entries = nil
+	l.closeFileLocked()
 	path := l.path
 	l.mu.Unlock()
 	if path != "" {
@@ -168,15 +240,42 @@ func (l *AuditLog) Export() string {
 	return b.String()
 }
 
+// sensitiveHeaderNames are the header names whose value is a credential. A
+// header row is {name, value}, so the key-based check above never fires on it;
+// the row's own name decides.
+var sensitiveHeaderNames = map[string]bool{
+	"authorization":       true,
+	"proxy-authorization": true,
+	"x-api-key":           true,
+	"api-key":             true,
+	"apikey":              true,
+	"x-auth-token":        true,
+	"x-access-token":      true,
+	"cookie":              true,
+	"set-cookie":          true,
+}
+
 func redactMap(in map[string]any) map[string]any {
 	if in == nil {
 		return nil
 	}
 	out := make(map[string]any, len(in))
+	// A {name: "Authorization", value: "Bearer …"} row carries its credential in
+	// `value`, which is not a sensitive key name on its own.
+	rowRedacts := false
+	if raw, ok := in["name"]; ok {
+		if h, ok := raw.(string); ok && sensitiveHeaderNames[strings.ToLower(strings.TrimSpace(h))] {
+			rowRedacts = true
+		}
+	}
 	for k, v := range in {
 		lower := strings.ToLower(k)
 		if strings.Contains(lower, "token") || strings.Contains(lower, "password") ||
 			strings.Contains(lower, "secret") || strings.Contains(lower, "authorization") {
+			out[k] = "[REDACTED]"
+			continue
+		}
+		if rowRedacts && lower == "value" {
 			out[k] = "[REDACTED]"
 			continue
 		}
@@ -319,9 +418,17 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
+	var body []byte
+	body, _ = io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
+	// A batch arrives as a JSON array. Decoding it into one request failed with
+	// "parse error", which reads as a broken service; say what actually
+	// happened. MCP itself never sends batches, so refusing is enough.
+	if trimmed := bytes.TrimSpace(body); len(trimmed) > 0 && trimmed[0] == '[' {
+		writeRPC(w, rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32600, Message: "batch requests are not supported"}})
+		return
+	}
 	var req rpcRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20))
-	if err := dec.Decode(&req); err != nil {
+	if err := json.Unmarshal(body, &req); err != nil {
 		writeRPC(w, rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "parse error"}})
 		return
 	}
@@ -347,8 +454,19 @@ func (s *Server) call(req rpcRequest) (any, *rpcError) {
 		s.mu.Lock()
 		s.initialized = true
 		s.mu.Unlock()
+		// Answer with the client's version when it is one we speak, otherwise
+		// with our own; the spec has the client decide to continue or leave
+		// based on that, and replying with a constant gave it nothing to
+		// negotiate.
+		version := "2024-11-05"
+		var p struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		if len(req.Params) > 0 && json.Unmarshal(req.Params, &p) == nil && supportedProtocol(p.ProtocolVersion) {
+			version = p.ProtocolVersion
+		}
 		return map[string]any{
-			"protocolVersion": "2024-11-05",
+			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo":      map[string]any{"name": s.ServerName, "version": s.ServerVer},
 		}, nil
@@ -388,6 +506,12 @@ func (s *Server) callTool(name string, args map[string]any) (any, *rpcError) {
 		return nil, &rpcError{Code: -32602, Message: "tool not available: " + name}
 	}
 	if tool.Write && s.Confirm != nil && !s.Confirm(name, args) {
+		// A refused write is exactly what an audit log is for, and it used to
+		// leave no trace at all.
+		s.Audit.Record(AuditEntry{
+			Time: time.Now(), Tool: name, Args: args, OK: false,
+			Error: "已拒绝写操作：" + name,
+		})
 		return toolText("已拒绝写操作：" + name), nil
 	}
 	start := time.Now()
@@ -593,6 +717,12 @@ func (s *Server) ServeStdio(r io.Reader, w io.Writer) error {
 		if len(line) == 0 {
 			continue
 		}
+		if len(line) > 0 && line[0] == '[' {
+			// See handleMCP: a batch is an array and would otherwise be
+			// reported as a parse error.
+			_ = enc.Encode(rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32600, Message: "batch requests are not supported"}})
+			continue
+		}
 		var req rpcRequest
 		if err := json.Unmarshal(line, &req); err != nil {
 			_ = enc.Encode(rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "parse error"}})
@@ -618,3 +748,13 @@ func (s *Server) ServeStdio(r io.Reader, w io.Writer) error {
 	}
 	return sc.Err()
 }
+
+// supportedProtocols are the MCP revisions whose request shapes this server
+// implements. A client asking for anything else gets the most recent one here.
+var supportedProtocols = map[string]bool{
+	"2024-11-05": true,
+	"2025-03-26": true,
+	"2025-06-18": true,
+}
+
+func supportedProtocol(v string) bool { return supportedProtocols[v] }

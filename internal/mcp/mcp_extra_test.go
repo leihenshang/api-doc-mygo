@@ -124,6 +124,9 @@ func TestAuditLogWritesJSONL(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "sub", "audit.jsonl")
 	l := NewAuditLog(path)
+	// Close releases the handle: on Windows an open file cannot be removed by
+	// t.TempDir's cleanup, and the handle is what made per-call open unnecessary.
+	t.Cleanup(func() { _ = l.Close() })
 	l.Record(AuditEntry{Tool: "one", OK: true})
 	l.Record(AuditEntry{Tool: "two", OK: false, Error: "bad"})
 	data, err := os.ReadFile(path)
