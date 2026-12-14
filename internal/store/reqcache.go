@@ -273,12 +273,9 @@ func takeDirSnapshot(root string) dirSnapshot {
 				continue
 			}
 			name := e.Name()
-			// Same exclusions LoadCollection applies: hidden directories and the
-			// asset store are not part of the tree. `examples/` is read on demand
-			// per request (LoadResponseExamples), never by LoadCollection, so
-			// walking it would add cost for a change that cannot affect the tree.
-			// `environments/` is likewise loaded into its own map, not the tree.
-			if strings.HasPrefix(name, ".") || name == "assets" || name == "environments" || name == "examples" {
+			// The tree's exclusions, shared with LoadCollection so the snapshot
+			// and the tree always agree about what is part of the collection.
+			if ExcludedFromTree(name) {
 				continue
 			}
 			if !walk(filepath.Join(dir, name)) {

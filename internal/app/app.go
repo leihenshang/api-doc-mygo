@@ -122,9 +122,13 @@ type app struct {
 	newFolderParent string // "" = collection root
 
 	renameOpen bool
-	renameKind string // request / doc
+	renameKind string // request / doc / folder
 	renameID   string
 	renameName string
+	// renameCol is the collection the item belongs to. The rename runs from a
+	// dialog, possibly after the user switched roots, so it must not resolve
+	// the target through currentCollection().
+	renameCol *collection
 
 	confirmOpen  bool
 	confirmTitle string
@@ -307,6 +311,9 @@ func newApp(collections []*collection) *app {
 		if len(c.EnvOrder) > 0 {
 			a.envNames[c.Name] = c.EnvOrder[0]
 		}
+		// The settings page picks the sort a freshly opened collection starts
+		// with. The tree's own toolbar button changes it from then on.
+		c.SortMode = normSortMode(a.prefs.SortMode)
 	}
 	// Startup shows roots closed: the first screen stays readable with many
 	// collections open, and the state is never persisted across launches.

@@ -209,12 +209,8 @@ func CreateDoc(c *collection, folder, name string) (*mdDoc, error) {
 		return nil, fmt.Errorf(i18n.T("文档 %q 已存在"), name)
 	}
 
-	seq := 1
-	for _, d := range AllDocs(c) {
-		if d.Seq >= seq {
-			seq = d.Seq + 1
-		}
-	}
+	// Same pool as folders and requests: the tree sorts all three together.
+	seq := NextSeq(c, docFolder)
 	uid := NewDocUID(name)
 	d := &mdDoc{
 		ID: uid, Name: name, Folder: docFolder,

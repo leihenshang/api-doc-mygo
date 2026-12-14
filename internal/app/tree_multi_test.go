@@ -21,8 +21,8 @@ func TestMultiSelectDeleteToTrash(t *testing.T) {
 	a.openRequest(c.Requests[0])
 	a.openRequest(c.Requests[1])
 	a.selectedIDs = map[string]bool{
-		"req|" + c.Requests[0].ID: true,
-		"req|" + c.Requests[1].ID: true,
+		selectionKey(c, "req", c.Requests[0].ID): true,
+		selectionKey(c, "req", c.Requests[1].ID): true,
 	}
 	a.confirmDeleteSelected()
 	if !a.confirmOpen || a.confirmOK != "删除所选" {

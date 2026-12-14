@@ -32,6 +32,20 @@ func (a *app) copyPromptTo(col *collection, uid, kind, name string) {
 	a.setStatus(T("已复制提示信息"), false)
 }
 
+// activateFor focuses the collection a menu action is about to change. Most
+// actions (new request, new document, new folder, import, export) read the
+// active root, and a right-click on another root is not a request to keep
+// working in the old one; without this the action landed in the wrong
+// collection.
+func (a *app) activateFor(col *collection) {
+	if col == nil {
+		return
+	}
+	if i := a.collectionIndex(col); i >= 0 && i != a.activeCol {
+		a.setActiveCollection(i)
+	}
+}
+
 // collectionMenu groups the collection's actions by what they do, each group
 // separated by a line: view/settings · create · import-export · tree & file ·
 // close. Separators are the only change; every item keeps its wording and its
@@ -39,9 +53,11 @@ func (a *app) copyPromptTo(col *collection, uid, kind, name string) {
 func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 	// 视图与设置
 	if m.Item(T("概览")).Chosen() {
+		a.activateFor(col)
 		a.openOverview()
 	}
 	if m.Item(T("集合设置")).Chosen() {
+		a.activateFor(col)
 		a.openCollectionScope()
 	}
 	// 复制提示信息：内置示例集合没有清单，也就没有 uid，菜单项灰显而不是
@@ -52,21 +68,27 @@ func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 	m.Separator()
 	// 新建
 	if m.Item(T("新建请求")).Chosen() {
+		a.activateFor(col)
 		a.newScratch()
 	}
 	if m.Item(T("新建 gRPC 请求")).Chosen() {
+		a.activateFor(col)
 		a.newScratchKind("grpc")
 	}
 	if m.Item(T("新建 WebSocket 请求")).Chosen() {
+		a.activateFor(col)
 		a.newScratchKind("websocket")
 	}
 	if m.Item(T("新建 SSE 请求")).Chosen() {
+		a.activateFor(col)
 		a.newScratchKind("sse")
 	}
 	if m.Item(T("新建 MD 文档")).Chosen() {
+		a.activateFor(col)
 		a.openNewDoc("")
 	}
 	if m.Item(T("新建分组")).Chosen() {
+		a.activateFor(col)
 		a.newFolderOpen = true
 		a.newFolderName = ""
 		a.newFolderParent = ""
@@ -74,9 +96,11 @@ func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 	m.Separator()
 	// 导入 / 导出
 	if m.Item(T("导入集合…")).Chosen() {
+		a.activateFor(col)
 		a.openTransfer(transferImport)
 	}
 	if m.Item(T("导出集合…")).Chosen() {
+		a.activateFor(col)
 		a.openTransfer(transferExport)
 	}
 	m.Separator()
@@ -156,10 +180,10 @@ func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
 		a.cloneFolderAt(f)
 	}
 	if m.Item(T("重命名分组…")).Chosen() {
-		a.openRenameFolder(f)
+		a.openRenameFolder(col, f)
 	}
 	if m.Item(T("删除分组…")).Chosen() {
-		a.confirmDeleteFolder(f)
+		a.confirmDeleteFolder(col, f)
 	}
 	m.Separator()
 	// 刷新
@@ -173,7 +197,7 @@ func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
 // manage (rename/save as) · delete. 重命名 and 另存为 are both "keep a copy
 // under another name", so they read as one block instead of being split by the
 // delete that followed them.
-func (a *app) requestMenu(m *ui.Menu, r *Request) {
+func (a *app) requestMenu(m *ui.Menu, col *collection, r *Request) {
 	// 打开与复制
 	if m.Item(T("打开")).Chosen() {
 		a.openRequest(r)
@@ -184,7 +208,7 @@ func (a *app) requestMenu(m *ui.Menu, r *Request) {
 	}
 	// 老请求没有 meta.uid：灰显，而不是拿相对路径冒充唯一 id。
 	if m.Item(T("复制提示信息")).Disabled(r.UID == "").Chosen() {
-		a.copyPromptTo(a.currentCollection(), r.UID, T("请求"), r.Name)
+		a.copyPromptTo(col, r.UID, T("请求"), r.Name)
 	}
 	if r.ID != "" && m.Item(T("在文件管理器中打开")).Chosen() {
 		a.openContainingDir(r.ID)
@@ -192,7 +216,7 @@ func (a *app) requestMenu(m *ui.Menu, r *Request) {
 	m.Separator()
 	// 管理：重命名 / 另存为
 	if m.Item(T("重命名…")).Chosen() {
-		a.openRenameRequest(r)
+		a.openRenameRequest(col, r)
 	}
 	// Save As used to sit in the request's URL row; the design keeps only the
 	// save icon there, so the copy-with-another-name lives here, where a
@@ -206,11 +230,11 @@ func (a *app) requestMenu(m *ui.Menu, r *Request) {
 	m.Separator()
 	// 删除
 	if m.Item(T("删除…")).Chosen() {
-		a.confirmDeleteRequest(r)
+		a.confirmDeleteRequest(col, r)
 	}
 }
 
-func (a *app) docMenu(m *ui.Menu, d *mdDoc) {
+func (a *app) docMenu(m *ui.Menu, col *collection, d *mdDoc) {
 	if m.Item(T("打开")).Chosen() {
 		a.openDoc(d)
 	}
@@ -221,17 +245,17 @@ func (a *app) docMenu(m *ui.Menu, d *mdDoc) {
 	// 文档的 ID 在有 frontmatter 时就是 uid；老文档退化成相对路径，get_doc
 	// 同样认，所以这里不灰显。
 	if m.Item(T("复制提示信息")).Chosen() {
-		a.copyPromptTo(a.currentCollection(), d.ID, T("文档"), d.Name)
+		a.copyPromptTo(col, d.ID, T("文档"), d.Name)
 	}
 	if d.Path != "" && m.Item(T("在文件管理器中打开")).Chosen() {
 		a.openContainingDir(d.Path)
 	}
 	m.Separator()
 	if m.Item(T("重命名…")).Chosen() {
-		a.openRenameDoc(d)
+		a.openRenameDoc(col, d)
 	}
 	if m.Item(T("删除…")).Chosen() {
-		a.confirmDeleteDoc(d)
+		a.confirmDeleteDoc(col, d)
 	}
 }
 
@@ -245,6 +269,9 @@ func (a *app) collapseAll() {
 		a.treeOpen = map[string]bool{}
 	}
 	for _, col := range a.collections {
+		// The root row is a branch too; folding every group but leaving the
+		// roots open was not what "collapse all" says.
+		a.treeOpen[collectionKey(col)] = false
 		var walk func([]*folder)
 		walk = func(folders []*folder) {
 			for _, f := range folders {
@@ -290,6 +317,9 @@ func (a *app) reloadCollectionInner(col *collection, force bool) {
 	}
 	// 按 Dir 定位而不是指针：并发写时后到的请求拿着重载前的旧指针，
 	// 指针比较会落空，新树被静默丢弃，客户端随后读到旧数据。
+	// SortMode is view state that lives on the model: carry it over, or every
+	// reload silently put the tree back to "in order".
+	nc.SortMode = col.SortMode
 	if i := a.collectionIndex(col); i >= 0 {
 		a.collections[i] = nc
 	}
@@ -340,11 +370,23 @@ func (a *app) closeCollection(col *collection) {
 	}
 }
 
-func (a *app) toggleSelected(kind, id string) {
+// selectionKey identifies a selected row. It carries the collection because the
+// tree draws every root at once: "req|users.yml" alone cannot say which root's
+// users.yml was picked, and deleting by that key used to delete the active
+// root's file instead of the selected one.
+func selectionKey(col *collection, kind, id string) string {
+	dir := ""
+	if col != nil {
+		dir = col.Dir
+	}
+	return dir + "|" + kind + "|" + id
+}
+
+func (a *app) toggleSelected(col *collection, kind, id string) {
 	if a.selectedIDs == nil {
 		a.selectedIDs = map[string]bool{}
 	}
-	key := kind + "|" + id
+	key := selectionKey(col, kind, id)
 	if a.selectedIDs[key] {
 		delete(a.selectedIDs, key)
 	} else {
@@ -365,47 +407,64 @@ func (a *app) confirmDeleteSelected() {
 }
 
 func (a *app) deleteSelected() {
-	c := a.currentCollection()
-	if c == nil {
-		return
-	}
-	keys := make([]string, 0, len(a.selectedIDs))
-	for k := range a.selectedIDs {
-		keys = append(keys, k)
-	}
-	for _, key := range keys {
-		parts := strings.SplitN(key, "|", 2)
-		if len(parts) != 2 {
+	// Group the keys by collection: a selection can span roots, and each file
+	// must be deleted from the root it actually belongs to.
+	type target struct{ kind, id string }
+	perRoot := map[*collection][]target{}
+	for key := range a.selectedIDs {
+		parts := strings.SplitN(key, "|", 3)
+		if len(parts) != 3 {
 			continue
 		}
-		switch parts[0] {
-		case "req":
-			if r := findRequest(c, parts[1]); r != nil {
-				if err := deleteRequestFile(c, r); err != nil {
-					a.setStatus(err.Error(), true)
-					return
+		col := a.collectionByDir(parts[0])
+		if col == nil {
+			continue
+		}
+		perRoot[col] = append(perRoot[col], target{kind: parts[1], id: parts[2]})
+	}
+	for col, items := range perRoot {
+		for _, it := range items {
+			switch it.kind {
+			case "req":
+				if r := findRequest(col, it.id); r != nil {
+					if err := deleteRequestFile(col, r); err != nil {
+						a.setStatus(err.Error(), true)
+						return
+					}
 				}
-			}
-		case "doc":
-			if d := findDoc(c, parts[1]); d != nil {
-				if err := deleteDocFile(c, d); err != nil {
-					a.setStatus(err.Error(), true)
-					return
+			case "doc":
+				if d := findDoc(col, it.id); d != nil {
+					if err := deleteDocFile(col, d); err != nil {
+						a.setStatus(err.Error(), true)
+						return
+					}
 				}
 			}
 		}
 	}
 	a.dropTabs(func(t *tab) bool {
 		if t.Req != nil {
-			return !a.selectedIDs["req|"+t.Req.ID]
+			for col := range perRoot {
+				if a.selectedIDs[selectionKey(col, "req", t.Req.ID)] {
+					return false
+				}
+			}
+			return true
 		}
 		if t.Doc != nil {
-			return !a.selectedIDs["doc|"+t.Doc.Path]
+			for col := range perRoot {
+				if a.selectedIDs[selectionKey(col, "doc", t.Doc.Path)] {
+					return false
+				}
+			}
+			return true
 		}
 		return true
 	})
 	a.selectedIDs = map[string]bool{}
-	a.reloadCollection(c)
+	for col := range perRoot {
+		a.reloadCollection(col)
+	}
 	a.setStatus(T("已移动所选到回收站"), false)
 }
 

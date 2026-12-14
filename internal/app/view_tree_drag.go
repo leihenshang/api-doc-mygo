@@ -29,7 +29,7 @@ func (a *app) reorderTreeEntry(from, target treeDrag) {
 	if from.folder != target.folder || from.id == target.id {
 		return
 	}
-	c := a.currentCollection()
+	c := a.dragSource(from)
 	if c == nil || c.Dir == "" {
 		return
 	}
@@ -37,10 +37,10 @@ func (a *app) reorderTreeEntry(from, target treeDrag) {
 	entries := a.treeEntries(c, f)
 	src, dst := -1, -1
 	for i, e := range entries {
-		if e.kind == from.kind && (e.req != nil && e.req.ID == from.id || e.doc != nil && e.doc.Path == from.id) {
+		if entryMatches(e, from.kind, from.id) {
 			src = i
 		}
-		if e.kind == target.kind && (e.req != nil && e.req.ID == target.id || e.doc != nil && e.doc.Path == target.id) {
+		if entryMatches(e, target.kind, target.id) {
 			dst = i
 		}
 	}
@@ -49,39 +49,99 @@ func (a *app) reorderTreeEntry(from, target treeDrag) {
 	}
 	moved := entries[src]
 	entries = append(entries[:src], entries[src+1:]...)
-	if src < dst {
-		dst--
+	// The item lands just after the target. The source is already gone, so the
+	// target sits one slot earlier when it was below the source — which is
+	// exactly dst in the shortened slice. Comparing src and dst here is not
+	// needed; the old code subtracted one anyway and sent a one-step-down drag
+	// back to the slot it started from.
+	insert := dst
+	if insert > len(entries) {
+		insert = len(entries)
 	}
 	entries = append(entries, treeEntry{})
-	copy(entries[dst+1:], entries[dst:])
-	entries[dst] = moved
+	copy(entries[insert+1:], entries[insert:])
+	entries[insert] = moved
+
+	// Apply every seq before touching the disk. A failure halfway through used
+	// to leave the first items renumbered and the rest not, so memory and disk
+	// disagreed and a reload could find duplicate seqs.
+	if err := a.applyTreeOrder(c, entries); err != nil {
+		a.setStatus(err.Error(), true)
+		a.reloadCollection(c)
+		return
+	}
+	a.reloadCollection(c)
+	a.setStatus(T("已调整顺序"), false)
+}
+
+// entryMatches reports whether a tree entry is the one identified by kind+id.
+func entryMatches(e treeEntry, kind int, id string) bool {
+	if e.kind != kind {
+		return false
+	}
+	switch {
+	case e.req != nil:
+		return e.req.ID == id
+	case e.doc != nil:
+		return e.doc.Path == id
+	case e.folder != nil:
+		return e.folder.Path == id
+	}
+	return false
+}
+
+// applyTreeOrder writes seq 1..n onto the entries in the order given, folders
+// included: a mixed container keeps its order only if every kind gets a new
+// number, because the sort compares seq across all three.
+func (a *app) applyTreeOrder(c *collection, entries []treeEntry) error {
 	for i, e := range entries {
 		seq := i + 1
 		switch {
 		case e.req != nil:
+			if e.req.Seq == seq {
+				continue
+			}
 			e.req.Seq = seq
 			if err := saveRequest(c, e.req); err != nil {
-				a.setStatus(err.Error(), true)
-				return
+				return err
 			}
 		case e.doc != nil:
+			if e.doc.Seq == seq {
+				continue
+			}
 			e.doc.Seq = seq
 			if err := saveDoc(c, e.doc); err != nil {
-				a.setStatus(err.Error(), true)
-				return
+				return err
 			}
+		case e.folder != nil:
+			if e.folder.Seq == seq {
+				continue
+			}
+			if err := setFolderSeq(c, e.folder, seq); err != nil {
+				return err
+			}
+			e.folder.Seq = seq
 		}
 	}
-	a.reloadCollection(c)
-	a.setStatus(T("已调整顺序"), false)
+	return nil
 }
 
 func (a *app) moveTreeEntry(from treeDrag, target string) {
 	a.moveTreeEntryTo(from, a.currentCollection(), target)
 }
 
+// dragSource resolves the collection a dragged row came from. The drag carries
+// its collection; currentCollection() is only the fallback for a call that was
+// built before the field existed (and for tests that drag within one root).
+func (a *app) dragSource(from treeDrag) *collection {
+	if from.col != nil {
+		return from.col
+	}
+	return a.currentCollection()
+}
+
 func (a *app) moveTreeEntryTo(from treeDrag, targetCol *collection, target string) {
-	srcCol := a.currentCollection()
+	srcCol := a.dragSource(from)
 	if srcCol == nil || targetCol == nil || srcCol.Dir == "" {
 		return
 	}
@@ -147,7 +207,10 @@ func (a *app) moveTreeEntryTo(from treeDrag, targetCol *collection, target strin
 			a.setStatus(err.Error(), true)
 			return
 		}
-		newID = d.Path
+		// The row is lit by comparing against d.ID (the frontmatter uid), so a
+		// moved document keeps its highlight only if the selection is that id;
+		// storing the new path left no row selected at all.
+		newID = d.ID
 		for _, tb := range a.tabs {
 			if tb.Doc != nil && tb.Doc.ID == from.id {
 				tb.Doc.Path, tb.Doc.Folder = d.Path, target

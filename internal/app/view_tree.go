@@ -2,6 +2,7 @@ package app
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,10 +23,15 @@ const (
 // treeEntry is one child of a container, whichever kind it is. Requests,
 // documents and folders are sorted together by info.seq (the desktop
 // client's order).
+// treeDrag is what a row carries while being dragged. col is the collection the
+// row belongs to: the tree draws every root at once, so the source of a drag is
+// not necessarily the active one and reading currentCollection() would move a
+// same-named file in the wrong root.
 type treeDrag struct {
 	kind   int
 	id     string
 	folder string
+	col    *collection
 }
 
 type treeEntry struct {
@@ -67,12 +73,12 @@ func (a *app) tree(c *ui.Context) ui.Element {
 // does: no title text, just compact 24px icons above the search field.
 func (a *app) treeToolbar(c *ui.Context) {
 	ui.Row(c).Padding(6, 8, 0, 8).Gap(2).AlignItems(ui.Center).Children(func() {
-		if treeIconButton(c, iconPlus, "新建文档").Clicked() {
+		if treeIconButton(c, iconPlus, T("新建文档")).Clicked() {
 			a.openNewDoc("")
 		}
 		// Straight to the system picker: the directory dialog that used to sit
 		// in between only restated what the picker already asks.
-		if treeIconButton(c, iconFolder, "打开集合目录").Clicked() {
+		if treeIconButton(c, iconFolder, T("打开集合目录")).Clicked() {
 			a.chooseCollectionDir(c)
 		}
 		if a.currentCollection() != nil {
@@ -81,15 +87,16 @@ func (a *app) treeToolbar(c *ui.Context) {
 			}
 		}
 		if len(a.selectedIDs) > 0 {
-			if treeIconButton(c, iconTrash, "删除所选").Clicked() {
+			if treeIconButton(c, iconTrash, T("删除所选")).Clicked() {
 				a.confirmDeleteSelected()
 			}
 		}
 		ui.Spacer(c).Grow(1)
 		if col := a.currentCollection(); col != nil {
-			label := []string{T("顺序"), "A→Z", "Z→A"}[col.SortMode%3]
-			if treeIconButton(c, iconSort, "排序："+label).Clicked() {
-				col.SortMode = (col.SortMode + 1) % 3
+			mode := normSortMode(col.SortMode)
+			label := []string{T("顺序"), "A→Z", "Z→A"}[mode]
+			if treeIconButton(c, iconSort, T("排序：")+label).Clicked() {
+				col.SortMode = (mode + 1) % 3
 				c.Invalidate()
 			}
 		}
@@ -100,7 +107,7 @@ func (a *app) treeSearch(c *ui.Context) {
 	ui.Row(c).PaddingX(10).PaddingBottom(6).Gap(4).AlignItems(ui.Center).Children(func() {
 		singleLineInput(c, &a.filter).Placeholder(T("搜索请求…")).Label(T("过滤请求")).Grow(1).FontSize(12.5)
 		if a.filter != "" {
-			if treeIconButton(c, iconClose, "清空过滤").Clicked() {
+			if treeIconButton(c, iconClose, T("清空过滤")).Clicked() {
 				a.filter = ""
 				c.Invalidate()
 			}
@@ -303,6 +310,20 @@ func (a *app) branchArrow(c *ui.Context, key string, open *bool) {
 	}
 }
 
+// normSortMode keeps the three sort modes in range. The label table and the
+// sort switch must read the same value: taking the label at %3 while sorting on
+// the raw number showed "A→Z" for a mode that sorted by seq.
+// itoa keeps the call sites short; the standard library does the work (the
+// hand-written loop this used to be was longer and no faster).
+func itoa(n int) string { return strconv.Itoa(n) }
+
+func normSortMode(m int) int {
+	if m < 0 || m > 2 {
+		return 0
+	}
+	return m
+}
+
 // treeEntries returns a container's children sorted together: info.seq first
 // (the client's order), then name; the sort toggle overrides it with A→Z or
 // Z→A.
@@ -330,7 +351,7 @@ func (a *app) treeEntries(col *collection, f *folder) []treeEntry {
 	}
 	mode := 0
 	if col != nil {
-		mode = col.SortMode
+		mode = normSortMode(col.SortMode)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		left, right := strings.ToLower(out[i].name), strings.ToLower(out[j].name)
@@ -538,7 +559,7 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 	case row.Hovered() || menuOpen:
 		row.Background(t.SurfaceHover)
 	}
-	row.Drag(treeDrag{kind: entryFolder, id: f.Path})
+	row.Drag(treeDrag{kind: entryFolder, id: f.Path, col: col})
 	row.ContextMenu(func(m *ui.Menu) { a.folderMenu(m, col, f) })
 	row.Children(func() {
 		a.guides(c, depth, last, ancestry, 26)
@@ -576,7 +597,14 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 		a.dragLeave(key)
 	}
 	if from, ok := ui.Drop[treeDrag](row); ok {
-		a.moveTreeEntryTo(from, col, f.Path)
+		// A folder dropped on a sibling folder (same parent) is a reorder;
+		// dropping into the folder is a move. Both used to be the latter, so
+		// folders could never be reordered.
+		if from.kind == entryFolder && from.col == col && exportGroupParent(from.id) == exportGroupParent(f.Path) {
+			a.reorderTreeEntry(from, treeDrag{kind: entryFolder, id: f.Path, folder: exportGroupParent(f.Path), col: col})
+		} else {
+			a.moveTreeEntryTo(from, col, f.Path)
+		}
 	}
 	if row.Clicked() && !nameToggled {
 		open = !open
@@ -609,7 +637,7 @@ func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *
 	row := a.treeRow(c, item, depth)
 	row.Label(T("请求行 ") + r.Name)
 	selected := a.selected == r.ID
-	multi := a.selectedIDs["req|"+r.ID]
+	multi := a.selectedIDs[selectionKey(col, "req", r.ID)]
 	menuOpen := a.menuShown(requestMenuKey(r))
 	switch {
 	case selected || multi:
@@ -617,8 +645,8 @@ func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *
 	case row.Hovered() || menuOpen:
 		row.Background(t.SurfaceHover)
 	}
-	row.Drag(treeDrag{kind: entryRequest, id: r.ID, folder: r.Folder})
-	row.ContextMenu(func(m *ui.Menu) { a.requestMenu(m, r) })
+	row.Drag(treeDrag{kind: entryRequest, id: r.ID, folder: r.Folder, col: col})
+	row.ContextMenu(func(m *ui.Menu) { a.requestMenu(m, col, r) })
 	row.Children(func() {
 		a.guides(c, depth, last, ancestry, 26)
 		methodTag(c, r.Method, r.Kind)
@@ -627,16 +655,16 @@ func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *
 			name.FontWeight(500)
 		}
 		lifecycleBadge(c, r)
-		more := a.treeMenuButton(c, T("请求菜单 ")+r.Name, requestMenuKey(r), func(m *ui.Menu) { a.requestMenu(m, r) })
+		more := a.treeMenuButton(c, T("请求菜单 ")+r.Name, requestMenuKey(r), func(m *ui.Menu) { a.requestMenu(m, col, r) })
 		hideRowActions(rowActionVisible(row, menuOpen, selected || multi, more), more)
 	})
 	if from, ok := ui.Drop[treeDrag](row); ok {
-		a.reorderTreeEntry(from, treeDrag{kind: entryRequest, id: r.ID, folder: r.Folder})
+		a.reorderTreeEntry(from, treeDrag{kind: entryRequest, id: r.ID, folder: r.Folder, col: col})
 	}
 	if row.Clicked() {
 		mods := row.ClickModifiers()
 		if mods&ui.Cmd != 0 || mods&ui.Shift != 0 {
-			a.toggleSelected("req", r.ID)
+			a.toggleSelected(col, "req", r.ID)
 		} else {
 			a.selectedIDs = map[string]bool{}
 			a.openRequest(r)
@@ -650,7 +678,7 @@ func (a *app) docNode(c *ui.Context, tree ui.TreeParts, col *collection, d *mdDo
 	row := a.treeRow(c, item, depth)
 	row.Label(T("文档行 ") + d.Name)
 	selected := a.selected == d.ID
-	multi := a.selectedIDs["doc|"+d.Path]
+	multi := a.selectedIDs[selectionKey(col, "doc", d.Path)]
 	menuOpen := a.menuShown(docMenuKey(d))
 	switch {
 	case selected || multi:
@@ -658,8 +686,8 @@ func (a *app) docNode(c *ui.Context, tree ui.TreeParts, col *collection, d *mdDo
 	case row.Hovered() || menuOpen:
 		row.Background(t.SurfaceHover)
 	}
-	row.Drag(treeDrag{kind: entryDoc, id: d.Path, folder: d.Folder})
-	row.ContextMenu(func(m *ui.Menu) { a.docMenu(m, d) })
+	row.Drag(treeDrag{kind: entryDoc, id: d.Path, folder: d.Folder, col: col})
+	row.ContextMenu(func(m *ui.Menu) { a.docMenu(m, col, d) })
 	row.Children(func() {
 		a.guides(c, depth, last, ancestry, 26)
 		docTag(c)
@@ -667,35 +695,21 @@ func (a *app) docNode(c *ui.Context, tree ui.TreeParts, col *collection, d *mdDo
 		if selected {
 			name.FontWeight(500)
 		}
-		more := a.treeMenuButton(c, T("文档菜单 ")+d.Name, docMenuKey(d), func(m *ui.Menu) { a.docMenu(m, d) })
+		more := a.treeMenuButton(c, T("文档菜单 ")+d.Name, docMenuKey(d), func(m *ui.Menu) { a.docMenu(m, col, d) })
 		hideRowActions(rowActionVisible(row, menuOpen, selected || multi, more), more)
 	})
 	if from, ok := ui.Drop[treeDrag](row); ok {
-		a.reorderTreeEntry(from, treeDrag{kind: entryDoc, id: d.Path, folder: d.Folder})
+		a.reorderTreeEntry(from, treeDrag{kind: entryDoc, id: d.Path, folder: d.Folder, col: col})
 	}
 	if row.Clicked() {
 		mods := row.ClickModifiers()
 		if mods&ui.Cmd != 0 || mods&ui.Shift != 0 {
-			a.toggleSelected("doc", d.Path)
+			a.toggleSelected(col, "doc", d.Path)
 		} else {
 			a.selectedIDs = map[string]bool{}
 			a.openDoc(d)
 		}
 	}
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b [20]byte
-	i := len(b)
-	for n > 0 {
-		i--
-		b[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(b[i:])
 }
 
 // pickDirectory is a variable so tests can answer without a native dialog.

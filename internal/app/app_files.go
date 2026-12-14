@@ -357,31 +357,34 @@ func nextAvailableID(dir, name, folder string) string {
 
 // openRenameRequest and openRenameDoc fill the shared rename dialog. Renaming
 // edits the file on disk, so it only works for collections loaded from disk.
-func (a *app) openRenameRequest(r *Request) {
+func (a *app) openRenameRequest(c *collection, r *Request) {
 	if r == nil {
 		return
 	}
 	a.renameKind, a.renameID, a.renameName = "request", r.ID, r.Name
+	a.renameCol = c
 	a.renameOpen = true
 }
 
-func (a *app) openRenameDoc(d *mdDoc) {
+func (a *app) openRenameDoc(c *collection, d *mdDoc) {
 	if d == nil {
 		return
 	}
 	a.renameKind, a.renameID, a.renameName = "doc", d.ID, d.Name
+	a.renameCol = c
 	a.renameOpen = true
 }
 
-func (a *app) openRenameFolder(f *folder) {
+func (a *app) openRenameFolder(c *collection, f *folder) {
 	if f == nil {
 		return
 	}
 	a.renameKind, a.renameID, a.renameName = "folder", f.Path, f.Name
+	a.renameCol = c
 	a.renameOpen = true
 }
 
-func (a *app) confirmDeleteFolder(f *folder) {
+func (a *app) confirmDeleteFolder(c *collection, f *folder) {
 	if f == nil {
 		return
 	}
@@ -389,12 +392,14 @@ func (a *app) confirmDeleteFolder(f *folder) {
 	a.confirmTitle = T("删除分组")
 	a.confirmText = T("将把「") + f.Name + T("」移动到 .trash，可从回收站恢复。")
 	a.confirmOK = T("删除分组")
-	a.confirmRun = func() { a.deleteFolderAt(path) }
+	a.confirmRun = func() { a.deleteFolderAt(c, path) }
 	a.confirmOpen = true
 }
 
-func (a *app) deleteFolderAt(path string) {
-	c := a.currentCollection()
+func (a *app) deleteFolderAt(c *collection, path string) {
+	if c == nil {
+		c = a.currentCollection()
+	}
 	f := findFolder(c, path)
 	if f == nil {
 		a.setStatus(T("分组已不存在"), true)
@@ -446,11 +451,15 @@ func (a *app) applyRename() {
 		a.setStatus(T("名称不能为空"), true)
 		return
 	}
-	c := a.currentCollection()
+	c := a.renameCol
+	if c == nil {
+		c = a.currentCollection()
+	}
 	if c == nil || c.Dir == "" {
 		a.setStatus(T("内置示例集合不能重命名，请先打开磁盘集合"), true)
 		return
 	}
+	a.renameCol = nil
 	switch a.renameKind {
 	case "request":
 		r := findRequest(c, a.renameID)
@@ -508,19 +517,21 @@ func (a *app) applyRename() {
 	a.setStatus(T("已重命名为 ")+name, false)
 }
 
-func (a *app) confirmDeleteRequest(r *Request) {
+func (a *app) confirmDeleteRequest(c *collection, r *Request) {
 	if r == nil {
 		return
 	}
 	id := r.ID
 	a.confirmTitle = T("删除请求")
 	a.confirmText = fmt.Sprintf(T("将从磁盘删除「%s」，无法撤销。"), displayName(r))
-	a.confirmRun = func() { a.deleteRequest(id) }
+	a.confirmRun = func() { a.deleteRequest(c, id) }
 	a.confirmOpen = true
 }
 
-func (a *app) deleteRequest(id string) {
-	c := a.currentCollection()
+func (a *app) deleteRequest(c *collection, id string) {
+	if c == nil {
+		c = a.currentCollection()
+	}
 	r := findRequest(c, id)
 	if r == nil {
 		a.setStatus(T("请求已不存在"), true)
@@ -535,19 +546,21 @@ func (a *app) deleteRequest(id string) {
 	a.setStatus(T("已删除 ")+displayName(r), false)
 }
 
-func (a *app) confirmDeleteDoc(d *mdDoc) {
+func (a *app) confirmDeleteDoc(c *collection, d *mdDoc) {
 	if d == nil {
 		return
 	}
 	id := d.ID
 	a.confirmTitle = T("删除文档")
 	a.confirmText = fmt.Sprintf(T("将从磁盘删除「%s」，无法撤销。"), d.Name)
-	a.confirmRun = func() { a.deleteDoc(id) }
+	a.confirmRun = func() { a.deleteDoc(c, id) }
 	a.confirmOpen = true
 }
 
-func (a *app) deleteDoc(id string) {
-	c := a.currentCollection()
+func (a *app) deleteDoc(c *collection, id string) {
+	if c == nil {
+		c = a.currentCollection()
+	}
 	d := findDoc(c, id)
 	if d == nil {
 		a.setStatus(T("文档已不存在"), true)

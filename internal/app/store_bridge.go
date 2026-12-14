@@ -77,6 +77,7 @@ var (
 	newPackageUID                = store.NewPackageUID
 	newRequest                   = store.NewRequest
 	nextFolderSeq                = store.NextFolderSeq
+	setFolderSeq                 = store.SetFolderSeq
 	normalizeImportedPackage     = store.NormalizeImportedPackage
 	parseBru                     = store.ParseBru
 	postmanRequest               = store.PostmanRequest

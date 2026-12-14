@@ -132,6 +132,10 @@ func (a *app) setActiveCollection(i int) {
 	}
 	a.saveRootUI()
 	a.activeCol = i
+	// A selection belongs to the rows it was made on. Keeping it across a root
+	// switch left another root's entries selected, and "delete selection" then
+	// acted on objects the user could no longer see.
+	a.selectedIDs = map[string]bool{}
 	// Leaving a share root drops the share view; the read-only root stays in the
 	// sidebar so the user can come back without fetching the link again.
 	if a.share != nil && (a.share.Col == nil || a.share.Col != a.collections[i]) {

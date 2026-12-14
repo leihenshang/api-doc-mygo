@@ -17,6 +17,41 @@ import (
 // The on-disk format lives in api-doc-go-share. internal/explorer adds the
 // legacy defaults Mygo needs (notably `enabled` omitted meaning true) and owns
 // file IO; the UI models below stay app-specific.
+// NextSeq returns the next info.seq for a new item inside one container. The
+// tree sorts folders, requests and documents together by seq, so all three must
+// draw from the same pool: counting only a folder's siblings gave every new
+// request a seq of 1 while folders were already at 1, and equal seq falls back
+// to name order, which is not the order the user created things in.
+func NextSeq(c *collection, parent string) int {
+	seq := 1
+	take := func(n int) {
+		if n >= seq {
+			seq = n + 1
+		}
+	}
+	var folders []*folder
+	var reqs []*Request
+	var docs []*mdDoc
+	if parent == "" {
+		if c == nil {
+			return seq
+		}
+		folders, reqs, docs = c.Folders, c.Requests, c.Docs
+	} else if f := FindFolder(c, parent); f != nil {
+		folders, reqs, docs = f.Children, f.Requests, f.Docs
+	}
+	for _, f := range folders {
+		take(f.Seq)
+	}
+	for _, r := range reqs {
+		take(r.Seq)
+	}
+	for _, d := range docs {
+		take(d.Seq)
+	}
+	return seq
+}
+
 // NextFolderSeq returns the next info.seq among a folder's siblings.
 func NextFolderSeq(c *collection, parent string) int {
 	seq := 1
@@ -68,6 +103,30 @@ func CreateFolder(c *collection, parent, name string) (string, error) {
 		return "", err
 	}
 	return rel, nil
+}
+
+// SetFolderSeq writes one folder's info.seq. Reordering the tree writes every
+// sibling's new seq, and folders share the container with requests and
+// documents, so leaving them out made a mixed drag look applied while the
+// folder kept its old number and won the tie by name.
+func SetFolderSeq(c *collection, f *folder, seq int) error {
+	if c == nil || f == nil || c.Dir == "" {
+		return fmt.Errorf("%s", i18n.T("没有集合"))
+	}
+	dir := filepath.Join(c.Dir, filepath.FromSlash(f.Path))
+	file := filepath.Join(dir, "folder.yml")
+	ff, err := explorer.ReadFolder(file)
+	if err != nil {
+		// A folder without folder.yml is legal (the name falls back to the
+		// directory), so start from an empty one rather than fail the reorder.
+		ff = &explorer.FolderFile{}
+	}
+	if ff.Info.Name == "" {
+		ff.Info.Name = f.Name
+	}
+	ff.Info.Type = "folder"
+	ff.Info.Seq = seq
+	return explorer.WriteFolder(file, ff)
 }
 
 // CloneFolder deep-copies a folder, gives every copied folder/request/doc a

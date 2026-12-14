@@ -80,6 +80,10 @@ func CreateRequest(c *collection, folder, name string) (*Request, error) {
 			r.UID = NewPackageUID("request")
 			r.Name = name
 			r.Folder = folder
+			// A new request takes the next seq in its container, after any
+			// folder or document already there; leaving it at 0 put every new
+			// request above the folders.
+			r.Seq = NextSeq(c, folder)
 			SeedRequestDefaults(c, r)
 			if err := SaveRequest(c, r); err != nil {
 				return nil, err

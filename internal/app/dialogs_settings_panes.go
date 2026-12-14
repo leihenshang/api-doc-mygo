@@ -224,8 +224,12 @@ func (a *app) settingsLocal(c *ui.Context) {
 					})
 				})
 				settingsField(c, T("集合排序模式"), func() {
+					// The default for collections opened from now on. Each tree
+					// also has its own toggle on the toolbar, which is the one
+					// that changes what is already on screen; writing only this
+					// preference used to look like a switch that did nothing.
 					sortMode := float64(a.prefs.SortMode)
-					a.numberStepper(c, "settings-sortmode", &sortMode, 0, 5, 1, func() {
+					a.numberStepper(c, "settings-sortmode", &sortMode, 0, 2, 1, func() {
 						a.prefs.SortMode = int(sortMode)
 					})
 				})

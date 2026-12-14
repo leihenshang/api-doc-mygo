@@ -107,6 +107,25 @@ var ErrNeedsInit = errors.New(i18n.T("目录不是集合（缺少 opencollection
 // LoadCollection reads one collection root. A missing manifest is reported
 // as ErrNeedsInit so callers can offer to initialise the directory; any other
 // failure means the directory cannot be read as a collection.
+// ExcludedFromTree reports whether a directory under a collection is storage
+// the tree must not show: hidden ones, the asset store, the response examples
+// and the environments map all belong to the app, not to the API.
+//
+// One function for every scan (root, sub-folder, directory snapshot): the three
+// used to carry their own lists, and `examples/` was missing from two of them,
+// so saved response examples showed up as an ordinary folder with requests in
+// it — listed by MCP, run by the collection runner.
+func ExcludedFromTree(name string) bool {
+	if strings.HasPrefix(name, ".") {
+		return true
+	}
+	switch name {
+	case "assets", "environments", "examples":
+		return true
+	}
+	return false
+}
+
 func LoadCollection(dir string) (*collection, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
@@ -199,7 +218,7 @@ func LoadCollection(dir string) (*collection, error) {
 	root := &folder{Name: name, Path: "", Open: true}
 	for _, e := range entries {
 		if e.IsDir() {
-			if e.Name() == "environments" || strings.HasPrefix(e.Name(), ".") || e.Name() == "assets" {
+			if ExcludedFromTree(e.Name()) {
 				continue
 			}
 			// docs/ is an ordinary folder in the tree, as in the desktop client.
@@ -366,7 +385,7 @@ func LoadFolder(base, name, prefix, root string) *folder {
 	}
 	for _, e := range entries {
 		if e.IsDir() {
-			if strings.HasPrefix(e.Name(), ".") || e.Name() == "assets" {
+			if ExcludedFromTree(e.Name()) {
 				continue
 			}
 			f.Children = append(f.Children, LoadFolder(path, e.Name(), full, root))
