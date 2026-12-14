@@ -25,6 +25,40 @@ type CookieJar struct {
 // NewCookieJar keeps cookies in memory, and on disk when persist is set: path
 // is where, worked out by the caller so this package does not need to know the
 // app's config directory.
+// Persists reports whether cookies are written to disk. Read under the lock so
+// a caller can observe the switch SetPersist makes.
+func (j *CookieJar) Persists() bool {
+	if j == nil {
+		return false
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.persist
+}
+
+// SetPersist switches persistence at runtime.
+//
+// The settings dialog used to rebuild only the HTTP client, and clientOptions
+// carries PersistCookies while the jar itself is created once at startup — so
+// toggling "不持久化 Cookie" and pressing 保存 changed nothing until a restart.
+// Switching in place also keeps the cookies already collected this session,
+// which rebuilding the jar would drop.
+func (j *CookieJar) SetPersist(persist bool, path string) {
+	if j == nil {
+		return
+	}
+	j.mu.Lock()
+	j.persist = persist
+	j.path = path
+	j.mu.Unlock()
+	if !persist && path != "" {
+		// Leaving persistence on means the file on disk is now stale; remove it
+		// so the next launch does not read back the cookies the user just asked
+		// to stop saving.
+		_ = os.Remove(path)
+	}
+}
+
 func NewCookieJar(persist bool, path string) *CookieJar {
 	j := &CookieJar{persist: persist, items: map[string]*http.Cookie{}}
 	if !persist || path == "" {

@@ -55,7 +55,7 @@ func (a *app) activityBar(c *ui.Context) ui.Element {
 		// top so the rail grows from both ends.
 		ui.Spacer(c).Grow(1)
 		a.activityAction(c, iconbutton.Gear, T("设置"), false, func() {
-			a.settingsOpen = true
+			a.openSettings()
 		})
 	})
 }

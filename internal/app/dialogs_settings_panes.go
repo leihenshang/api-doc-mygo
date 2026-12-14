@@ -265,7 +265,9 @@ func (a *app) settingsLocal(c *ui.Context) {
 					a.toggleTray()
 				}
 				if controlButton(c, T("快捷键"), T("快捷键")).Clicked() {
-					a.settingsOpen = false
+					// Leaving for another dialog counts as closing without saving:
+					// unsaved edits must not survive as the running config.
+					a.closeSettings()
 					a.shortcutsOpen = true
 				}
 			})
@@ -295,7 +297,7 @@ func (a *app) settingsAbout(c *ui.Context) {
 			settingsInfoRow(c, T("仓库"), func() {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, iconGitHub).FontSize(13).TextColor(t.TextMuted).Shrink(0)
-					ui.Text(c, "https://github.com/owner/api-doc-go").FontSize(11).Selectable()
+					ui.Text(c, settingsRepoURL).FontSize(11).Selectable()
 				})
 			})
 			settingsInfoRow(c, T("许可"), func() {
@@ -303,6 +305,13 @@ func (a *app) settingsAbout(c *ui.Context) {
 			})
 			settingsInfoRow(c, T("配置"), func() {
 				ui.Text(c, "~/.config/"+channel.AppDir()+"/settings.json").FontSize(11).TextColor(t.TextMuted).Selectable()
+			})
+			// Not every setting has a control. Saying which ones live only in the
+			// file answers "where do I change this" instead of leaving the user
+			// to search four panes and give up.
+			settingsInfoRow(c, T("仅文件"), func() {
+				ui.Text(c, T("最近集合、折叠分组、同步绑定字段不在此页，需要时直接改上面的 settings.json。")).
+					FontSize(11).TextColor(t.TextMuted)
 			})
 			ui.Row(c).Gap(8).Children(func() {
 				if controlButton(c, T("检查更新"), T("检查更新")).Clicked() {
@@ -315,3 +324,8 @@ func (a *app) settingsAbout(c *ui.Context) {
 		})
 	})
 }
+
+// settingsRepoURL is the project's real page. The about pane used to print a
+// literal "https://github.com/owner/api-doc-go", which is a placeholder and
+// 404s; the value lives here so it is changed in one place.
+const settingsRepoURL = "https://github.com/leihenshang/api-doc-mygo"

@@ -58,6 +58,12 @@ func (a *app) send() {
 		r.TimeoutSec = a.prefs.TimeoutSec
 	}
 	env := a.currentEnv()
+	// Read the settings this send needs before it leaves the main thread. The
+	// job runs in a goroutine while the settings dialog keeps writing a.prefs,
+	// so reading the struct from inside it is a data race even though the two
+	// paths look harmless on their own. A snapshot of the two values used below
+	// is all that is required.
+	insecureFromSettings := a.prefs.InsecureSSL
 	emit := func(ev StreamEvent) {
 		apply := func() {
 			if target := a.tabBySeq(seq); target != nil {
@@ -80,7 +86,7 @@ func (a *app) send() {
 			res = sendSSE(ctx, r, env, a.client, emit)
 		case "websocket":
 			wr := r
-			if a.prefs.InsecureSSL && (wr.InsecureSSL == nil || !*wr.InsecureSSL) {
+			if insecureFromSettings && (wr.InsecureSSL == nil || !*wr.InsecureSSL) {
 				v := true
 				wr.InsecureSSL = &v
 			}

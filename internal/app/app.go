@@ -143,18 +143,21 @@ type app struct {
 	findRegex bool
 	findIndex int
 
-	settingsOpen    bool
-	lineNumbers     bool
-	settingsSection int // left nav: 0 appearance, 1 network, 2 local, 3 sync, 4 about
-	panelOpen       bool
-	panel           string // startup panel: "" or "mcp"
-	mcpSrv          *mcp.Server
-	mcpHTTP         *http.Server
-	mcpListener     net.Listener
-	mcpOn           bool
-	mcpErr          string
-	mcpRoots        []string
-	mcpWritable     bool
+	settingsOpen bool
+	// settingsSnapshot is the prefs from when the dialog opened; nil after a
+	// save. Closing without saving restores it.
+	settingsSnapshot *settings.Settings
+	lineNumbers      bool
+	settingsSection  int // left nav: 0 appearance, 1 network, 2 local, 3 sync, 4 about
+	panelOpen        bool
+	panel            string // startup panel: "" or "mcp"
+	mcpSrv           *mcp.Server
+	mcpHTTP          *http.Server
+	mcpListener      net.Listener
+	mcpOn            bool
+	mcpErr           string
+	mcpRoots         []string
+	mcpWritable      bool
 	// mcpReadOnly 是「开了写入也不许写」的集合（名字或目录）。空 = 全部可写。
 	mcpReadOnly []string
 	// 集合级 Mock 设置弹窗：底栏只做开关，细节都在这里（概览「Mock 设置」进入）。
@@ -489,7 +492,7 @@ func (a *app) view(c *ui.Context) {
 		a.requestCloseTab(a.active)
 	}
 	if c.Shortcut(ui.Cmd, ui.KeyComma) {
-		a.settingsOpen = true
+		a.openSettings()
 	}
 	if c.Shortcut(ui.Cmd, ui.KeyF) {
 		if tb := a.activeRequestTab(); tb != nil && tb.Res != nil {

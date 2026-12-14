@@ -106,7 +106,7 @@ func (a *app) paletteCommands() []command {
 		{T("请求历史"), T("本次会话最近 100 条"), "", func() { a.historyOpen = true }},
 		{tray, "系统托盘图标", "", a.toggleTray},
 		{T("快捷键"), T("查看快捷键"), "", func() { a.shortcutsOpen = true }},
-		{T("设置…"), T("外观与顶栏"), "", func() { a.settingsOpen = true }},
+		{T("设置…"), T("外观与顶栏"), "", func() { a.openSettings() }},
 		{T("关于"), T("版本与验证范围"), "", func() { a.aboutOpen = true }},
 	}
 	for _, cmd := range commands {

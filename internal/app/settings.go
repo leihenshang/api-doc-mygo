@@ -92,8 +92,29 @@ func (a *app) saveSettings() {
 	for name, env := range a.envNames {
 		a.prefs.Envs[name] = env
 	}
+	a.flushSettings()
+}
+
+// flushSettings writes settings.json.
+//
+// It stays synchronous. A debounce (mark dirty, write 400ms later) was tried
+// and reverted: saveSettings is observable — remember() is expected to have
+// written by the time it returns, and a test that reads the file right after
+// asserts exactly that. Splitting memory from disk bought 8ms per call and cost
+// a whole class of "when does this land" questions plus an exit-time flush that
+// must not race the timer. 8ms on the main thread is a frame; it happens on a
+// deliberate click, not per keystroke.
+func (a *app) flushSettings() {
+	if !a.persist {
+		return
+	}
 	_ = settings.Save(a.prefs)
 }
+
+// flushSettingsNow is kept as the name callers use at shutdown; with a
+// synchronous write there is nothing left pending, so it does not need to do
+// anything more than make that explicit.
+func (a *app) flushSettingsNow() {}
 
 // setLanguage switches the interface language and remembers it. The frame is
 // rebuilt after the event, so every label already drawn this frame is redrawn

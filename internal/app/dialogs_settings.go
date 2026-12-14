@@ -14,16 +14,6 @@ import (
 // parent and a tall dialog simply grows past the window, drawing its footer
 // over the status bar. A concrete max height also makes the body's scroll area
 // shrinkable, which is what keeps the buttons on screen.
-// settingsSectionLabels are the six areas, in the order a.settingsSection
-// indexes them.
-// appModal is the one shell every dialog uses. It bounds height so a footer
-// stays reachable in an 800x520 window; ui.Modal keeps Escape and focus trap.
-//
-// The bound is in DIPs from the window size, not a percentage: the modal is
-// laid out from its content, so a percentage resolves against an unknown
-// parent and a tall dialog simply grows past the window, drawing its footer
-// over the status bar. A concrete max height also makes the body's scroll area
-// shrinkable, which is what keeps the buttons on screen.
 // settingsSectionLabels are the four areas, in the order a.settingsSection
 // indexes them. MCP is not one: it has its own panel, opened from the status
 // bar, because everything in it takes effect on the spot rather than on this
@@ -31,20 +21,20 @@ import (
 // 同步不再有全局页：它是每个集合的事，入口在底栏总览与集合概览的「同步设置」。
 var settingsSectionLabels = []string{"外观", "网络", "本地", "关于"}
 
-// settingsNavIcons are the marks of the five navigation items, in the same order
+// settingsNavIcons are the marks of the navigation items, in the same order
 // as settingsSectionLabels: the shapes the design draws, stroked in currentColor
 // so they take the item's text color (accent text on the chosen chip).
 var settingsNavIcons = []*ui.SVG{
 	ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`)),
 	ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>`)),
 	ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></svg>`)),
-	ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>`)),
 	ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>`)),
 }
 
-// settingsDialog is the five-area shell: appearance, network, local, sync and
-// about. MCP lives in its own panel — its changes apply on the spot, so it has
-// no place in a dialog with a 保存 button.
+// settingsDialog is the four-area shell: appearance, network, local and about.
+// MCP lives in its own panel — its changes apply on the spot, so it has no
+// place in a dialog with a 保存 button. Sync has no global page either: it is
+// per collection, reached from the overview and the collection scope.
 //
 // It is its own window, not appModal's: the design draws the settings dialog as
 // a 960x760 landscape window with a 46 DIP title band, a 148 DIP navigation, a
@@ -74,7 +64,7 @@ func (a *app) settingsDialog(c *ui.Context) {
 		ui.Row(c).Height(frame(appSettingsTitleBar)).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, T("设置")).Bold().FontSize(appSettingsTitleSize).Grow(1)
 			if dialogCloseButton(c, T("关闭设置窗口")) {
-				a.settingsOpen = false
+				a.closeSettings()
 			}
 		})
 		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
@@ -140,10 +130,18 @@ func (a *app) settingsDialog(c *ui.Context) {
 				if client, err := newHTTPClient(clientOptions(a.prefs)); err == nil {
 					a.client = client
 				}
+				// clientOptions carries PersistCookies, but the jar is built once
+				// at startup, so rebuilding only the client left the old mode in
+				// force until a restart. SetPersist switches it in place and keeps
+				// the cookies collected so far.
+				a.cookies.SetPersist(!a.prefs.NoCookiePersist, cookiesPath())
+				// Keep what was saved as the new baseline, so closing with 完成
+				// does not roll it back.
+				a.confirmSettingsSave()
 				a.setStatus(T("设置已保存"), false)
 			}
 			if controlPrimaryButton(c, T("完成"), T("关闭设置")).Clicked() {
-				a.settingsOpen = false
+				a.closeSettings()
 			}
 		})
 	}).Width(frame(960)).Height(frame(760)).

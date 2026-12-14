@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
+	"time"
 
 	"api-doc-mygo/internal/channel"
 )
@@ -101,6 +103,14 @@ type Settings struct {
 	SyncServer     string `json:"syncServer,omitempty"`
 	SyncProject    uint64 `json:"syncProject,omitempty"`
 	SyncDeviceName string `json:"syncDeviceName,omitempty"`
+
+	// Extra holds keys this build does not know about, so a file written by a
+	// newer build survives being opened and saved here. The project ships a
+	// dev and a prod channel against the same config directory: without this,
+	// switching channels once silently dropped every new field. Request files
+	// already carry their unknown keys this way (explorer's Extra), and
+	// settings should behave the same.
+	Extra map[string]any `json:"-"`
 }
 
 // DefaultCopyPromptTemplate is what 复制提示信息 writes before the user edits
@@ -149,14 +159,30 @@ func Default() Settings {
 	}
 }
 
+// MaxResponseMiBLimit is the ceiling for the response cap, in MiB.
+const MaxResponseMiBLimit = 200
+
+// clampInt keeps v inside [lo, hi]; an out-of-range value falls back to def
+// when def is inside the range, which is what a settings file should mean by
+// "nonsense here".
+func clampInt(v, lo, hi, def int) int {
+	if v >= lo && v <= hi {
+		return v
+	}
+	if def >= lo && def <= hi {
+		return def
+	}
+	return lo
+}
+
 // MaxResponseMB is the effective response cap in MiB, clamped so a hand-edited
 // settings.json cannot set 0 (no cap) or an absurd value.
 func (s Settings) MaxResponseMB() int {
 	if s.MaxResponseMiB < 1 {
 		return 1
 	}
-	if s.MaxResponseMiB > 200 {
-		return 200
+	if s.MaxResponseMiB > MaxResponseMiBLimit {
+		return MaxResponseMiBLimit
 	}
 	return s.MaxResponseMiB
 }
@@ -192,7 +218,17 @@ func LoadFrom(path string) (Settings, bool, error) {
 	}
 	s := Default()
 	if err := json.Unmarshal(b, &s); err != nil {
+		// Keep the broken file. Falling through to Default and letting the next
+		// save overwrite it destroys every preference — including the MCP
+		// token — with no way to recover them by hand. The rename is best
+		// effort: a failure here must not stop the app from starting.
+		backupBroken(path)
 		return Default(), false, fmt.Errorf("读 settings.json: %w", err)
+	}
+	// Keep the keys this build does not model. They are written back on save,
+	// so a downgrade (or the other channel) cannot erase them.
+	if extra := unknownJSONKeys(b); len(extra) > 0 {
+		s.Extra = extra
 	}
 	if s.Version < 2 {
 		// v1 auto-started Mock on every launch and saved MockEnabled=true, so
@@ -215,9 +251,19 @@ func LoadFrom(path string) (Settings, bool, error) {
 	if s.CollapsedFolders == nil {
 		s.CollapsedFolders = map[string]bool{}
 	}
+	// Clamp every bounded number on read, not only the response cap. A negative
+	// autoSaveSec reaches time.NewTicker and panics; a zero UIScale collapses
+	// the whole layout; a negative timeout is nonsense even though the send
+	// path happens to guard it.
 	if s.MaxResponseMiB <= 0 {
 		s.MaxResponseMiB = Default().MaxResponseMiB
 	}
+	if s.MaxResponseMiB > MaxResponseMiBLimit {
+		s.MaxResponseMiB = MaxResponseMiBLimit
+	}
+	s.TimeoutSec = clampInt(s.TimeoutSec, 0, 300, Default().TimeoutSec)
+	s.AutoSaveSec = clampInt(s.AutoSaveSec, 1, 600, Default().AutoSaveSec)
+	s.UIScale = clampInt(s.UIScale, 80, 200, Default().UIScale)
 	if s.MdEditorMode == "" {
 		s.MdEditorMode = Default().MdEditorMode
 	}
@@ -239,10 +285,17 @@ func SaveTo(path string, s Settings) error {
 	if s.Version == 0 {
 		s.Version = Version
 	}
+	// Clamp before writing, not only on read: a file that holds 999 for the
+	// response cap looks valid to the next reader and misleads anyone
+	// debugging with it in hand.
+	s.MaxResponseMiB = s.MaxResponseMB()
+	s.TimeoutSec = clampInt(s.TimeoutSec, 0, 300, Default().TimeoutSec)
+	s.AutoSaveSec = clampInt(s.AutoSaveSec, 1, 600, Default().AutoSaveSec)
+	s.UIScale = clampInt(s.UIScale, 80, 200, Default().UIScale)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	b, err := json.MarshalIndent(s, "", "  ")
+	b, err := json.MarshalIndent(s.marshalFields(), "", "  ")
 	if err != nil {
 		return err
 	}
@@ -268,4 +321,79 @@ func SaveTo(path string, s Settings) error {
 		return err
 	}
 	return os.Rename(tmpName, path)
+}
+
+// knownJSONKeys lists the json names this struct models, so unknownJSONKeys can
+// tell a key from a newer build apart from one already handled here. It is read
+// off the struct once through reflection; a hardcoded list would drift.
+func knownJSONKeys() map[string]bool {
+	t := reflect.TypeOf(Settings{})
+	out := make(map[string]bool, t.NumField())
+	for i := 0; i < t.NumField(); i++ {
+		name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
+		if name != "" && name != "-" {
+			out[name] = true
+		}
+	}
+	return out
+}
+
+// unknownJSONKeys returns the top-level keys in data that Settings does not
+// model. Only the top level: a nested unknown field inside a known struct would
+// need the whole-file merge explorer does, and nothing writes those.
+func unknownJSONKeys(data []byte) map[string]any {
+	var raw map[string]any
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil
+	}
+	known := knownJSONKeys()
+	out := map[string]any{}
+	for k, v := range raw {
+		if !known[k] {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// marshalFields returns the struct as a map with Extra merged back in, so the
+// encoder writes both the modelled fields and the ones carried through from a
+// newer build. A known key always wins over Extra: for this build the field is
+// the truth.
+func (s Settings) marshalFields() map[string]any {
+	out := map[string]any{}
+	for k, v := range s.Extra {
+		out[k] = v
+	}
+	// alias has no methods, so marshalling it cannot call back into here.
+	type alias Settings
+	raw, err := json.Marshal(alias(s))
+	if err != nil {
+		return out
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return out
+	}
+	for k, v := range fields {
+		out[k] = v
+	}
+	return out
+}
+
+// backupBroken moves an unreadable settings file aside so the next save cannot
+// destroy what it holds. The suffix carries the time so several bad files in a
+// row all survive, which matters when the cause is a half-written sync.
+func backupBroken(path string) {
+	if path == "" {
+		return
+	}
+	backup := path + ".broken-" + time.Now().Format("20060102-150405")
+	if err := os.Rename(path, backup); err != nil {
+		// Copy instead: a rename across a permission boundary fails, and
+		// leaving the original untouched is still better than overwriting it.
+		if data, readErr := os.ReadFile(path); readErr == nil {
+			_ = os.WriteFile(backup, data, 0o600)
+		}
+	}
 }

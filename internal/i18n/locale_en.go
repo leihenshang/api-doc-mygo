@@ -1609,4 +1609,6 @@ var enText = map[string]string{
 	"缺少 containsIgnoreCase":        "missing containsIgnoreCase",
 	"环境名不能以 .secrets 结尾":           "An environment name cannot end with .secrets",
 	"环境名不能是 . 或 ..":                "An environment name cannot be . or ..",
+	"仅文件":                          "File only",
+	"最近集合、折叠分组、同步绑定字段不在此页，需要时直接改上面的 settings.json。": "Recent collections, collapsed groups and sync binding fields are not on this page; edit settings.json above when you need them.",
 }
