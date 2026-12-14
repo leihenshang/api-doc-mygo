@@ -201,7 +201,7 @@ func shareToCollection(v *shareView, link shareLink) *collection {
 	// listed before its parent still lands in the right place.
 	for _, g := range v.Groups {
 		path := paths[g.ID]
-		f := &folder{UID: fmt.Sprintf("share-group-%d", g.ID), Name: g.Title, Path: path, Seq: g.Priority, Open: true}
+		f := &folder{UID: fmt.Sprintf("share-group-%d", g.ID), Name: g.Title, Path: path, Seq: g.Priority}
 		folders[g.ID] = f
 	}
 	for _, g := range v.Groups {

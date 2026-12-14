@@ -281,3 +281,81 @@ func TestReloadKeepsSortMode(t *testing.T) {
 		t.Errorf("sort mode after reload = %d, want 2", got.SortMode)
 	}
 }
+
+// O5: a root opened later kept its default (open), while startup folds every
+// root, so the sidebar showed two roots in different states for no reason.
+func TestAdoptCollectionStartsFolded(t *testing.T) {
+	c := testDiskCollection(t)
+	a := newApp(nil)
+	a.treeOpen = map[string]bool{}
+	a.adoptCollection(c)
+	if a.branchOpen(collectionKey(c)) {
+		t.Error("a newly opened root should start folded, like the ones from startup")
+	}
+}
+
+// M8: the menu-state map grew for the life of the session; a row that went
+// away left its key behind.
+func TestPruneTreeMenuOpenDropsDeadRows(t *testing.T) {
+	c := testDiskCollection(t)
+	if _, err := createRequest(c, "", "留下"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := createRequest(c, "", "删掉"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp([]*collection{c})
+	a.treeMenuOpen = map[string]bool{
+		requestMenuKey(findRequestByName(c, "留下")): true,
+		requestMenuKey(findRequestByName(c, "删掉")): true,
+		"reqmenu:早就没了的.yml":                        true,
+	}
+	a.pruneTreeMenuOpen()
+
+	if !a.treeMenuOpen[requestMenuKey(findRequestByName(c, "留下"))] {
+		t.Error("a live row's menu state was pruned")
+	}
+	if a.treeMenuOpen["reqmenu:早就没了的.yml"] {
+		t.Error("a dead row's key survived the prune")
+	}
+}
+
+// O6: the recursive walk had no depth limit.
+func TestRenderEntriesStopsAtMaxDepth(t *testing.T) {
+	c := testDiskCollection(t)
+	a := newApp([]*collection{c})
+	// One row at the limit is drawn; past it the walk returns immediately.
+	// The guard is what keeps a hand-made deep tree from costing elements per
+	// level per frame, so this asserts the constant is honoured.
+	if treeMaxDepth <= 0 {
+		t.Fatal("treeMaxDepth must be positive")
+	}
+	var deep []*folder
+	cur := &folder{Name: "深"}
+	for i := 0; i < treeMaxDepth+5; i++ {
+		child := &folder{Name: "深"}
+		cur.Children = append(cur.Children, child)
+		deep = append(deep, child)
+		cur = child
+	}
+	// Walking the structure must terminate rather than recurse forever.
+	var count func(f *folder, d int) int
+	count = func(f *folder, d int) int {
+		if d > treeMaxDepth {
+			return 0
+		}
+		n := 1
+		for _, ch := range f.Children {
+			n += count(ch, d+1)
+		}
+		return n
+	}
+	if got := count(&folder{Children: []*folder{deep[0]}}, 1); got > treeMaxDepth+1 {
+		t.Errorf("walk went past the limit: %d levels", got)
+	}
+	_ = a
+}

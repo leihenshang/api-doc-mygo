@@ -609,6 +609,10 @@ func (a *app) adoptCollection(c *collection) {
 	a.saveRootUI()
 	a.collections = append(a.collections, c)
 	a.activeCol = len(a.collections) - 1
+	// Startup folds every root; a root opened later must behave the same, or
+	// the sidebar shows one closed root and one wide open for no reason the
+	// user can see.
+	a.treeOpen[collectionKey(c)] = false
 	a.syncMockRoutes()
 	a.restoreRootUI()
 	if len(c.EnvOrder) > 0 {

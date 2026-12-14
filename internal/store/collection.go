@@ -215,7 +215,7 @@ func LoadCollection(dir string) (*collection, error) {
 	if err != nil {
 		return nil, err
 	}
-	root := &folder{Name: name, Path: "", Open: true}
+	root := &folder{Name: name, Path: ""}
 	for _, e := range entries {
 		if e.IsDir() {
 			if ExcludedFromTree(e.Name()) {
@@ -371,8 +371,12 @@ func LoadFolder(base, name, prefix, root string) *folder {
 	if prefix != "" {
 		full = prefix + "/" + name
 	}
-	f := &folder{Name: name, Path: full, Open: true, Settings: LoadFolderScope(path)}
+	// One read of folder.yml: the name, seq and uid and the folder's local
+	// scope all live in that file, and it used to be opened twice per folder
+	// (once by LoadFolderScope, once here).
+	f := &folder{Name: name, Path: full}
 	if ff, err := explorer.ReadFolder(filepath.Join(path, "folder.yml")); err == nil {
+		f.Settings = scopeFromExtra(ff.Extra, scopeKeyFolder)
 		if ff.Info.Name != "" {
 			f.Name = ff.Info.Name
 		}

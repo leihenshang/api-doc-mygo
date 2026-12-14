@@ -257,7 +257,7 @@ func EnsureFolder(c *collection, path string) *folder {
 			}
 		}
 		if found == nil {
-			found = &folder{Name: name, Path: strings.Join(parts[:i+1], "/"), Open: true}
+			found = &folder{Name: name, Path: strings.Join(parts[:i+1], "/")}
 			*list = append(*list, found)
 		}
 		cur = found

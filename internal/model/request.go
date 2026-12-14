@@ -70,7 +70,6 @@ type Folder struct {
 	Requests []*Request
 	Docs     []*MDDoc
 	Children []*Folder
-	Open     bool
 	// Local scope settings: params/headers/scripts/auth set on this folder.
 	// Stored under a dedicated key in folder.yml so the server can later take
 	// ownership of the same block without changing the on-disk layout.
@@ -137,7 +136,6 @@ type Collection struct {
 	Globals        []KV
 	EnvOrder       []string
 	SortMode       int
-	Filter         string
 	Binding        SyncBinding
 	Version        string
 	VersionWarning string

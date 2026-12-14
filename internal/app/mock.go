@@ -34,7 +34,7 @@ func demoCollection() *collection {
 		BodyType: "none", AuthType: "none", Vars: []KV{{Enabled: true}}, TimeoutSec: 20,
 	}}
 
-	users := &folder{Name: T("用户中心"), Path: T("用户中心"), Open: true}
+	users := &folder{Name: T("用户中心"), Path: T("用户中心")}
 	users.Requests = []*Request{
 		{
 			ID: "用户中心/用户列表.yml", Name: "用户列表", Folder: users.Name,
@@ -68,7 +68,7 @@ func demoCollection() *collection {
 			TimeoutSec: 20,
 		},
 	}
-	tools := &folder{Name: T("工具"), Path: T("工具"), Open: true}
+	tools := &folder{Name: T("工具"), Path: T("工具")}
 	tools.Requests = []*Request{
 		{
 			ID: "工具/回显.yml", Name: "回显请求", Folder: tools.Name,

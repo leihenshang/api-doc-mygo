@@ -324,6 +324,9 @@ func (a *app) reloadCollectionInner(col *collection, force bool) {
 		a.collections[i] = nc
 	}
 	a.syncMockRoutes()
+	// A reload can drop rows (deleted outside the app, or by a rename), so the
+	// menu-state map must not keep keys for rows that are gone.
+	a.pruneTreeMenuOpen()
 	a.setStatus(T("已刷新集合 ")+nc.Name, false)
 }
 

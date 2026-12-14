@@ -8,9 +8,6 @@ import (
 	"time"
 )
 
-// openPath is a variable so tests can observe the target without launching a
-// file manager.
-// branchArrow draws the chevron, rotated when open, and toggles the branch.
 func (a *app) dragHover(key string) bool {
 	now := time.Now()
 	if a.dragHoverKey != key {
@@ -65,12 +62,15 @@ func (a *app) reorderTreeEntry(from, target treeDrag) {
 	// Apply every seq before touching the disk. A failure halfway through used
 	// to leave the first items renumbered and the rest not, so memory and disk
 	// disagreed and a reload could find duplicate seqs.
+	// The entries are pointers into the live collection and their seq is already
+	// updated, so the tree is correct without a reload. Reordering changes no
+	// directory, which means a reload would re-scan every file to learn what is
+	// already known — the old code did that on every drop.
 	if err := a.applyTreeOrder(c, entries); err != nil {
 		a.setStatus(err.Error(), true)
 		a.reloadCollection(c)
 		return
 	}
-	a.reloadCollection(c)
 	a.setStatus(T("已调整顺序"), false)
 }
 

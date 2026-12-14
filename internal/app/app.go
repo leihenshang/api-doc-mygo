@@ -246,6 +246,13 @@ type app struct {
 	// by collection/folder/request/document. The menu belongs to the button
 	// node, so the row must stay lit and keep its buttons while it is up.
 	treeMenuOpen map[string]bool
+	// matchCache memoizes "does anything inside this folder match the filter"
+	// for one tree build. It is cleared at the start of each build, so it never
+	// holds a stale answer after the tree or the filter changes.
+	matchCache map[*folder]bool
+	// matchCacheQ is the filter text matchCache belongs to; a different query
+	// starts a new cache.
+	matchCacheQ  string
 	dragHoverKey string
 	dragHoverAt  time.Time
 	prefs        settings.Settings // settings.json, loaded by main or defaults in tests

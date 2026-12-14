@@ -8,8 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// openPath is a variable so tests can observe the target without launching a
-// file manager.
 // methodColor maps a method to the desktop client's method palette, paired
 // for light and dark. RGB avoids parsing hex strings on every frame.
 func methodColor(method string, dark bool) ui.Color {

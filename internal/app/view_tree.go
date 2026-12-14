@@ -41,6 +41,10 @@ type treeEntry struct {
 	doc    *mdDoc
 	seq    int
 	name   string
+	// lower is name lowercased once, when the entry is built. The comparison
+	// runs O(n log n) times per container and used to call strings.ToLower on
+	// both sides every time.
+	lower string
 }
 
 func (a *app) tree(c *ui.Context) ui.Element {
@@ -61,6 +65,9 @@ func (a *app) tree(c *ui.Context) ui.Element {
 			}
 			tree := ui.TreeBase(c)
 			tree.Root.Children(func() {
+				// One match cache per build: the filter answer for a folder is
+				// the same for every level above it in this frame.
+				a.matchCache = map[*folder]bool{}
 				for i, col := range a.collections {
 					a.collectionNode(c, tree, col, i)
 				}
@@ -206,6 +213,34 @@ func (a *app) setBranchOpen(key string, open bool) {
 // two row kinds have none, so they get their own prefix.
 func requestMenuKey(r *Request) string { return "reqmenu:" + r.ID }
 
+// pruneTreeMenuOpen drops keys whose row no longer exists. The map is written
+// every frame and used to grow for the life of the session: a deleted,
+// renamed or moved row left its key behind (always false, never removed).
+// Called after anything that can make rows disappear.
+func (a *app) pruneTreeMenuOpen() {
+	if len(a.treeMenuOpen) == 0 {
+		return
+	}
+	live := make(map[string]bool, len(a.treeMenuOpen))
+	for _, col := range a.collections {
+		live[collectionKey(col)] = true
+		for _, f := range allFolders(col) {
+			live[folderKey(col, f)] = true
+		}
+		for _, r := range allRequests(col) {
+			live[requestMenuKey(r)] = true
+		}
+		for _, d := range allDocs(col) {
+			live[docMenuKey(d)] = true
+		}
+	}
+	for k := range a.treeMenuOpen {
+		if !live[k] {
+			delete(a.treeMenuOpen, k)
+		}
+	}
+}
+
 func docMenuKey(d *mdDoc) string { return "docmenu:" + d.Path }
 
 // menuShown reports whether the row keyed key currently shows its "···" menu.
@@ -310,13 +345,13 @@ func (a *app) branchArrow(c *ui.Context, key string, open *bool) {
 	}
 }
 
-// normSortMode keeps the three sort modes in range. The label table and the
-// sort switch must read the same value: taking the label at %3 while sorting on
-// the raw number showed "A→Z" for a mode that sorted by seq.
 // itoa keeps the call sites short; the standard library does the work (the
 // hand-written loop this used to be was longer and no faster).
 func itoa(n int) string { return strconv.Itoa(n) }
 
+// normSortMode keeps the three sort modes in range. The label table and the
+// sort switch must read the same value: taking the label at %3 while sorting on
+// the raw number showed "A→Z" for a mode that sorted by seq.
 func normSortMode(m int) int {
 	if m < 0 || m > 2 {
 		return 0
@@ -341,30 +376,29 @@ func (a *app) treeEntries(col *collection, f *folder) []treeEntry {
 	}
 	out := make([]treeEntry, 0, len(folders)+len(requests)+len(docs))
 	for _, x := range folders {
-		out = append(out, treeEntry{kind: entryFolder, folder: x, seq: x.Seq, name: x.Name})
+		out = append(out, treeEntry{kind: entryFolder, folder: x, seq: x.Seq, name: x.Name, lower: strings.ToLower(x.Name)})
 	}
 	for _, x := range requests {
-		out = append(out, treeEntry{kind: entryRequest, req: x, seq: x.Seq, name: x.Name})
+		out = append(out, treeEntry{kind: entryRequest, req: x, seq: x.Seq, name: x.Name, lower: strings.ToLower(x.Name)})
 	}
 	for _, x := range docs {
-		out = append(out, treeEntry{kind: entryDoc, doc: x, seq: x.Seq, name: x.Name})
+		out = append(out, treeEntry{kind: entryDoc, doc: x, seq: x.Seq, name: x.Name, lower: strings.ToLower(x.Name)})
 	}
 	mode := 0
 	if col != nil {
 		mode = normSortMode(col.SortMode)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
-		left, right := strings.ToLower(out[i].name), strings.ToLower(out[j].name)
 		switch mode {
 		case 1:
-			return left < right
+			return out[i].lower < out[j].lower
 		case 2:
-			return left > right
+			return out[i].lower > out[j].lower
 		}
 		if out[i].seq != out[j].seq {
 			return out[i].seq < out[j].seq
 		}
-		return left < right
+		return out[i].lower < out[j].lower
 	})
 	return out
 }
@@ -389,32 +423,61 @@ func (a *app) visibleEntries(col *collection, f *folder) []treeEntry {
 func (a *app) entryMatches(e treeEntry, q string) bool {
 	switch e.kind {
 	case entryFolder:
-		return strings.Contains(strings.ToLower(e.folder.Name), q) || folderMatches(e.folder, q)
+		return strings.Contains(e.lower, q) || a.folderMatches(e.folder, q)
 	case entryRequest:
 		return treeMatch(e.req, q)
 	case entryDoc:
-		return strings.Contains(strings.ToLower(e.doc.Name), q)
+		return strings.Contains(e.lower, q)
 	}
 	return false
 }
 
-func folderMatches(f *folder, q string) bool {
+// folderMatches reports whether anything inside the folder matches. The answer
+// is memoized per build: without it the same subtree was walked again at every
+// level above it, so a ten-deep tree visited each leaf about ten times on every
+// keystroke.
+func (a *app) folderMatches(f *folder, q string) bool {
+	if f == nil {
+		return false
+	}
+	// The cache is keyed by filter text too, so switching the search or a test
+	// calling with another query cannot read an answer meant for the old one.
+	if a.matchCache == nil || a.matchCacheQ != q {
+		a.matchCache = map[*folder]bool{}
+		a.matchCacheQ = q
+	}
+	if hit, ok := a.matchCache[f]; ok {
+		return hit
+	}
+	// Reserve the slot before recursing: a malformed tree with a cycle would
+	// otherwise recurse forever, and the false is overwritten below when there
+	// really is a match.
+	a.matchCache[f] = false
+	hit := false
 	for _, r := range f.Requests {
 		if treeMatch(r, q) {
-			return true
+			hit = true
+			break
 		}
 	}
-	for _, d := range f.Docs {
-		if strings.Contains(strings.ToLower(d.Name), q) {
-			return true
+	if !hit {
+		for _, d := range f.Docs {
+			if strings.Contains(strings.ToLower(d.Name), q) {
+				hit = true
+				break
+			}
 		}
 	}
-	for _, child := range f.Children {
-		if strings.Contains(strings.ToLower(child.Name), q) || folderMatches(child, q) {
-			return true
+	if !hit {
+		for _, child := range f.Children {
+			if strings.Contains(strings.ToLower(child.Name), q) || a.folderMatches(child, q) {
+				hit = true
+				break
+			}
 		}
 	}
-	return false
+	a.matchCache[f] = hit
+	return hit
 }
 
 // collectionSelected reports whether the collection's own row is the selected
@@ -454,7 +517,13 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 	// unlit. This is "selection", not "the root the window happens to point at".
 	active := a.collectionSelected(col)
 	menuOpen := a.menuShown(key)
-	entries := a.visibleEntries(col, nil)
+	// Only sort the children when they will be drawn. A folded root has nothing
+	// to render, and the guide line right below is guarded by the same two
+	// conditions (open and non-empty), so leaving entries nil is enough.
+	var entries []treeEntry
+	if open || a.filter != "" {
+		entries = a.visibleEntries(col, nil)
+	}
 	// 搜索时把有命中的分支自动展开：否则折叠状态下命中的请求全被藏在
 	// 文件夹里，用户只看到一棵空树，以为没搜到。展开只是当帧的效果，
 	// 不改 treeOpen，清空搜索后回到用户原来的折叠状态。
@@ -528,7 +597,16 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 	}
 }
 
+// treeMaxDepth stops the recursive walk. A directory tree deep enough to reach
+// it is a mistake or a hand-made layout, and drawing every level costs elements
+// per level per frame; past this point the rows simply stop, which the user can
+// see and fix by reorganizing.
+const treeMaxDepth = 32
+
 func (a *app) renderEntries(c *ui.Context, tree ui.TreeParts, col *collection, f *folder, entries []treeEntry, depth int, ancestry []bool) {
+	if depth > treeMaxDepth {
+		return
+	}
 	for i, e := range entries {
 		last := i == len(entries)-1
 		switch e.kind {
@@ -610,18 +688,25 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 		open = !open
 		a.setBranchOpen(key, open)
 	}
-	entries := a.visibleEntries(col, f)
+	// Build the child list once. A folder whose own name matches shows all of
+	// its children, not only the ones whose names also match, so the match is
+	// decided first and the list is built to suit — it used to build the
+	// filtered list and then throw it away for the full one.
+	q := strings.ToLower(strings.TrimSpace(a.filter))
+	showAll := q != "" && strings.Contains(strings.ToLower(f.Name), q)
+	var entries []treeEntry
+	switch {
+	case showAll:
+		entries = a.treeEntries(col, f)
+	default:
+		entries = a.visibleEntries(col, f)
+	}
 	if !open {
 		// 搜索命中这个分组内部时同样自动展开（同上：不改 treeOpen）。
 		if a.filter == "" || len(entries) == 0 {
 			return
 		}
 		open = true
-	}
-	// A folder whose own name matches shows all of its children, not just the
-	// ones whose names also match.
-	if q := strings.ToLower(strings.TrimSpace(a.filter)); q != "" && strings.Contains(strings.ToLower(f.Name), q) {
-		entries = a.treeEntries(col, f)
 	}
 	next := make([]bool, 0, len(ancestry)+1)
 	next = append(next, ancestry...)
