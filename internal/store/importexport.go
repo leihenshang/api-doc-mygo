@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"api-doc-mygo/internal/i18n"
+	"api-doc-mygo/internal/redact"
 	"gopkg.in/yaml.v3"
 )
 
@@ -61,6 +62,12 @@ type postmanRequestData struct {
 			Value    string `json:"value"`
 			Disabled bool   `json:"disabled"`
 		} `json:"urlencoded"`
+		FormData []struct {
+			Key      string `json:"key"`
+			Value    string `json:"value"`
+			Type     string `json:"type"`
+			Disabled bool   `json:"disabled"`
+		} `json:"formdata"`
 	} `json:"body"`
 	Auth *struct {
 		Type   string          `json:"type"`
@@ -152,6 +159,18 @@ func PostmanRequest(item postmanItem) *Request {
 		for _, f := range p.Body.URLEncoded {
 			r.BodyForm = append(r.BodyForm, KV{Name: f.Key, Value: f.Value, Enabled: !f.Disabled})
 		}
+	case "formdata":
+		// Postman's form-data is a multipart body; the mode used to be dropped
+		// entirely, so the request imported with no body at all. A file field
+		// cannot be represented (the path lives outside the Postman file), so it
+		// is skipped rather than written as a bogus text value.
+		r.BodyType = "multipart"
+		for _, f := range p.Body.FormData {
+			if f.Type == "file" {
+				continue
+			}
+			r.BodyForm = append(r.BodyForm, KV{Name: f.Key, Value: f.Value, Enabled: !f.Disabled})
+		}
 	}
 	if p.Auth != nil {
 		r.AuthType = strings.ToLower(p.Auth.Type)
@@ -223,6 +242,24 @@ func ImportOpenAPI(c *collection, folder string, data []byte) (ImportReport, err
 						r.Params = append(r.Params, KV{Name: nm, Value: example, Enabled: true})
 					case "header":
 						r.Headers = append(r.Headers, KV{Name: nm, Value: example, Enabled: true})
+					case "path":
+						// Path parameters cannot go in a table: they are part of
+						// the URL. Rewrite {id} to {{id}}, which the resolver
+						// understands, and register the name so the value is
+						// visible and editable in the variable panel. Leaving
+						// {id} literal made every such request 404 on send.
+						if nm != "" {
+							r.URL = strings.ReplaceAll(r.URL, "{"+nm+"}", "{{"+nm+"}}")
+							if example != "" {
+								r.Params = append(r.Params, KV{Name: nm, Value: example, Enabled: true})
+							}
+						}
+					case "cookie":
+						// A cookie parameter is a Cookie header; keep it visible
+						// rather than dropping it silently.
+						if nm != "" {
+							r.Headers = append(r.Headers, KV{Name: "Cookie", Value: nm + "=" + example, Enabled: true})
+						}
 					}
 				}
 			}
@@ -230,7 +267,12 @@ func ImportOpenAPI(c *collection, folder string, data []byte) (ImportReport, err
 				if content, ok := rb["content"].(map[string]any); ok {
 					for _, media := range []string{"application/json", "application/x-www-form-urlencoded", "text/plain"} {
 						if m, ok := content[media].(map[string]any); ok {
-							if ex, ok := m["example"]; ok {
+							// The example may sit on the media type, inside the
+							// schema, or under examples.*.value — OpenAPI allows
+							// all three and generators differ. Only the first was
+							// read, so bodies built the other two ways imported
+							// empty.
+							if ex, ok := openAPIExample(m); ok {
 								b, _ := json.Marshal(ex)
 								r.BodyRaw = string(b)
 								if media == "application/json" {
@@ -265,6 +307,18 @@ func WriteImportedRequest(c *collection, r *Request) error {
 	if r.Folder != "" {
 		dir = filepath.Join(c.Dir, filepath.FromSlash(r.Folder))
 	}
+	// The folder comes from a text field and, for a machine-generated import,
+	// from the source file. Nothing upstream checks it: SafeFileName only
+	// guards the file name. Without this, folder "../../evil" wrote outside the
+	// collection and reported success.
+	// Clean first so "a/../b" inside the collection is allowed, then compare
+	// the cleaned paths rather than the raw strings.
+	cleanDir := filepath.Clean(dir)
+	cleanRoot := filepath.Clean(c.Dir)
+	if !redact.Under(cleanDir, cleanRoot) {
+		return fmt.Errorf(i18n.T("分组路径必须位于集合目录内：%s"), r.Folder)
+	}
+	dir = cleanDir
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -323,6 +377,21 @@ func requestBodyMarkdown(r *Request) string {
 	b.WriteString("`" + r.Method + " " + r.URL + "`\n\n")
 	if r.Summary != "" {
 		b.WriteString(r.Summary + "\n\n")
+	}
+	// The parameter table and the auth type are what a reader needs to call the
+	// endpoint; without them the exported document described a request nobody
+	// could reproduce.
+	if len(r.Params) > 0 {
+		b.WriteString("| Param | Value |\n| --- | --- |\n")
+		for _, p := range r.Params {
+			if p.Enabled && p.Name != "" {
+				b.WriteString("| " + EscapeMD(p.Name) + " | " + EscapeMD(p.Value) + " |\n")
+			}
+		}
+		b.WriteString("\n")
+	}
+	if auth := authLabel(r); auth != "" {
+		b.WriteString(i18n.T("认证：") + auth + "\n\n")
 	}
 	if len(r.Headers) > 0 {
 		b.WriteString("| Header | Value |\n| --- | --- |\n")
@@ -410,10 +479,24 @@ func ExportOpenAPIScope(c *collection, reqs []*Request) ([]byte, error) {
 		if m == "" {
 			m = "get"
 		}
-		pm, _ := paths[u].(map[string]any)
-		if pm == nil {
-			pm = map[string]any{}
-			paths[u] = pm
+		// One OpenAPI path key holds one operation per method, but two requests
+		// can share a path on different hosts (test vs prod) — and the host is
+		// dropped above to build the key. Overwriting silently lost the first
+		// one, so a multi-host collection exported an incomplete document that
+		// looked complete. Disambiguate instead of dropping.
+		key := u
+		pm, _ := paths[key].(map[string]any)
+		for n := 2; ; n++ {
+			if pm == nil {
+				pm = map[string]any{}
+				paths[key] = pm
+				break
+			}
+			if _, taken := pm[m]; !taken {
+				break
+			}
+			key = fmt.Sprintf("%s~%d", u, n)
+			pm, _ = paths[key].(map[string]any)
 		}
 		pm[m] = op
 	}
@@ -423,4 +506,55 @@ func ExportOpenAPIScope(c *collection, reqs []*Request) ([]byte, error) {
 		"paths":   paths,
 	}
 	return json.MarshalIndent(doc, "", "  ")
+}
+
+// authLabel names the authentication scheme for a document. Only the type is
+// written: the token itself must not be copied into an exported document.
+func authLabel(r *Request) string {
+	t := r.AuthType
+	if t == "" || t == "inherit" {
+		if r.DefaultAuth == nil {
+			return ""
+		}
+		t = r.DefaultAuth.Type
+	}
+	switch t {
+	case "basic":
+		return "Basic"
+	case "bearer":
+		return "Bearer"
+	case "apikey":
+		return "API Key"
+	}
+	return ""
+}
+
+// openAPIExample finds a request body sample, trying the three places OpenAPI
+// puts one. Order matters: the media-type level is the most specific.
+func openAPIExample(media map[string]any) (any, bool) {
+	if ex, ok := media["example"]; ok {
+		return ex, true
+	}
+	if schema, ok := media["schema"].(map[string]any); ok {
+		if ex, ok := schema["example"]; ok {
+			return ex, true
+		}
+	}
+	if examples, ok := media["examples"].(map[string]any); ok {
+		// Map iteration is random; sort so the same file always imports the
+		// same sample.
+		names := make([]string, 0, len(examples))
+		for name := range examples {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			if ex, ok := examples[name].(map[string]any); ok {
+				if v, ok := ex["value"]; ok {
+					return v, true
+				}
+			}
+		}
+	}
+	return nil, false
 }

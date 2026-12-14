@@ -323,6 +323,9 @@ func (a *app) reloadCollectionInner(col *collection, force bool) {
 	if i := a.collectionIndex(col); i >= 0 {
 		a.collections[i] = nc
 	}
+	// The tree changed, so the export selection must be seeded again: a request
+	// created since the last seed would otherwise be missing from the dialog.
+	a.resetExportSelection()
 	a.syncMockRoutes()
 	// A reload can drop rows (deleted outside the app, or by a rename), so the
 	// menu-state map must not keep keys for rows that are gone.

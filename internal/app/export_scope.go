@@ -112,7 +112,16 @@ func (a *app) ensureExportSelection(c *collection) {
 	if a.exportSelected == nil || a.exportScope != c.Dir {
 		a.exportSelected = map[string]bool{}
 		a.exportScope = c.Dir
+		a.exportSeeded = false
 	}
+	// Seeding is idempotent but walks the whole tree, and the export dialog
+	// calls selectedExport on every frame. Once the keys are in, the walk finds
+	// nothing new; it is redone when the collection reloads or the user opens
+	// the dialog fresh (both clear the flag), not per frame.
+	if a.exportSeeded {
+		return
+	}
+	a.exportSeeded = true
 	for _, r := range allRequests(c) {
 		if key := exportRequestKey(r); key != "" {
 			if _, ok := a.exportSelected[key]; !ok {
@@ -322,4 +331,11 @@ func (a *app) exportScopeTree(c *ui.Context, col *collection) {
 			}
 		}
 	})
+}
+
+// resetExportSelection forces the next ensureExportSelection to reseed. Called
+// when the collection reloads, so requests created while the dialog is open
+// still show up selected.
+func (a *app) resetExportSelection() {
+	a.exportSeeded = false
 }

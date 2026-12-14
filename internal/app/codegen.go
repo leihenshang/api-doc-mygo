@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 )
 
@@ -17,15 +18,79 @@ func cURLCommand(r *Request) string {
 	if method == "" {
 		method = "GET"
 	}
+	// The query parameters live in their own table, so the URL alone is not the
+	// whole request: without this a copied command silently lost ?page=2.
+	url := r.URL
+	if q := queryFromParams(r); q != "" {
+		if strings.Contains(url, "?") {
+			url += "&" + q
+		} else {
+			url += "?" + q
+		}
+	}
 	parts := []string{"curl", "-X", method}
-	parts = append(parts, shellQuote(r.URL))
+	parts = append(parts, shellQuote(url))
 	for _, h := range enabledKVs(r.Headers) {
 		parts = append(parts, "-H", shellQuote(h.Name+": "+h.Value))
 	}
-	if r.BodyType != "none" && strings.TrimSpace(r.BodyRaw) != "" {
+	// Authentication is part of the request too, and was missing entirely.
+	parts = append(parts, curlAuthArgs(r)...)
+	switch {
+	case r.BodyType == "form":
+		for _, f := range enabledKVs(r.BodyForm) {
+			parts = append(parts, "--data-urlencode", shellQuote(f.Name+"="+f.Value))
+		}
+	case r.BodyType == "multipart":
+		for _, f := range enabledKVs(r.BodyForm) {
+			parts = append(parts, "-F", shellQuote(f.Name+"="+f.Value))
+		}
+	case r.BodyType != "none" && strings.TrimSpace(r.BodyRaw) != "":
 		parts = append(parts, "--data-raw", shellQuote(r.BodyRaw))
 	}
 	return strings.Join(parts, " ")
+}
+
+// queryFromParams renders the enabled parameter rows as a query string.
+func queryFromParams(r *Request) string {
+	var b strings.Builder
+	for _, k := range enabledKVs(r.Params) {
+		if k.Name == "" {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteByte('&')
+		}
+		b.WriteString(url.QueryEscape(k.Name))
+		b.WriteByte('=')
+		b.WriteString(url.QueryEscape(k.Value))
+	}
+	return b.String()
+}
+
+// curlAuthArgs turns the request's authentication into curl flags. The token is
+// written out because that is what the user asked to copy; the snippet is not
+// stored or logged anywhere by the app.
+func curlAuthArgs(r *Request) []string {
+	authType, user, pass, token, key, value, in := r.AuthType, r.AuthUser, r.AuthPass, r.AuthToken, r.AuthKey, r.AuthValue, r.AuthIn
+	if authType == "" || authType == "inherit" {
+		if r.DefaultAuth == nil {
+			return nil
+		}
+		authType, user, pass, token = r.DefaultAuth.Type, r.DefaultAuth.User, r.DefaultAuth.Pass, r.DefaultAuth.Token
+		key, value, in = r.DefaultAuth.Key, r.DefaultAuth.Value, r.DefaultAuth.In
+	}
+	switch authType {
+	case "basic":
+		return []string{"-u", shellQuote(user + ":" + pass)}
+	case "bearer":
+		return []string{"-H", shellQuote("Authorization: Bearer " + token)}
+	case "apikey":
+		if strings.EqualFold(in, "query") {
+			return nil // it is in the URL already; the caller appends params
+		}
+		return []string{"-H", shellQuote(key + ": " + value)}
+	}
+	return nil
 }
 
 func codeSnippet(r *Request, lang string) string {
@@ -150,6 +215,39 @@ func parseCurlImport(src string) (*Request, error) {
 				user, pass, _ := strings.Cut(toks[i], ":")
 				r.AuthType, r.AuthUser, r.AuthPass = "basic", user, pass
 			}
+		case "-b", "--cookie":
+			// A cookie is just a header; dropping the flag lost the session.
+			if i+1 < len(toks) {
+				i++
+				r.Headers = append(r.Headers, KV{Name: "Cookie", Value: toks[i], Enabled: true})
+			}
+		case "--data-urlencode":
+			// A form field, not a raw body: two of these are two parameters.
+			if i+1 < len(toks) {
+				i++
+				k, v, ok := strings.Cut(toks[i], "=")
+				if ok {
+					r.BodyType = "form"
+					r.BodyForm = append(r.BodyForm, KV{Name: k, Value: v, Enabled: true})
+				}
+			}
+		case "-F", "--form":
+			if i+1 < len(toks) {
+				i++
+				k, v, ok := strings.Cut(toks[i], "=")
+				if ok {
+					r.BodyType = "multipart"
+					r.BodyForm = append(r.BodyForm, KV{Name: k, Value: v, Enabled: true})
+				}
+			}
+		case "-k", "--insecure":
+			// Flag with no value: map it to the request's own field rather than
+			// leaving the toggle off, which made an internal HTTPS host fail.
+			v := true
+			r.InsecureSSL = &v
+		case "--compressed":
+			// curl only advertises the encoding; nothing to carry over. Accepted
+			// so it does not fall through to the default and get treated as a URL.
 		default:
 			if r.URL == "" && !strings.HasPrefix(toks[i], "-") {
 				r.URL = toks[i]

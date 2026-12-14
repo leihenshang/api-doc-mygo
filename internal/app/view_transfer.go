@@ -257,8 +257,10 @@ func (a *app) runImport(col *collection) {
 	info, statErr := os.Stat(path)
 	var rep importReport
 	var err error
-	switch {
-	case statErr == nil && info.IsDir() && a.importFormat == fmtPackage:
+	// The collection-package branch does not care whether the source is a
+	// directory or a file — importCollectionPackage reads either. It used to be
+	// written twice, once per branch, with identical bodies.
+	if a.importFormat == fmtPackage && statErr == nil {
 		dest, ierr := importCollectionPackage(filepath.Dir(col.Dir), path, "")
 		if ierr != nil {
 			a.transferMsg = ierr.Error()
@@ -271,21 +273,10 @@ func (a *app) runImport(col *collection) {
 			a.setStatus(a.transferMsg, false)
 		}
 		return
+	}
+	switch {
 	case statErr == nil && info.IsDir():
 		rep, err = importBruno(col, folder, path)
-	case statErr == nil && a.importFormat == fmtPackage:
-		dest, ierr := importCollectionPackage(filepath.Dir(col.Dir), path, "")
-		if ierr != nil {
-			a.transferMsg = ierr.Error()
-			return
-		}
-		if nc, lerr := loadCollection(dest); lerr == nil {
-			a.collections = append(a.collections, nc)
-			a.activeCol = len(a.collections) - 1
-			a.transferMsg = Tf("已导入集合包 %s", dest)
-			a.setStatus(a.transferMsg, false)
-		}
-		return
 	default:
 		data, rerr := os.ReadFile(path)
 		if rerr != nil {

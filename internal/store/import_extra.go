@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+
+	"gopkg.in/yaml.v3"
 	"strings"
 	"time"
 
@@ -56,10 +58,38 @@ func ImportInsomnia(c *collection, folder string, data []byte) (ImportReport, er
 		return ImportReport{}, fmt.Errorf(i18n.T("Insomnia 文件解析失败：%w"), err)
 	}
 	groups := map[string]string{}
+	parents := map[string]string{}
 	for _, r := range doc.Resources {
 		if r.Type == "request_group" {
 			groups[r.ID] = r.Name
+			parents[r.ID] = r.ParentID
 		}
+	}
+	// folderPath walks up to the root. Only the immediate parent's name was
+	// used before, so a request two levels down landed in the inner group with
+	// its ancestors gone.
+	var folderPath func(id string) string
+	folderPath = func(id string) string {
+		if id == "" {
+			return ""
+		}
+		name, ok := groups[id]
+		if !ok {
+			return ""
+		}
+		// The map is bounded by the file, but a malformed file can contain a
+		// cycle; stop after a sane depth rather than recursing forever.
+		var parts []string
+		seen := map[string]bool{}
+		for cur := id; cur != "" && len(parts) < 64 && !seen[cur]; {
+			seen[cur] = true
+			if n, ok := groups[cur]; ok {
+				parts = append([]string{n}, parts...)
+			}
+			cur = parents[cur]
+		}
+		_ = name
+		return strings.Join(parts, "/")
 	}
 	rep := ImportReport{}
 	for _, item := range doc.Resources {
@@ -76,6 +106,21 @@ func ImportInsomnia(c *collection, folder string, data []byte) (ImportReport, er
 			sort.Strings(keys)
 			for _, k := range keys {
 				env.Vars = append(env.Vars, KV{Name: k, Value: fmt.Sprint(item.Data[k]), Enabled: true})
+			}
+			// A same-named environment already in the collection was replaced
+			// whole, with no warning: the user's edited variables vanished and
+			// the list still showed one environment. Keep the old one under a
+			// suffix instead.
+			base := env.Name
+			for n := 2; ; n++ {
+				if _, exists := c.Envs[env.Name]; !exists {
+					break
+				}
+				env.Name = fmt.Sprintf("%s-%d", base, n)
+			}
+			if env.Name != base {
+				rep.Warnings = append(rep.Warnings,
+					fmt.Sprintf(i18n.T("环境 %q 已存在，导入为 %q"), base, env.Name))
 			}
 			if err := SaveEnvironment(c, env); err != nil {
 				rep.Warnings = append(rep.Warnings, err.Error())
@@ -107,8 +152,8 @@ func ImportInsomnia(c *collection, folder string, data []byte) (ImportReport, er
 			}
 		}
 		r.Folder = folder
-		if parent := groups[item.ParentID]; parent != "" {
-			r.Folder = strings.Trim(folder+"/"+SafeFileName(parent), "/")
+		if path := folderPath(item.ParentID); path != "" {
+			r.Folder = strings.Trim(folder+"/"+path, "/")
 		}
 		if err := WriteImportedRequest(c, r); err != nil {
 			rep.Warnings = append(rep.Warnings, err.Error())
@@ -141,11 +186,15 @@ func ParseBru(data []byte) (*Request, error) {
 		depth := 1
 		j := i + 1
 		for ; j < len(lines); j++ {
-			body = append(body, lines[j])
-			depth += strings.Count(lines[j], "{") - strings.Count(lines[j], "}")
-			if depth <= 0 {
+			// Count first: the line that closes the block is not part of it.
+			// Appending it first put an extra "}" at the end of every JSON body
+			// imported from Bruno, which then failed JSON validation on send.
+			next := depth + strings.Count(lines[j], "{") - strings.Count(lines[j], "}")
+			if next <= 0 {
 				break
 			}
+			depth = next
+			body = append(body, lines[j])
 		}
 		i = j
 		switch block {
@@ -358,8 +407,10 @@ func NormalizeImportedPackage(dest, name string) error {
 		if err != nil || info.IsDir() {
 			return err
 		}
-		name := info.Name()
-		lower := strings.ToLower(name)
+		// baseName, not name: the enclosing parameter is the collection's name,
+		// and shadowing it worked only because it had been consumed already.
+		baseName := info.Name()
+		lower := strings.ToLower(baseName)
 		switch {
 		case lower == "folder.yml":
 			ff, err := explorer.ReadFolder(path)
@@ -383,7 +434,11 @@ func NormalizeImportedPackage(dest, name string) error {
 			if strings.HasPrefix(filepath.ToSlash(rel), "docs/") || strings.EqualFold(name, "README.md") {
 				return nil
 			}
-			target := filepath.Join(docsDir, name)
+			// baseName, not name: `name` is the collection's name, and using it
+			// here moved every root-level .md to docs/<collection-name> with no
+			// extension, where the loader never found it. The document was
+			// silently lost.
+			target := filepath.Join(docsDir, baseName)
 			for i := 2; ; i++ {
 				if _, err := os.Stat(target); os.IsNotExist(err) {
 					break
@@ -476,7 +531,18 @@ func ImportCollectionJSON(dest, name string, data []byte) error {
 		if !strings.HasSuffix(strings.ToLower(fileName), ".md") {
 			fileName += ".md"
 		}
-		content := fmt.Sprintf("---\nuid: %s\nname: %s\nseq: %d\n---\n\n%s\n", NewPackageUID("doc"), d.Name, i+1, d.Content)
+		// Marshal the frontmatter instead of pasting it. A name containing a
+		// newline or a colon produced a broken header, and the document then
+		// failed to load with no clue why.
+		fm, err := yaml.Marshal(map[string]any{
+			"uid":  NewPackageUID("doc"),
+			"name": d.Name,
+			"seq":  i + 1,
+		})
+		if err != nil {
+			return err
+		}
+		content := "---\n" + string(fm) + "---\n\n" + d.Content + "\n"
 		if err := os.WriteFile(filepath.Join(dir, fileName), []byte(content), 0o644); err != nil {
 			return err
 		}

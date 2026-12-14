@@ -87,36 +87,39 @@ type app struct {
 	transferPath      string
 	transferFormat    string
 	exportSelected    map[string]bool
-	exportScope       string
-	importFormat      string
-	transferFolder    string
-	transferMsg       string
-	runnerOpen        bool
-	runnerSelected    map[string]bool
-	runnerRecords     []runnerRecord
-	runnerRunning     bool
-	runnerStopped     bool
-	runnerTotal       int
-	runnerDone        int
-	runnerCancel      context.CancelFunc
-	newColName        string
-	saveAsOpen        bool
-	saveAsName        string
-	saveAsCol         string // 目标集合的目录；空表示按当前集合推断
-	saveAsFolder      string // 目标分组；空是集合根
-	saveAsErr         string
-	exampleOpen       bool
-	exampleUID        string // empty = save new, non-empty = rename
-	exampleNameDraft  string
-	exampleNoteDraft  string
-	exampleErr        string
-	newDocOpen        bool
-	newDocName        string
-	newDocFolder      string
-	newDocLoc         string // dialog's selected location label (maps back to folder)
-	aboutOpen         bool
-	aboutStatus       string
-	shortcutsOpen     bool
+	// exportSeeded is set once the selection has been filled from the tree, so
+	// the per-frame call in the dialog does not re-walk the whole collection.
+	exportSeeded     bool
+	exportScope      string
+	importFormat     string
+	transferFolder   string
+	transferMsg      string
+	runnerOpen       bool
+	runnerSelected   map[string]bool
+	runnerRecords    []runnerRecord
+	runnerRunning    bool
+	runnerStopped    bool
+	runnerTotal      int
+	runnerDone       int
+	runnerCancel     context.CancelFunc
+	newColName       string
+	saveAsOpen       bool
+	saveAsName       string
+	saveAsCol        string // 目标集合的目录；空表示按当前集合推断
+	saveAsFolder     string // 目标分组；空是集合根
+	saveAsErr        string
+	exampleOpen      bool
+	exampleUID       string // empty = save new, non-empty = rename
+	exampleNameDraft string
+	exampleNoteDraft string
+	exampleErr       string
+	newDocOpen       bool
+	newDocName       string
+	newDocFolder     string
+	newDocLoc        string // dialog's selected location label (maps back to folder)
+	aboutOpen        bool
+	aboutStatus      string
+	shortcutsOpen    bool
 
 	newFolderOpen   bool
 	newFolderName   string
