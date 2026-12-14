@@ -140,7 +140,10 @@ func (a *app) toggleMock() {
 		a.setStatus(T("本地 Mock 服务已停止"), false)
 		return
 	}
-	addr := strings.TrimSpace(a.mockAddr)
+	// One source: the settings field. There used to be a second copy (a.mockAddr)
+	// that only the startup path filled, so editing the address in Settings
+	// changed nothing until the whole app restarted.
+	addr := strings.TrimSpace(a.prefs.MockAddr)
 	if addr == "" {
 		addr = channel.DefaultMockAddr()
 	}

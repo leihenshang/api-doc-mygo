@@ -14,8 +14,8 @@ func TestDevChannelUsesSeparatePathsAndPorts(t *testing.T) {
 	channel.Detect("/opt/api-doc-mygo-dev/api-doc-mygo-dev")
 	defer channel.Detect("api-doc-mygo")
 	a := newApp(nil)
-	if a.mockAddr != "127.0.0.1:2028" {
-		t.Errorf("dev mock addr = %q", a.mockAddr)
+	if a.prefs.MockAddr != "127.0.0.1:2028" {
+		t.Errorf("dev mock addr = %q", a.prefs.MockAddr)
 	}
 	for name, fn := range map[string]func() (string, error){
 		"session": sessionFile,

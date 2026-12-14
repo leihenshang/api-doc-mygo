@@ -67,7 +67,6 @@ type app struct {
 	mock          *mockServer
 	mockOn        bool
 	mockErr       string
-	mockAddr      string
 	mockPanelOpen bool
 	mockRoots     map[string]bool
 
@@ -299,7 +298,6 @@ func newApp(collections []*collection) *app {
 		active:         -1,
 		overview:       true,
 		envNames:       map[string]string{},
-		mockAddr:       channel.DefaultMockAddr(),
 		mockRoots:      map[string]bool{},
 		syncRoots:      map[string]bool{},
 		runnerSelected: map[string]bool{},

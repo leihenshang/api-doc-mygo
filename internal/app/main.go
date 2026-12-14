@@ -148,7 +148,7 @@ func Main() {
 	a.prefs = prefs
 	a.loadMCPConfig()
 	if strings.TrimSpace(prefs.MockAddr) != "" {
-		a.mockAddr = prefs.MockAddr
+		// prefs.MockAddr is the only address; nothing is copied out of it now.
 	}
 	a.docModes, a.docSplits = docModes, docSplits
 	if a.docModes == nil {

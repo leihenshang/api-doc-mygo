@@ -29,9 +29,9 @@ func demoCollection() *collection {
 
 	c.Requests = []*Request{{
 		ID: "临时请求.yml", Name: "临时请求", Method: "GET", URL: "{{host}}/echo",
-		Params:   []KV{{Name: "source", Value: "mygo", Enabled: true}, {Enabled: true}},
-		Headers:  []KV{{Name: "X-Client", Value: channel.Brand(), Enabled: true}, {Enabled: true}},
-		BodyType: "none", AuthType: "none", Vars: []KV{{Enabled: true}}, TimeoutSec: 20,
+		Params:   []KV{{Name: "source", Value: "mygo", Enabled: true}},
+		Headers:  []KV{{Name: "X-Client", Value: channel.Brand(), Enabled: true}},
+		BodyType: "none", AuthType: "none", Vars: nil, TimeoutSec: 20,
 	}}
 
 	users := &folder{Name: T("用户中心"), Path: T("用户中心")}
@@ -39,9 +39,9 @@ func demoCollection() *collection {
 		{
 			ID: "用户中心/用户列表.yml", Name: "用户列表", Folder: users.Name,
 			Method: "GET", URL: "{{host}}/api/users", Summary: "分页查询用户",
-			Params:   []KV{{Name: "page", Value: "1", Enabled: true, Description: "页码"}, {Name: "size", Value: "10", Enabled: true}, {Enabled: true}},
-			Headers:  []KV{{Name: "Authorization", Value: "Bearer {{token}}", Enabled: true}, {Enabled: true}},
-			BodyType: "none", AuthType: "none", Vars: []KV{{Enabled: true}},
+			Params:   []KV{{Name: "page", Value: "1", Enabled: true, Description: "页码"}, {Name: "size", Value: "10", Enabled: true}},
+			Headers:  []KV{{Name: "Authorization", Value: "Bearer {{token}}", Enabled: true}},
+			BodyType: "none", AuthType: "none", Vars: nil,
 			Assertions: []Assertion{{Name: T("状态码 200"), Expr: "response.status === 200"}},
 			Docs:       "## 查询参数\n\n| 参数 | 说明 |\n| --- | --- |\n| page | 从 1 开始 |\n| size | 最大 100 |",
 			TimeoutSec: 20,
@@ -49,12 +49,12 @@ func demoCollection() *collection {
 		{
 			ID: "用户中心/创建用户.yml", Name: "创建用户", Folder: users.Name,
 			Method: "POST", URL: "{{host}}/api/users", Summary: "新增一个用户",
-			Headers:  []KV{{Name: "Content-Type", Value: "application/json", Enabled: true}, {Enabled: true}},
+			Headers:  []KV{{Name: "Content-Type", Value: "application/json", Enabled: true}},
 			BodyType: "json",
 			BodyRaw:  "{\n  \"name\": \"小明\",\n  \"email\": \"xiaoming@example.com\"\n}",
 			Fields:   []Field{{Name: "name", Type: "string", Required: true}, {Name: "email", Type: "string", Required: true}},
 			AuthType: "bearer", AuthToken: "{{token}}",
-			Vars:       []KV{{Enabled: true}},
+			Vars:       nil,
 			Assertions: []Assertion{{Name: T("状态码 201"), Expr: "response.status === 201"}, {Name: T("有 id"), Expr: "response.json.data.id != \"\""}},
 			Docs:       "发送 JSON 请求体创建用户；`{{token}}` 来自 dev 环境。",
 			TimeoutSec: 20,
@@ -62,8 +62,8 @@ func demoCollection() *collection {
 		{
 			ID: "用户中心/用户详情.yml", Name: "用户详情", Folder: users.Name,
 			Method: "GET", URL: "{{host}}/api/users/1",
-			Params: []KV{{Enabled: true}}, Headers: []KV{{Enabled: true}},
-			BodyType: "none", AuthType: "none", Vars: []KV{{Enabled: true}},
+			Params: nil, Headers: nil,
+			BodyType: "none", AuthType: "none", Vars: nil,
 			Assertions: []Assertion{{Name: T("状态码 200"), Expr: "response.status === 200"}},
 			TimeoutSec: 20,
 		},
@@ -73,23 +73,23 @@ func demoCollection() *collection {
 		{
 			ID: "工具/回显.yml", Name: "回显请求", Folder: tools.Name,
 			Method: "POST", URL: "{{host}}/echo", Summary: "查看服务端收到的请求",
-			Params:   []KV{{Name: "source", Value: "mygo", Enabled: true}, {Enabled: true}},
-			Headers:  []KV{{Name: "Content-Type", Value: "application/json", Enabled: true}, {Enabled: true}},
+			Params:   []KV{{Name: "source", Value: "mygo", Enabled: true}},
+			Headers:  []KV{{Name: "Content-Type", Value: "application/json", Enabled: true}},
 			BodyType: "json", BodyRaw: "{\n  \"hello\": \"{{token}}\"\n}",
-			AuthType: "none", Vars: []KV{{Enabled: true}}, TimeoutSec: 20,
+			AuthType: "none", Vars: nil, TimeoutSec: 20,
 		},
 		{
 			ID: "工具/慢请求.yml", Name: "慢请求（超时验证）", Folder: tools.Name,
 			Method: "GET", URL: "{{host}}/slow?ms=2500",
-			Params: []KV{{Enabled: true}}, Headers: []KV{{Enabled: true}},
-			BodyType: "none", AuthType: "none", Vars: []KV{{Enabled: true}}, TimeoutSec: 1,
+			Params: nil, Headers: nil,
+			BodyType: "none", AuthType: "none", Vars: nil, TimeoutSec: 1,
 			Docs: "服务端延迟 2.5 秒返回，请求超时 1 秒：用于验证超时错误提示。",
 		},
 		{
 			ID: "工具/组件错误.yml", Name: "404 错误", Folder: tools.Name,
 			Method: "GET", URL: "{{host}}/missing",
-			Params: []KV{{Enabled: true}}, Headers: []KV{{Enabled: true}},
-			BodyType: "none", AuthType: "none", Vars: []KV{{Enabled: true}}, TimeoutSec: 20,
+			Params: nil, Headers: nil,
+			BodyType: "none", AuthType: "none", Vars: nil, TimeoutSec: 20,
 		},
 	}
 	c.Folders = []*folder{users, tools}
@@ -152,18 +152,74 @@ func (m *mockServer) setRoutes(routes []mockRoute) {
 }
 
 func (m *mockServer) serve(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/__mock/routes" && !isBuiltinMockPath(r.URL.Path) {
+	// Dynamic routes win, including over the built-in paths. They are what the
+	// user configured, and the panel promises "请求 YAML 的 mock 规则" as the
+	// first source — but the guard here skipped the lookup for /api/users and
+	// friends, so a rule on those paths was silently ignored while the panel
+	// still said it was in effect. The demo collection points at exactly those
+	// paths, so this was the first thing a new user hit.
+	//
+	// The introspection endpoints stay untouched: they describe the mock server
+	// itself and must not be redefinable by a route.
+	if !isMockIntrospectionPath(r.URL.Path) {
 		m.mu.RLock()
-		for _, route := range m.dynamicRoutes {
-			if route.Method == r.Method && route.Path == r.URL.Path {
-				m.mu.RUnlock()
-				m.writeRoute(w, route)
-				return
-			}
-		}
+		route, ok := m.matchRouteLocked(r)
 		m.mu.RUnlock()
+		if ok {
+			m.writeRoute(w, route)
+			return
+		}
 	}
 	m.mux.ServeHTTP(w, r)
+}
+
+// isMockIntrospectionPath reports whether the path belongs to the server's own
+// API (route listing, SSE and WebSocket demos). Those cannot be overridden.
+func isMockIntrospectionPath(path string) bool {
+	return path == "/__mock/routes" || path == "/__mock/sse" || path == "/__mock/ws"
+}
+
+// matchRouteLocked finds the dynamic route for a request. The caller holds the
+// read lock.
+func (m *mockServer) matchRouteLocked(r *http.Request) (mockRoute, bool) {
+	for _, route := range m.dynamicRoutes {
+		if route.Method != r.Method {
+			continue
+		}
+		if route.Path == r.URL.Path {
+			return route, true
+		}
+		// A route may name a path parameter ("/api/users/{id}"), which matches
+		// any single segment. REST collections are built that way, and exact
+		// matching meant one rule per id.
+		if strings.Contains(route.Path, "{") && mockPathMatches(route.Path, r.URL.Path) {
+			return route, true
+		}
+	}
+	return mockRoute{}, false
+}
+
+// mockPathMatches compares a route pattern to a request path by segment, where
+// a "{name}" segment matches any one non-empty segment.
+func mockPathMatches(pattern, path string) bool {
+	ps := strings.Split(strings.Trim(pattern, "/"), "/")
+	xs := strings.Split(strings.Trim(path, "/"), "/")
+	if len(ps) != len(xs) {
+		return false
+	}
+	for i := range ps {
+		seg := ps[i]
+		if strings.HasPrefix(seg, "{") && strings.HasSuffix(seg, "}") {
+			if xs[i] == "" {
+				return false
+			}
+			continue
+		}
+		if seg != xs[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func isBuiltinMockPath(path string) bool {
@@ -171,23 +227,71 @@ func isBuiltinMockPath(path string) bool {
 		path == "/slow" || path == "/__mock/routes" || path == "/__mock/sse" || path == "/__mock/ws"
 }
 
+// mockMaxDelayMs is the server-side ceiling for a route's delay. The panel
+// enforces the same number; this one is what protects a hand-edited file.
+const mockMaxDelayMs = 60000
+
+// mockDelay is the delay a rule actually applies, capped at mockMaxDelayMs.
+// Split out so the cap can be tested without sleeping for it.
+func mockDelay(rule *mockRule) int {
+	if rule == nil || rule.DelayMs <= 0 {
+		return 0
+	}
+	if rule.DelayMs > mockMaxDelayMs {
+		return mockMaxDelayMs
+	}
+	return rule.DelayMs
+}
+
 func (m *mockServer) writeRoute(w http.ResponseWriter, route mockRoute) {
 	w.Header().Set("X-Mock", "mygo")
 	if route.Rule != nil {
 		if route.Rule.DelayMs > 0 {
-			time.Sleep(time.Duration(route.Rule.DelayMs) * time.Millisecond)
+			// Clamped on the server too: the panel limits the field, but a
+			// hand-edited YAML can say an hour, and one such route holds a
+			// connection and a goroutine for that long.
+			time.Sleep(time.Duration(mockDelay(route.Rule)) * time.Millisecond)
 		}
+		// Set-Cookie is allowed, and through Add: mocking a login is the main
+		// reason to use this server, and a session is set by that header. The
+		// filter here made it impossible with no hint in the panel.
 		for _, h := range route.Rule.Headers {
-			if h.Name != "" && !strings.EqualFold(h.Name, "Set-Cookie") {
-				w.Header().Set(h.Name, h.Value)
+			if h.Name == "" {
+				continue
 			}
+			if strings.EqualFold(h.Name, "Set-Cookie") {
+				w.Header().Add(h.Name, h.Value)
+				continue
+			}
+			w.Header().Set(h.Name, h.Value)
 		}
 		status := route.Rule.Status
 		if status == 0 {
 			status = http.StatusOK
 		}
+		// A rule that only sets a status code keeps the body from the next
+		// source instead of returning nothing. Changing 200 to 500 to test error
+		// handling used to produce an empty response the client could not parse.
+		body := route.Rule.Body
+		if strings.TrimSpace(body) != "" {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+			return
+		}
+		if route.Example != nil && route.Example.Body != "" {
+			if route.Example.ContentType != "" {
+				w.Header().Set("Content-Type", route.Example.ContentType)
+			}
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(route.Example.Body))
+			return
+		}
+		if len(route.Fields) > 0 {
+			w.WriteHeader(status)
+			writeMockJSON(w, status, map[string]any{"data": fieldsSample(route.Fields), "request": route.Name})
+			return
+		}
 		w.WriteHeader(status)
-		_, _ = w.Write([]byte(route.Rule.Body))
 		return
 	}
 	if route.Example != nil {
@@ -195,9 +299,14 @@ func (m *mockServer) writeRoute(w http.ResponseWriter, route mockRoute) {
 			w.Header().Set("Content-Type", route.Example.ContentType)
 		}
 		for _, h := range route.Example.Headers {
-			if !strings.EqualFold(h.Name, "Set-Cookie") && h.Name != "" {
-				w.Header().Set(h.Name, h.Value)
+			if h.Name == "" {
+				continue
 			}
+			if strings.EqualFold(h.Name, "Set-Cookie") {
+				w.Header().Add(h.Name, h.Value)
+				continue
+			}
+			w.Header().Set(h.Name, h.Value)
 		}
 		status := route.Example.Status
 		if status == 0 {
@@ -223,11 +332,26 @@ func fieldsSample(fields []Field) map[string]any {
 		}
 		switch f.Type {
 		case "number", "integer":
-			var n float64
-			fmt.Sscan(f.Example, &n)
-			out[f.Name] = n
+			// Parse honestly: Sscan left n at 0 on failure, so an example of
+			// "abc" became 0 and the user went looking for the bug in their own
+			// API. An unparseable example is returned as the raw string, which
+			// is at least visibly wrong.
+			if n, err := strconv.ParseFloat(strings.TrimSpace(f.Example), 64); err == nil {
+				out[f.Name] = n
+			} else {
+				out[f.Name] = f.Example
+			}
 		case "boolean", "bool":
-			out[f.Name] = f.Example == "true"
+			// Only the three spellings a JSON sample can plausibly use; "yes"
+			// used to become false silently.
+			switch strings.ToLower(strings.TrimSpace(f.Example)) {
+			case "true", "1", "yes":
+				out[f.Name] = true
+			case "false", "0", "no", "":
+				out[f.Name] = false
+			default:
+				out[f.Name] = f.Example
+			}
 		case "object":
 			out[f.Name] = map[string]any{}
 		case "array":
@@ -297,6 +421,12 @@ func mockPath(raw string) string {
 		}
 		return ""
 	}
+	if raw == "" {
+		// No path at all. Returning "/" registered a GET / route for every
+		// request whose URL is blank or entirely a variable — a route the user
+		// never wrote, shown in the preview and counted in "N dynamic routes".
+		return ""
+	}
 	if !strings.HasPrefix(raw, "/") {
 		raw = "/" + raw
 	}
@@ -347,6 +477,13 @@ func (m *mockServer) echo(w http.ResponseWriter, r *http.Request) {
 	b := readBody(r)
 	headers := map[string]string{}
 	for k := range r.Header {
+		// Echo is a demo endpoint people paste into issues and chat. Everywhere
+		// else this app masks credentials (MCP audit, history, export); echoing
+		// an Authorization header verbatim leaked the token with the screenshot.
+		if isSensitiveMockHeader(k) {
+			headers[k] = maskMockSecret(r.Header.Get(k))
+			continue
+		}
 		headers[k] = r.Header.Get(k)
 	}
 	writeMockJSON(w, http.StatusOK, map[string]any{
@@ -362,9 +499,28 @@ func (m *mockServer) users(w http.ResponseWriter, r *http.Request) {
 		if page <= 0 {
 			page = 1
 		}
-		users := m.snapshot()
+		// size was ignored, so "page=2&size=1" returned page 2 with every user.
+		// The demo request even documents 最大 100, so a client checking paging
+		// against this mock drew the wrong conclusion.
+		size, _ := strconv.Atoi(r.URL.Query().Get("size"))
+		if size <= 0 {
+			size = 10
+		}
+		if size > 100 {
+			size = 100
+		}
+		all := m.snapshot()
+		start := (page - 1) * size
+		if start > len(all) {
+			start = len(all)
+		}
+		end := start + size
+		if end > len(all) {
+			end = len(all)
+		}
 		writeMockJSON(w, http.StatusOK, map[string]any{
-			"code": 0, "msg": "ok", "data": map[string]any{"total": len(users), "page": page, "items": users},
+			"code": 0, "msg": "ok",
+			"data": map[string]any{"total": len(all), "page": page, "size": size, "items": all[start:end]},
 		})
 	case http.MethodPost:
 		var in struct {
@@ -447,4 +603,27 @@ func (m *mockServer) wsEcho(ws *websocket.Conn) {
 			return
 		}
 	}
+}
+
+// isSensitiveMockHeader reports whether an echoed header carries a credential.
+func isSensitiveMockHeader(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "authorization", "proxy-authorization", "cookie", "set-cookie",
+		"x-api-key", "api-key", "apikey", "x-auth-token", "x-access-token":
+		return true
+	}
+	return false
+}
+
+// maskMockSecret keeps a short prefix so the caller can tell which credential
+// it was, and hides the rest.
+func maskMockSecret(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return ""
+	}
+	if len(v) <= 8 {
+		return "***"
+	}
+	return v[:8] + "…"
 }

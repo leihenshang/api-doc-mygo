@@ -15,7 +15,7 @@ func (a *app) mockPanel(c *ui.Context) {
 		ui.Text(c, T("按集合启用；只有启用的集合会生成路由。")).FontSize(11).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, T("监听地址")).FontSize(12)
-			singleLineInput(c, &a.mockAddr).Width(220).Label(T("Mock 监听地址"))
+			singleLineInput(c, &a.prefs.MockAddr).Width(220).Label(T("Mock 监听地址"))
 			state := T("启动")
 			if a.mockOn {
 				state = T("停止")
@@ -121,7 +121,7 @@ func (a *app) mockCollectionDialog(c *ui.Context) {
 						r := r
 						row := ui.ButtonBase(c).Label(T("Mock 路由 ")+r.Method+" "+r.Path).
 							FillWidth().Height(28).Padding(0, 10).Radius(0)
-						selected := a.mockSelID == r.Path+r.Method
+						selected := a.mockSelID == mockSelKey(r.Path, r.Method)
 						if selected {
 							row = row.Background(t.Accent.Alpha(0.14))
 						}
@@ -165,7 +165,7 @@ func (a *app) mockCollectionDialog(c *ui.Context) {
 
 // selectMockRoute loads the chosen route's request into the editor buffers.
 func (a *app) selectMockRoute(col *collection, r mockRoute) {
-	a.mockSelID = r.Path + r.Method
+	a.mockSelID = mockSelKey(r.Path, r.Method)
 	var req *Request
 	for _, x := range allRequests(col) {
 		if strings.EqualFold(x.Method, r.Method) && mockPath(x.URL) == r.Path {
@@ -199,7 +199,7 @@ func (a *app) mockRuleEditor(c *ui.Context, t *ui.Theme, col *collection, routes
 		if strings.EqualFold(r.Method, "") {
 			continue
 		}
-		if mockPath(r.URL)+strings.ToUpper(r.Method) == a.mockSelID {
+		if mockSelKey(mockPath(r.URL), strings.ToUpper(r.Method)) == a.mockSelID {
 			req = r
 			break
 		}
@@ -331,4 +331,11 @@ func (a *app) mockPanelGroup(c *ui.Context, t *ui.Theme, title string, cols []*c
 			})
 		}
 	})
+}
+
+// mockSelKey identifies a route row. Path and method used to be concatenated
+// without a separator, so "/xGET" could mean path "/xGET" or path "/x" with
+// method GET. The form here is the one the panel displays.
+func mockSelKey(path, method string) string {
+	return strings.ToUpper(method) + " " + path
 }

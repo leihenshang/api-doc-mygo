@@ -937,7 +937,6 @@ var enText = map[string]string{
 	"插入表格":                    "Insert a table",
 	"插入链接":                    "Insert link",
 	"搜索请求…":                   "Search requests…",
-	"搜索请求、环境、命令":              "Search requests, environments and commands",
 	"支持 -X、-H、-d/--data、--data-raw、-u 与 URL；导入到当前请求草稿。":           "Supports -X, -H, -d/--data, --data-raw, -u and a URL; imports into the current request draft.",
 	"支持 Postman v2 JSON、OpenAPI 3 JSON/YAML；脚本与断言不导入，会在结果里提示。":    "Supports Postman v2 JSON and OpenAPI 3 JSON/YAML; scripts and assertions are not imported and are reported in the result.",
 	"支持 response.status、response.json.路径、response.body contains。": "Supports response.status, response.json.path and response.body contains.",

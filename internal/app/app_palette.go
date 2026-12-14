@@ -164,7 +164,7 @@ func (a *app) paletteActions() []command {
 		{T("打开分享链接…"), T("只读浏览服务端分享的项目"), cmdKindAction, func() { a.shareOpen = true; a.shareErr = "" }},
 		{"Runner…", T("批量顺序执行与 JUnit"), cmdKindAction, func() { a.runnerOpen = true; a.initRunnerSelection() }},
 		{hl, "地址栏 {{var}} 行内高亮", cmdKindAction, func() { a.urlHighlight = !a.urlHighlight }},
-		{mock, a.mockAddr, cmdKindAction, a.toggleMock},
+		{mock, a.prefs.MockAddr, cmdKindAction, a.toggleMock},
 		{T("Mock 面板…"), T("集合开关、端口、路由"), cmdKindAction, func() { a.mockPanelOpen = true }},
 		{T("环境设置"), T("环境与变量"), cmdKindAction, func() { a.envOpen = true }},
 		{T("请求历史"), T("本次会话最近 100 条"), cmdKindAction, func() { a.historyOpen = true }},

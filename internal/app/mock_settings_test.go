@@ -310,7 +310,15 @@ func mockPanelTwoCollections(t *testing.T) (*app, *ui.Tester, *collection, *coll
 			t.Fatal(err)
 		}
 		for _, rn := range reqs {
-			if _, err := createRequest(c, "", rn); err != nil {
+			r, err := createRequest(c, "", rn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// A route needs a real path: an empty URL used to become "/" and
+			// counted as a route, which was the bug — a request with no address
+			// is not something the mock server can serve.
+			r.URL = "https://example.test/" + rn
+			if err := saveRequest(c, r); err != nil {
 				t.Fatal(err)
 			}
 		}

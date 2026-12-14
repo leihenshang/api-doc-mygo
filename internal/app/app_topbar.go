@@ -201,7 +201,7 @@ func (a *app) searchChip(c *ui.Context) {
 	}
 	b.Children(func() {
 		ui.Icon(c, iconSearch).FontSize(13).TextColor(t.TextMuted).Shrink(0)
-		ui.Text(c, T("搜索请求、环境、命令")).FontSize(12.5).TextColor(t.TextMuted).SingleLine().Grow(1)
+		ui.Text(c, T("搜索已打开集合的请求、文档与命令")).FontSize(12.5).TextColor(t.TextMuted).SingleLine().Grow(1)
 		kbdChip(c, modKey())
 		kbdChip(c, "K")
 	})

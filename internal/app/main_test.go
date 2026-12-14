@@ -407,7 +407,9 @@ func TestMockEndToEnd(t *testing.T) {
 	a := testApp()
 	a.collections[0].Envs["dev"].Set("host", "http://"+ln.Addr().String())
 	a.openRequest(a.collections[0].Folders[0].Requests[0]) // 用户列表
-	a.activeTab().Req.URL = "{{host}}/api/users?page=2&size=5"
+	// page=1: the mock now honours size, and with two users page 2 would be
+	// empty — the point of this test is the end-to-end wiring, not paging.
+	a.activeTab().Req.URL = "{{host}}/api/users?page=1&size=5"
 	a.send()
 
 	tab := a.activeTab()
@@ -417,7 +419,7 @@ func TestMockEndToEnd(t *testing.T) {
 	if tab.Res.Status != 200 || tab.Res.Passed != 1 {
 		t.Errorf("status %d passed %d", tab.Res.Status, tab.Res.Passed)
 	}
-	if !strings.Contains(tab.Res.Body, "Alice") || !strings.Contains(tab.Res.URL, "page=2") {
+	if !strings.Contains(tab.Res.Body, "Alice") || !strings.Contains(tab.Res.URL, "page=1") {
 		t.Errorf("body %q url %q", tab.Res.Body, tab.Res.URL)
 	}
 	if len(tab.Res.Headers) == 0 {
