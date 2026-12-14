@@ -1615,4 +1615,7 @@ var enText = map[string]string{
 	"环境 %q 已存在，导入为 %q":                              "Environment %q already exists; imported as %q",
 	"认证：":                                           "Auth: ",
 	"将彻底删除「%s」，无法恢复。":                               "This will permanently delete \"%s\"; it cannot be undone.",
+	"共 %d 条，显示前 %d 条 · ":                            "%d matches, showing the first %d · ",
+	"搜索已打开集合的请求、文档与命令":                              "Search requests, documents and commands in open collections",
+	"集合目录已不存在，已从列表移除：":                              "The collection directory is gone; removed from the list: ",
 }

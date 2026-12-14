@@ -8,21 +8,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// appModal is the one shell every dialog uses. It bounds height so a footer
-// stays reachable in an 800x520 window; ui.Modal keeps Escape and focus trap.
-//
-// The bound is in DIPs from the window size, not a percentage: the modal is
-// laid out from its content, so a percentage resolves against an unknown
-// parent and a tall dialog simply grows past the window, drawing its footer
-// over the status bar. A concrete max height also makes the body's scroll area
-// shrinkable, which is what keeps the buttons on screen.
-// paletteDialog is the top bar's search: requests, documents and commands in
-// one list. Enter runs the first match; clicking a row runs it too.
+// paletteDialog is the top bar's search: commands and resources in one list,
+// each with its own share of the rows. Enter runs the first match; clicking a
+// row runs it too.
 func (a *app) paletteDialog(c *ui.Context) {
 	appModalAt(c, &a.paletteOpen, appDialogWide, T("命令"), func() {
 		t := c.Theme()
 		before := a.paletteQuery
-		in := singleLineInput(c, &a.paletteQuery).Placeholder(T("搜索请求、环境、命令")).FillWidth().AutoFocus().Label(T("命令搜索"))
+		in := singleLineInput(c, &a.paletteQuery). // The placeholder promised environment search, but environments have never
+			// been candidates here. Saying what the panel actually searches is
+			// better than sending people after a result that cannot appear.
+			Placeholder(T("搜索已打开集合的请求、文档与命令")).FillWidth().AutoFocus().Label(T("命令搜索"))
 		if a.paletteQuery != before {
 			a.paletteSelected = 0
 		}
@@ -98,7 +94,13 @@ func (a *app) paletteDialog(c *ui.Context) {
 			ui.Box(c).Height(6)
 		})
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("↑↓ 选择 · Enter 执行 · Esc 关闭")).FontSize(11).TextColor(t.TextMuted).Grow(1)
+			// The list is capped, so say when there is more: a query that
+			// matches 40 rows and silently shows 12 looks like it found 12.
+			hint := T("↑↓ 选择 · Enter 执行 · Esc 关闭")
+			if a.paletteTotal > len(actions) {
+				hint = Tf("共 %d 条，显示前 %d 条 · ", a.paletteTotal, len(actions)) + hint
+			}
+			ui.Text(c, hint).FontSize(11).TextColor(t.TextMuted).Grow(1)
 			if controlButton(c, T("关闭"), T("关闭命令面板")).Clicked() {
 				a.paletteOpen = false
 			}
@@ -108,9 +110,9 @@ func (a *app) paletteDialog(c *ui.Context) {
 
 func paletteGroup(cmd command) string {
 	switch cmd.kind {
-	case "doc":
+	case cmdKindDoc:
 		return T("文档")
-	case "request":
+	case cmdKindRequest:
 		return T("请求")
 	default:
 		return T("命令")

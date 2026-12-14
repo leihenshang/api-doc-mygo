@@ -235,10 +235,13 @@ type app struct {
 	paletteOpen      bool
 	paletteQuery     string
 	paletteSelected  int
-	titlebarMode     string    // -titlebar flag value, shown in settings
-	lastSaved        time.Time // last successful write, shown in the status bar
-	persist          bool      // remember the opened collections (real app only)
-	zoom             float32   // content zoom, applied with Context.SetZoom
+	// paletteTotal is how many rows matched before the display cap, so the panel
+	// can say "showing 12 of N" instead of silently cutting the list.
+	paletteTotal int
+	titlebarMode string    // -titlebar flag value, shown in settings
+	lastSaved    time.Time // last successful write, shown in the status bar
+	persist      bool      // remember the opened collections (real app only)
+	zoom         float32   // content zoom, applied with Context.SetZoom
 
 	urlHighlight  bool             // experimental: inline {{var}} highlighting in the URL field
 	themeSource   mygo.ThemeSource // appearance override used by the toolbar toggle

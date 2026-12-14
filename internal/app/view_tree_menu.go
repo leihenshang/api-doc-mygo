@@ -3,6 +3,7 @@ package app
 // 集合树的行级菜单与集合级动作。
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -312,6 +313,14 @@ func (a *app) reloadCollectionInner(col *collection, force bool) {
 	}
 	nc, err := loadCollection(col.Dir)
 	if err != nil {
+		// A directory that is gone is not a temporary read failure: keeping the
+		// root in the sidebar means every request under it fails with an OS
+		// error and nothing says the collection no longer exists.
+		if _, statErr := os.Stat(col.Dir); os.IsNotExist(statErr) {
+			a.dropMissingCollection(col)
+			a.setStatus(T("集合目录已不存在，已从列表移除：")+col.Name, true)
+			return
+		}
 		a.setStatus(err.Error(), true)
 		return
 	}
@@ -569,4 +578,32 @@ func (a *app) chooseCollectionDir(c *ui.Context) {
 		return
 	}
 	go choose()
+}
+
+// dropMissingCollection removes a root whose directory no longer exists. It is
+// deliberately not closeCollection: that one refuses to leave zero roots, which
+// is right for a user action but wrong here — the directory is gone, so keeping
+// the row would keep a tree that cannot load.
+func (a *app) dropMissingCollection(col *collection) {
+	i := a.collectionIndex(col)
+	if i < 0 {
+		return
+	}
+	a.saveRootUI()
+	a.collections = append(a.collections[:i], a.collections[i+1:]...)
+	delete(a.envNames, envKey(col))
+	if a.share != nil && a.share.Col == col {
+		a.share = nil
+	}
+	if a.activeCol > i {
+		a.activeCol--
+	}
+	if a.activeCol >= len(a.collections) {
+		a.activeCol = len(a.collections) - 1
+	}
+	if a.activeCol < 0 {
+		a.activeCol = 0
+	}
+	a.restoreRootUI()
+	a.remember()
 }
