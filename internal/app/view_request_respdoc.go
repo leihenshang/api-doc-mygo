@@ -15,9 +15,6 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 )
 
-// requestSectionLabels are the request pane's segments, in the order
-// tab.Section indexes them. 设置 is last: it used to be a dialog behind the ⋯
-// menu, and the design makes it a segment of its own.
 func (a *app) responseFieldsPane(c *ui.Context, tab *tab) {
 	t := c.Theme()
 	doc := tab.Req.EnsureRespDoc()
@@ -106,6 +103,9 @@ func (a *app) respParamsTable(c *ui.Context, tab *tab, doc *respDoc) {
 			ui.Text(c, T("还没有字段表。粘贴响应数据后点「生成数据表格」。")).
 				FontSize(11).TextColor(t.TextMuted).Padding(10)
 		}
+		// Same delayed delete as the shared kv table: `range` fixes the length
+		// up front, so removing a row inside the loop indexed past the end.
+		fieldDel := -1
 		for i := range doc.Params {
 			i := i
 			row := ui.Row(c).Height(34).Padding(0, 10).Gap(8).AlignItems(ui.Center)
@@ -148,10 +148,13 @@ func (a *app) respParamsTable(c *ui.Context, tab *tab, doc *respDoc) {
 					ui.Icon(c, iconTrash).FontSize(12).TextColor(col)
 				})
 				if del.Clicked() {
-					doc.Params = append(doc.Params[:i], doc.Params[i+1:]...)
+					fieldDel = i
 					tab.Dirty = true
 				}
 			})
+		}
+		if fieldDel >= 0 && fieldDel < len(doc.Params) {
+			doc.Params = append(doc.Params[:fieldDel], doc.Params[fieldDel+1:]...)
 		}
 	})
 	ui.Spacer(c).Height(8)
@@ -221,6 +224,8 @@ func assertEditor(c *ui.Context, tab *tab) {
 			if len(tab.Req.Assertions) == 0 {
 				ui.Text(c, T("还没有断言，可点下方的示例。")).FontSize(11).TextColor(t.TextMuted).Padding(10)
 			}
+			// Same delayed delete: see the field table above.
+			assertDel := -1
 			for i := range tab.Req.Assertions {
 				i := i
 				c.Key(fmt.Sprintf("assert-%d", i))
@@ -250,10 +255,13 @@ func assertEditor(c *ui.Context, tab *tab) {
 						ui.Icon(c, iconTrash).FontSize(12).TextColor(col)
 					})
 					if del.Clicked() {
-						tab.Req.Assertions = append(tab.Req.Assertions[:i], tab.Req.Assertions[i+1:]...)
+						assertDel = i
 						tab.Dirty = true
 					}
 				})
+			}
+			if assertDel >= 0 && assertDel < len(tab.Req.Assertions) {
+				tab.Req.Assertions = append(tab.Req.Assertions[:assertDel], tab.Req.Assertions[assertDel+1:]...)
 			}
 		})
 		ui.Row(c).Children(func() {

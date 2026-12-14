@@ -359,3 +359,45 @@ func TestRenderEntriesStopsAtMaxDepth(t *testing.T) {
 	}
 	_ = a
 }
+
+// S4: renaming an open request used to close its tab, losing unsaved edits.
+// The tab must survive and follow the new ID.
+func TestRenameKeepsTabOpen(t *testing.T) {
+	c := testDiskCollection(t)
+	if _, err := createRequest(c, "", "旧名"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp([]*collection{c})
+	r := findRequest(c, "旧名.yml")
+	if r == nil {
+		t.Fatal("请求没建出来")
+	}
+	a.openRequest(r)
+	if len(a.tabs) != 1 {
+		t.Fatalf("标签数 = %d", len(a.tabs))
+	}
+	// Dirty so a dropped tab would be a real loss.
+	a.tabs[0].Dirty = true
+	a.tabs[0].Req.URL = "https://example.test/edited"
+
+	a.renameKind, a.renameID, a.renameName = "request", r.ID, "新名"
+	a.renameCol = c
+	a.applyRename()
+
+	if len(a.tabs) != 1 {
+		t.Fatalf("重命名后标签数 = %d，标签应保留", len(a.tabs))
+	}
+	if !a.tabs[0].Dirty {
+		t.Error("重命名不该清掉脏标记")
+	}
+	if a.tabs[0].Req.URL != "https://example.test/edited" {
+		t.Error("重命名后未保存的编辑丢失了")
+	}
+	if a.tabs[0].Req.ID != "新名.yml" {
+		t.Errorf("标签没有跟到新 ID：%q", a.tabs[0].Req.ID)
+	}
+}

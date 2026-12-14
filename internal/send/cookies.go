@@ -113,6 +113,15 @@ func CopyDomainMatch(host, domain string) bool {
 	return host == domain || strings.HasSuffix(host, "."+domain)
 }
 
+// Count returns how many cookies are stored, without copying or sorting. The
+// response pane asks for this every frame; All() allocates a slice and sorts
+// it, which is wasted work when only the number is shown.
+func (j *CookieJar) Count() int {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return len(j.items)
+}
+
 func (j *CookieJar) All() []*http.Cookie {
 	j.mu.Lock()
 	defer j.mu.Unlock()

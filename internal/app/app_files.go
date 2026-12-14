@@ -471,7 +471,11 @@ func (a *app) applyRename() {
 			a.setStatus(err.Error(), true)
 			return
 		}
-		a.dropTabs(func(t *tab) bool { return t.Req == nil || t.Req.ID != a.renameID })
+		// Keep the tab, retarget it. Dropping it closed an open request — and
+		// any unsaved edit on it vanished with no prompt. The rename already
+		// wrote the new ID back onto r, so pointing the tab at it is enough.
+		a.retargetTabs(func(t *tab) bool { return t.Req != nil && t.Req.ID == a.renameID },
+			func(t *tab) { t.Req.ID = r.ID })
 	case "doc":
 		d := findDoc(c, a.renameID)
 		if d == nil {
@@ -482,7 +486,8 @@ func (a *app) applyRename() {
 			a.setStatus(err.Error(), true)
 			return
 		}
-		a.dropTabs(func(t *tab) bool { return t.Doc == nil || t.Doc.ID != a.renameID })
+		a.retargetTabs(func(t *tab) bool { return t.Doc != nil && t.Doc.ID == a.renameID },
+			func(t *tab) { t.Doc.ID, t.Doc.Path = d.ID, d.Path })
 	case "folder":
 		f := findFolder(c, a.renameID)
 		if f == nil {

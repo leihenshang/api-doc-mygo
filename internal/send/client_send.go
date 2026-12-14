@@ -126,14 +126,14 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 		body = strings.NewReader(b)
 	case "form":
 		values := url.Values{}
-		for _, k := range ResolveKVs(r.BodyForm, env, reqVars) {
+		formRows := ResolveKVs(r.BodyForm, env, reqVars)
+		for _, k := range formRows {
 			values.Add(k.Name, k.Value)
 		}
-		if len(values) == 0 {
-			for _, k := range ResolveKVs(r.Params, env, reqVars) {
-				values.Add(k.Name, k.Value)
-			}
-		}
+		// An empty form no longer borrows the query parameters. That fallback
+		// silently sent `page=2` as a form field when the user had picked
+		// "form" and written nothing, which is a different request than the one
+		// on screen. An empty form body is what was asked for.
 		body = strings.NewReader(values.Encode())
 		contentType = "application/x-www-form-urlencoded"
 	case "multipart":
@@ -378,7 +378,10 @@ func ReadResponseBody(body io.Reader, limit int64, onChunk func([]byte)) ([]byte
 	if onChunk == nil {
 		b, err := io.ReadAll(io.LimitReader(body, limit+1))
 		if int64(len(b)) > limit {
-			return b[:limit], true, err
+			// Back off to a rune boundary: a byte cut through a multi-byte
+			// character leaves invalid UTF-8, which the UI paints as a
+			// replacement glyph and copying carries out as broken bytes.
+			return trimToRuneBoundary(b[:limit]), true, err
 		}
 		return b, false, err
 	}
@@ -412,7 +415,16 @@ func ReadResponseBody(body io.Reader, limit int64, onChunk func([]byte)) ([]byte
 			truncated = true
 		}
 	}
-	return out.Bytes(), truncated, nil
+	return trimToRuneBoundary(out.Bytes()), truncated, nil
+}
+
+// trimToRuneBoundary drops trailing bytes until the slice is valid UTF-8. Called
+// only on a body that was just cut at a byte limit.
+func trimToRuneBoundary(b []byte) []byte {
+	for len(b) > 0 && !utf8.Valid(b) {
+		b = b[:len(b)-1]
+	}
+	return b
 }
 
 func TlsVersionName(v uint16) string {

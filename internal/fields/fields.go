@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 )
 
 // Field describes one JSON field in a body or response.
@@ -24,8 +26,13 @@ type Field struct {
 // 「从当前响应生成」 / 「从请求体生成」. Object keys are sorted, arrays take
 // their first element, and nested paths use a.b / a[].c.
 func Derive(raw string) ([]Field, error) {
+	// UseNumber keeps a number's original text. Decoding into float64 rounded a
+	// 20-digit id and then printed it in exponent form, so the example field was
+	// neither the right value nor the right shape.
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.UseNumber()
 	var v any
-	if err := json.Unmarshal([]byte(raw), &v); err != nil {
+	if err := dec.Decode(&v); err != nil {
 		return nil, fmt.Errorf("不是合法 JSON：%w", err)
 	}
 	m, ok := v.(map[string]any)
@@ -40,6 +47,9 @@ func Derive(raw string) ([]Field, error) {
 	return out, nil
 }
 
+// walk flattens one object. Required is always false: a single sample says
+// nothing about whether a field is mandatory, and marking everything required
+// made the derived table useless without unchecking it row by row.
 func walk(m map[string]any, prefix string, out *[]Field) {
 	keys := make([]string, 0, len(m))
 	for k := range m {
@@ -54,21 +64,24 @@ func walk(m map[string]any, prefix string, out *[]Field) {
 		v := m[k]
 		switch x := v.(type) {
 		case map[string]any:
-			*out = append(*out, Field{Name: path, Type: "object", Required: true})
+			*out = append(*out, Field{Name: path, Type: "object", Required: false})
 			walk(x, path, out)
 		case []any:
-			*out = append(*out, Field{Name: path, Type: "array", Required: true})
+			*out = append(*out, Field{Name: path, Type: "array", Required: false})
 			if len(x) > 0 {
 				if child, ok := x[0].(map[string]any); ok {
 					walk(child, path+"[]", out)
 				}
 			}
 		case string:
-			*out = append(*out, Field{Name: path, Type: "string", Required: true, Example: x})
+			*out = append(*out, Field{Name: path, Type: "string", Required: false, Example: x})
 		case float64:
-			*out = append(*out, Field{Name: path, Type: "number", Required: true, Example: fmt.Sprint(x)})
+			// Only reached for non-standard input; UseNumber covers the rest.
+			*out = append(*out, Field{Name: path, Type: "number", Required: false, Example: strconv.FormatFloat(x, 'f', -1, 64)})
+		case json.Number:
+			*out = append(*out, Field{Name: path, Type: "number", Required: false, Example: x.String()})
 		case bool:
-			*out = append(*out, Field{Name: path, Type: "boolean", Required: true, Example: fmt.Sprint(x)})
+			*out = append(*out, Field{Name: path, Type: "boolean", Required: false, Example: fmt.Sprint(x)})
 		case nil:
 			*out = append(*out, Field{Name: path, Type: "null", Required: false})
 		}

@@ -23,20 +23,28 @@ const (
 
 func loadRespDoc(extra map[string]any) *respDoc { return model.LoadRespDoc(extra) }
 
-func respTypeLabels() []string { return []string{"JSON", "XML", "HTML", T("文本"), T("二进制")} }
+// respTypeKinds is the one ordered list behind every label lookup. Matching a
+// picker's label back to a kind by comparing literal strings only worked in
+// Chinese: under English the label is "Text", so picking it produced an empty
+// ContentType, while JSON/XML/HTML survived only because they are not
+// translated.
+var respTypeKinds = []string{respTypeJSON, respTypeXML, respTypeHTML, respTypeText, respTypeBinary}
 
+func respTypeLabels() []string {
+	out := make([]string, len(respTypeKinds))
+	for i, k := range respTypeKinds {
+		out[i] = respTypeName(k)
+	}
+	return out
+}
+
+// respTypeFromName maps a picker label back to its kind by position, which is
+// what the picker actually holds, instead of by translated text.
 func respTypeFromName(name string) string {
-	switch name {
-	case "JSON":
-		return respTypeJSON
-	case "XML":
-		return respTypeXML
-	case "HTML":
-		return respTypeHTML
-	case "文本":
-		return respTypeText
-	case "二进制":
-		return respTypeBinary
+	for i, k := range respTypeKinds {
+		if respTypeName(k) == name || k == name {
+			return respTypeKinds[i]
+		}
 	}
 	return ""
 }

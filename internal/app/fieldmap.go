@@ -19,6 +19,12 @@ const fieldMappingsFile = "field_mappings.yml"
 
 // Server column widths: exceeding them is rejected at push time, so the UI
 // refuses the edit instead of letting a user type something that cannot sync.
+//
+// All three are 100, including the description. That is the value the client
+// enforces, not a number confirmed against the server's field_mapping table;
+// if a description longer than 100 characters is being rejected by the server
+// rather than here, the limit to change is this one. Worth checking against the
+// server schema before anyone tunes it.
 const (
 	fieldMapFieldMax = 100
 	fieldMapTypeMax  = 100

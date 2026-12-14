@@ -1604,4 +1604,7 @@ var enText = map[string]string{
 	"只接受 PNG、JPEG、GIF、WebP 图片":     "Only PNG, JPEG, GIF and WebP images are accepted",
 	"状态码必须在 100–599 之间：%d":         "Status must be between 100 and 599: %d",
 	"请求名「%s」对应 %d 个请求，请用 id 指定：%s": "Request name %q matches %d requests; pass id instead: %s",
+	"正文不含 %q（忽略大小写）":               "Body does not contain %q (case-insensitive)",
+	"类型为「无」：下面的内容不会发送。改类型可恢复。":     "Type is \"none\": the content below will not be sent. Change the type to restore it.",
+	"缺少 containsIgnoreCase":        "missing containsIgnoreCase",
 }

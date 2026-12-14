@@ -2,6 +2,7 @@ package app
 
 import (
 	"net/url"
+	"sort"
 )
 
 func syncURLToParams(r *Request) error {
@@ -42,17 +43,13 @@ func syncParamsToURL(r *Request) error {
 	return nil
 }
 
+// sortedKeys returns the map's keys in order. It was a hand-written bubble
+// sort; sort.Strings does the same thing in one line and in O(n log n).
 func sortedKeys(v url.Values) []string {
 	keys := make([]string, 0, len(v))
 	for k := range v {
 		keys = append(keys, k)
 	}
-	for i := 0; i < len(keys); i++ {
-		for j := i + 1; j < len(keys); j++ {
-			if keys[j] < keys[i] {
-				keys[i], keys[j] = keys[j], keys[i]
-			}
-		}
-	}
+	sort.Strings(keys)
 	return keys
 }

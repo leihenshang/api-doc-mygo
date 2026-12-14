@@ -20,3 +20,26 @@ func TestDerive(t *testing.T) {
 		t.Error("invalid JSON should fail")
 	}
 }
+
+// M3/M4: a large integral number keeps its digits, and no field is guessed as
+// required — a single sample cannot prove a field is mandatory.
+func TestDeriveKeepsBigNumbersAndLeavesRequiredFalse(t *testing.T) {
+	got, err := Derive(`{"big":12345678901234567890,"nested":{"x":1},"list":[{"y":"v"}],"n":null}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]Field{}
+	for _, f := range got {
+		byName[f.Name] = f
+		if f.Required {
+			t.Errorf("%s 被标成必填；单个样本推不出必填性", f.Name)
+		}
+	}
+	big, ok := byName["big"]
+	if !ok {
+		t.Fatal("缺少 big 字段")
+	}
+	if big.Example != "12345678901234567890" {
+		t.Errorf("大整数示例 = %q，应为原文", big.Example)
+	}
+}

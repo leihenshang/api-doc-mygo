@@ -4,6 +4,7 @@ package app
 
 import (
 	"fmt"
+	"strings"
 
 	"api-doc-mygo/internal/fields"
 
@@ -11,9 +12,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// requestSectionLabels are the request pane's segments, in the order
-// tab.Section indexes them. 设置 is last: it used to be a dialog behind the ⋯
-// menu, and the design makes it a segment of its own.
 func (a *app) paramsPane(c *ui.Context, tab *tab) {
 	// 地址栏与参数表互相跟随（见 syncURLAndParams），所以不再需要
 	// 「URL → 参数 / 参数 → URL」两个按钮。
@@ -95,6 +93,12 @@ func (a *app) bodyEditor(c *ui.Context, tab *tab) {
 			}
 		})
 		if tab.Req.BodyType == "none" {
+			// Typing content and then switching the type back to "none" left it
+			// invisible: the body was not sent and nothing said why.
+			if strings.TrimSpace(tab.Req.BodyRaw) != "" {
+				ui.Text(c, T("类型为「无」：下面的内容不会发送。改类型可恢复。")).
+					FontSize(11).TextColor(t.Danger)
+			}
 			ui.Text(c, T("无请求体（空字符串与 none 同义）")).FontSize(11).TextColor(t.TextMuted)
 		}
 		if tab.BodyMode == 1 {

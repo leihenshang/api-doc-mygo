@@ -8,9 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// requestSectionLabels are the request pane's segments, in the order
-// tab.Section indexes them. 设置 is last: it used to be a dialog behind the ⋯
-// menu, and the design makes it a segment of its own.
 type kvTableOpts struct {
 	key      string // a11y prefix and key namespace: query / header / var / form
 	withDesc bool
@@ -45,6 +42,12 @@ func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 		if len(*rows) == 0 {
 			ui.Text(c, T("还没有内容，点下方「添加一行」。")).FontSize(11).TextColor(t.TextMuted).Padding(10)
 		}
+		// Delete after the loop, not inside it. `for i := range *rows` fixes the
+		// length when it starts; removing row i shrank the slice and the next
+		// iteration indexed past the end, so deleting a middle row panicked with
+		// "index out of range". This is the shared table, so parameters, headers,
+		// variables, form fields and the field table all crashed the same way.
+		delAt := -1
 		for i := range *rows {
 			i := i
 			c.Key(fmt.Sprintf("%s-%d", opts.key, i))
@@ -113,12 +116,15 @@ func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 					ui.Icon(c, iconTrash).FontSize(12).TextColor(col)
 				})
 				if del.Clicked() {
-					*rows = append((*rows)[:i], (*rows)[i+1:]...)
+					delAt = i
 					if tab != nil {
 						tab.Dirty = true
 					}
 				}
 			})
+		}
+		if delAt >= 0 && delAt < len(*rows) {
+			*rows = append((*rows)[:delAt], (*rows)[delAt+1:]...)
 		}
 	})
 	ui.Spacer(c).Height(8)
@@ -293,13 +299,10 @@ func kvOrderButton(c *ui.Context, glyph, label string, show bool, run func(), ex
 	}
 }
 
-// kvField is one text cell of a kv table: no border at rest, a hairline while
-// the row is hovered, the accent on focus (the input paints those two itself).
-// kvField is one text cell of a kv table. The outline is there at rest: a
-// table of borderless inputs reads as plain text, and the whole point of the
-// table is that its values can be edited.
 // kvFieldFill is a table cell's input: it fills the column the split gave it,
-// so a dragged boundary moves the input with the header rule above it.
+// so a dragged boundary moves the input with the header rule above it. The
+// outline is there at rest — a table of borderless inputs reads as plain text,
+// and the whole point of the table is that its values can be edited.
 func kvFieldFill(c *ui.Context, v *string, label string) {
 	t := c.Theme()
 	ui.TextInput(c, v).Label(label).FontSize(11.5).Height(26).Padding(2, 8).

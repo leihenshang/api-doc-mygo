@@ -546,7 +546,7 @@ func (a *app) respSectionCount(tab *tab, i int) string {
 		}
 		return fmt.Sprintf("%d", n)
 	case 2:
-		n := len(a.cookies.All())
+		n := a.cookies.Count()
 		if n == 0 {
 			return ""
 		}

@@ -375,6 +375,17 @@ func (a *app) dropTabs(keep func(*tab) bool) {
 	}
 }
 
+// retargetTabs rewrites the tabs that match, keeping them open. A rename used
+// to drop the tab instead, which silently discarded unsaved edits on the very
+// file the user had open.
+func (a *app) retargetTabs(match func(*tab) bool, apply func(*tab)) {
+	for _, t := range a.tabs {
+		if match(t) {
+			apply(t)
+		}
+	}
+}
+
 // tabBar is the request/document/overview strip: a method or MD tag, the
 // dirty dot, the name, a close button, a trailing + for a new request, and a
 // context menu / drag reorder per tab. The active tab is marked with a bottom

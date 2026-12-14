@@ -583,8 +583,12 @@ func TestPostScriptError(t *testing.T) {
 	}
 }
 
-// TestFormFallsBackToParams form 没有表单字段时用 query 参数填充（历史行为）。
-func TestFormFallsBackToParams(t *testing.T) {
+// TestFormEmptyBodyDoesNotBorrowParams 表单体为空时发送空体，不再用 query 参数填充。
+//
+// 这是有意的行为变更：旧实现把 Params 当成表单字段发出去，用户选了「form」
+// 却没填任何表单时，服务端收到的却是查询参数，与界面上看到的不一致。
+// 参数仍照常出现在 URL 上，只是不再冒充表单体。
+func TestFormEmptyBodyDoesNotBorrowParams(t *testing.T) {
 	srv, got := echoServer(t)
 	res := sendTo(t, srv, func(r *Request) {
 		r.Method = "POST"
@@ -595,12 +599,12 @@ func TestFormFallsBackToParams(t *testing.T) {
 	if res.Err != nil {
 		t.Fatalf("发送失败：%v", res.Err)
 	}
-	if !strings.Contains(got.Body, "a=1") {
-		t.Errorf("form 应回退用参数填充，实际 %q", got.Body)
+	if strings.Contains(got.Body, "a=1") {
+		t.Errorf("表单体不应借用查询参数，实际 %q", got.Body)
 	}
-	// 参数同时也在 URL 上（这是既有行为，一并钉住）
+	// 参数仍照常出现在 URL 上。
 	if !strings.Contains(got.RawQ, "a=1") {
-		t.Errorf("参数也应在 URL 上，实际 %q", got.RawQ)
+		t.Errorf("参数应在 URL 上，实际 %q", got.RawQ)
 	}
 }
 
