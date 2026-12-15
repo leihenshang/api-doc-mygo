@@ -39,13 +39,15 @@ func BuildStreamRequest(ctx context.Context, r *Request, env *environment) (*htt
 	// the parameter table in sync, so a row whose name and value are already in
 	// the URL is skipped. Appending blindly sent ?tag=a&tag=a, while the HTTP
 	// path sent ?tag=a — the two disagreed for the same request.
-	q := u.Query()
+	existing := queryPairsOf(u.RawQuery)
 	for _, p := range ResolveKVsWith(mergeParams(r.DefaultParams, r.Params), env, r.Vars, r.Globals) {
-		if p.Enabled && p.Name != "" && !hasQueryValue(q, p.Name, p.Value) {
+		if p.Enabled && p.Name != "" && !hasQueryPair(existing, p.Name, p.Value) {
+			q := u.Query()
 			q.Add(p.Name, p.Value)
+			u.RawQuery = q.Encode()
+			existing = append(existing, [2]string{p.Name, p.Value})
 		}
 	}
-	u.RawQuery = q.Encode()
 	var body io.Reader
 	if r.BodyRaw != "" {
 		body = strings.NewReader(r.BodyRaw)

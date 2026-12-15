@@ -54,17 +54,37 @@ func mcpMatchRequests(c *collection, folder, method, wantURL string) []*Request 
 	return out
 }
 
-// mergeQuery appends query to raw, keeping a ? already present and letting the
-// caller's value win on a duplicate key (the params table is the newer intent).
+// mergeQuery merges query into raw: a ? already present is kept and the
+// caller's value wins on a duplicate key (the params table is the newer
+// intent), replacing the old value instead of appending a second copy. A blind
+// append doubled the key once the saved request already carried its params in
+// the URL, which broke upsert matching.
 func mergeQuery(raw, query string) string {
 	if query == "" {
 		return raw
 	}
-	sep := "?"
-	if strings.Contains(raw, "?") {
-		sep = "&"
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		sep := "?"
+		if strings.Contains(raw, "?") {
+			sep = "&"
+		}
+		return raw + sep + query
 	}
-	return raw + sep + query
+	added, err := url.ParseQuery(query)
+	if err != nil {
+		sep := "?"
+		if strings.Contains(raw, "?") {
+			sep = "&"
+		}
+		return raw + sep + query
+	}
+	base := u.Query()
+	for k, vs := range added {
+		base[k] = vs
+	}
+	u.RawQuery = base.Encode()
+	return u.String()
 }
 
 // normMatchURL puts a URL in the form the comparison uses: no fragment, and the

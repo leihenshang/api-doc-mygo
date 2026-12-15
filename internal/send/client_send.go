@@ -88,10 +88,10 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 			res.Err = fmt.Errorf(i18n.T("地址格式错误：%w"), err)
 			return res
 		}
-		existing := u.Query()
+		existing := queryPairsOf(u.RawQuery)
 		missing := make([]KV, 0, len(ps))
 		for _, p := range ps {
-			if hasQueryValue(existing, p.Name, p.Value) {
+			if hasQueryPair(existing, p.Name, p.Value) {
 				continue
 			}
 			missing = append(missing, p)
@@ -531,11 +531,42 @@ func mergeParams(inherited, own []KV) []KV {
 	return append(out, own...)
 }
 
-// hasQueryValue reports whether the query already carries exactly this
+// queryPairsOf parses a raw query string literally: '&' separates pairs, '='
+// splits the name from the first value, and %XX escapes are decoded. A '+' is
+// kept as '+': the address bar is plain text (a timezone offset like +08:00 or
+// a base64 value), so it must compare equal to the parameter table row that
+// produced it instead of looking like a different value.
+func queryPairsOf(rawQuery string) [][2]string {
+	if rawQuery == "" {
+		return nil
+	}
+	out := make([][2]string, 0, strings.Count(rawQuery, "&")+1)
+	for _, part := range strings.Split(rawQuery, "&") {
+		if part == "" {
+			continue
+		}
+		name, value, _ := strings.Cut(part, "=")
+		out = append(out, [2]string{unescapeQuery(name), unescapeQuery(value)})
+	}
+	return out
+}
+
+// unescapeQuery decodes %XX escapes, keeping a malformed escape as written.
+func unescapeQuery(s string) string {
+	if !strings.Contains(s, "%") {
+		return s
+	}
+	if v, err := url.PathUnescape(s); err == nil {
+		return v
+	}
+	return s
+}
+
+// hasQueryPair reports whether the query already carries exactly this
 // name/value pair. Values are compared decoded, so "%E5%B0%8F" and "小" match.
-func hasQueryValue(q url.Values, name, value string) bool {
-	for _, v := range q[name] {
-		if v == value {
+func hasQueryPair(pairs [][2]string, name, value string) bool {
+	for _, p := range pairs {
+		if p[0] == name && p[1] == value {
 			return true
 		}
 	}

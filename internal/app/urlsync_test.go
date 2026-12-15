@@ -128,6 +128,8 @@ func TestTypingPathKeepsSeparateParams(t *testing.T) {
 
 // TestOpeningURLWithQueryFillsParams 打开一个 URL 带 query、参数表为空的请求时，
 // 首帧把 query 导入参数表 —— 否则之后加参数会把原有 query 冲掉。
+// 地址栏是纯文本：'+' 按字面保留（时区 +08:00、base64 之类的值），
+// 只有 %XX 才做解码。
 func TestOpeningURLWithQueryFillsParams(t *testing.T) {
 	a, _ := urlSyncApp(t, "http://127.0.0.1:2027/api/users?page=7&q=a+b", nil)
 	tb := a.activeTab()
@@ -135,8 +137,8 @@ func TestOpeningURLWithQueryFillsParams(t *testing.T) {
 		t.Fatalf("应导入 2 个参数，实际 %+v", tb.Req.Params)
 	}
 	for _, p := range tb.Req.Params {
-		if p.Name == "q" && p.Value != "a b" {
-			t.Errorf("query 解码不对：%q", p.Value)
+		if p.Name == "q" && p.Value != "a+b" {
+			t.Errorf("query 解析不对：%q", p.Value)
 		}
 	}
 }

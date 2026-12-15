@@ -1,7 +1,6 @@
 package app
 
 import (
-	"net/url"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -288,11 +287,7 @@ func (a *app) syncURLAndParams(tab *tab) {
 
 // urlQuerySignature 是 URL 里 query 部分（已排序）的指纹；没有 query 时为空串。
 func urlQuerySignature(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil || u.RawQuery == "" {
-		return ""
-	}
-	return u.Query().Encode()
+	return querySignature(rawQueryOf(raw))
 }
 
 // paramsSignature 只包含「会进 URL」的部分（启用的、有名字的行），

@@ -261,6 +261,11 @@ func applyRequestArgs(r *Request, args map[string]any) {
 	}
 	if v, ok := mcpLookup(args, "params"); ok {
 		r.Params = mcpKVs(v)
+		// The parameter table is the primary input in the editor: the address
+		// bar mirrors it. A write that only replaces params used to leave the
+		// saved URL with the old query, and opening the request then showed a
+		// URL without the added or removed rows.
+		_ = syncParamsToURL(r)
 	}
 	if v, ok := mcpLookup(args, "bodyForm"); ok {
 		r.BodyForm = mcpKVs(v)
