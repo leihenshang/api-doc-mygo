@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"api-doc-mygo/internal/redact"
+
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -20,9 +22,62 @@ const (
 	fmtBruno    = "bruno"
 	fmtPackage  = "package"
 
+	fmtExportMarkdown = "markdown"
+	fmtExportHTML     = "html"
+	fmtExportOpenAPI  = "openapi"
+	fmtExportPDF      = "pdf"
+	fmtExportRawDir   = "raw-dir"
+	fmtExportRawZip   = "raw-zip"
+
 	transferImport = "import"
 	transferExport = "export"
 )
+
+var exportFormatOptions = []struct{ id, label string }{
+	{fmtExportMarkdown, "Markdown"},
+	{fmtExportHTML, "HTML"},
+	{fmtExportOpenAPI, "OpenAPI"},
+	{fmtExportPDF, "PDF"},
+	{fmtExportRawDir, "集合目录"},
+	{fmtExportRawZip, "集合 ZIP"},
+}
+
+func exportFormatText(label string) string {
+	switch label {
+	case "集合目录":
+		return T("集合目录")
+	case "集合 ZIP":
+		return T("集合 ZIP")
+	default:
+		return label
+	}
+}
+
+func exportFormatLabel(id string) string {
+	for _, o := range exportFormatOptions {
+		if o.id == id {
+			return exportFormatText(o.label)
+		}
+	}
+	return "Markdown"
+}
+
+func exportFormatFromLabel(label string) string {
+	for _, o := range exportFormatOptions {
+		if exportFormatText(o.label) == label {
+			return o.id
+		}
+	}
+	return fmtExportMarkdown
+}
+
+func exportFormatLabels() []string {
+	labels := make([]string, len(exportFormatOptions))
+	for i, o := range exportFormatOptions {
+		labels[i] = exportFormatText(o.label)
+	}
+	return labels
+}
 
 var importFormatOptions = []struct{ id, label string }{
 	{fmtAuto, "自动识别"},
@@ -63,6 +118,12 @@ var pickImportFile = func() (string, error) {
 		return "", err
 	}
 	return paths[0], nil
+}
+
+// pickExportSave is a variable so headless tests can choose a destination
+// without opening a native save dialog.
+var pickExportSave = func(defaultName string) (string, error) {
+	return mygo.Dialog.Save(mygo.SaveDialogOptions{DefaultPath: defaultName})
 }
 
 func (a *app) chooseImportFile() {
@@ -144,7 +205,7 @@ func (a *app) transferDialog(c *ui.Context) {
 		}
 		exportFormat := a.transferFormat
 		if exportFormat == "" {
-			exportFormat = "Markdown"
+			exportFormat = fmtExportMarkdown
 		}
 		col := ui.Column(c).Gap(10)
 		if height > 0 {
@@ -207,11 +268,16 @@ func (a *app) transferDialog(c *ui.Context) {
 					a.ensureExportSelection(col)
 					a.exportScopeTree(c, col)
 					dialogField(c, T("导出格式"), func() {
-						ui.Select(c, &exportFormat, []string{"Markdown", "HTML", "OpenAPI", "PDF"}).
-							Height(appControlHeight).FillWidth().Label(T("导出格式"))
+						shown := exportFormatLabel(exportFormat)
+						if ui.Select(c, &shown, exportFormatLabels()).Height(appControlHeight).FillWidth().Label(T("导出格式")).Changed() {
+							exportFormat = exportFormatFromLabel(shown)
+						}
 					})
 					a.transferFormat = exportFormat
-					if exportFormat == "PDF" {
+					if exportFormat == fmtExportRawDir || exportFormat == fmtExportRawZip {
+						ui.Text(c, T("集合目录和集合 ZIP 导出整个集合，不使用上面的勾选范围；同步与密钥文件不会导出。")).FontSize(11).TextColor(t.TextMuted)
+					}
+					if exportFormat == fmtExportPDF {
 						if font, ferr := findPDFFont(a.prefs.PDFFont); ferr == nil {
 							ui.Text(c, Tf("PDF 字体：%s", font)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 						} else {
@@ -318,6 +384,15 @@ func (a *app) runImport(col *collection) {
 }
 
 func (a *app) runExport(col *collection, format string) {
+	// Raw exports take the whole collection; the scope checkboxes do not apply.
+	if format == fmtExportRawDir {
+		a.exportRawCollectionDir(col)
+		return
+	}
+	if format == fmtExportRawZip {
+		a.exportRawCollectionZip(col)
+		return
+	}
 	reqs, docs := a.selectedExport(col)
 	if len(reqs) == 0 && len(docs) == 0 {
 		a.transferMsg = T("没有勾选任何请求或文档")
@@ -328,16 +403,14 @@ func (a *app) runExport(col *collection, format string) {
 	var zipExport bool
 	defaultName := safeFileName(col.Name)
 	switch format {
-	case "PDF":
-		// PDF is laid out from the same Markdown the .md export writes, so the
-		// two never disagree about what a collection contains.
+	case fmtExportPDF:
 		markdown = exportMarkdownScope(col, reqs, docs)
 		defaultName += ".pdf"
-	case "HTML":
+	case fmtExportHTML:
 		htmlText := collectionHTMLExport(col.Name, col.Dir, reqs, docs)
 		content = []byte(htmlText)
 		defaultName += ".html"
-	case "OpenAPI":
+	case fmtExportOpenAPI:
 		b, err := exportOpenAPIScope(col, reqs)
 		if err != nil {
 			a.transferMsg = err.Error()
@@ -346,45 +419,92 @@ func (a *app) runExport(col *collection, format string) {
 		content = b
 		defaultName += "-openapi.json"
 	default:
-		// Markdown keeps the collection's folder structure: a ZIP with one file
-		// per request and the documents as they are, so the reader sees where
-		// each endpoint lives instead of one long list.
 		zipExport = true
 		defaultName += "-markdown.zip"
 	}
-	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{DefaultPath: defaultName})
+	path, err := pickExportSave(defaultName)
 	if err != nil || path == "" {
 		if err != nil {
-			a.transferMsg = err.Error()
+			a.transferMsg = redact.Error(err)
 		}
 		return
 	}
-	if format == "PDF" {
+	if format == fmtExportPDF {
 		pages, perr := exportPDF(markdown, path, a.prefs.PDFFont)
 		if perr != nil {
-			a.transferMsg = perr.Error()
-			a.setStatus(perr.Error(), true)
+			a.transferMsg = redact.Error(perr)
+			a.setStatus(a.transferMsg, true)
 			return
 		}
-		a.transferMsg = Tf("已导出 %s（%d 页）", path, pages)
+		a.transferMsg = Tf("已导出 %s（%d 页）", redact.Path(path), pages)
 		a.setStatus(a.transferMsg, false)
 		return
 	}
 	if zipExport {
 		if err := writeMarkdownZip(col, reqs, docs, path); err != nil {
-			a.transferMsg = err.Error()
-			a.setStatus(err.Error(), true)
+			a.transferMsg = redact.Error(err)
+			a.setStatus(a.transferMsg, true)
 			return
 		}
-		a.transferMsg = Tf("已导出 %s", path)
+		a.transferMsg = Tf("已导出 %s", redact.Path(path))
 		a.setStatus(a.transferMsg, false)
 		return
 	}
 	if err := os.WriteFile(path, content, 0o644); err != nil {
-		a.transferMsg = err.Error()
+		a.transferMsg = redact.Error(err)
+		a.setStatus(a.transferMsg, true)
 		return
 	}
-	a.transferMsg = Tf("已导出 %s", path)
+	a.transferMsg = Tf("已导出 %s", redact.Path(path))
+	a.setStatus(a.transferMsg, false)
+}
+
+func (a *app) exportRawCollectionDir(col *collection) {
+	paths, err := pickDirectory(a.win, T("选择导出位置"))
+	if err != nil {
+		a.transferMsg = redact.Error(err)
+		return
+	}
+	if len(paths) == 0 {
+		return
+	}
+	target, err := exportRawDir(col, paths[0])
+	if err != nil {
+		a.transferMsg = redact.Error(err)
+		a.setStatus(a.transferMsg, true)
+		return
+	}
+	a.transferMsg = Tf("已导出 %s", redact.Path(target))
+	a.setStatus(a.transferMsg, false)
+}
+
+func (a *app) exportRawCollectionZip(col *collection) {
+	path, err := pickExportSave(safeFileName(col.Name) + ".zip")
+	if err != nil || path == "" {
+		if err != nil {
+			a.transferMsg = redact.Error(err)
+		}
+		return
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		a.transferMsg = redact.Error(err)
+		a.setStatus(a.transferMsg, true)
+		return
+	}
+	exportErr := exportRawZip(col, f)
+	closeErr := f.Close()
+	if exportErr != nil {
+		a.transferMsg = redact.Error(exportErr)
+		a.setStatus(a.transferMsg, true)
+		return
+	}
+	if closeErr != nil {
+		a.transferMsg = redact.Error(closeErr)
+		a.setStatus(a.transferMsg, true)
+		return
+	}
+	a.transferMsg = Tf("已导出 %s", redact.Path(path))
 	a.setStatus(a.transferMsg, false)
 }
 

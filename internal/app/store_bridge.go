@@ -41,6 +41,8 @@ var (
 	exportMarkdownCollection     = store.ExportMarkdownCollection
 	exportMarkdownScope          = store.ExportMarkdownScope
 	exportMarkdownZip            = store.ExportMarkdownZip
+	exportRawDir                 = store.ExportRawDir
+	exportRawZip                 = store.ExportRawZip
 	requestBodyMarkdown          = store.RequestBodyMarkdown
 	requestMarkdown              = store.RequestMarkdown
 	exportOpenAPI                = store.ExportOpenAPI
