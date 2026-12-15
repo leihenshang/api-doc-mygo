@@ -96,7 +96,7 @@ func TestLoadAndInvokeUnaryAndStream(t *testing.T) {
 	if res.Status != "OK" || !strings.Contains(res.Body, "ok:hi") {
 		t.Fatalf("unary = %+v", res)
 	}
-	sres, err := InvokeServerStream(context.Background(), l, "Echo/List", `{"text":"x"}`, opts)
+	sres, err := InvokeServerStream(context.Background(), l, "Echo/List", `{"text":"x"}`, opts, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -35,9 +35,13 @@ func BuildStreamRequest(ctx context.Context, r *Request, env *environment) (*htt
 	if err != nil {
 		return nil, err
 	}
+	// Same rule as the plain HTTP send: the editor keeps the address bar and
+	// the parameter table in sync, so a row whose name and value are already in
+	// the URL is skipped. Appending blindly sent ?tag=a&tag=a, while the HTTP
+	// path sent ?tag=a — the two disagreed for the same request.
 	q := u.Query()
-	for _, p := range ResolveKVsWith(r.Params, env, r.Vars, r.Globals) {
-		if p.Enabled && p.Name != "" {
+	for _, p := range ResolveKVsWith(mergeParams(r.DefaultParams, r.Params), env, r.Vars, r.Globals) {
+		if p.Enabled && p.Name != "" && !hasQueryValue(q, p.Name, p.Value) {
 			q.Add(p.Name, p.Value)
 		}
 	}
@@ -72,7 +76,11 @@ func SendSSE(ctx context.Context, r *Request, env *environment, client *http.Cli
 		res.Err = err
 		return res
 	}
-	req.Header.Set("Accept", "text/event-stream")
+	// Respect an Accept the user set (same pattern as Cache-Control below);
+	// only default it when absent.
+	if req.Header.Get("Accept") == "" {
+		req.Header.Set("Accept", "text/event-stream")
+	}
 	if req.Header.Get("Cache-Control") == "" {
 		req.Header.Set("Cache-Control", "no-cache")
 	}
@@ -118,7 +126,10 @@ func SendSSE(ctx context.Context, r *Request, env *environment, client *http.Cli
 
 func ParseSSE(ctx context.Context, body io.Reader, onEvent func(StreamEvent)) error {
 	sc := bufio.NewScanner(body)
-	sc.Buffer(make([]byte, 0, 64*1024), 4<<20)
+	// 4 MiB was too tight for a big data: line, and the error that came out was
+	// the scanner's English "token too long" with no hint what had happened.
+	// The limit is now 16 MiB, and an over-long line is reported in words.
+	sc.Buffer(make([]byte, 0, 64*1024), 16<<20)
 	event, id := "", ""
 	var data []string
 	dispatch := func() {
@@ -158,8 +169,11 @@ func ParseSSE(ctx context.Context, body io.Reader, onEvent func(StreamEvent)) er
 		value = strings.TrimPrefix(value, " ")
 		switch field {
 		case "event":
+			// No id reset here. It cleared an id read earlier in the same
+			// event, so the name depended on field order: "id:1 then event:x"
+			// gave "x" while the reverse gave "x #1". RFC keeps the id across
+			// events too, so only :id updates it.
 			event = value
-			id = ""
 		case "id":
 			id = value
 		case "data":
@@ -167,7 +181,13 @@ func ParseSSE(ctx context.Context, body io.Reader, onEvent func(StreamEvent)) er
 		}
 	}
 	dispatch()
-	return sc.Err()
+	if err := sc.Err(); err != nil {
+		if strings.Contains(err.Error(), "token too long") {
+			return errors.New(i18n.T("SSE 单行超过 16MB 上限，已中止"))
+		}
+		return err
+	}
+	return nil
 }
 
 func SendWebSocket(ctx context.Context, r *Request, env *environment, onEvent func(StreamEvent)) *result {
@@ -228,6 +248,7 @@ func SendWebSocket(ctx context.Context, r *Request, env *environment, onEvent fu
 			onEvent(ev)
 		}
 	}
+	var body strings.Builder
 	for {
 		conn.SetReadDeadline(time.Now().Add(time.Second))
 		var buf []byte
@@ -249,9 +270,12 @@ func SendWebSocket(ctx context.Context, r *Request, env *environment, onEvent fu
 		if onEvent != nil {
 			onEvent(ev)
 		}
-		res.Body += string(buf)
+		// Builder, not +=: a string is immutable, so appending reallocated the
+		// whole body on every frame — O(n²) for a chatty socket.
+		body.Write(buf)
 		res.Size += len(buf)
 	}
+	res.Body = body.String()
 	res.Duration = time.Since(start)
 	return res
 }

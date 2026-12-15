@@ -138,12 +138,12 @@ func TestGRPCSendUnaryAndServerStream(t *testing.T) {
 	r := &Request{Kind: "grpc", Root: c.Dir, TimeoutSec: 3, GRPC: &grpcConfig{
 		Target: lis.Addr().String(), Service: "echo.Echo", Method: "Say", Proto: "echo.proto", Message: `{"text":"hi"}`,
 	}}
-	res := a.sendGRPC(context.Background(), r, nil)
+	res := a.sendGRPC(context.Background(), r, nil, nil, false)
 	if res.Err != nil || res.Code != "OK" || !strings.Contains(res.Body, "ok:hi") {
 		t.Fatalf("unary = %+v", res)
 	}
 	r.GRPC.Method, r.GRPC.Stream = "List", "server"
-	res = a.sendGRPC(context.Background(), r, nil)
+	res = a.sendGRPC(context.Background(), r, nil, nil, false)
 	if res.Err != nil || !res.Stream || len(res.Messages) != 2 {
 		t.Fatalf("stream = %+v", res)
 	}
@@ -181,7 +181,7 @@ func TestGRPCErrorCodeVisible(t *testing.T) {
 	r := &Request{Kind: "grpc", Root: c.Dir, TimeoutSec: 3, GRPC: &grpcConfig{
 		Target: lis.Addr().String(), Service: "echo.Echo", Method: "Say", Proto: "echo.proto", Message: `{"text":"x"}`,
 	}}
-	res := a.sendGRPC(context.Background(), r, nil)
+	res := a.sendGRPC(context.Background(), r, nil, nil, false)
 	if res.Code != "InvalidArgument" || !strings.Contains(res.Body, "bad input") || res.Err != nil {
 		t.Fatalf("error result = %+v", res)
 	}

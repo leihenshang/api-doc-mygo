@@ -14,6 +14,7 @@
 | [历史回收站与标签页代码审查](历史回收站与标签页代码审查.md) | `app_tabs.go`、`history.go`、回收站与 Cookie 面板 | 12 项已修；P1 附实测依据未改 |
 | [打开集合与全局搜索代码审查](打开集合与全局搜索代码审查.md) | `app_files.go`、`app_palette.go`、`dialogs_palette.go`、`find.go` | 8 项已修；M2 属功能增强、M3/P1 附实测依据未改 |
 | [Mock服务代码审查](Mock服务代码审查.md) | `mock.go`、`view_mock.go`、`toggleMock` 与地址配置 | 13 项已修；P1/O2 未改 |
+| [gRPC与WebSocket代码审查](gRPC与WebSocket代码审查.md) | `internal/grpcx`、`stream_client.go`、`grpc_client.go`、`view_grpc.go` | 15 项已修；P1 未改 |
 
 ## 约定
 

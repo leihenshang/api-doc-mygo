@@ -20,7 +20,7 @@ func (a *app) mcpSend(c *collection, r *Request) (map[string]any, *result) {
 		return a.mcpStream(c, r), nil
 	}
 	if r.Kind == "grpc" {
-		res := a.sendGRPC(context.Background(), r.Clone(), a.envForCollection(c))
+		res := a.sendGRPC(context.Background(), r.Clone(), a.envForCollection(c), nil, false)
 		target := ""
 		if r.GRPC != nil {
 			target = r.GRPC.Target

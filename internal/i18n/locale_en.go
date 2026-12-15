@@ -1617,4 +1617,5 @@ var enText = map[string]string{
 	"共 %d 条，显示前 %d 条 · ":                            "%d matches, showing the first %d · ",
 	"搜索已打开集合的请求、文档与命令":                              "Search requests, documents and commands in open collections",
 	"集合目录已不存在，已从列表移除：":                              "The collection directory is gone; removed from the list: ",
+	"SSE 单行超过 16MB 上限，已中止":                          "An SSE line exceeded the 16MB limit; aborted",
 }

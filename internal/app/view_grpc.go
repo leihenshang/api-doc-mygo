@@ -118,11 +118,13 @@ func (a *app) grpcRequestPane(c *ui.Context, tab *tab) {
 					tlsMode = "none"
 				}
 				if g.TLS == nil || g.TLS.Mode != tlsMode {
-					if tlsMode == "none" {
-						g.TLS = nil
-					} else {
-						g.TLS = &grpcTLS{Mode: tlsMode}
+					// Keep the struct across a mode toggle. Setting TLS to nil
+					// on "none" threw away CA/Cert/Key/InsecureSkipVerify, so
+					// flipping the mode to check something lost the cert paths.
+					if g.TLS == nil {
+						g.TLS = &grpcTLS{}
 					}
+					g.TLS.Mode = tlsMode
 					tab.Dirty = true
 				}
 			})

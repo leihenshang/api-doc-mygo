@@ -132,7 +132,7 @@ func TestGRPCMTLSGzipMetadataAndVariables(t *testing.T) {
 		Metadata: []KV{{Name: "x-token", Value: "abc", Enabled: true}},
 		TLS:      &grpcTLS{Mode: "tls", CA: caPath, Cert: clientCert, Key: clientKey},
 	}}
-	res := a.sendGRPC(context.Background(), r, nil)
+	res := a.sendGRPC(context.Background(), r, nil, nil, false)
 	if res.Err != nil || res.Code != "OK" || res.Body == "" {
 		t.Fatalf("mTLS gRPC = %+v", res)
 	}

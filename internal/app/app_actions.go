@@ -81,7 +81,7 @@ func (a *app) send() {
 		var res *result
 		switch r.Kind {
 		case "grpc":
-			res = a.sendGRPC(ctx, r, env)
+			res = a.sendGRPC(ctx, r, env, emit, insecureFromSettings)
 		case "sse":
 			res = sendSSE(ctx, r, env, a.client, emit)
 		case "websocket":

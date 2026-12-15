@@ -72,8 +72,9 @@ func metaToMap(md metadata.MD) map[string]string {
 var loadCache sync.Map
 
 type cacheEntry struct {
-	mod time.Time
-	l   *Loaded
+	mod  time.Time
+	size int64
+	l    *Loaded
 }
 
 func Load(ctx context.Context, protoPath string, imports []string) (*Loaded, error) {
@@ -87,7 +88,7 @@ func Load(ctx context.Context, protoPath string, imports []string) (*Loaded, err
 	}
 	if info, err := os.Stat(abs); err == nil {
 		if cached, ok := loadCache.Load(abs); ok {
-			if entry := cached.(cacheEntry); entry.mod.Equal(info.ModTime()) {
+			if entry := cached.(cacheEntry); entry.mod.Equal(info.ModTime()) && entry.size == info.Size() {
 				return entry.l, nil
 			}
 		}
@@ -113,10 +114,27 @@ func Load(ctx context.Context, protoPath string, imports []string) (*Loaded, err
 	for i := 0; i < svcs.Len(); i++ {
 		svc := svcs.Get(i)
 		l.Services[string(svc.FullName())] = svc
-		l.Services[string(svc.Name())] = svc
+	}
+	// Short names are a convenience; register one only if it is unambiguous.
+	// Two packages can define a service with the same short name, and the
+	// second used to overwrite the first, so "S/X" resolved to whichever was
+	// written last.
+	short := map[string]int{}
+	for i := 0; i < svcs.Len(); i++ {
+		short[string(svcs.Get(i).Name())]++
+	}
+	for i := 0; i < svcs.Len(); i++ {
+		svc := svcs.Get(i)
+		if short[string(svc.Name())] == 1 {
+			l.Services[string(svc.Name())] = svc
+		}
 	}
 	if info, err := os.Stat(abs); err == nil {
-		loadCache.Store(abs, cacheEntry{mod: info.ModTime(), l: l})
+		// Size as well as mtime: a file rewritten within the filesystem's
+		// timestamp resolution, or with mtime preserved (git checkout, copy),
+		// used to hit the stale descriptor — and DiscardUnknown swallowed the
+		// mismatched fields, so the call looked fine and returned nothing.
+		loadCache.Store(abs, cacheEntry{mod: info.ModTime(), size: info.Size(), l: l})
 	}
 	return l, nil
 }
@@ -138,12 +156,20 @@ func (l *Loaded) Method(name string) (protoreflect.MethodDescriptor, error) {
 	}
 	svc, ok := l.Services[serviceName]
 	if !ok {
-		// Allow a short service name.
+		// A suffix match ("Greeter" for "demo.Greeter"). If more than one
+		// service ends that way the result was whichever the map yielded
+		// first, which is random by design; say so instead.
+		var matches []protoreflect.ServiceDescriptor
 		for full, s := range l.Services {
 			if strings.HasSuffix(full, "."+serviceName) {
-				svc, ok = s, true
-				break
+				matches = append(matches, s)
 			}
+		}
+		if len(matches) > 1 {
+			return nil, fmt.Errorf("service %q 有歧义：匹配到多个，请写全名", serviceName)
+		}
+		if len(matches) == 1 {
+			svc, ok = matches[0], true
 		}
 	}
 	if !ok {
@@ -241,7 +267,10 @@ func Invoke(ctx context.Context, l *Loaded, methodName, reqJSON string, opts Opt
 	return res, nil
 }
 
-func InvokeServerStream(ctx context.Context, l *Loaded, methodName, reqJSON string, opts Options) (Result, error) {
+// InvokeServerStream runs a server-streaming call. onMessage, when non-nil, is
+// called for each message as it arrives so the caller can show progress; the
+// full list is still returned in Result.Messages.
+func InvokeServerStream(ctx context.Context, l *Loaded, methodName, reqJSON string, opts Options, onMessage func(string)) (Result, error) {
 	m, err := l.Method(methodName)
 	if err != nil {
 		return Result{}, err
@@ -286,6 +315,9 @@ func InvokeServerStream(ctx context.Context, l *Loaded, methodName, reqJSON stri
 		}
 		b, _ := protojson.MarshalOptions{Multiline: true, Indent: "  ", EmitUnpopulated: true}.Marshal(out)
 		res.Messages = append(res.Messages, string(b))
+		if onMessage != nil {
+			onMessage(string(b))
+		}
 	}
 	res.Duration = time.Since(start)
 	// Header blocks until the server sends headers, so it is read after the
