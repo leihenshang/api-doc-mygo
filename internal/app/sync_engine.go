@@ -179,9 +179,6 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 		if err := a.pushDocs(col, cl, &b, &rep); err != nil {
 			rep.Errors = append(rep.Errors, "推送文档失败："+err.Error())
 		}
-		if err := a.pushFieldMappings(col, cl, &b, &rep); err != nil {
-			rep.Errors = append(rep.Errors, "推送字段字典失败："+err.Error())
-		}
 	}
 	b.LastSync = time.Now()
 	rep.Cursor = b.Cursor

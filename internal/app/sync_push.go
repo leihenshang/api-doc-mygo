@@ -1,6 +1,6 @@
 package app
 
-// 推送：分组、请求、示例、变量、文档与字段字典各自一个批次。每条 op 带
+// 推送：分组、请求、示例、变量、文档各自一个批次。每条 op 带
 // base_rev，服务端据此判定是否被别处改过（见 syncapi 的冲突规则）。
 
 import (
@@ -217,14 +217,14 @@ func (a *app) pushExamples(col *collection, cl *syncing.Client, b *syncBinding, 
 			}
 			present[ex.UID] = true
 			key := "example:" + ex.UID
-			hash := syncVarHash(ex.UID, ex.Name, ex.Body, strconv.Itoa(ex.Status), ex.ContentType)
+			hash := syncVarHash(ex.UID, ex.Name, ex.Body, strconv.Itoa(ex.Status), ex.ContentType, strconv.Itoa(ex.Seq))
 			hashes[key] = hash
 			if b.Pushed[key] == hash {
 				continue
 			}
 			p, err := json.Marshal(syncing.Payload{
 				APIUID: r.UID, Name: ex.Name, Sample: ex.Body,
-				Status: ex.Status, ContentType: ex.ContentType,
+				Status: ex.Status, ContentType: ex.ContentType, Seq: ex.Seq,
 			})
 			if err != nil {
 				continue
@@ -493,97 +493,6 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 		case "rejected":
 			rep.Rejected++
 			rep.Errors = append(rep.Errors, "文档被拒绝："+uid+" "+(res.Reason))
-		}
-	}
-	if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
-		b.Cursor = resp.Cursor
-	}
-	return nil
-}
-
-// pushFieldMappings sends the project dictionary. Rows are addressed by uid so
-// a rename of the field path is an update, not a duplicate.
-func (a *app) pushFieldMappings(col *collection, cl *syncing.Client, b *syncBinding, rep *syncReport) error {
-	if col == nil || col.Dir == "" {
-		return nil
-	}
-	items, err := loadFieldMappings(col.Dir)
-	if err != nil {
-		return err
-	}
-	if b.Pushed == nil {
-		b.Pushed = map[string]string{}
-	}
-	if b.Revs == nil {
-		b.Revs = map[string]int64{}
-	}
-	var ops []syncing.Op
-	hashes := map[string]string{}
-	opKeys := map[string]string{}
-	present := map[string]bool{}
-	for _, fm := range items {
-		present[fm.UID] = true
-	}
-	// A row removed locally must be removed on the server too, or the next
-	// pull puts it straight back. Only rows this device pushed are deleted:
-	// another device's dictionary is not ours to prune.
-	for key := range b.Pushed {
-		uid, ok := strings.CutPrefix(key, "fm:")
-		if !ok || uid == "" || present[uid] {
-			continue
-		}
-		id := syncOpID("fm-del", uid, "delete")
-		opKeys[id] = key
-		ops = append(ops, syncing.Op{OpID: id, Op: "delete", Type: "field_mapping", UID: uid})
-		delete(b.Pushed, key)
-	}
-	for _, fm := range items {
-		if fm.UID == "" {
-			continue
-		}
-		hash := syncVarHash(fm.UID, fm.Field, fm.Type, fm.Description)
-		key := "fm:" + fm.UID
-		hashes[key] = hash
-		if b.Pushed[key] == hash {
-			continue
-		}
-		p, err := json.Marshal(syncing.Payload{Field: fm.Field, FieldType: fm.Type, Description: fm.Description})
-		if err != nil {
-			continue
-		}
-		id := syncOpID("fm", fm.UID, hash)
-		opKeys[id] = key
-		ops = append(ops, syncing.Op{OpID: id, Op: "upsert", Type: "field_mapping", UID: fm.UID,
-			BaseRev: b.Revs[fm.UID], Payload: p})
-	}
-	if len(ops) == 0 {
-		return nil
-	}
-	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: ops})
-	if err != nil {
-		return err
-	}
-	for _, res := range resp.Results {
-		key, ok := opKeys[res.OpID]
-		if !ok {
-			continue
-		}
-		switch res.Status {
-		case "ok":
-			rep.Pushed++
-			if hashes[key] != "" {
-				b.Pushed[key] = hashes[key]
-			}
-			if uid, cut := strings.CutPrefix(key, "fm:"); cut && res.ItemRev > 0 {
-				b.Revs[uid] = res.ItemRev
-			}
-		case "conflict":
-			rep.Conflicts++
-			rep.Errors = append(rep.Errors, T("字段字典冲突：")+key+" "+res.Reason)
-			recordConflict(rep, syncConflict{Kind: "field_mapping", UID: key, Name: strings.TrimPrefix(key, "fm:"), Reason: res.Reason})
-		case "rejected":
-			rep.Rejected++
-			rep.Errors = append(rep.Errors, "字段字典被拒绝："+key+" "+res.Reason)
 		}
 	}
 	if resp.Cursor > b.Cursor && rep.Conflicts == 0 {

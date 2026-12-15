@@ -218,8 +218,6 @@ type app struct {
 	docGenOpen       bool
 	docGenReq        *Request
 	docGenText       string
-	fieldMapOpen     bool
-	fieldMapDraft    []fieldMapping
 	placeholderTitle string
 	placeholderBody  string
 	codeOpen         bool

@@ -87,12 +87,10 @@ func (a *app) overviewPane(c *ui.Context) {
 		overviewSectionTitle(c, T("常用操作"))
 		a.overviewActions(c)
 
-		// The two moving parts of a collection root, side by side.
+		// Sync is the collection's moving part; render it full width now that the
+		// field dictionary card is gone.
 		ui.Spacer(c).Height(14)
-		ui.Row(c).Gap(10).AlignItems(ui.Stretch).Children(func() {
-			a.overviewFieldMapCard(c, col)
-			a.overviewSyncCard(c, col)
-		})
+		a.overviewSyncCard(c, col)
 
 		// A format marker belongs to the collection, not to its sync state: it
 		// used to sit under the sync card and read as a sync failure (N4).
@@ -271,25 +269,6 @@ func overviewHeadButton(c *ui.Context, icon *ui.SVG, label string, run func()) {
 func overviewLink(c *ui.Context, label string, run func()) {
 	t := c.Theme()
 	ui.Text(c, label).FontSize(11).TextColor(t.Accent).Underline().OnClick(run)
-}
-
-func (a *app) overviewFieldMapCard(c *ui.Context, col *collection) {
-	t := c.Theme()
-	overviewInfoCard(c, T("字段映射"), func() {
-		ui.Textf(c, T("项目级字段字典，共 %d 条；在 field_mappings.yml 中维护，随集合同步。"), fieldMappingCount(col.Dir)).
-			FontSize(11).TextColor(t.TextMuted)
-		overviewLink(c, T("查看文件格式"), func() {
-			a.openPlaceholder(T("字段映射文件格式"), T("field_mappings.yml 按「字段路径 → 类型与说明」逐行书写，例如 data.list[].id: string。文件随集合同步，服务端会按它校验返回字段。"))
-		})
-	}, func() {
-		// A row, not the column's own child: a column stretches its children,
-		// so a bare button here drew as wide as the card.
-		ui.Row(c).Children(func() {
-			if controlButton(c, T("打开字段映射"), T("概览打开字段映射")).Clicked() {
-				a.openFieldMap()
-			}
-		})
-	})
 }
 
 func (a *app) overviewSyncCard(c *ui.Context, col *collection) {

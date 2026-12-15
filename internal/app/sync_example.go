@@ -21,7 +21,7 @@ func (a *app) applySyncExample(col *collection, it syncing.Item, rep *syncReport
 	}
 	ex := responseExample{
 		UID: it.UID, Name: p.Name, Status: p.Status, ContentType: p.ContentType,
-		Body: p.Sample, SavedAt: time.Now(),
+		Body: p.Sample, Seq: p.Seq, SavedAt: time.Now(),
 	}
 	if prev := findResponseExample(col, r, it.UID); prev != nil {
 		ex.Headers, ex.Note, ex.SavedAt, ex.StatusText = prev.Headers, prev.Note, prev.SavedAt, prev.StatusText

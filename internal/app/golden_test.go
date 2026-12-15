@@ -163,8 +163,6 @@ func goldenCases() []goldenCase {
 		{name: "about", setup: func(a *app) { a.aboutOpen = true }},
 		{name: "palette", setup: func(a *app) { a.paletteOpen = true }},
 		{name: "shortcuts", setup: func(a *app) { a.shortcutsOpen = true }},
-		// Field mapping: the project-level dictionary table.
-		{name: "fieldmap", setup: func(a *app) { a.fieldMapOpen = true }},
 		// Share link dialog.
 		{name: "share", setup: func(a *app) { a.shareOpen = true }},
 		// Import/export (transfer) dialog.

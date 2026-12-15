@@ -22,7 +22,7 @@ import (
 // prunes.
 type syncConflict struct {
 	// Kind is the item type, as the wire protocol names it: api, doc, example,
-	// variable, variable_env, field_mapping.
+	// variable, variable_env.
 	Kind string
 	UID  string
 	Name string

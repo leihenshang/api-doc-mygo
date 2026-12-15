@@ -64,9 +64,6 @@ func TestSyncE2ELiveServer(t *testing.T) {
 			t.Fatalf("save environment: %v", err)
 		}
 	}
-	if err := saveFieldMappings(dir, []fieldMapping{{UID: newPackageUID("fm"), Field: "data.id", Type: "string", Description: "主键"}}); err != nil {
-		t.Fatalf("save field mappings: %v", err)
-	}
 
 	a := newApp([]*collection{col})
 	a.syncPassphrase = "e2e-passphrase"
@@ -141,10 +138,6 @@ func TestSyncE2ELiveServer(t *testing.T) {
 		if !names[want] {
 			t.Errorf("[S03] server variable %q missing (got %v)", want, names)
 		}
-	}
-	fms := admin.list("/api/v1/field-mapping?project_id=%d", pid)
-	if findByName(fms, "field", "data.id") == nil {
-		t.Errorf("[S03] field mapping data.id missing on server (got %v)", fms)
 	}
 	t.Logf("[S03] PASS pushed=%d apis=%d docs=%d vars=%d", push1.Pushed, len(items), len(docs), len(vars))
 

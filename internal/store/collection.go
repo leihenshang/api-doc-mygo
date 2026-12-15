@@ -499,8 +499,10 @@ func loadRequestFileWithStat(path, folderPath, root string, entry os.DirEntry) *
 		Headers:         ToKVs(rf.HTTP.Headers),
 		BodyType:        rf.HTTP.Body.Type,
 		BodyRaw:         rf.HTTP.Body.Raw,
+		BodyData:        rf.HTTP.Body.Data,
 		BodyForm:        ToKVs(rf.HTTP.Body.Form),
 		Fields:          ToFields(rf.HTTP.Body.Fields),
+		BodyDescs:       cloneDescs(rf.HTTP.Body.Descs),
 		Vars:            ToKVs(vars.Pre),
 		ScriptPre:       script.Pre,
 		ScriptPost:      script.Post,
@@ -606,8 +608,10 @@ func SaveRequest(c *collection, r *Request) error {
 			Headers: FromKVs(r.Headers),
 			Body: explorer.Body{
 				Type:   r.BodyType,
+				Data:   r.BodyData,
 				Raw:    r.BodyRaw,
 				Form:   FromKVs(r.BodyForm),
+				Descs:  cloneDescs(r.BodyDescs),
 				Fields: FromFields(r.Fields),
 			},
 		},
@@ -650,17 +654,9 @@ func SaveRequest(c *collection, r *Request) error {
 	if old := cachedRequestFileFor(path, c.Dir); old != nil {
 		rf.Meta = old.Meta
 		rf.Extra = cloneExtra(old.Extra)
-		if kind != "grpc" {
-			rf.HTTP.Body.Data = old.HTTP.Body.Data
-			rf.HTTP.Body.Descs = cloneDescs(old.HTTP.Body.Descs)
-		}
 	} else if old, err := explorer.ReadRequest(path); err == nil {
 		rf.Meta = old.Meta
 		rf.Extra = old.Extra
-		if kind != "grpc" {
-			rf.HTTP.Body.Data = old.HTTP.Body.Data
-			rf.HTTP.Body.Descs = old.HTTP.Body.Descs
-		}
 	}
 	if r.UID != "" {
 		rf.Meta.UID = r.UID

@@ -84,7 +84,6 @@ func appModalAtClose(c *ui.Context, open *bool, width float32, title string, onC
 
 func (a *app) dialogs(c *ui.Context) {
 	a.envDialog(c)
-	a.fieldMapDialog(c)
 	a.docGenDialog(c)
 	a.mockPanel(c)
 	a.mockCollectionDialog(c)

@@ -212,5 +212,6 @@ type ResponseExample struct {
 	ContentType string    `json:"contentType,omitempty"`
 	Headers     []KV      `json:"headers,omitempty"`
 	Body        string    `json:"body"`
+	Seq         int       `json:"seq,omitempty"`
 	SavedAt     time.Time `json:"savedAt"`
 }

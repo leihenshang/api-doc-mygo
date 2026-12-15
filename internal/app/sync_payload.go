@@ -12,7 +12,6 @@ import (
 )
 
 // osHostname is a variable so tests can pin the device name.
-// osHostname is a variable so tests can pin the device name.
 var osHostname = os.Hostname
 
 // syncRequestHash is the dirty check for pushing: the same request serialized
@@ -25,15 +24,12 @@ func syncRequestHash(r *Request) string {
 	fmt.Fprintf(h, "%s\n%s\n%s\n%s\n%s\n", r.UID, r.Name, r.Method, r.URL, r.Folder)
 	b, _ := json.Marshal(syncExtraValues(r))
 	h.Write(b)
-	for _, kv := range append(append([]KV{}, r.Params...), r.Headers...) {
-		fmt.Fprintf(h, "%s=%s;%t;", kv.Name, kv.Value, kv.Enabled)
-	}
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
 // syncPayloadFor builds one api payload in the server's shape. Extra is the
-// same aggregate JSON the desktop client produces, so the server and Web end
-// read mygo's pushes exactly like the client's.
+// same aggregate JSON the shared contract specifies, so the server and Web end
+// read mygo's pushes exactly like the reference client's.
 func syncPayloadFor(c *collection, r *Request) (json.RawMessage, error) {
 	if r == nil {
 		return nil, errors.New(T("请求为空"))
@@ -64,113 +60,56 @@ func folderUIDForPath(c *collection, path string) string {
 	return ""
 }
 
-// syncRow is one syncable table row: header, query param, form field or body
-// field. One struct keeps the JSON shape the server expects for all of them.
-type syncRow struct {
-	Name        string `json:"name,omitempty"`
-	Value       string `json:"value,omitempty"`
-	FieldName   string `json:"fieldName,omitempty"`
-	Type        string `json:"type,omitempty"`
-	Required    bool   `json:"required,omitempty"`
-	Description string `json:"description,omitempty"`
-	Example     string `json:"example,omitempty"`
-	Enabled     *bool  `json:"enabled,omitempty"`
-}
-
-func rowsFromKVs(kvs []KV) []syncRow {
-	out := make([]syncRow, 0, len(kvs))
-	for _, kv := range kvs {
-		row := syncRow{Name: kv.Name, Value: kv.Value, Description: kv.Description, Type: kv.Type}
-		if !kv.Enabled {
-			off := false
-			row.Enabled = &off
-		}
-		out = append(out, row)
-	}
-	return out
-}
-
-func kvsFromRows(rows []syncRow) []KV {
-	out := make([]KV, 0, len(rows))
-	for _, row := range rows {
-		name := row.Name
-		if name == "" {
-			name = row.FieldName
-		}
-		enabled := row.Enabled == nil || *row.Enabled
-		out = append(out, KV{Name: name, Value: row.Value, Description: row.Description, Type: row.Type, Enabled: enabled})
-	}
-	return out
-}
-
-func jsonString(v any) string {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return ""
-	}
-	return string(b)
-}
-
 // syncExtraValues is the aggregate the server stores in api.extras and hands
-// back on pull. Keys follow the desktop client exactly (desc/summary/headers/
-// params/ret*/body*/auth/settings/script/vars/asserts).
+// back on pull. Keys follow the shared contract exactly:
+// desc/summary/headers/params/ret*/body*/auth/settings/script/vars/asserts.
+// Empty lists and absent blocks are encoded as empty strings (clear), never
+// "[]" or zero-valued objects, so clearing propagates to the server.
+//
+// Field coverage (Request field → wire key):
+//
+//	Docs→desc, Summary→summary, Headers→headers, Params+JSON body→params,
+//	RespDoc.Type/Params/Sample/ContentType→retType/retParams/retSample/retContentType,
+//	BodyType→bodyType, BodyData/BodyRaw→body (json/text only), BodyForm→bodyForm,
+//	BodyDescs→bodyDescs, Fields→bodyFields, Auth*→auth,
+//	TimeoutSec/FollowRedirects/MaxRedirects/InsecureSSL/EncodeURL→settings,
+//	ScriptPre/ScriptPost→script, Vars→vars, Assertions→asserts.
+//
+// Local-only (not part of the server contract): Mock, Extract, ReadOnly, Globals,
+// Default*, Root/ID/DiskHash, RespDoc.Status/Headers, example headers/note;
+// lifecycle metadata and protocol are server-owned (lifecycle pulled only,
+// protocol left untouched by omitting the key).
 func syncExtraValues(r *Request) map[string]any {
 	extra := map[string]any{
-		"desc":           r.Docs,
-		"summary":        r.Summary,
-		"headers":        jsonString(rowsFromKVs(r.Headers)),
-		"params":         jsonString(rowsFromKVs(r.Params)),
-		"retType":        "",
-		"retParams":      "",
-		"retSample":      "",
-		"retContentType": "",
-		"bodyType":       r.BodyType,
-		"body":           r.BodyRaw,
-		"bodyForm":       jsonString(rowsFromKVs(r.BodyForm)),
-		"bodyFields":     jsonString(bodyFieldsToRows(r.Fields)),
-		"auth":           jsonString(authToMap(r)),
-		"settings":       jsonString(settingsToMap(r)),
-		"script":         jsonString(map[string]string{"preRequest": r.ScriptPre, "postResponse": r.ScriptPost}),
-		"vars":           jsonString(rowsFromKVs(r.Vars)),
-		"asserts":        jsonString(assertsToRows(r.Assertions)),
+		"desc":      r.Docs,
+		"summary":   r.Summary,
+		"headers":   "",
+		"params":    "",
+		"retType":   "",
+		"retParams": "",
+		"retSample": "",
 	}
+	if r.Kind == "grpc" {
+		return extra
+	}
+	extra["retContentType"] = ""
+	extra["headers"] = syncHeadersJSON(r.Headers)
+	extra["params"] = syncParamsJSON(r)
 	if d := r.RespDoc; d != nil {
 		extra["retType"] = d.Type
 		extra["retSample"] = d.Sample
 		extra["retContentType"] = d.ContentType
-		if len(d.Params) > 0 {
-			extra["retParams"] = jsonString(d.Params)
-		}
+		extra["retParams"] = syncResponseParamsJSON(d.Params)
 	}
+	extra["bodyType"] = r.BodyType
+	extra["body"] = bodyTextForSync(r)
+	extra["bodyForm"] = syncBodyFormJSON(r.BodyForm)
+	extra["bodyDescs"] = syncBodyDescsJSON(r.BodyDescs)
+	extra["bodyFields"] = syncBodyFieldsJSON(r.Fields)
+	extra["auth"] = syncAuthJSON(r)
+	extra["settings"] = syncSettingsJSON(r)
+	extra["script"] = syncScriptJSON(r)
+	extra["vars"] = syncVarsJSON(r.Vars)
+	extra["asserts"] = syncAssertsJSON(r.Assertions)
 	return extra
-}
-
-func bodyFieldsToRows(fields []Field) []syncRow {
-	out := make([]syncRow, 0, len(fields))
-	for _, f := range fields {
-		out = append(out, syncRow{Name: f.Name, Type: f.Type, Required: f.Required, Description: f.Description, Example: f.Example})
-	}
-	return out
-}
-
-func assertsToRows(asserts []Assertion) []map[string]string {
-	out := make([]map[string]string, 0, len(asserts))
-	for _, a := range asserts {
-		out = append(out, map[string]string{"name": a.Name, "expr": a.Expr})
-	}
-	return out
-}
-
-func authToMap(r *Request) map[string]string {
-	return map[string]string{
-		"type": r.AuthType, "username": r.AuthUser, "password": r.AuthPass,
-		"token": r.AuthToken, "key": r.AuthKey, "value": r.AuthValue, "in": r.AuthIn,
-	}
-}
-
-func settingsToMap(r *Request) map[string]any {
-	return map[string]any{
-		"timeout": r.TimeoutSec, "followRedirects": r.FollowRedirects,
-		"maxRedirects": r.MaxRedirects, "insecureSsl": r.InsecureSSL != nil && *r.InsecureSSL, "encodeUrl": r.EncodeURL,
-	}
 }

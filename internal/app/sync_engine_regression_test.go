@@ -129,9 +129,7 @@ func TestSyncOpIDChangesWithContent(t *testing.T) {
 func TestFieldMappingsFileIsNotRequest(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "opencollection.yml"), "opencollection: 1.0.0\ninfo:\n  name: 字典\n")
-	if err := saveFieldMappings(dir, []fieldMapping{{UID: "fm-1", Field: "data.id", Type: "string"}}); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, filepath.Join(dir, "field_mappings.yml"), "mappings:\n  - uid: fm-1\n    field: data.id\n    type: string\n")
 	c, err := loadCollection(dir)
 	if err != nil {
 		t.Fatal(err)

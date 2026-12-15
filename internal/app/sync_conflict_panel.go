@@ -1,7 +1,7 @@
 package app
 
 // 同步冲突面板：把一次运行里「两边都改过」的条目列出来，并给出两条出路——
-// 用本地版本覆盖服务端，或采用服务端版本写回本地。变量、示例、字段字典没有
+// 用本地版本覆盖服务端，或采用服务端版本写回本地。变量、示例没有
 // 独立的本地文件，不能逐条改写，只列出来并指向「重新同步」。
 
 import (
@@ -115,8 +115,6 @@ func syncConflictKind(kind string) string {
 		return T("变量")
 	case "variable_env":
 		return T("环境")
-	case "field_mapping":
-		return T("字典")
 	default:
 		return kind
 	}

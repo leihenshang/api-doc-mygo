@@ -139,7 +139,7 @@ func TestSyncPullAndPush(t *testing.T) {
 		{Type: "group", UID: "g-1", Op: "upsert", ItemRev: 1, Payload: payloadJSON(t, syncing.Payload{Title: "团队"})},
 		{Type: "api", UID: "api-1", Op: "upsert", ItemRev: 2, Payload: payloadJSON(t, syncing.Payload{
 			Name: "用户列表", Method: "GET", URL: "https://api.example.com/users", GroupUID: "g-1",
-			Extra: `{"desc":"## 说明\n\n来自服务端","summary":"查询用户","headers":"[{\"name\":\"Accept\",\"value\":\"application/json\"}]","params":"[{\"fieldName\":\"page\",\"type\":\"number\",\"required\":true}]","retType":"object","retSample":"{\"code\":0}","retContentType":"json"}`,
+			Extra: `{"desc":"## 说明\n\n来自服务端","summary":"查询用户","headers":"[{\"name\":\"Accept\",\"value\":\"application/json\"}]","params":"[{\"fieldName\":\"page\",\"type\":\"string\",\"required\":true,\"example\":\"1\"}]","retType":"object","retSample":"{\"code\":0}","retContentType":"json"}`,
 		})},
 		{Type: "doc", UID: "doc-1", Op: "upsert", ItemRev: 3, Payload: payloadJSON(t, syncing.Payload{Title: "快速开始", Content: "# 快速开始\n", DocSeq: 1})},
 		{Type: "variable_env", UID: "env-1", Op: "upsert", ItemRev: 4, Payload: payloadJSON(t, syncing.Payload{Name: "dev"})},
@@ -511,10 +511,10 @@ func TestAutoSyncRespectsMode(t *testing.T) {
 	}
 }
 
-// Defaults, the field dictionary and global variables land from a pull: the
-// first two in their shared files, the third in globals.yml, and none of them
-// is pushed back (the server is authoritative for all three).
-func TestSyncPullsDefaultsDictionaryAndGlobals(t *testing.T) {
+// Defaults and global variables land from a pull: the first in the manifest,
+// the second in globals.yml, and neither is pushed back (the server is
+// authoritative for both).
+func TestSyncPullsDefaultsAndGlobals(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	srv := &syncServer{t: t}
 	ts := httptest.NewServer(srv.handler())
@@ -528,21 +528,18 @@ func TestSyncPullsDefaultsDictionaryAndGlobals(t *testing.T) {
 		{Type: "defaults", UID: "defaults-1", Op: "upsert", ItemRev: 1, Payload: payloadJSON(t, syncing.Payload{
 			Defaults: `{"headers":[{"name":"X-Team","value":"core","enabled":true}],"auth":{"type":"bearer","token":"t"}}`,
 		})},
-		{Type: "field_mapping", UID: "fm-1", Op: "upsert", ItemRev: 2, Payload: payloadJSON(t, syncing.Payload{
-			Field: "data.list[].id", FieldType: "int64", Description: "主键",
-		})},
-		{Type: "variable", UID: "gv-1", Op: "upsert", ItemRev: 3, Payload: payloadJSON(t, syncing.Payload{
+		{Type: "variable", UID: "gv-1", Op: "upsert", ItemRev: 2, Payload: payloadJSON(t, syncing.Payload{
 			Name: "region", Value: "cn-north", Scope: 3,
 		})},
 	}
-	srv.cursor = 3
+	srv.cursor = 2
 
 	rep := a.runSync(c, true, false)
 	if rep.hasErrors() {
 		t.Fatalf("pull errors: %v", rep.Errors)
 	}
-	if rep.Applied != 3 {
-		t.Errorf("applied = %d, want 3 (%+v)", rep.Applied, rep)
+	if rep.Applied != 2 {
+		t.Errorf("applied = %d, want 2 (%+v)", rep.Applied, rep)
 	}
 
 	// Defaults are mirrored into the manifest and into memory.
@@ -557,15 +554,6 @@ func TestSyncPullsDefaultsDictionaryAndGlobals(t *testing.T) {
 		t.Errorf("default auth = %+v", reloaded.DefaultAuth)
 	}
 
-	// The dictionary is a shared file, not app state.
-	items, err := loadFieldMappings(c.Dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(items) != 1 || items[0].Field != "data.list[].id" || items[0].Type != "int64" || items[0].UID != "fm-1" {
-		t.Errorf("field mappings = %+v", items)
-	}
-
 	// A scope-3 variable is a global, not an environment variable.
 	if v, ok := a.globalValue(reloaded, "region"); !ok || v != "cn-north" {
 		t.Errorf("global = %q, %v", v, ok)
@@ -574,7 +562,7 @@ func TestSyncPullsDefaultsDictionaryAndGlobals(t *testing.T) {
 		t.Errorf("globals.yml not written: %v", err)
 	}
 
-	// Pushing sends no defaults/global ops: only the request/doc/fm builders run.
+	// Pushing sends no defaults/global ops: only request/doc builders run.
 	before := len(srv.pushes)
 	_ = a.runSync(reloaded, false, true)
 	for _, push := range srv.pushes[before:] {
@@ -586,9 +574,9 @@ func TestSyncPullsDefaultsDictionaryAndGlobals(t *testing.T) {
 	}
 }
 
-// A push carries document order (doc_seq) and the dictionary rows, so a
-// teammate pulling afterwards sees the same chapter order and field notes.
-func TestSyncPushesDocSeqAndDictionary(t *testing.T) {
+// A push carries document order (doc_seq), so a teammate pulling afterwards
+// sees the same chapter order.
+func TestSyncPushesDocSeq(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	srv := &syncServer{t: t, cursor: 1}
 	ts := httptest.NewServer(srv.handler())
@@ -603,9 +591,6 @@ func TestSyncPushesDocSeqAndDictionary(t *testing.T) {
 	if err := saveDoc(c, d); err != nil {
 		t.Fatal(err)
 	}
-	if err := saveFieldMappings(c.Dir, []fieldMapping{{UID: "fm-9", Field: "a.b", Type: "string", Description: "说明"}}); err != nil {
-		t.Fatal(err)
-	}
 
 	a := newAppForTest(t, c)
 	bindTestRoot(t, a, c, ts.URL)
@@ -614,25 +599,19 @@ func TestSyncPushesDocSeqAndDictionary(t *testing.T) {
 		t.Fatalf("push errors: %v", rep.Errors)
 	}
 
-	var docOp, fmOp bool
+	var docOp bool
 	for _, push := range srv.pushes {
 		for _, op := range push.Ops {
-			switch {
-			case op.Type == "doc" && op.UID == d.ID:
+			if op.Type == "doc" && op.UID == d.ID {
 				docOp = true
 				if !strings.Contains(string(op.Payload), `"doc_seq":7`) {
 					t.Errorf("doc payload lost doc_seq: %s", op.Payload)
 				}
-			case op.Type == "field_mapping" && op.UID == "fm-9":
-				fmOp = true
-				if !strings.Contains(string(op.Payload), `"field_type":"string"`) {
-					t.Errorf("field mapping payload: %s", op.Payload)
-				}
 			}
 		}
 	}
-	if !docOp || !fmOp {
-		t.Errorf("missing ops: doc=%v fm=%v pushes=%+v", docOp, fmOp, srv.pushes)
+	if !docOp {
+		t.Errorf("missing doc op: %+v", srv.pushes)
 	}
 }
 
@@ -683,44 +662,6 @@ func TestSyncLifecycleIsPullOnly(t *testing.T) {
 				t.Errorf("lifecycle pushed back: %s", op.Payload)
 			}
 		}
-	}
-}
-
-// Removing a dictionary row locally deletes it on the server, otherwise the
-// next pull would restore it.
-func TestSyncDeletesRemovedFieldMapping(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	srv := &syncServer{t: t, cursor: 1}
-	ts := httptest.NewServer(srv.handler())
-	defer ts.Close()
-
-	c := syncTestCollection(t)
-	if err := saveFieldMappings(c.Dir, []fieldMapping{{UID: "fm-x", Field: "a.b", Type: "string"}}); err != nil {
-		t.Fatal(err)
-	}
-	a := newAppForTest(t, c)
-	bindTestRoot(t, a, c, ts.URL)
-	if rep := a.runSync(c, false, true); rep.hasErrors() {
-		t.Fatalf("first push: %v", rep.Errors)
-	}
-
-	if err := saveFieldMappings(c.Dir, nil); err != nil {
-		t.Fatal(err)
-	}
-	before := len(srv.pushes)
-	if rep := a.runSync(c, false, true); rep.hasErrors() {
-		t.Fatalf("second push: %v", rep.Errors)
-	}
-	var deleted bool
-	for _, push := range srv.pushes[before:] {
-		for _, op := range push.Ops {
-			if op.Type == "field_mapping" && op.UID == "fm-x" && op.Op == "delete" {
-				deleted = true
-			}
-		}
-	}
-	if !deleted {
-		t.Errorf("no delete op: %+v", srv.pushes[before:])
 	}
 }
 

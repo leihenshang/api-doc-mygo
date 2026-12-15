@@ -56,16 +56,6 @@ func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport, b
 			return a.applySyncExampleDelete(col, it, rep)
 		}
 		return a.applySyncExample(col, it, rep)
-	case "field_mapping":
-		fp, err := payloadOf(it)
-		if err != nil {
-			return err
-		}
-		if err := a.applySyncFieldMapping(col, it, fp); err != nil {
-			return err
-		}
-		rep.Applied++
-		return nil
 	default:
 		// doc assets are outside this build's sync scope.
 		rep.Skipped++
@@ -408,127 +398,6 @@ func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncRepor
 	return saveEnvironment(col, env)
 }
 
-// applyRequestExtra applies the aggregate JSON from a pull. A key that is
-// absent leaves the local field alone, so a server that sends only part of the
-// payload cannot wipe the rest.
-func applyRequestExtra(r *Request, extraJSON string) {
-	raw := strings.TrimSpace(extraJSON)
-	if raw == "" || r == nil {
-		return
-	}
-	var m map[string]any
-	if json.Unmarshal([]byte(raw), &m) != nil {
-		return
-	}
-	if v, ok := m["desc"].(string); ok {
-		r.Docs = v
-	}
-	if v, ok := m["summary"].(string); ok {
-		r.Summary = v
-	}
-	if v, ok := m["headers"].(string); ok {
-		r.Headers = kvsFromJSON(v)
-	}
-	if v, ok := m["params"].(string); ok {
-		r.Params = kvsFromJSON(v)
-	}
-	if v, ok := m["retType"]; ok {
-		doc := r.EnsureRespDoc()
-		doc.Type, _ = v.(string)
-	}
-	if v, ok := m["retSample"]; ok {
-		doc := r.EnsureRespDoc()
-		doc.Sample, _ = v.(string)
-	}
-	if v, ok := m["retContentType"]; ok {
-		doc := r.EnsureRespDoc()
-		doc.ContentType, _ = v.(string)
-	}
-	if v, ok := m["retParams"].(string); ok && v != "" {
-		var params []respParam
-		if json.Unmarshal([]byte(v), &params) == nil {
-			r.EnsureRespDoc().Params = params
-		}
-	}
-	if v, ok := m["bodyType"].(string); ok {
-		r.BodyType = v
-	}
-	if v, ok := m["body"].(string); ok {
-		r.BodyRaw = v
-	}
-	if v, ok := m["bodyForm"].(string); ok {
-		r.BodyForm = kvsFromJSON(v)
-	}
-	if v, ok := m["bodyFields"].(string); ok {
-		var rows []syncRow
-		if json.Unmarshal([]byte(v), &rows) == nil {
-			fields := make([]Field, 0, len(rows))
-			for _, row := range rows {
-				fields = append(fields, Field{Name: row.Name, Type: row.Type, Required: row.Required, Description: row.Description, Example: row.Example})
-			}
-			r.Fields = fields
-		}
-	}
-	if v, ok := m["auth"].(string); ok && v != "" {
-		var auth map[string]string
-		if json.Unmarshal([]byte(v), &auth) == nil {
-			r.AuthType, r.AuthUser, r.AuthPass = auth["type"], auth["username"], auth["password"]
-			r.AuthToken, r.AuthKey, r.AuthValue, r.AuthIn = auth["token"], auth["key"], auth["value"], auth["in"]
-		}
-	}
-	if v, ok := m["settings"].(string); ok && v != "" {
-		var st struct {
-			Timeout     int  `json:"timeout"`
-			MaxRedirect int  `json:"maxRedirects"`
-			Insecure    bool `json:"insecureSsl"`
-			Follow      *bool
-			Encode      *bool `json:"encodeUrl"`
-		}
-		if json.Unmarshal([]byte(v), &st) == nil {
-			r.TimeoutSec, r.MaxRedirects = st.Timeout, st.MaxRedirect
-			if st.Insecure {
-				v := true
-				r.InsecureSSL = &v
-			} else {
-				r.InsecureSSL = nil
-			}
-		}
-	}
-	if v, ok := m["script"].(string); ok && v != "" {
-		var sc struct {
-			Pre  string `json:"preRequest"`
-			Post string `json:"postResponse"`
-		}
-		if json.Unmarshal([]byte(v), &sc) == nil {
-			r.ScriptPre, r.ScriptPost = sc.Pre, sc.Post
-		}
-	}
-	if v, ok := m["vars"].(string); ok {
-		r.Vars = kvsFromJSON(v)
-	}
-	if v, ok := m["asserts"].(string); ok {
-		var rows []map[string]string
-		if json.Unmarshal([]byte(v), &rows) == nil {
-			asserts := make([]Assertion, 0, len(rows))
-			for _, row := range rows {
-				asserts = append(asserts, Assertion{Name: row["name"], Expr: row["expr"]})
-			}
-			r.Assertions = asserts
-		}
-	}
-}
-
-func kvsFromJSON(s string) []KV {
-	if strings.TrimSpace(s) == "" {
-		return nil
-	}
-	var rows []syncRow
-	if json.Unmarshal([]byte(s), &rows) != nil {
-		return nil
-	}
-	return kvsFromRows(rows)
-}
-
 // applySyncDefaults mirrors the project's shared request defaults. The server
 // is authoritative: this build never pushes them back, because merging two
 // independently edited header lists has no obvious correct answer and a wrong
@@ -595,34 +464,6 @@ func setRequestDefaults(col *collection) {
 	for _, r := range col.Requests {
 		apply(r)
 	}
-}
-
-// applySyncFieldMapping upserts or deletes one dictionary row. The file is
-// rewritten per item: a dictionary is small, and a partial write on crash would
-// leave rows the server thinks exist missing locally.
-func (a *app) applySyncFieldMapping(col *collection, it syncing.Item, p syncing.Payload) error {
-	if col == nil || col.Dir == "" {
-		return errors.New(T("集合没有目录"))
-	}
-	items, err := loadFieldMappings(col.Dir)
-	if err != nil {
-		return err
-	}
-	if it.Op == "delete" || it.Deleted {
-		items = deleteFieldMapping(items, it.UID)
-		return saveFieldMappings(col.Dir, items)
-	}
-	field := strings.TrimSpace(p.Field)
-	if field == "" {
-		return nil
-	}
-	items, err = upsertFieldMapping(items, fieldMapping{
-		UID: it.UID, Field: field, Type: p.FieldType, Description: p.Description,
-	})
-	if err != nil {
-		return err
-	}
-	return saveFieldMappings(col.Dir, items)
 }
 
 // requestDiffers reports whether the server's payload would change the local

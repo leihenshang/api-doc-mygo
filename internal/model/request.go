@@ -6,22 +6,27 @@ type Request struct {
 	ID string
 	// UID is the file's meta.uid. Sync addresses entries by it, while the tree
 	// addresses requests by their relative path (ID); both must survive a save.
-	UID       string
-	Name      string
-	Folder    string
-	Seq       int
-	Kind      string // http | grpc | sse | websocket
-	GRPC      *GRPCConfig
-	Root      string // collection directory, runtime only
-	Method    string
-	URL       string
-	Summary   string
-	Params    []KV
-	Headers   []KV
-	BodyType  string // none / json / text / form
-	BodyRaw   string
-	BodyForm  []KV
-	Fields    []Field
+	UID      string
+	Name     string
+	Folder   string
+	Seq      int
+	Kind     string // http | grpc | sse | websocket
+	GRPC     *GRPCConfig
+	Root     string // collection directory, runtime only
+	Method   string
+	URL      string
+	Summary  string
+	Params   []KV
+	Headers  []KV
+	BodyType string // none / json / text / form
+	BodyRaw  string
+	// BodyData is Bruno's legacy data field; the shared format keeps both Data
+	// and Raw, and the sync contract prefers Data when it is non-empty.
+	BodyData string
+	BodyForm []KV
+	Fields   []Field
+	// BodyDescs is the legacy path→note map kept for round-trip and sync.
+	BodyDescs map[string]string
 	AuthType  string // none / basic / bearer / apikey
 	AuthUser  string
 	AuthPass  string
@@ -92,6 +97,14 @@ func (r *Request) Clone() *Request {
 	c.Globals = cloneKVs(r.Globals)
 	c.Fields = append([]Field(nil), r.Fields...)
 	c.Assertions = append([]Assertion(nil), r.Assertions...)
+	if len(r.BodyDescs) > 0 {
+		c.BodyDescs = make(map[string]string, len(r.BodyDescs))
+		for k, v := range r.BodyDescs {
+			c.BodyDescs[k] = v
+		}
+	} else {
+		c.BodyDescs = nil
+	}
 	if r.InsecureSSL != nil {
 		v := *r.InsecureSSL
 		c.InsecureSSL = &v

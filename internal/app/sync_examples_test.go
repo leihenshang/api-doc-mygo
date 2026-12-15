@@ -33,6 +33,11 @@ func TestSyncExamplesPushPullAndDelete(t *testing.T) {
 	if _, err := saveResponseExample(c, r, "失败", "", &result{Status: 500, Body: `{"error":true}`, ContentType: "application/json"}); err != nil {
 		t.Fatal(err)
 	}
+	examples := loadResponseExamples(c, r)
+	examples[0].Seq = 7
+	if err := writeResponseExample(c, r, examples[0]); err != nil {
+		t.Fatal(err)
+	}
 	a := newApp([]*collection{c})
 	bindTestRoot(t, a, c, ts.URL)
 
@@ -50,6 +55,7 @@ func TestSyncExamplesPushPullAndDelete(t *testing.T) {
 	if len(exampleOps) != 2 {
 		t.Fatalf("example ops = %+v", exampleOps)
 	}
+	var sawSeq bool
 	for _, op := range exampleOps {
 		var p syncing.Payload
 		if err := json.Unmarshal(op.Payload, &p); err != nil {
@@ -58,6 +64,12 @@ func TestSyncExamplesPushPullAndDelete(t *testing.T) {
 		if p.APIUID != r.UID || p.Sample == "" || p.Name == "" || p.Status == 0 {
 			t.Errorf("example payload = %+v", p)
 		}
+		if p.Seq == 7 {
+			sawSeq = true
+		}
+	}
+	if !sawSeq {
+		t.Errorf("example push lost seq: %+v", exampleOps)
 	}
 
 	// Removing a local example pushes a delete instead of leaving it on the
@@ -85,13 +97,13 @@ func TestSyncExamplesPushPullAndDelete(t *testing.T) {
 	srv.cursor++
 	srv.items = append(srv.items, syncing.Item{
 		Type: "example", UID: remoteUID, Op: "upsert", ItemRev: srv.cursor,
-		Payload: payloadJSON(t, syncing.Payload{APIUID: r.UID, Name: "远端示例", Sample: `{"remote":true}`, Status: 201, ContentType: "application/json"}),
+		Payload: payloadJSON(t, syncing.Payload{APIUID: r.UID, Name: "远端示例", Sample: `{"remote":true}`, Status: 201, ContentType: "application/json", Seq: 9}),
 	})
 	if rep := a.runSync(c, true, false); rep.hasErrors() {
 		t.Fatalf("pull: %v", rep.Errors)
 	}
 	found := findResponseExample(c, r, remoteUID)
-	if found == nil || found.Name != "远端示例" || found.Status != 201 || found.Body != `{"remote":true}` {
+	if found == nil || found.Name != "远端示例" || found.Status != 201 || found.Body != `{"remote":true}` || found.Seq != 9 {
 		t.Fatalf("pulled example = %+v", found)
 	}
 

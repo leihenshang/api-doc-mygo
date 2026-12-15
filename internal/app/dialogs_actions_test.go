@@ -54,8 +54,6 @@ func TestDialogCloseCrossClosesTitledDialogs(t *testing.T) {
 			func(a *app) bool { return a.bulkOpen }},
 		{"cookie", func(a *app) { a.cookieOpen = true },
 			func(a *app) bool { return a.cookieOpen }},
-		{"fieldmap", func(a *app) { a.fieldMapOpen = true },
-			func(a *app) bool { return a.fieldMapOpen }},
 		{"mock-panel", func(a *app) { a.mockPanelOpen = true },
 			func(a *app) bool { return a.mockPanelOpen }},
 		{"sync-panel", func(a *app) { a.syncPanelOpen = true },
