@@ -96,7 +96,7 @@ fi
 
 # Two boundaries the decoupling pulled apart on purpose; without a gate they
 # grow back the moment a caller finds them convenient.
-# See doc/api-doc-mygo优化记录/代码解耦度评估与重构.md §6.
+# See doc/api-doc-mygo设计文档/代码结构规范.md §4.
 if ! import_violation "internal/model must stay a value layer: no encryption implementation" \
   '^api-doc-mygo/internal/model ' 'api-doc-mygo/internal/(syncing|secretbox)( |$)'; then
   exit 1
