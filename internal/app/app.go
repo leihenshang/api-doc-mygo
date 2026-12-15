@@ -782,16 +782,9 @@ func (a *app) statusBar(c *ui.Context) {
 		statusAction(c, iconPlug, "MCP", a.mcpOn, func() {
 			a.panel, a.panelOpen = "mcp", true
 		})
-		// One place for cookies: when a response is on screen the tab is the
-		// better surface (same table, in context); the jar dialog stays for the
-		// case where there is nothing to switch to.
-		statusAction(c, iconCookie, "Cookie", false, func() {
-			if tb := a.activeTab(); tb != nil && tb.Res != nil {
-				tb.RespSection = 2
-				return
-			}
-			a.cookieOpen = true
-		})
+		// 状态栏的 Cookie 按钮总是弹出 Cookie 管理弹窗：之前有响应时只切到
+		// 响应区的 Cookie 分段，按钮看着像没反应，也找不到 cookie 管理入口。
+		statusAction(c, iconCookie, "Cookie", false, func() { a.cookieOpen = true })
 		statusAction(c, iconTrash, T("回收站"), false, func() { a.trashOpen = true })
 
 		if !a.lastSaved.IsZero() {

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -51,5 +53,43 @@ func TestStatusBarEntriesOpenTheirPanels(t *testing.T) {
 		if !tt.HasText(tc.text) {
 			t.Errorf("%s panel missing %q", tc.label, tc.text)
 		}
+	}
+}
+
+// The status bar Cookie button opens the Cookie Jar dialog even when the
+// active tab already shows a response. It used to switch the response pane to
+// its Cookie section instead, so clicking the button with a response on screen
+// produced no dialog and the cookie manager looked missing.
+func TestStatusBarCookieOpensDialogWithResponse(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Folders[0].Requests[0])
+	tb := a.activeTab()
+	tb.Res = &result{Status: 200, Body: `{"ok":true}`, ContentType: "application/json"}
+	jar := newCookieJar(false, "")
+	u, err := url.Parse("http://127.0.0.1/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jar.SetCookies(u, []*http.Cookie{{Name: "sid", Value: "abc", Path: "/"}})
+	a.cookies = jar
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	var btn ui.AccessInfo
+	found := false
+	for _, ai := range tt.AccessAll() {
+		if ai.Role == ui.RoleButton && ai.Name == "Cookie" {
+			btn, found = ai, true
+		}
+	}
+	if !found {
+		t.Fatal("status bar Cookie button missing")
+	}
+	tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	tt.Frame()
+	if !a.cookieOpen {
+		t.Fatalf("Cookie dialog did not open with a response on screen (RespSection=%d)", tb.RespSection)
+	}
+	if !tt.HasText("Cookie Jar") || !tt.HasText("sid") {
+		t.Errorf("Cookie Jar dialog content missing: %q", tt.Texts())
 	}
 }
