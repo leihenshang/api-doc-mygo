@@ -7,9 +7,9 @@
 | 要做什么 | 先读 |
 |---|---|
 | 画或改任何界面 | [`ui设计/`](doc/api-doc-mygo设计文档/ui设计/README.md)，强制 |
-| 用 MyGo 的 API | [`上游资料与skills.md`](doc/api-doc-mygo操作手册/上游资料与skills.md) |
+| 用 MyGo 的 API | [`操作手册/README.md`](doc/api-doc-mygo操作手册/README.md) 的「上游资料」 |
 | 动代码前弄清规矩 | [`硬规则.md`](doc/api-doc-mygo操作手册/硬规则.md) 全文 |
-| 跑门禁、看失败 | [`门禁与检查.md`](doc/api-doc-mygo操作手册/门禁与检查.md) |
+| 跑门禁、看失败 | [`操作手册/README.md`](doc/api-doc-mygo操作手册/README.md) 的「门禁与检查」 |
 | 日常怎么干活、踩过的坑 | [`操作手册/`](doc/api-doc-mygo操作手册/README.md) |
 | 文档该放哪 | [`doc/README.md`](doc/README.md) |
 
@@ -68,7 +68,7 @@ bash scripts/build-windows.sh  # Windows 产物（手写 go build 会丢图标�
 ```
 
 提交前必须跑 `bash scripts/check.sh` 全量。什么时候可以只跑局部、失败怎么读、各自耗时，
-全在 [`门禁与检查.md`](doc/api-doc-mygo操作手册/门禁与检查.md)。
+全在 [`操作手册/README.md`](doc/api-doc-mygo操作手册/README.md) 的「门禁与检查」。
 
 ## 硬规则
 
