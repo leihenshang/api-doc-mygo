@@ -66,12 +66,15 @@ func TestScopeSettingsRoundTripAndInheritance(t *testing.T) {
 	if got == nil {
 		t.Fatal("request not loaded")
 	}
-	// Folder headers replace collection headers for this request.
+	// Folder headers merge over the collection's by name: the folder's row is
+	// added, the collection's non-colliding rows stay. A folder adding one
+	// header used to replace the whole list and drop the collection's 公共
+	// header for every request under it.
 	if !hasKV(got.DefaultHeaders, "X-Folder", "yes") {
 		t.Errorf("folder header not inherited: %+v", got.DefaultHeaders)
 	}
-	if hasKV(got.DefaultHeaders, "X-Collection", "yes") {
-		t.Errorf("collection header should be replaced by the folder's: %+v", got.DefaultHeaders)
+	if !hasKV(got.DefaultHeaders, "X-Collection", "yes") {
+		t.Errorf("collection header should be kept alongside the folder's: %+v", got.DefaultHeaders)
 	}
 	// Params: folder params win.
 	if !hasKV(got.DefaultParams, "size", "10") || !hasKV(got.DefaultParams, "page", "2") {

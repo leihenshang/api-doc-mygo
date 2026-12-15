@@ -80,6 +80,7 @@ func (a *app) openFolderScope(f *folder) {
 			}
 		}
 		store.ApplyCollectionDefaults(col, &folder{Name: col.Name, Path: "", Children: col.Folders, Requests: col.Requests})
+		a.refreshOpenTabDefaults(col)
 		return nil
 	}
 	if a.scopeStates == nil {
@@ -118,6 +119,7 @@ func (a *app) collectionScopeState(col *collection) *ScopeState {
 		}
 		col.Settings = v.Clone()
 		store.ApplyCollectionDefaults(col, &folder{Name: col.Name, Path: "", Children: col.Folders, Requests: col.Requests})
+		a.refreshOpenTabDefaults(col)
 		return nil
 	}
 	if a.scopeStates == nil {
@@ -263,4 +265,49 @@ func (a *app) scopeSettingsBody(c *ui.Context, s *ScopeState) {
 			ui.Text(c, T("有未保存的改动")).FontSize(11).TextColor(t.TextMuted)
 		}
 	})
+}
+
+// refreshOpenTabDefaults re-copies the inherited scope values onto the open
+// tabs of col.
+//
+// Editing the collection or folder 公共设置 only rewrote the requests in the
+// collection tree; a request already open in a tab kept the DefaultHeaders it
+// was cloned with when the tab opened, so the header just saved was not sent
+// until the tab was closed and reopened. The tab's own edits are untouched —
+// only the inherited Default* fields are refreshed.
+func (a *app) refreshOpenTabDefaults(col *collection) {
+	if col == nil || col.Dir == "" {
+		return
+	}
+	byID := map[string]*Request{}
+	for _, r := range col.Requests {
+		byID[r.ID] = r
+	}
+	var collect func(list []*folder)
+	collect = func(list []*folder) {
+		for _, f := range list {
+			for _, r := range f.Requests {
+				byID[r.ID] = r
+			}
+			collect(f.Children)
+		}
+	}
+	collect(col.Folders)
+	for _, tb := range a.tabs {
+		if tb.Req == nil || tb.Req.Root != col.Dir {
+			continue
+		}
+		if tb.Req.ID == "" {
+			continue
+		}
+		fresh := byID[tb.Req.ID]
+		if fresh == nil {
+			continue
+		}
+		tb.Req.DefaultParams = append([]KV(nil), fresh.DefaultParams...)
+		tb.Req.DefaultHeaders = append([]KV(nil), fresh.DefaultHeaders...)
+		tb.Req.DefaultAuth = fresh.DefaultAuth
+		tb.Req.DefaultScriptPre = fresh.DefaultScriptPre
+		tb.Req.DefaultScriptPost = fresh.DefaultScriptPost
+	}
 }

@@ -119,7 +119,7 @@ func (a *app) jsonTreeView(c *ui.Context, tab *tab, root *jsonTreeNode) {
 func (a *app) jsonTreeNodeRow(c *ui.Context, tab *tab, n *jsonTreeNode, dark bool, last bool) {
 	indent := float32(n.depth) * 14
 	if !n.container {
-		ui.Row(c).Height(20).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).MinHeight(20).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Width(indent)
 			ui.Box(c).Width(14)
 			line := append(jsonKeySpans(n, dark), ui.Span{Text: n.value, Color: jsonview.Color(n.kind, dark)})
@@ -139,7 +139,7 @@ func (a *app) jsonTreeNodeRow(c *ui.Context, tab *tab, n *jsonTreeNode, dark boo
 			spans = append(spans, ui.Span{Text: "…", Color: jsonview.Color(jsonview.Punct, dark)})
 		}
 		spans = append(spans, jsonPunct(close+jsonComma(last), dark)...)
-		ui.Row(c).Height(20).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).MinHeight(20).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Width(indent)
 			if n.empty {
 				ui.Box(c).Width(14)
@@ -150,7 +150,7 @@ func (a *app) jsonTreeNodeRow(c *ui.Context, tab *tab, n *jsonTreeNode, dark boo
 		})
 		return
 	}
-	ui.Row(c).Height(20).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).MinHeight(20).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Width(indent)
 		a.jsonTriangle(c, tab, n, true)
 		ui.RichText(c, spans...).Font("monospace").FontSize(12).Selectable()
@@ -158,7 +158,7 @@ func (a *app) jsonTreeNodeRow(c *ui.Context, tab *tab, n *jsonTreeNode, dark boo
 	for i, child := range n.children {
 		a.jsonTreeNodeRow(c, tab, child, dark, i == len(n.children)-1)
 	}
-	ui.Row(c).Height(20).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).MinHeight(20).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Width(indent)
 		ui.Box(c).Width(14)
 		ui.RichText(c, jsonPunct(close+jsonComma(last), dark)...).Font("monospace").FontSize(12).Selectable()

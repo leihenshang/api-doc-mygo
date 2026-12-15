@@ -269,6 +269,12 @@ func adoptCollectionUID(c *collection, manifestPath string, mf *explorer.Manifes
 // mergeScope layers a folder's local settings over the inherited scope.
 // A field the folder left empty keeps the inherited value, so a folder can
 // override just params or just auth without restating the rest.
+//
+// Params and headers merge by name, not by replacing the whole list: a folder
+// that adds one header used to drop every collection-level header, so the
+// collection's 公共 header stopped reaching the requests under that folder.
+// A folder row with the same name replaces the inherited one; the rest of the
+// inherited rows stay.
 func mergeScope(base, over *ScopeDefaults) *ScopeDefaults {
 	if over == nil {
 		return base
@@ -278,10 +284,10 @@ func mergeScope(base, over *ScopeDefaults) *ScopeDefaults {
 		out = &ScopeDefaults{}
 	}
 	if len(over.Params) > 0 {
-		out.Params = CloneKVs(over.Params)
+		out.Params = mergeScopeKVs(out.Params, over.Params)
 	}
 	if len(over.Headers) > 0 {
-		out.Headers = CloneKVs(over.Headers)
+		out.Headers = mergeScopeKVs(out.Headers, over.Headers)
 	}
 	if over.ScriptPre != "" {
 		out.ScriptPre = over.ScriptPre
@@ -803,4 +809,21 @@ func AllFolders(c *collection) []*folder {
 	}
 	walk(c.Folders)
 	return out
+}
+
+// mergeScopeKVs layers one scope's rows over the inherited ones by name: a row
+// in over replaces the inherited row with the same name, the remaining
+// inherited rows are kept.
+func mergeScopeKVs(inherited, over []KV) []KV {
+	overNames := make(map[string]bool, len(over))
+	for _, k := range over {
+		overNames[k.Name] = true
+	}
+	out := make([]KV, 0, len(inherited)+len(over))
+	for _, k := range inherited {
+		if !overNames[k.Name] {
+			out = append(out, k)
+		}
+	}
+	return append(out, CloneKVs(over)...)
 }

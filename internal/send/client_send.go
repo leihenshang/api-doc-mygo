@@ -449,7 +449,9 @@ func TlsVersionName(v uint16) string {
 // collection file the table is saved to.
 func ApplyAuth(req *http.Request, r *Request, env *environment, vars []KV) ([]string, error) {
 	val := func(s string) string {
-		v, _ := Resolve(s, env, vars)
+		// Globals are part of the value chain everywhere else (headers, params,
+		// body); auth values use the same resolver so {{global}} works here too.
+		v, _ := ResolveWith(s, env, vars, r.Globals)
 		return v
 	}
 	authType, user, pass, token, keyName, keyValue, in := r.AuthType, r.AuthUser, r.AuthPass, r.AuthToken, r.AuthKey, r.AuthValue, r.AuthIn

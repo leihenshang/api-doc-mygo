@@ -58,7 +58,10 @@ func BuildStreamRequest(ctx context.Context, r *Request, env *environment) (*htt
 	if err != nil {
 		return nil, err
 	}
-	for _, h := range ResolveKVs(r.Headers, env, r.Vars) {
+	// ResolveKVsWith, not ResolveKVs: the latter passes nil globals, so a
+	// {{global}} in a header value was sent unresolved (params above already
+	// use the globals-aware form).
+	for _, h := range ResolveKVsWith(r.Headers, env, r.Vars, r.Globals) {
 		if h.Enabled && h.Name != "" {
 			req.Header.Set(h.Name, h.Value)
 		}
@@ -219,7 +222,7 @@ func SendWebSocket(ctx context.Context, r *Request, env *environment, onEvent fu
 	if u.Scheme == "wss" && r.InsecureSSL != nil && *r.InsecureSSL {
 		cfg.TlsConfig = &tls.Config{InsecureSkipVerify: true} // #nosec G402 -- explicit user opt-in
 	}
-	for _, h := range ResolveKVs(r.Headers, env, r.Vars) {
+	for _, h := range ResolveKVsWith(r.Headers, env, r.Vars, r.Globals) {
 		if h.Enabled && h.Name != "" {
 			cfg.Header.Set(h.Name, h.Value)
 		}
