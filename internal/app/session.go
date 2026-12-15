@@ -136,6 +136,10 @@ func (a *app) setActiveCollection(i int) {
 	// switch left another root's entries selected, and "delete selection" then
 	// acted on objects the user could no longer see.
 	a.selectedIDs = map[string]bool{}
+	// Runner results belong to the rows they ran against. Switching roots left
+	// the previous collection's records in runnerRecords: they were not shown
+	// (reloadLookup had no match) but nothing freed them either.
+	a.runnerRecords = nil
 	// Leaving a share root drops the share view; the read-only root stays in the
 	// sidebar so the user can come back without fetching the link again.
 	if a.share != nil && (a.share.Col == nil || a.share.Col != a.collections[i]) {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -118,8 +119,22 @@ func (a *app) startRunner(onlyFailed bool) {
 			}
 		}
 		for _, r := range a.runnerRequests() {
-			if failed[r.ID] {
-				reqs = append(reqs, r)
+			// An empty ReqID means a scratch request, and two of them share the
+			// empty string. Marking every "" as failed turned "rerun the failed
+			// ones" into "rerun every scratch request". A record with no id can
+			// only be matched back by position, so scratch rows are compared by
+			// name when the id is empty.
+			if r.ID != "" {
+				if failed[r.ID] {
+					reqs = append(reqs, r)
+				}
+				continue
+			}
+			for _, rec := range a.runnerRecords {
+				if !rec.ok() && rec.ReqID == "" && rec.Name == r.Name {
+					reqs = append(reqs, r)
+					break
+				}
 			}
 		}
 	} else {
@@ -254,12 +269,23 @@ func extractValue(res *result, rule ExtractRule) (string, bool) {
 	}
 	cur := v
 	for _, part := range strings.Split(path, ".") {
-		m, ok := cur.(map[string]any)
-		if !ok {
-			return "", false
-		}
-		cur, ok = m[part]
-		if !ok {
+		switch c := cur.(type) {
+		case map[string]any:
+			next, ok := c[part]
+			if !ok {
+				return "", false
+			}
+			cur = next
+		case []any:
+			// "data.list.0.id": a numeric segment indexes the array. Without
+			// it the walk failed on any list, so the common "create then look
+			// up by the returned id" chain could not be built.
+			idx, err := strconv.Atoi(part)
+			if err != nil || idx < 0 || idx >= len(c) {
+				return "", false
+			}
+			cur = c[idx]
+		default:
 			return "", false
 		}
 	}

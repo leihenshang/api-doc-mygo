@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"api-doc-mygo/internal/redact"
 )
 
 // mdImageRE matches a Markdown image. Only the simple inline form is supported:
@@ -29,6 +31,12 @@ func inlineLocalImages(markdown, docDir string) (string, int) {
 			return m
 		}
 		path := filepath.Join(docDir, filepath.FromSlash(src))
+		// A "../" in a document must not pull a file from outside the
+		// collection into the exported HTML: the export is a file people send
+		// to others, and the image would carry whatever the path pointed at.
+		if !redact.Under(filepath.Clean(path), filepath.Clean(docDir)) {
+			return "**[" + alt + "]**"
+		}
 		b, err := os.ReadFile(path)
 		if err != nil {
 			return "**[" + alt + "]**"
@@ -284,7 +292,12 @@ func mdInline(s string) string {
 		if len(sub) < 3 || !safeURL(sub[2]) {
 			return sub[1]
 		}
-		return `<a href="` + sub[2] + `">` + sub[1] + `</a>`
+		// The target came through html.EscapeString, so a literal " is &#34;,
+		// which does NOT end the attribute when a conforming parser decodes it.
+		// Verified with golang.org/x/net/html: it stays inside href. This is
+		// defence in depth for parsers that behave differently, not a fix for
+		// an exploitable injection — safeURL already rejects javascript:.
+		return `<a href="` + escapeAttr(sub[2]) + `">` + sub[1] + `</a>`
 	})
 	return s
 }
@@ -337,4 +350,13 @@ img{max-width:100%}
 blockquote{border-left:4px solid #d0d7de;margin:0;padding-left:12px;color:#59636e}
 @media print{body{margin:0}}
 </style></head><body>` + body + `</body></html>`
+}
+
+// escapeAttr is the attribute-value encoding for the MD-rendered links. It
+// turns stray quotes into an inert form (the target is already escaped once by
+// html.EscapeString, which leaves &#34; inside the value).
+func escapeAttr(s string) string {
+	s = strings.ReplaceAll(s, `"`, "%22")
+	s = strings.ReplaceAll(s, "'", "%27")
+	return s
 }

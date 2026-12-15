@@ -109,7 +109,10 @@ func TestFetchShareAndMapTree(t *testing.T) {
 		t.Fatalf("root folders = %+v", col.Folders)
 	}
 	child := col.Folders[0].Children
-	if len(child) != 1 || child[0].Path != "订单/退款" {
+	// The path carries the group id: two sibling groups can share a title, and
+	// the bare title put both at one path (shareGroupPaths said so in a comment
+	// it never implemented).
+	if len(child) != 1 || child[0].Path != "订单-11/退款-12" {
 		t.Fatalf("child folder = %+v", child)
 	}
 	if len(child[0].Requests) != 1 {
@@ -133,7 +136,7 @@ func TestFetchShareAndMapTree(t *testing.T) {
 	if len(col.Requests) != 1 || !strings.Contains(col.Requests[0].Name, "health") {
 		t.Errorf("root requests = %+v", col.Requests)
 	}
-	if len(col.Folders[0].Docs) != 1 || col.Folders[0].Docs[0].Path != "订单/接入说明.md" {
+	if len(col.Folders[0].Docs) != 1 || col.Folders[0].Docs[0].Path != "订单-11/接入说明.md" {
 		t.Errorf("docs = %+v", col.Folders[0].Docs)
 	}
 	if !col.Folders[0].Docs[0].ReadOnly {

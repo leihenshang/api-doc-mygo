@@ -36,6 +36,12 @@ func updateRepoSlug(raw string) (string, error) {
 			return "", fmt.Errorf(T("只支持 GitHub 仓库：%s"), raw)
 		}
 		s = s[i+len("github.com/"):]
+	} else if strings.HasPrefix(strings.ToLower(s), "github.com/") {
+		// A user typing "github.com/owner/repo" without the scheme got
+		// "github.com/owner" back, because the prefix was not stripped when
+		// there was no "://". The request then hit
+		// /repos/github.com/owner/releases/latest and 404 read as "no release".
+		s = s[len("github.com/"):]
 	}
 	parts := strings.Split(s, "/")
 	if len(parts) < 2 || parts[0] == "" || parts[1] == "" {
@@ -176,7 +182,12 @@ func (a *app) checkUpdatesViaUpdater() {
 		a.aboutStatus = T("已是最新版本。")
 	} else {
 		a.aboutStatus = T("发现新版本：") + update.Version
-		a.updateURL = a.prefs.UpdateRepo
+		// prefs.UpdateRepo is "owner/repo"; putting it in updateURL made
+		// "打开发布页" hand a non-URL to the browser. Build the release URL from
+		// the slug instead.
+		if slug, err := updateRepoSlug(a.prefs.UpdateRepo); err == nil {
+			a.updateURL = "https://github.com/" + slug + "/releases/latest"
+		}
 	}
 	a.setStatus(a.aboutStatus, false)
 }

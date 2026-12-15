@@ -15,6 +15,8 @@
 | [打开集合与全局搜索代码审查](打开集合与全局搜索代码审查.md) | `app_files.go`、`app_palette.go`、`dialogs_palette.go`、`find.go` | 8 项已修；M2 属功能增强、M3/P1 附实测依据未改 |
 | [Mock服务代码审查](Mock服务代码审查.md) | `mock.go`、`view_mock.go`、`toggleMock` 与地址配置 | 13 项已修；P1/O2 未改 |
 | [gRPC与WebSocket代码审查](gRPC与WebSocket代码审查.md) | `internal/grpcx`、`stream_client.go`、`grpc_client.go`、`view_grpc.go` | 15 项已修；P1 未改 |
+| [其余模块代码审查](其余模块代码审查.md) | `runner.go`、`share.go`、`update.go`、导出、`apidocctl` 等 | 11 项已修 + 1 项加固；M3 原结论有误，P2/O1-O3 非缺陷 |
+| [其余模块代码审查](其余模块代码审查.md) | Runner、只读分享、检查更新、导出、监听/草稿/撤销、`cmd/apidocctl` | 未修（待排期） |
 
 ## 约定
 

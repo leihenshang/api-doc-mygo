@@ -367,13 +367,39 @@ func runOne(ctx context.Context, client *http.Client, r requestDesc, vars map[st
 	}
 	q := u.Query()
 	for _, p := range f.HTTP.Params {
-		if p.Enabled {
+		if p.Enabled && p.Name != "" {
+			// Skip a row the address bar already carries with the same value:
+			// the editor keeps the two in sync, so adding blindly sent
+			// ?a=1&a=1 where the app sent ?a=1. Same rule as the SSE path.
+			if vals, ok := q[p.Name]; ok && containsString(vals, expand(p.Value, vars)) {
+				continue
+			}
 			q.Add(p.Name, expand(p.Value, vars))
+		}
+	}
+	// An apikey auth injects here; only basic/bearer were handled, so CLI runs
+	// of apikey-protected endpoints came back 401 while the app worked.
+	apiKeyInQuery := ""
+	if f.HTTP.Auth != nil && f.HTTP.Auth.Type == "apikey" && strings.EqualFold(f.HTTP.Auth.In, "query") {
+		apiKeyInQuery = expand(f.HTTP.Auth.Key, vars)
+		if apiKeyInQuery != "" {
+			q.Set(apiKeyInQuery, expand(f.HTTP.Auth.Value, vars))
 		}
 	}
 	u.RawQuery = q.Encode()
 	var body io.Reader
-	if f.HTTP.Body.Raw != "" {
+	switch {
+	case len(f.HTTP.Body.Form) > 0:
+		// The form table is what the app sends; only Raw was read before, so a
+		// form body went out empty and the endpoint answered 400.
+		form := url.Values{}
+		for _, kv := range f.HTTP.Body.Form {
+			if kv.Enabled && kv.Name != "" {
+				form.Add(kv.Name, expand(kv.Value, vars))
+			}
+		}
+		body = strings.NewReader(form.Encode())
+	case f.HTTP.Body.Raw != "":
 		body = strings.NewReader(expand(f.HTTP.Body.Raw, vars))
 	}
 	req, err := http.NewRequestWithContext(ctx, res.Method, u.String(), body)
@@ -386,12 +412,20 @@ func runOne(ctx context.Context, client *http.Client, r requestDesc, vars map[st
 			req.Header.Set(h.Name, expand(h.Value, vars))
 		}
 	}
+	if len(f.HTTP.Body.Form) > 0 && req.Header.Get("Content-Type") == "" {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
 	if f.HTTP.Auth != nil {
 		switch f.HTTP.Auth.Type {
 		case "basic":
 			req.SetBasicAuth(expand(f.HTTP.Auth.Username, vars), expand(f.HTTP.Auth.Password, vars))
 		case "bearer":
 			req.Header.Set("Authorization", "Bearer "+expand(f.HTTP.Auth.Token, vars))
+		case "apikey":
+			key := expand(f.HTTP.Auth.Key, vars)
+			if key != "" && !strings.EqualFold(f.HTTP.Auth.In, "query") {
+				req.Header.Set(key, expand(f.HTTP.Auth.Value, vars))
+			}
 		}
 	}
 	start := time.Now()
@@ -448,4 +482,14 @@ func junit(results []runResult) ([]byte, error) {
 	}
 	s.Tests = len(s.Cases)
 	return xml.MarshalIndent(junitSuites{Tests: s.Tests, Failures: s.Failures, Suites: []junitSuite{s}}, "", "  ")
+}
+
+// containsString reports whether vals has s, used by the parameter de-dupe.
+func containsString(vals []string, s string) bool {
+	for _, v := range vals {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }

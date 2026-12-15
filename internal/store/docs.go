@@ -270,6 +270,12 @@ func EnsureFolder(c *collection, path string) *folder {
 func SafeFileName(name string) string {
 	name = strings.TrimSpace(name)
 	name = strings.ReplaceAll(name, "..", "_")
+	// Path separators and the rest of the Windows-invalid set. A name that
+	// came from an import or MCP can contain "/", which used to write the file
+	// into a subdirectory instead of the collection root.
+	name = strings.NewReplacer(
+		"/", "_", "\\", "_", ":", "_", "*", "_", "?", "_", "\"", "_", "<", "_", ">", "_", "|", "_",
+	).Replace(name)
 	return name
 }
 

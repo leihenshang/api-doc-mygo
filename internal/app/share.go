@@ -48,10 +48,15 @@ func parseShareLink(input string) (shareLink, error) {
 	token := ""
 	for _, seg := range []string{u.Path, u.Fragment} {
 		if i := strings.Index(seg, "/share/"); i >= 0 {
-			token = strings.Trim(strings.TrimPrefix(seg[i+len("/share/"):], "/"), " ")
-			if j := strings.IndexAny(token, "/?#"); j >= 0 {
-				token = token[:j]
+			rest := seg[i+len("/share/"):]
+			// Stop at ? or # — a query or fragment ends the path. A "/" inside
+			// the token is not a separator here: truncating at the first one cut
+			// a token that contains it to a prefix, and the server then answered
+			// 404 "share not found" instead of "bad token".
+			if j := strings.IndexAny(rest, "?#"); j >= 0 {
+				rest = rest[:j]
 			}
+			token = strings.Trim(rest, "/ ")
 		}
 	}
 	if token == "" {
@@ -272,8 +277,10 @@ func shareGroupPaths(groups []shareGroup) map[uint64]string {
 			title = fmt.Sprintf(T("分组 %d"), g.ID)
 		}
 		// Titles are not unique, so the id keeps sibling paths apart; the tree
-		// shows the title, the path only addresses the row.
-		seg := title
+		// shows the title, the path only addresses the row. The comment
+		// promised this but the code used the bare title, so two groups named
+		// alike shared one path and their requests merged under it.
+		seg := fmt.Sprintf("%s-%d", title, g.ID)
 		parent := ""
 		if g.PID != 0 {
 			parent = walk(g.PID, seen)
