@@ -197,7 +197,7 @@ func (a *app) envPane(c *ui.Context, col *collection) {
 	ui.Scroll(c).Grow(1).MinWidth(0).MinHeight(0).Children(func() {
 		ui.Column(c).Grow(1).Padding(14, 18).Gap(10).Children(func() {
 			if env == nil {
-				ui.Text(c, T("这个集合还没有环境；可在左侧新建，或放 environments/dev.yml。")).
+				ui.Text(c, T("这个集合还没有环境；可在左侧新建。")).
 					FontSize(12).TextColor(t.TextMuted)
 				a.envGlobals(c, col)
 				return
@@ -209,8 +209,6 @@ func (a *app) envPane(c *ui.Context, col *collection) {
 				ui.Spacer(c).Grow(1)
 				ui.Checkbox(c, &a.envShowSecret, T("显示敏感值")).Label(T("显示敏感值"))
 			})
-			ui.Text(c, T("敏感值的明文保存在 environments/<环境>.secrets.yml（已加入 .gitignore）")).
-				FontSize(11).TextColor(t.TextMuted)
 			if env.SecretsErr != "" {
 				ui.Text(c, T("敏感值解密失败：")+env.SecretsErr).FontSize(11).TextColor(t.Danger)
 			}
@@ -396,7 +394,7 @@ func (a *app) envGlobals(c *ui.Context, col *collection) {
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(9, 0, 0, 0).
 		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 		ui.Text(c, T("全局变量")).FontSize(11).Bold().Shrink(0)
-		ui.Textf(c, T("来自集合根目录 globals.yml，共 %d 条；优先级低于环境与请求变量，界面不会写回。"), len(col.Globals)).
+		ui.Textf(c, T("共 %d 条；优先级低于环境与请求变量，界面不会写回。"), len(col.Globals)).
 			FontSize(11).TextColor(t.TextMuted).Grow(1)
 		if ui.Button(c, T("刷新")).Label(T("刷新全局变量")).Height(24).Clicked() {
 			if err := a.reloadGlobals(col); err != nil {

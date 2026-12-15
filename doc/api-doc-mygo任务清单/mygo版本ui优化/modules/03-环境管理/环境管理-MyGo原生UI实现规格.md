@@ -13,7 +13,7 @@
 | # | 现状 | 目标 | 依据 |
 |---|---|---|---|
 | 1 | 标题「环境与变量」16 DIP | 「环境变量」14.5 DIP | HTML |
-| 2 | 说明「发送前按顺序替换 {{变量}}…」 | 「敏感值的明文保存在 environments/&lt;环境&gt;.secrets.yml（已加入 .gitignore）」 | HTML |
+| 2 | 说明「发送前按顺序替换 {{变量}}…」 | 删除，界面不显示文件说明 | HTML |
 | 3 | 「当前环境」+ `Select` 切换 | **删除**，由左侧列表取代 | HTML |
 | 4 | 「新环境名」输入框 + 「新建环境」按钮 | **删除**，改左侧底部虚线「+ 新建环境」（点击内联输入） | HTML |
 | 5 | 「环境新名称」+「重命名当前环境」 | **删除**，改为右侧「环境名」输入框就地改名 | HTML |
@@ -131,7 +131,7 @@ ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
 
 1. **环境名行**：`ui.Text("环境名").FontSize(11).TextMuted()` + `ui.TextInput(&env.Name).Width(280)`
    —— 就地改名，提交时调用 `renameEnvironment(col, 旧名, 新名)`
-2. **说明行**：`ui.Text("敏感值的明文保存在 environments/<环境>.secrets.yml（已加入 .gitignore）").FontSize(11).TextMuted()`
+2. **说明行**：不显示（`.secrets.yml` 等文件说明只留在设置里）
 3. **变量表格**：见 3.5
 4. **添加变量**：`ui.ButtonBase(c).Label("添加变量").TextColor(t.Accent)` → `env.Vars = append(env.Vars, KV{Enabled: true})`
 5. **全局变量行**：`BorderWidth(1,0,0,0)`（虚线上边框）+ 标题加粗 11 + 说明 11 Muted + 右侧「刷新」小按钮
@@ -216,7 +216,6 @@ ui.Row(c).Height(52).Padding(0, 18).AlignItems(ui.Center).Justify(ui.End).Gap(8)
 | 环境： | 左栏项 a11y 前缀，后接环境名 |
 | 删除环境  | 行内删除 a11y 前缀，后接环境名 |
 | 环境名 | 右栏标签 |
-| 敏感值的明文保存在 environments/<环境>.secrets.yml（已加入 .gitignore） | 说明行 |
 | 启用 / 变量名 / 值 / 敏感值 | 表头 |
 | 添加变量 | 表格下方文字按钮 |
 | 这个环境还没有变量 | 空态 |

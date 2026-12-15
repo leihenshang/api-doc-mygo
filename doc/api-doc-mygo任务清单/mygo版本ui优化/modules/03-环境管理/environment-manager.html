@@ -138,8 +138,6 @@ button{cursor:pointer}
         <input class="inp" id="envName" aria-label="环境名">
       </div>
 
-      <p class="hint">敏感值的明文保存在 <code>environments/&lt;环境&gt;.secrets.yml</code>（已加入 <code>.gitignore</code>）</p>
-
       <div class="vars">
         <div class="hd">
           <span class="c-en">启用</span>
@@ -155,7 +153,7 @@ button{cursor:pointer}
 
       <div class="globals">
         <b>全局变量</b>
-        <span>只读镜像 · 来自集合根目录 globals.yml，共 0 条；优先级低于环境与请求变量</span>
+        <span>只读镜像 · 共 0 条；优先级低于环境与请求变量</span>
         <button class="mini" id="refreshGlobals">刷新</button>
       </div>
     </main>

@@ -182,16 +182,13 @@ func collectEnvSpecDiffs(tt *ui.Tester, envCount int) []string {
 		add("[底栏] 仍有「保存环境」按钮 —— 统一为「保存」")
 	}
 
-	// ⑨ 敏感值说明（secrets.yml）
-	foundHint := false
+	// ⑨ 界面不再显示文件说明（.secrets.yml / .gitignore 等只留在设置里）。
 	for _, ai := range envDialogTexts(tt) {
-		if strings.Contains(ai.Name, "secrets.yml") && strings.Contains(ai.Name, ".gitignore") {
-			foundHint = true
-			break
+		for _, leak := range []string{"secrets.yml", ".gitignore", "globals.yml", "environments/"} {
+			if strings.Contains(ai.Name, leak) {
+				add("[说明] 界面出现了文件说明「%s」：%s", leak, ai.Name)
+			}
 		}
-	}
-	if !foundHint {
-		add("[说明] 缺少「敏感值的明文保存在 environments/<环境>.secrets.yml（已加入 .gitignore）」")
 	}
 
 	return diffs
