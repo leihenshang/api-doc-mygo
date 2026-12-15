@@ -93,8 +93,8 @@ for i, existing := range a.collections {
 | `cloneExtra` 深拷贝 | 缓存里的 `Extra` 是共享 map，`SaveRequest` 会往里写键，直接挂给待写对象会污染缓存 |
 | 按目录分区 + 全局上限 4000 + LRU | 关掉的集合不该永久占着解析结果 |
 
-**实测（300 请求，`TestCachedLoadIsFaster`）**：冷 100ms → 热 41ms。
-**实测（1000 请求，重载场景）**：首次 8.66s，热加载显著更快。
+**实测（300 请求，`TestCachedLoadIsFaster`）**：冷 50ms → 热 41ms（首版记 100ms → 41ms）。
+**实测（1000 请求，重载场景）**：首次 8.66s（含杀毒扫描），热加载显著更快。
 
 #### 4.2.1 复用 `ReadDir` 的 `DirEntry` 取 stat
 
@@ -204,9 +204,14 @@ Linux/macOS 测试**（WSL 被安全策略拦截，且无 CI 工作流），所�
 
 | 场景（500 请求） | 耗时 |
 |---|---|
-| 冷加载 | 214ms |
-| 结构未变（短路） | **< 1ms** |
-| 写后重载（走文件级缓存） | 56ms |
+| 冷加载 | 82ms |
+| 结构未变（短路） | **~0** |
+| 单文件改写后重载（走文件级缓存） | **~0** |
+
+上表是二轮复核（`LoadCollection` 前先 `DropCollectionCache` + `DropRequestCache`，
+并已预热一次）的数字，比首版记录的 214ms / <1ms / 56ms 更快。差异主要来自首次读盘与
+杀毒过滤驱动：同一台机器上，**未预热**的第一次冷加载会到秒级（500 请求实测 6.1s），
+预热后稳定在几十毫秒。比较耗时必须在同一进程内预热后再测，否则量到的是病毒扫描。
 
 ## 5. 未采用的方案
 
@@ -245,6 +250,28 @@ Linux/macOS 测试**（WSL 被安全策略拦截，且无 CI 工作流），所�
   读同一份清单。属独立的小优化，改它要动 `scope.go` 的调用契约，价值低于风险。
 - **watcher 的二次全量**：写操作后 watcher 仍会异步再扫一遍。缓存让它变便宜了，
   但「写一次扫两遍」的骨架还在。
+
+### 复核实况（2026-12-14，`430c37f`）
+
+经过后续几轮模块审查与修复，本文各项逐条复核如下。
+
+| 项 | 状态 |
+|---|---|
+| §3 按 `Dir` 定位集合 | **仍是修复态**。`app.collectionIndex` 存在，6 个调用点都在用 |
+| §4.2 请求文件解析缓存 | **仍在**。`reqcache.go` 的 `cachedRequestFile` / `InvalidateRequest` / `DropRequestCache` 与 LRU 撤离逻辑完整 |
+| §4.2.1 复用 `DirEntry` 的 stat | **仍在**。`statFor(entry, path)` |
+| §4.4 目录结构短路 | **仍在**。`takeDirSnapshot` / `dirSnapshot.equal` / `cachedCollection` 齐全，11 个 `TestCollectionShortcut*` 全绿 |
+| §4.4 平台语义结论 | **仍成立**。`TestDirMtimeSemantics` 6 个子测试全绿（内容改写不动目录 mtime、子目录变化不冒泡） |
+| §6 三条遗留 | **三条都还在**：`app` 结构体至今无锁；`manifest` 仍由 `LoadCollection` 与 `LoadCollectionScope` 各读一次；`watchDebounce` 仍是 300ms |
+
+两处描述已按当前实现校正：
+
+1. **耗时数字偏保守**，已按二轮实测下调（见 §4.4 与 §4.2）。这不是代码退步，而是
+   首版数值带着首次读盘与杀毒扫描的成本。
+2. **`reloadCollectionQuiet` 的失效策略**：它在 `sync_engine.go:260` 显式
+   `dropCollectionCache`，注释写明「重载必须反映磁盘真实状态，短路先失效」。
+   这与 `reloadCollection`（MCP 写后调用，不失效、让短路生效）是**两条不同路径**，
+   §4.4 失效点表里已分别列出，无需改动。
 
 ## 7. 验证
 
