@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -141,5 +142,95 @@ func TestSendKeepsRawQueryWithoutDuplicate(t *testing.T) {
 	}
 	if rawQuery != "page=2&ts=2026-12-05T10%3A00%3A00+08%3A00" {
 		t.Errorf("追加参数后 query = %q", rawQuery)
+	}
+}
+
+// URL 里带 {{var}}（尤其是 host 段）时：
+//  1. 参数表为空时从 URL 导入参数不能被 url.Parse 的 host 校验挡住（以前表格是空的）；
+//  2. 勾选/取消参数时 URL 里的 {{ 不能被编码成 %7B。
+func TestURLVarHostImportsParamsAndStaysRaw(t *testing.T) {
+	cases := []string{
+		"https://{{host}}/api/users?page=2&tok={{token}}",
+		"http://{{host}}/api/users?page=2",
+		"{{host}}/api/users?page=2",
+	}
+	for _, u := range cases {
+		a := testApp()
+		r := a.collections[0].Folders[0].Requests[0]
+		r.URL = u
+		r.Params = nil
+		a.openRequest(r)
+		tb := a.activeTab()
+		tt := ui.NewTester(a.view, 1440, 900)
+		tt.Frame()
+		tb.Section = 0
+		tt.Frame()
+		if len(tb.Req.Params) == 0 {
+			t.Errorf("%q：URL 的 query 没有导入参数表", u)
+			continue
+		}
+		if strings.Contains(tb.Req.URL, "%7B") || strings.Contains(tb.Req.URL, "%7b") {
+			t.Errorf("%q：打开后 URL 变量被编码 = %q", u, tb.Req.URL)
+		}
+		// 取消再勾选首个有名字的行：URL 必须保持原样文字，{{ 不被编码。
+		for i := range tb.Req.Params {
+			if tb.Req.Params[i].Name == "page" {
+				tb.Req.Params[i].Enabled = false
+				tt.Frame()
+				tt.Frame()
+				if strings.Contains(tb.Req.URL, "page=2") {
+					t.Errorf("%q：取消勾选后 URL 仍有 page = %q", u, tb.Req.URL)
+				}
+				tb.Req.Params[i].Enabled = true
+				tt.Frame()
+				tt.Frame()
+				break
+			}
+		}
+		if strings.Contains(tb.Req.URL, "%7B") || strings.Contains(tb.Req.URL, "%7b") {
+			t.Errorf("%q：勾选/取消后 URL 变量被编码 = %q", u, tb.Req.URL)
+		}
+		if !strings.Contains(tb.Req.URL, "{{") {
+			t.Errorf("%q：URL 里的变量丢了 = %q", u, tb.Req.URL)
+		}
+	}
+}
+
+// MCP 只写 url（query 在 URL 里）时，参数表也要有这些参数。
+func TestMCPUpdateURLQuerySyncsParams(t *testing.T) {
+	e := newMCPE2E(t)
+	created := e.ok(t, "create_request", map[string]any{
+		"collection": e.name, "name": "A", "method": "GET",
+		"url":    "https://{{host}}/api/users?page=1",
+		"params": []map[string]any{{"name": "page", "value": "1", "enabled": true}},
+	})
+	var obj struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal([]byte(created), &obj)
+
+	e.ok(t, "update_request", map[string]any{
+		"collection": e.name, "id": obj.ID,
+		"url": "https://{{host}}/api/users?page=1&newp=2",
+	})
+	a := e.app
+	var req *Request
+	for _, r := range allRequests(a.collections[0]) {
+		if r.ID == obj.ID {
+			req = r
+		}
+	}
+	if req == nil {
+		t.Fatal("request not found")
+	}
+	byName := map[string]string{}
+	for _, p := range req.Params {
+		byName[p.Name] = p.Value
+	}
+	if byName["page"] != "1" || byName["newp"] != "2" {
+		t.Errorf("MCP 写 URL 后参数表未同步：%+v", req.Params)
+	}
+	if strings.Contains(req.URL, "%7B") {
+		t.Errorf("MCP 写 URL 后变量被编码：%q", req.URL)
 	}
 }

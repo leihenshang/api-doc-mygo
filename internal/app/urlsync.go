@@ -43,10 +43,10 @@ func syncURLToParams(r *Request) error {
 	if r == nil {
 		return nil
 	}
-	base, _ := splitURLQuery(r.URL)
-	if _, err := url.Parse(base); err != nil {
-		return err
-	}
+	// No url.Parse check on the part before '?': a URL like
+	// "https://{{host}}/api/users?page=2" is a legitimate request URL, but
+	// url.Parse rejects the braces in the host, which aborted the whole import
+	// and left the parameter table empty. Only the query text is read here.
 	pairs := queryPairs(rawQueryOf(r.URL))
 	// An API key added to the URL for sending is a credential, not a parameter
 	// the user typed. Skipping that exact pair keeps the secret out of the
@@ -55,6 +55,15 @@ func syncURLToParams(r *Request) error {
 	// same name but a different value stays, because removing it would delete
 	// something they typed.
 	authKey, authValue, hasAuth := authQueryPair(r)
+	// A row's description is not in the URL, so it is carried over by name
+	// here: every caller (the editor's URL branch and MCP's url write) would
+	// otherwise wipe the notes when it rebuilds the table from the query.
+	descs := make(map[string]string, len(r.Params))
+	for _, row := range r.Params {
+		if row.Description != "" {
+			descs[row.Name] = row.Description
+		}
+	}
 	rows := make([]KV, 0, len(pairs))
 	sort.SliceStable(pairs, func(i, j int) bool {
 		if pairs[i][0] != pairs[j][0] {
@@ -70,7 +79,7 @@ func syncURLToParams(r *Request) error {
 		if hasAuth && name == authKey && value == authValue {
 			continue
 		}
-		rows = append(rows, KV{Name: name, Value: value, Enabled: true})
+		rows = append(rows, KV{Name: name, Value: value, Description: descs[name], Enabled: true})
 	}
 	r.Params = rows
 	return nil

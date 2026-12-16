@@ -245,6 +245,7 @@ func applyRequestArgs(r *Request, args map[string]any) {
 	}
 	set("name", &r.Name)
 	set("method", &r.Method)
+	_, hasURL := mcpLookup(args, "url")
 	set("url", &r.URL)
 	set("summary", &r.Summary)
 	set("folder", &r.Folder)
@@ -266,6 +267,12 @@ func applyRequestArgs(r *Request, args map[string]any) {
 		// saved URL with the old query, and opening the request then showed a
 		// URL without the added or removed rows.
 		_ = syncParamsToURL(r)
+	} else if hasURL {
+		// A caller that writes the query into `url` only (the other way to
+		// express query parameters) must also land its rows in the table;
+		// otherwise the table stayed empty or stale while the URL carried the
+		// added parameters.
+		_ = syncURLToParams(r)
 	}
 	if v, ok := mcpLookup(args, "bodyForm"); ok {
 		r.BodyForm = mcpKVs(v)
