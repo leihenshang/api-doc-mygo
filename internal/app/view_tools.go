@@ -51,6 +51,9 @@ func (a *app) activityBar(c *ui.Context) ui.Element {
 				a.activeTool = toolJSON
 			}
 		})
+		a.activityAction(c, iconbutton.Layers, T("同步管理"), a.activity == activitySync, func() {
+			a.activity = activitySync
+		})
 		// The spacer pushes the gear to the bottom; the row above stays at the
 		// top so the rail grows from both ends.
 		ui.Spacer(c).Grow(1)

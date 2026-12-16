@@ -84,6 +84,93 @@ func (a *app) recordSyncLog(line string) {
 	}
 }
 
+// recordCollectionSyncLog is recordSyncLog scoped to one collection, so the
+// sync sidebar can show each collection's own recent runs.
+func (a *app) recordCollectionSyncLog(key, line string) {
+	a.recordSyncLog(line)
+	if key == "" {
+		return
+	}
+	if a.syncLogs == nil {
+		a.syncLogs = map[string][]string{}
+	}
+	logs := append([]string{time.Now().Format("15:04:05") + "  " + line}, a.syncLogs[key]...)
+	if len(logs) > syncLogLimit {
+		logs = logs[:syncLogLimit]
+	}
+	a.syncLogs[key] = logs
+}
+
+// setCollectionSyncReport stores a collection's latest run report by root key.
+func (a *app) setCollectionSyncReport(key string, rep syncReport) {
+	if key == "" {
+		return
+	}
+	if a.lastSyncReports == nil {
+		a.lastSyncReports = map[string]syncReport{}
+	}
+	a.lastSyncReports[key] = rep
+}
+
+// collectionSyncReport returns the last run report for a collection, if any.
+// The legacy lastSyncReport pointer (mutated in place by older tests and
+// conflict actions) wins only when it belongs to this exact collection.
+func (a *app) collectionSyncReport(col *collection) (syncReport, bool) {
+	if a == nil || col == nil {
+		return syncReport{}, false
+	}
+	key := mockRootKey(col)
+	if a.lastSyncReport != nil && a.lastSyncReportKey == key {
+		return *a.lastSyncReport, true
+	}
+	if a.lastSyncReports != nil {
+		if rep, ok := a.lastSyncReports[key]; ok {
+			return rep, true
+		}
+	}
+	return syncReport{}, false
+}
+
+// collectionSyncLog returns the newest-first run log for one collection.
+func (a *app) collectionSyncLog(col *collection) []string {
+	if a == nil || col == nil || a.syncLogs == nil {
+		return nil
+	}
+	return a.syncLogs[mockRootKey(col)]
+}
+
+// syncIsRunning reports whether a run is in flight for this collection.
+// Runs stay serialized globally (syncBusy); the per-collection map exists so
+// the sync sidebar can mark the row that is actually running.
+func (a *app) syncIsRunning(col *collection) bool {
+	if a == nil || col == nil {
+		return false
+	}
+	if a.syncRunning != nil {
+		if a.syncRunning[mockRootKey(col)] {
+			return true
+		}
+	}
+	return a.syncBusy && len(a.syncRunning) == 0
+}
+
+// setSyncRunning marks one collection as running or idle while keeping the
+// global busy flag in step for callers that only ask "anything busy".
+func (a *app) setSyncRunning(col *collection, running bool) {
+	if a == nil || col == nil {
+		return
+	}
+	if a.syncRunning == nil {
+		a.syncRunning = map[string]bool{}
+	}
+	if running {
+		a.syncRunning[mockRootKey(col)] = true
+	} else {
+		delete(a.syncRunning, mockRootKey(col))
+	}
+	a.syncBusy = len(a.syncRunning) > 0
+}
+
 // syncClientFor builds a client from the root's binding. The token is decrypted
 // from .sync.json; an unreadable one asks the user to rebind instead of
 // silently pushing to the server without auth.
@@ -123,11 +210,14 @@ func (a *app) deviceName() string {
 func (a *app) runSync(col *collection, pull, push bool) syncReport {
 	rep := syncReport{At: time.Now(), pullFailed: pull}
 	start := time.Now()
+	key := mockRootKey(col)
 	defer func() {
 		rep.Duration = time.Since(start)
 		a.lastSyncReport = &rep
+		a.lastSyncReportKey = key
+		a.setCollectionSyncReport(key, rep)
 		a.syncLastCheck = rep.At
-		a.recordSyncLog("同步：" + rep.summary())
+		a.recordCollectionSyncLog(key, "同步："+rep.summary())
 	}()
 
 	cl, err := a.syncClientFor(col)
@@ -369,7 +459,7 @@ func (a *app) pushOnly(col *collection) {
 	check := func() {
 		changed, err := a.checkSyncState(col)
 		show := func() {
-			if a.syncBusy {
+			if a.syncIsRunning(col) {
 				return
 			}
 			if err == nil && changed {

@@ -14,11 +14,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// syncConflictCard lists the conflicts of the last run. Nothing is shown when
-// there were none, so the panel keeps its shape for the common case.
+// syncConflictCard lists the conflicts of the collection's last run. Nothing is
+// shown when there were none, so the panel keeps its shape for the common case.
 func (a *app) syncConflictCard(c *ui.Context, col *collection) {
-	rep := a.lastSyncReport
-	if rep == nil || len(rep.ConflictsDetail) == 0 {
+	rep, ok := a.collectionSyncReport(col)
+	if !ok || len(rep.ConflictsDetail) == 0 {
 		return
 	}
 	t := c.Theme()
@@ -40,7 +40,7 @@ func (a *app) syncConflictCard(c *ui.Context, col *collection) {
 // its type supports.
 func (a *app) syncConflictRow(c *ui.Context, col *collection, i int, cf syncConflict) {
 	t := c.Theme()
-	open := a.syncConflictOpen == conflictKey(cf)
+	open := a.syncConflictOpen == conflictKeyFor(col, cf)
 	ui.Column(c).Gap(4).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, syncConflictKind(cf.Kind)).FontSize(10.5).TextColor(t.TextMuted).Width(40).Shrink(0)
@@ -102,6 +102,12 @@ func (a *app) syncConflictDiff(c *ui.Context, cf syncConflict, t *ui.Theme) {
 // conflictKey identifies the open row across frames.
 func conflictKey(cf syncConflict) string { return cf.Kind + ":" + cf.UID }
 
+// conflictKeyFor scopes the open-row key by collection so two collections
+// cannot open each other's conflict diff.
+func conflictKeyFor(col *collection, cf syncConflict) string {
+	return mockRootKey(col) + "|" + conflictKey(cf)
+}
+
 // syncConflictKind is the short label the row starts with.
 func syncConflictKind(kind string) string {
 	switch kind {
@@ -130,11 +136,12 @@ func syncConflictSide(cf syncConflict) string {
 }
 
 // conflictAt is the item behind a row, with the list's current length checked.
-func (a *app) conflictAt(i int) (syncConflict, bool) {
-	if a.lastSyncReport == nil {
+func (a *app) conflictAt(col *collection, i int) (syncConflict, bool) {
+	rep, ok := a.collectionSyncReport(col)
+	if !ok {
 		return syncConflict{}, false
 	}
-	list := a.lastSyncReport.ConflictsDetail
+	list := rep.ConflictsDetail
 	if i < 0 || i >= len(list) {
 		return syncConflict{}, false
 	}
@@ -143,9 +150,9 @@ func (a *app) conflictAt(i int) (syncConflict, bool) {
 
 // dropConflict removes a row once it is resolved, keeping the counts in step
 // with the list the panel draws.
-func (a *app) dropConflict(i int) {
-	rep := *a.lastSyncReport
-	if i < 0 || i >= len(rep.ConflictsDetail) {
+func (a *app) dropConflict(col *collection, i int) {
+	rep, ok := a.collectionSyncReport(col)
+	if !ok || i < 0 || i >= len(rep.ConflictsDetail) {
 		return
 	}
 	cf := rep.ConflictsDetail[i]
@@ -160,7 +167,10 @@ func (a *app) dropConflict(i int) {
 	} else if rep.Conflicts > 0 {
 		rep.Conflicts--
 	}
-	a.lastSyncReport = &rep
+	a.setCollectionSyncReport(mockRootKey(col), rep)
+	if a.lastSyncReport != nil && a.lastSyncReportKey == mockRootKey(col) {
+		*a.lastSyncReport = rep
+	}
 	a.syncConflictOpen = ""
 }
 
@@ -168,7 +178,7 @@ func (a *app) dropConflict(i int) {
 // is the server's "no baseline" case — the rule that lets a fresh device push
 // at all, here used on purpose to mean "mine wins".
 func (a *app) useLocalConflict(col *collection, i int) {
-	cf, ok := a.conflictAt(i)
+	cf, ok := a.conflictAt(col, i)
 	if !ok {
 		return
 	}
@@ -208,7 +218,7 @@ func (a *app) useLocalConflict(col *collection, i int) {
 				a.setStatus(T("保存绑定失败：")+err.Error(), true)
 				return
 			}
-			a.dropConflict(i)
+			a.dropConflict(col, i)
 			a.setStatus(T("已用本地版本覆盖服务端"), false)
 		default:
 			a.setStatus(T("推送被拒绝：")+res.Reason, true)
@@ -219,7 +229,7 @@ func (a *app) useLocalConflict(col *collection, i int) {
 // useServerConflict writes the server's version into the local file, as a pull
 // would have if the local edit had been pushed first.
 func (a *app) useServerConflict(col *collection, i int) {
-	cf, ok := a.conflictAt(i)
+	cf, ok := a.conflictAt(col, i)
 	if !ok {
 		return
 	}
@@ -260,7 +270,7 @@ func (a *app) useServerConflict(col *collection, i int) {
 		return
 	}
 	a.reloadCollectionQuiet(col)
-	a.dropConflict(i)
+	a.dropConflict(col, i)
 	a.setStatus(T("已采用服务端版本"), false)
 }
 

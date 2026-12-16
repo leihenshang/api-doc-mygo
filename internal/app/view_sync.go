@@ -19,10 +19,15 @@ func (a *app) syncDialog(c *ui.Context) {
 	if !a.syncOpen {
 		return
 	}
-	a.initSyncForm()
-	appModalAt(c, &a.syncOpen, appDialogMedium, T("同步"), func() {
+	appModalAtClose(c, &a.syncOpen, appDialogMedium, T("同步"), func() {
+		a.syncTargetDir = ""
+	}, func() {
 		t := c.Theme()
-		col := a.currentCollection()
+		col := a.syncDialogCollection()
+		if col == nil {
+			ui.Text(c, T("未打开集合。")).TextColor(t.TextMuted)
+		}
+		a.initSyncFormFor(col)
 		ui.Text(c, T("绑定一个服务端项目后，集合目录即成为该项目的本地副本；绑定信息写在该目录的 .sync.json。")).FontSize(11).TextColor(t.TextMuted)
 		// The footer is drawn even when the body has nothing to show: the panel
 		// used to return early on a collection without a directory, and the user
@@ -31,11 +36,11 @@ func (a *app) syncDialog(c *ui.Context) {
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 				if controlButton(c, T("关闭"), T("关闭同步面板")).Clicked() {
 					a.syncOpen = false
+					a.syncTargetDir = ""
 				}
 			})
 		}
 		if col == nil {
-			ui.Text(c, T("未打开集合。")).TextColor(t.TextMuted)
 			closeRow()
 			return
 		}
@@ -53,18 +58,39 @@ func (a *app) syncDialog(c *ui.Context) {
 			a.syncBindForm(c, col)
 		}
 		a.syncPassphraseForm(c)
-		a.syncReportCard(c)
+		a.syncReportCard(c, col)
 		a.syncConflictCard(c, col)
-		a.syncLogView(c)
+		a.syncLogView(c, col)
 
 		closeRow()
 	})
 }
 
-// initSyncForm fills the binding form from settings and the saved binding, so
-// reopening the panel shows the last values instead of blanks.
-func (a *app) initSyncForm() {
-	if col := a.currentCollection(); col != nil && col.Binding.IsBound() {
+// syncDialogCollection resolves which collection the sync dialog edits. An
+// explicit target (set when opening from the sidebar row) wins; otherwise the
+// active one. Resolving by Dir keeps the pointer valid after a reload.
+func (a *app) syncDialogCollection() *collection {
+	if a.syncTargetDir != "" {
+		for _, col := range a.collections {
+			if col != nil && col.Dir == a.syncTargetDir {
+				return col
+			}
+		}
+	}
+	return a.currentCollection()
+}
+
+// openSyncDialog opens the dialog for a specific collection. dir == "" falls
+// back to the active collection.
+func (a *app) openSyncDialog(dir string) {
+	a.syncTargetDir = dir
+	a.syncOpen = true
+}
+
+// initSyncFormFor fills the binding form from settings and the saved binding,
+// so reopening the panel shows the last values instead of blanks.
+func (a *app) initSyncFormFor(col *collection) {
+	if col != nil && col.Binding.IsBound() {
 		b := col.Binding
 		a.syncServerDraft = b.ServerURL
 		a.syncProjectDraft = strconv.FormatUint(b.ProjectID, 10)
@@ -104,17 +130,19 @@ func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
 			FontSize(11).TextColor(t.Warning)
 	}
 	ui.Row(c).Gap(8).Children(func() {
-		if a.syncBusy {
+		running := a.syncIsRunning(col) || (a.syncBusy && len(a.syncRunning) == 0)
+		busy := running || a.syncBusy
+		if running {
 			ui.Spinner(c)
 			ui.Text(c, T("同步中…")).FontSize(11).TextColor(t.TextMuted)
 		}
-		if controlPrimaryButton(c, T("同步"), T("立即同步")).Disabled(a.syncBusy || paused).Clicked() {
+		if controlPrimaryButton(c, T("同步"), T("立即同步")).Disabled(busy || paused).Clicked() {
 			a.startSync(col, true, !b.IsReadOnly())
 		}
-		if controlButton(c, T("仅拉取"), T("仅拉取")).Disabled(a.syncBusy || paused).Clicked() {
+		if controlButton(c, T("仅拉取"), T("仅拉取")).Disabled(busy || paused).Clicked() {
 			a.startSync(col, true, false)
 		}
-		if !b.IsReadOnly() && controlButton(c, T("仅推送"), T("仅推送")).Disabled(a.syncBusy || paused).Clicked() {
+		if !b.IsReadOnly() && controlButton(c, T("仅推送"), T("仅推送")).Disabled(busy || paused).Clicked() {
 			a.pushOnly(col)
 		}
 		if controlButton(c, T("重建索引"), T("重建索引")).Clicked() {
@@ -196,9 +224,9 @@ func (a *app) syncPassphraseForm(c *ui.Context) {
 }
 
 // syncReportCard shows the last run's counts and errors.
-func (a *app) syncReportCard(c *ui.Context) {
-	rep := a.lastSyncReport
-	if rep == nil {
+func (a *app) syncReportCard(c *ui.Context, col *collection) {
+	rep, ok := a.collectionSyncReport(col)
+	if !ok {
 		return
 	}
 	t := c.Theme()
@@ -213,15 +241,16 @@ func (a *app) syncReportCard(c *ui.Context) {
 	}
 }
 
-// syncLogView lists recent runs, newest first.
-func (a *app) syncLogView(c *ui.Context) {
-	if len(a.syncLog) == 0 {
+// syncLogView lists the collection's recent runs, newest first.
+func (a *app) syncLogView(c *ui.Context, col *collection) {
+	lines := a.collectionSyncLog(col)
+	if len(lines) == 0 {
 		return
 	}
 	t := c.Theme()
 	ui.Text(c, T("同步日志")).Bold().FontSize(12)
 	ui.Scroll(c).MaxHeight(120).Border(1, t.Border).Padding(6).Children(func() {
-		for _, line := range a.syncLog {
+		for _, line := range lines {
 			ui.Text(c, line).Font("monospace").FontSize(10.5).SingleLine().TextColor(t.TextMuted).Selectable()
 		}
 	})
@@ -278,7 +307,9 @@ func (a *app) bindSync(col *collection) {
 }
 
 // startSync runs one sync in the background when there is a window, inline in
-// tests (no window). syncBusy keeps two runs from interleaving cursors.
+// tests (no window). Runs stay serialized across collections (syncBusy) so two
+// concurrent runs cannot fight over the shared job queue and status line; the
+// per-collection marker is what the sidebar shows as "sync in progress".
 func (a *app) startSync(col *collection, pull, push bool) {
 	if a.syncBusy {
 		a.setStatus(T("已有同步在进行"), true)
@@ -289,10 +320,12 @@ func (a *app) startSync(col *collection, pull, push bool) {
 		return
 	}
 	a.syncBusy = true
+	a.setSyncRunning(col, true)
 	a.refreshIndex(col)
 	run := func() {
 		rep := a.runSync(col, pull, push)
 		done := func() {
+			a.setSyncRunning(col, false)
 			a.syncBusy = false
 			if pull && !rep.pullFailed {
 				a.setSyncRemoteUpdate(col, false)

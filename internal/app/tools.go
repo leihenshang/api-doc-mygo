@@ -15,11 +15,11 @@ import (
 	"time"
 )
 
-// Activity bar entries: the shell has exactly two surfaces now, the collection
-// tree and a local toolbox.
+// Activity bar entries: collection tree, local toolbox, and the sync sidebar.
 const (
 	activityCollection = 0
 	activityTools      = 1
+	activitySync       = 2
 )
 
 // Tool ids are the stable keys of the sidebar list; labels are translated.

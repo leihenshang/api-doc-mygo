@@ -286,7 +286,7 @@ func (a *app) overviewSyncCard(c *ui.Context, col *collection) {
 				if bound {
 					a.startSync(col, true, true)
 				} else {
-					a.syncOpen = true
+					a.openSyncDialog(col.Dir)
 				}
 			}
 			if bound {
@@ -341,7 +341,7 @@ func (a *app) overviewActions(c *ui.Context) {
 			a.openMockSettings(a.currentCollection())
 		}
 		if controlButton(c, T("同步设置"), T("概览同步设置")).Clicked() {
-			a.syncOpen = true
+			a.openSyncDialog("")
 		}
 	})
 }

@@ -186,18 +186,28 @@ type app struct {
 	mcpConfirmDeadline time.Time
 	placeholderOpen    bool
 	// 只读分享：session 持有当前打开的链接，输入框与错误跨帧保留。
-	share          *shareSession
-	shareOpen      bool
-	shareInput     string
-	shareErr       string
-	shareSection   int
-	syncOpen       bool
+	share        *shareSession
+	shareOpen    bool
+	shareInput   string
+	shareErr     string
+	shareSection int
+	syncOpen     bool
+	// syncTargetDir names the collection the sync dialog edits; empty = active.
+	syncTargetDir  string
 	syncLastCheck  time.Time
-	syncLog        []string    // newest run summaries, shown in the sync panel
-	lastSyncReport *syncReport // report card of the last run
-	syncBusy       bool        // a run is in flight
+	syncLog        []string            // newest run summaries, shown in the sync panel
+	syncLogs       map[string][]string // per-collection run log (newest first)
+	lastSyncReport *syncReport         // report card of the last run
+	// lastSyncReportKey is the root key lastSyncReport belongs to, so a report
+	// from collection A is never shown inside collection B's dialog.
+	lastSyncReportKey string
+	// lastSyncReports holds each collection's latest run, keyed by its root key.
+	lastSyncReports map[string]syncReport
+	// syncBusy keeps "anything running" for old callers; syncRunning is per root.
+	syncBusy    bool
+	syncRunning map[string]bool // root key -> a run is in flight for this collection
 	// syncConflictOpen is the conflict row whose diff is shown, as
-	// "kind:uid"; empty when none is expanded.
+	// "<root>|kind:uid"; empty when none is expanded.
 	syncConflictOpen string
 	syncServerDraft  string // binding form values
 	syncTokenDraft   string
@@ -242,7 +252,7 @@ type app struct {
 
 	urlHighlight  bool             // experimental: inline {{var}} highlighting in the URL field
 	themeSource   mygo.ThemeSource // appearance override used by the toolbar toggle
-	activity      int              // 0 = collection tree, 1 = tools
+	activity      int              // 0 = collection tree, 1 = tools, 2 = sync sidebar
 	activeTool    string           // selected tool in the tools activity
 	toolInput     string
 	toolOutput    string
@@ -299,6 +309,9 @@ func newApp(collections []*collection) *app {
 		mockRoots:         map[string]bool{},
 		syncRoots:         map[string]bool{},
 		syncRemoteUpdates: map[string]bool{},
+		syncLogs:          map[string][]string{},
+		lastSyncReports:   map[string]syncReport{},
+		syncRunning:       map[string]bool{},
 		runnerSelected:    map[string]bool{},
 		exportSelected:    map[string]bool{},
 		docModes:          map[string]int{},
@@ -510,11 +523,14 @@ func (a *app) view(c *ui.Context) {
 		ui.Row(c).Fill().MinHeight(0).Children(func() {
 			a.activityBar(c).Width(appActivityWidth).HeightPercent(100).Shrink(0)
 			split := ui.Split(c, &a.sidebarWidth, func() {
-				if a.activity == activityTools {
+				switch a.activity {
+				case activityTools:
 					a.toolsSidebar(c).Fill().MinWidth(0).HeightPercent(100)
-					return
+				case activitySync:
+					a.syncSidebar(c).Fill().MinWidth(0).HeightPercent(100)
+				default:
+					a.tree(c).Fill().MinWidth(0).HeightPercent(100)
 				}
-				a.tree(c).Fill().MinWidth(0).HeightPercent(100)
 			}, func() {
 				// Fill the pane's height: without this the column centers its
 				// children vertically, leaving a blank band above the tab bar.
