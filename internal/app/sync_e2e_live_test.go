@@ -72,7 +72,7 @@ func TestSyncE2ELiveServer(t *testing.T) {
 		t.Fatalf("seal PAT: %v", err)
 	}
 	binding := syncBinding{
-		Linked: true, ServerURL: base, ProjectID: pid, Mode: syncModeAuto,
+		Linked: true, ServerURL: base, ProjectID: pid, Mode: syncModeManual,
 		TokenEnc: enc, DeviceID: "sync-e2e-device", BoundAt: time.Now(),
 	}
 	binding.ID = syncSourceID(binding)
@@ -290,32 +290,6 @@ func TestSyncE2ELiveServer(t *testing.T) {
 			t.Logf("[S11] PASS secret ciphertext")
 		}
 	}
-
-	// S13 mirror 只拉不推
-	rb := col.Binding
-	rb.Mode = syncModeMirror
-	if err := a.setSyncBinding(col, rb); err != nil {
-		t.Fatalf("[S13] mode: %v", err)
-	}
-	mirrorEdit := e2eFindRequest(col, "用户列表")
-	before := fmt.Sprint(findByName(items, "api_name", "用户列表")["url"])
-	if mirrorEdit != nil {
-		mirrorEdit.URL = "{{host}}/e2e/mirror-local"
-		_ = saveRequest(col, mirrorEdit)
-	}
-	mirror := a.runSync(col, true, true)
-	items = admin.list("/api/v1/item?project_id=%d&page_num=1&page_size=200", pid)
-	after := fmt.Sprint(findByName(items, "api_name", "用户列表")["url"])
-	if before != after {
-		t.Errorf("[S13] mirror pushed a change: %q -> %q", before, after)
-	}
-	if !strings.Contains(strings.Join(mirror.Errors, "；"), "镜像模式") {
-		t.Errorf("[S13] expected mirror skip message, got %v", mirror.Errors)
-	} else {
-		t.Logf("[S13] PASS push skipped")
-	}
-	rb.Mode = syncModeAuto
-	_ = a.setSyncBinding(col, rb)
 
 	// S14 服务端关闭客户端写入
 	admin.call("PUT", "/api/v1/project", map[string]any{"id": pid, "client_write_enabled": false})

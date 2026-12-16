@@ -22,6 +22,13 @@ func (a *app) setSyncBinding(col *collection, b syncBinding) error {
 		return err
 	}
 	col.Binding = b
+	// A pull reloads the tree and swaps the collection pointer; keep every
+	// live copy of this directory on the new binding (cursor, revs, pushed).
+	for _, live := range a.collections {
+		if live != nil && col.Dir != "" && live.Dir == col.Dir {
+			live.Binding = b
+		}
+	}
 	// .sync.json 是运行时状态，既不在目录名下也不进 manifest，集合级短路看不见
 	// 它。不失效的话下一次重载会拿回缓存里的旧 collection，游标退回绑定时的值，
 	// 拉取会在下一次同步时重放。目录结构没变，所以要显式丢。

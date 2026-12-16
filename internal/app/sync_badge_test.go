@@ -16,33 +16,33 @@ func TestRootSyncBadge(t *testing.T) {
 		t.Fatalf("local root badge = %q, want none", label)
 	}
 
-	if err := saveSyncBinding(c.Dir, syncBinding{Linked: true, Mode: syncModeAuto, ServerURL: "https://sync.example.com", ProjectID: 1}); err != nil {
+	if err := saveSyncBinding(c.Dir, syncBinding{Linked: true, Mode: syncModeManual, ServerURL: "https://sync.example.com", ProjectID: 1}); err != nil {
 		t.Fatal(err)
 	}
 	reloaded, err := loadCollection(c.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if label, ro := syncBadge(reloaded); label != "云端" || ro {
+	if label, ro := syncBadge(reloaded); label != "云端 · 手动" || ro {
 		t.Fatalf("cloud badge = %q readOnly=%v", label, ro)
 	}
 
 	a := newApp([]*collection{reloaded})
 	tt := ui.NewTester(a.view, 1120, 760)
-	if !tt.HasText("云端") {
+	if !tt.HasText("云端 · 手动") {
 		t.Fatalf("badge not drawn: %q", tt.Texts())
 	}
 
-	// A mirror is read-only by definition, even without the explicit flag.
-	if err := saveSyncBinding(c.Dir, syncBinding{Linked: true, Mode: syncModeMirror, ServerURL: "https://sync.example.com", ProjectID: 1}); err != nil {
+	// A read-only binding is marked read-only in the badge.
+	if err := saveSyncBinding(c.Dir, syncBinding{Linked: true, Mode: syncModeManual, ReadOnly: true, ServerURL: "https://sync.example.com", ProjectID: 1}); err != nil {
 		t.Fatal(err)
 	}
 	reloaded, err = loadCollection(c.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if label, ro := syncBadge(reloaded); label != "镜像 · 只读" || !ro {
-		t.Fatalf("mirror badge = %q readOnly=%v", label, ro)
+	if label, ro := syncBadge(reloaded); label != "云端 · 手动 · 只读" || !ro {
+		t.Fatalf("read-only badge = %q readOnly=%v", label, ro)
 	}
 
 	// Unbinding removes the file and the badge.

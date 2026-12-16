@@ -22,7 +22,7 @@ func syncPanelApp(t *testing.T) (*app, *ui.Tester, *collection, *collection) {
 		c.Name = name
 		c.Binding = model.SyncBinding{
 			Linked: true, ServerURL: "https://sync.example.com",
-			ProjectID: project, Mode: "auto", TokenEnc: "pat:v1:x", LastSync: last,
+			ProjectID: project, Mode: syncModeManual, TokenEnc: "pat:v1:x", LastSync: last,
 		}
 		return c
 	}
@@ -78,22 +78,18 @@ func TestSyncPanelToggle(t *testing.T) {
 	}
 }
 
-// TestSyncAutoGateRespectsSwitch 自动同步的调度要尊重开关：关掉的集合不参与。
-func TestSyncAutoGateRespectsSwitch(t *testing.T) {
-	a, _, on, _ := syncPanelApp(t)
-	// 时间条件满足（next 已过），但开关关掉后不该认为「该同步了」。
+// TestSyncPollTargetsRespectSwitch 定时探测目标要尊重开关：关掉的集合不参与。
+func TestSyncPollTargetsRespectSwitch(t *testing.T) {
+	a, _, on, off := syncPanelApp(t)
+	targets := a.manualSyncTargets()
+	if len(targets) != 1 || targets[0] != on {
+		t.Fatalf("enabled targets = %+v, want only %q", targets, on.Name)
+	}
 	a.syncRoots[mockRootKey(on)] = false
-	if a.syncRootEnabled(on) {
-		t.Fatal("开关没生效")
+	if got := a.manualSyncTargets(); len(got) != 0 {
+		t.Errorf("paused targets still polled: %+v", got)
 	}
-	// autoSyncDue 本身不看开关（纯函数），开关判断在 tick 里；这里验证两者组合：
-	due := autoSyncDue(on, false, time.Now().Add(-time.Minute), time.Now())
-	if !due {
-		t.Fatal("前提：绑定且 aut 模式下 autoSyncDue 应为真")
-	}
-	if a.syncRootEnabled(on) {
-		t.Error("关掉后仍被视为参与同步")
-	}
+	_ = off
 }
 
 // TestSyncDetailPausedDisablesRun 暂停后，集合详情里的执行按钮要禁用并说明原因。
@@ -140,7 +136,7 @@ func TestSyncBadgeShowsPaused(t *testing.T) {
 	a, _, on, _ := syncPanelApp(t)
 	a.syncPanelOpen = false
 
-	if label, _ := a.syncBadgeFor(on); label != "云端" {
+	if label, _ := a.syncBadgeFor(on); label != "云端 · 手动" {
 		t.Logf("绑定徽标当前为 %q（模式标签随绑定而定）", label)
 	}
 	a.syncRoots[mockRootKey(on)] = false

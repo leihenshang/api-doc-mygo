@@ -167,18 +167,19 @@ type app struct {
 	mcpReadOnly []string
 	// 集合级 Mock 设置弹窗：底栏只做开关，细节都在这里（概览「Mock 设置」进入）。
 	// 同步的分层与 Mock 一样：底栏是总览 + 每集合开关，细节在集合概览的「同步设置」。
-	syncRoots      map[string]bool
-	syncPanelOpen  bool
-	mockColOpen    bool
-	mockCol        *collection
-	mockSelID      string // 正在编辑的请求
-	mockEditCode   string
-	mockEditDelay  string
-	mockEditBody   string
-	mcpConfirmOpen bool
-	mcpConfirmTool string
-	mcpConfirmArgs string
-	mcpConfirmCh   chan bool
+	syncRoots         map[string]bool
+	syncRemoteUpdates map[string]bool // collection key -> server has newer changes (poll result)
+	syncPanelOpen     bool
+	mockColOpen       bool
+	mockCol           *collection
+	mockSelID         string // 正在编辑的请求
+	mockEditCode      string
+	mockEditDelay     string
+	mockEditBody      string
+	mcpConfirmOpen    bool
+	mcpConfirmTool    string
+	mcpConfirmArgs    string
+	mcpConfirmCh      chan bool
 	// mcpConfirmMu serializes consent dialogs. The server handles requests
 	// concurrently, and the dialog state below holds one request at a time.
 	mcpConfirmMu       sync.Mutex
@@ -201,12 +202,11 @@ type app struct {
 	syncServerDraft  string // binding form values
 	syncTokenDraft   string
 	syncProjectDraft string
-	syncModeDraft    string
 	syncBindMsg      string
 	syncPassphrase   string // in-memory passphrase for secret variables
 	syncIndexes      map[string]*syncindex.Index
-	nextAutoSync     time.Time     // next automatic run for auto/mirror roots
-	syncInterval     time.Duration // auto-sync period; tests shorten it
+	nextAutoSync     time.Time     // next update-poll run for bound roots
+	syncInterval     time.Duration // poll period; tests shorten it
 	watchCancel      context.CancelFunc
 	mcpGrants        map[string]time.Time // group -> 15-minute grant expiry
 	mcpConfirmGroup  string
@@ -292,30 +292,31 @@ func newApp(collections []*collection) *app {
 	debug.SetMemoryLimit(2 << 30)
 	registerUIFont()
 	a := &app{
-		collections:    collections,
-		active:         -1,
-		overview:       true,
-		envNames:       map[string]string{},
-		mockRoots:      map[string]bool{},
-		syncRoots:      map[string]bool{},
-		runnerSelected: map[string]bool{},
-		exportSelected: map[string]bool{},
-		docModes:       map[string]int{},
-		docSplits:      map[string]float32{},
-		scopeStates:    map[string]*ScopeState{},
-		scopeExpanded:  map[string]bool{},
-		urlHighlight:   true,
-		themeSource:    mygo.Theme.Source(),
-		sidebarWidth:   appSidebarWidth,
-		panePercent:    54,
-		paneVertical:   50,
-		zoom:           1.1, // a little larger than 100% on a default 1120px window
-		treeOpen:       map[string]bool{},
-		treeMenuOpen:   map[string]bool{},
-		rootUI:         map[string]rootUIState{},
-		selectedIDs:    map[string]bool{},
-		prefs:          settings.Default(),
-		jobs:           jobs.New(2),
+		collections:       collections,
+		active:            -1,
+		overview:          true,
+		envNames:          map[string]string{},
+		mockRoots:         map[string]bool{},
+		syncRoots:         map[string]bool{},
+		syncRemoteUpdates: map[string]bool{},
+		runnerSelected:    map[string]bool{},
+		exportSelected:    map[string]bool{},
+		docModes:          map[string]int{},
+		docSplits:         map[string]float32{},
+		scopeStates:       map[string]*ScopeState{},
+		scopeExpanded:     map[string]bool{},
+		urlHighlight:      true,
+		themeSource:       mygo.Theme.Source(),
+		sidebarWidth:      appSidebarWidth,
+		panePercent:       54,
+		paneVertical:      50,
+		zoom:              1.1, // a little larger than 100% on a default 1120px window
+		treeOpen:          map[string]bool{},
+		treeMenuOpen:      map[string]bool{},
+		rootUI:            map[string]rootUIState{},
+		selectedIDs:       map[string]bool{},
+		prefs:             settings.Default(),
+		jobs:              jobs.New(2),
 	}
 	a.client, _ = newHTTPClient(clientOptions(a.prefs))
 	setMaxResponseMiB(a.prefs.MaxResponseMB())

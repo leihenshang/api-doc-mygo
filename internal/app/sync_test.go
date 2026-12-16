@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"api-doc-mygo/internal/syncing"
 
@@ -108,7 +107,7 @@ func bindTestRoot(t *testing.T, a *app, c *collection, srvURL string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := syncBinding{Linked: true, ServerURL: srvURL, ProjectID: 7, Mode: syncModeAuto, TokenEnc: sealed}
+	b := syncBinding{Linked: true, ServerURL: srvURL, ProjectID: 7, Mode: syncModeManual, TokenEnc: sealed}
 	if err := a.setSyncBinding(c, b); err != nil {
 		t.Fatal(err)
 	}
@@ -244,8 +243,8 @@ func TestSyncPullAndPush(t *testing.T) {
 	}
 }
 
-// A mirror refuses to push even when asked.
-func TestSyncMirrorNeverPushes(t *testing.T) {
+// A read-only binding refuses to push even when asked.
+func TestReadOnlyBindingNeverPushes(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	srv := &syncServer{t: t, cursor: 1}
 	ts := httptest.NewServer(srv.handler())
@@ -253,7 +252,7 @@ func TestSyncMirrorNeverPushes(t *testing.T) {
 	c := syncTestCollection(t)
 	a := newAppForTest(t, c)
 	sealed, _ := syncing.SealPAT("tok", "")
-	if err := a.setSyncBinding(c, syncBinding{Linked: true, ServerURL: ts.URL, ProjectID: 7, Mode: syncModeMirror, TokenEnc: sealed}); err != nil {
+	if err := a.setSyncBinding(c, syncBinding{Linked: true, ServerURL: ts.URL, ProjectID: 7, Mode: syncModeManual, ReadOnly: true, TokenEnc: sealed}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := createRequest(c, "", "本地请求"); err != nil {
@@ -261,9 +260,9 @@ func TestSyncMirrorNeverPushes(t *testing.T) {
 	}
 	rep := a.runSync(c, true, true)
 	if len(srv.pushes) != 0 {
-		t.Errorf("mirror pushed %d times", len(srv.pushes))
+		t.Errorf("read-only binding pushed %d times", len(srv.pushes))
 	}
-	if !strings.Contains(strings.Join(rep.Errors, "；"), "镜像模式") {
+	if !strings.Contains(strings.Join(rep.Errors, "；"), "只读模式") {
 		t.Errorf("report = %+v", rep)
 	}
 }
@@ -283,11 +282,13 @@ func TestSyncBindSealsTokenAndPulls(t *testing.T) {
 	a.syncServerDraft = ts.URL
 	a.syncTokenDraft = "super-secret-pat"
 	a.syncProjectDraft = "7"
-	a.syncModeDraft = syncModeName(syncModeAuto)
 	a.bindSync(c)
 
 	if !c.Binding.IsBound() {
 		t.Fatalf("binding = %+v", c.Binding)
+	}
+	if c.Binding.Mode != syncModeManual {
+		t.Errorf("binding mode = %q, want manual", c.Binding.Mode)
 	}
 	raw, err := os.ReadFile(filepath.Join(c.Dir, syncBindingFile))
 	if err != nil {
@@ -322,7 +323,7 @@ func TestSyncBindingReloads(t *testing.T) {
 	sealed, _ := syncing.SealPAT("tok", "")
 	if err := saveSyncBinding(c.Dir, syncBinding{
 		Linked: true, ServerURL: "https://sync.example.com", ProjectID: 3,
-		Mode: syncModeMirror, TokenEnc: sealed, Cursor: 42,
+		Mode: syncModeManual, TokenEnc: sealed, Cursor: 42,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -330,10 +331,10 @@ func TestSyncBindingReloads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !back.Binding.IsBound() || back.Binding.Cursor != 42 || back.Binding.Mode != syncModeMirror {
+	if !back.Binding.IsBound() || back.Binding.Cursor != 42 || back.Binding.Mode != syncModeManual {
 		t.Fatalf("binding = %+v", back.Binding)
 	}
-	if label, ro := syncBadge(back); label != "镜像 · 只读" || !ro {
+	if label, ro := syncBadge(back); label != "云端 · 手动" || ro {
 		t.Errorf("badge = %q ro=%v", label, ro)
 	}
 	if err := clearSyncBinding(c.Dir); err != nil {
@@ -458,7 +459,7 @@ func TestSyncPanelUI(t *testing.T) {
 	if err := tt.Click("绑定同步"); err != nil {
 		t.Fatalf("open sync panel: %v", err)
 	}
-	for _, want := range []string{"同步服务器", "同步令牌", "同步项目", "同步模式", "绑定同步", "保存同步口令"} {
+	for _, want := range []string{"同步服务器", "同步令牌", "同步项目", "绑定同步", "保存同步口令"} {
 		if _, ok := tt.Find(want); !ok {
 			t.Errorf("panel missing %q: %q", want, tt.Texts())
 		}
@@ -473,41 +474,6 @@ func TestSyncPanelUI(t *testing.T) {
 	}
 	if !strings.Contains(a.syncBindMsg, "明文 http") {
 		t.Errorf("bind message = %q", a.syncBindMsg)
-	}
-}
-
-// Auto mode schedules a run on its interval; manual mode never does.
-func TestAutoSyncRespectsMode(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	srv := &syncServer{t: t, cursor: 1}
-	ts := httptest.NewServer(srv.handler())
-	defer ts.Close()
-
-	c := syncTestCollection(t)
-	a := newAppForTest(t, c)
-	bindTestRoot(t, a, c, ts.URL)
-	now := time.Now()
-
-	if !autoSyncDue(c, false, time.Time{}, now) {
-		t.Error("auto mode should be due when never run")
-	}
-	if autoSyncDue(c, true, time.Time{}, now) {
-		t.Error("a busy app is never due")
-	}
-	if autoSyncDue(c, false, now.Add(time.Minute), now) {
-		t.Error("the interval must gate the run")
-	}
-	c.Binding.Mode = syncModeManual
-	if autoSyncDue(c, false, time.Time{}, now) {
-		t.Error("manual mode never auto-pulls")
-	}
-	c.Binding.Mode = syncModeMirror
-	if !autoSyncDue(c, false, time.Time{}, now) {
-		t.Error("mirror mode should auto-pull")
-	}
-	c.Binding = syncBinding{}
-	if autoSyncDue(c, false, time.Time{}, now) {
-		t.Error("an unbound root is never due")
 	}
 }
 
@@ -568,7 +534,7 @@ func TestSyncPullsDefaultsAndGlobals(t *testing.T) {
 	for _, push := range srv.pushes[before:] {
 		for _, op := range push.Ops {
 			if op.Type == "defaults" || (op.Type == "variable" && strings.Contains(string(op.Payload), `"scope":3`)) {
-				t.Errorf("read-only mirror was pushed back: %+v", op)
+				t.Errorf("read-only binding was pushed back: %+v", op)
 			}
 		}
 	}

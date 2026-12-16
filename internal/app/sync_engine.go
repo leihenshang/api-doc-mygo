@@ -35,6 +35,9 @@ type syncReport struct {
 	Gap             bool
 	Cursor          int64
 	Errors          []string
+	// pullFailed records whether a requested pull did not finish; it keeps the
+	// "server has updates" indicator until a pull actually consumes the cursor.
+	pullFailed bool
 }
 
 func (r syncReport) hasErrors() bool { return len(r.Errors) > 0 }
@@ -115,10 +118,10 @@ func (a *app) deviceName() string {
 }
 
 // runSync performs one pull and/or push. It is the single entry point used by
-// the panel's buttons and the auto mode; failures are reported, not panics, so
-// a broken server never takes the UI down.
+// the panel's buttons; failures are reported, not panics, so a broken server
+// never takes the UI down.
 func (a *app) runSync(col *collection, pull, push bool) syncReport {
-	rep := syncReport{At: time.Now()}
+	rep := syncReport{At: time.Now(), pullFailed: pull}
 	start := time.Now()
 	defer func() {
 		rep.Duration = time.Since(start)
@@ -137,7 +140,7 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 	}
 	if col.Binding.IsReadOnly() && push {
 		push = false
-		rep.Errors = append(rep.Errors, T("镜像模式只拉不推，已跳过推送"))
+		rep.Errors = append(rep.Errors, T("只读模式只拉不推，已跳过推送"))
 	}
 	protoBroken := false
 	if meta, err := cl.Meta(); err != nil {
@@ -156,6 +159,8 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 	if pull {
 		if err := a.pullChanges(col, cl, &b, &rep); err != nil {
 			rep.Errors = append(rep.Errors, "拉取失败："+err.Error())
+		} else {
+			rep.pullFailed = false
 		}
 	}
 	if push {
@@ -205,25 +210,22 @@ func syncVarHash(parts ...string) string {
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
-// autoSyncInterval is the default period between automatic runs. Five minutes
+// autoSyncInterval is the default period between update polls. Five minutes
 // is short enough to feel live and long enough not to hammer a small server.
 const autoSyncInterval = 5 * time.Minute
 
-// autoSyncTick starts a background run for auto/mirror roots. manual roots
-// never auto-pull: that is the meaning of the mode. The timer is armed before
-// the run so a slow server cannot make the UI schedule another run each frame.
+// autoSyncTick is the timer loop. Only manual sync exists: it polls every
+// enabled, bound collection's server cursor and raises the "server has updates"
+// indicator; pulling and pushing remain explicit clicks.
 func (a *app) autoSyncTick() {
-	if a.win == nil {
-		return // no timer loop without a window; headless tests call the gate
-	}
-	now := time.Now()
-	col := a.currentCollection()
-	// 底栏总览里关掉这个集合的同步后，自动调度停在这里；手动执行也被禁用，
-	// 所以「关掉」是真的停，而不是只把界面变灰。
-	if !a.syncRootEnabled(col) {
+	if a.win == nil || a.syncBusy {
 		return
 	}
-	if !autoSyncDue(col, a.syncBusy, a.nextAutoSync, now) {
+	now := time.Now()
+	if !a.nextAutoSync.IsZero() && now.Before(a.nextAutoSync) {
+		return
+	}
+	if len(a.manualSyncTargets()) == 0 {
 		return
 	}
 	interval := a.syncInterval
@@ -231,19 +233,167 @@ func (a *app) autoSyncTick() {
 		interval = autoSyncInterval
 	}
 	a.nextAutoSync = now.Add(interval)
-	a.startSync(col, true, col.Binding.Mode == syncModeAuto)
+	a.pollManualUpdates()
 }
 
-// autoSyncDue is the pure gate behind the tick: a bound, idle root in auto or
-// mirror mode whose interval has elapsed.
-func autoSyncDue(col *collection, busy bool, next, now time.Time) bool {
-	if busy || col == nil || !col.Binding.IsBound() {
+// syncHasRemoteUpdate reports whether the last lightweight poll saw a newer
+// server cursor for this collection.
+func (a *app) syncHasRemoteUpdate(col *collection) bool {
+	if a == nil || col == nil {
 		return false
 	}
-	if !next.IsZero() && now.Before(next) {
-		return false
+	return a.syncRemoteUpdates[mockRootKey(col)]
+}
+
+func (a *app) setSyncRemoteUpdate(col *collection, has bool) {
+	if a == nil || col == nil {
+		return
 	}
-	return col.Binding.Mode == syncModeAuto || col.Binding.Mode == syncModeMirror
+	if a.syncRemoteUpdates == nil {
+		a.syncRemoteUpdates = map[string]bool{}
+	}
+	key := mockRootKey(col)
+	if has {
+		a.syncRemoteUpdates[key] = true
+	} else {
+		delete(a.syncRemoteUpdates, key)
+	}
+}
+
+// manualSyncTargets lists enabled, bound collections in manual mode. Polling
+// all of them is cheap (one state request per collection per interval).
+func (a *app) manualSyncTargets() []*collection {
+	var out []*collection
+	for _, col := range a.collections {
+		if col == nil || !col.Binding.IsBound() {
+			continue
+		}
+		if !a.syncRootEnabled(col) {
+			continue
+		}
+		out = append(out, col)
+	}
+	return out
+}
+
+// checkSyncState asks the server for its current cursors and reports whether
+// either project-level or global-variable changes are newer than the binding.
+func (a *app) checkSyncState(col *collection) (bool, error) {
+	if col == nil || !col.Binding.IsBound() {
+		return false, nil
+	}
+	cl, err := a.syncClientFor(col)
+	if err != nil {
+		return false, err
+	}
+	state, err := cl.State(col.Binding.ProjectID)
+	if err != nil {
+		return false, err
+	}
+	return state.Cursor > col.Binding.Cursor || state.GlobalCursor > col.Binding.GlobalCursor, nil
+}
+
+// pollManualUpdates performs the timer's state-only check for every manual
+// root. It never pulls, pushes or writes request files.
+func (a *app) pollManualUpdates() {
+	if a.syncBusy {
+		return
+	}
+	targets := a.manualSyncTargets()
+	if len(targets) == 0 {
+		return
+	}
+	type polled struct {
+		key            string
+		cursor, global int64
+		changed        bool
+	}
+	run := func() {
+		results := make([]polled, 0, len(targets))
+		for _, col := range targets {
+			cur, glob := col.Binding.Cursor, col.Binding.GlobalCursor
+			changed, err := a.checkSyncState(col)
+			if err != nil {
+				continue
+			}
+			results = append(results, polled{key: mockRootKey(col), cursor: cur, global: glob, changed: changed})
+		}
+		apply := func() {
+			for _, r := range results {
+				var live *collection
+				for _, c := range a.collections {
+					if c != nil && mockRootKey(c) == r.key {
+						live = c
+						break
+					}
+				}
+				if live == nil || !live.Binding.IsBound() || !a.syncRootEnabled(live) {
+					continue
+				}
+				// A sync may have advanced the binding while the poll was in flight.
+				if live.Binding.Cursor != r.cursor || live.Binding.GlobalCursor != r.global {
+					continue
+				}
+				a.setSyncRemoteUpdate(live, r.changed)
+			}
+		}
+		if a.win != nil {
+			a.win.Update(apply)
+		} else {
+			apply()
+		}
+	}
+	if a.win != nil {
+		a.jobs.Go(run)
+	} else {
+		run()
+	}
+}
+
+// pushOnly checks the server cursor first: if the server has newer changes it
+// asks for confirmation and suggests pulling first; the user can still push,
+// protected by the per-item base_rev conflict check.
+func (a *app) pushOnly(col *collection) {
+	if a.syncBusy {
+		a.setStatus(T("已有同步在进行"), true)
+		return
+	}
+	if col == nil || !col.Binding.IsBound() {
+		a.setStatus(T("请先绑定同步项目"), true)
+		return
+	}
+	if col.Binding.IsReadOnly() {
+		a.setStatus(T("只读模式只拉不推，已跳过推送"), true)
+		return
+	}
+	check := func() {
+		changed, err := a.checkSyncState(col)
+		show := func() {
+			if a.syncBusy {
+				return
+			}
+			if err == nil && changed {
+				a.setSyncRemoteUpdate(col, true)
+				a.confirmTitle = T("服务器有更新")
+				a.confirmText = T("服务器上有新的改动，建议先拉取再推送。仍要仅推送吗？")
+				a.confirmOK = T("继续推送")
+				a.confirmRun = func() { a.startSync(col, false, true) }
+				a.confirmOpen = true
+				return
+			}
+			a.startSync(col, false, true)
+		}
+		if a.win != nil {
+			a.win.Update(show)
+		} else {
+			show()
+		}
+	}
+	if a.win != nil {
+		a.jobs.Go(check)
+	} else {
+		check()
+	}
 }
 
 // reloadCollectionQuiet refreshes the in-memory tree after a pull without the

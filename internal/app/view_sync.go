@@ -14,7 +14,7 @@ import (
 
 // syncDialog is the sync surface: binding form, run buttons, report card, log
 // and the secret passphrase. It is the only place that starts a run, so the
-// auto/manual/mirror rules live here and in runSync, not spread over the app.
+// manual sync rules live here and in runSync, not spread over the app.
 func (a *app) syncDialog(c *ui.Context) {
 	if !a.syncOpen {
 		return
@@ -64,14 +64,10 @@ func (a *app) syncDialog(c *ui.Context) {
 // initSyncForm fills the binding form from settings and the saved binding, so
 // reopening the panel shows the last values instead of blanks.
 func (a *app) initSyncForm() {
-	if a.syncModeDraft == "" {
-		a.syncModeDraft = syncModeName(syncModeAuto)
-	}
 	if col := a.currentCollection(); col != nil && col.Binding.IsBound() {
 		b := col.Binding
 		a.syncServerDraft = b.ServerURL
 		a.syncProjectDraft = strconv.FormatUint(b.ProjectID, 10)
-		a.syncModeDraft = syncModeName(b.Mode)
 		return
 	}
 	if a.syncServerDraft == "" && a.prefs.SyncServer != "" {
@@ -91,6 +87,9 @@ func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
 		ui.Text(c, b.ServerURL).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(b.ServerURL)
 	})
 	ui.Textf(c, T("游标 %d · 上次同步 %s"), b.Cursor, formatSyncTime(b.LastSync)).FontSize(11).TextColor(t.TextMuted)
+	if a.syncHasRemoteUpdate(col) {
+		ui.Text(c, T("服务器有更新，点「立即同步」或「仅拉取」获取。")).FontSize(11).TextColor(t.Warning)
+	}
 	switch {
 	case b.TokenEnc == "":
 		ui.Text(c, T("访问令牌未保存，请重新绑定。")).FontSize(11).TextColor(t.Warning)
@@ -110,13 +109,13 @@ func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
 			ui.Text(c, T("同步中…")).FontSize(11).TextColor(t.TextMuted)
 		}
 		if controlPrimaryButton(c, T("同步"), T("立即同步")).Disabled(a.syncBusy || paused).Clicked() {
-			a.startSync(col, true, b.Mode != syncModeMirror)
+			a.startSync(col, true, !b.IsReadOnly())
 		}
 		if controlButton(c, T("仅拉取"), T("仅拉取")).Disabled(a.syncBusy || paused).Clicked() {
 			a.startSync(col, true, false)
 		}
-		if b.Mode != syncModeMirror && controlButton(c, T("仅推送"), T("仅推送")).Disabled(a.syncBusy || paused).Clicked() {
-			a.startSync(col, false, true)
+		if !b.IsReadOnly() && controlButton(c, T("仅推送"), T("仅推送")).Disabled(a.syncBusy || paused).Clicked() {
+			a.pushOnly(col)
 		}
 		if controlButton(c, T("重建索引"), T("重建索引")).Clicked() {
 			a.rebuildIndex(col)
@@ -147,8 +146,7 @@ func (a *app) syncBindForm(c *ui.Context, col *collection) {
 	singleLineInput(c, &a.syncServerDraft).Placeholder("https://api-doc.example.com").Width(420).Label(T("同步服务器"))
 	singleLineInput(c, &a.syncTokenDraft).Password().Placeholder(T("PAT 或个人访问令牌")).Width(420).Label(T("同步令牌"))
 	singleLineInput(c, &a.syncProjectDraft).Placeholder(T("项目 ID")).Width(200).Label(T("同步项目"))
-	ui.Select(c, &a.syncModeDraft, syncModeLabels()).Height(appControlHeight).Width(240).Label(T("同步模式"))
-	ui.Text(c, T("mirror 只拉不推；auto 双向；manual 自动推、手动拉。")).FontSize(10.5).TextColor(t.TextMuted)
+	ui.Text(c, T("绑定后定时只检查服务器是否有更新；拉取和推送都在这里手动点击。")).FontSize(10.5).TextColor(t.TextMuted)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if controlPrimaryButton(c, T("绑定"), T("绑定同步")).Clicked() {
 			a.bindSync(col)
@@ -257,9 +255,8 @@ func (a *app) bindSync(col *collection) {
 		a.setStatus(a.syncBindMsg, true)
 		return
 	}
-	mode := syncModeFromName(a.syncModeDraft)
 	b := syncBinding{
-		Linked: true, ServerURL: base, ProjectID: projectID, Mode: mode,
+		Linked: true, ServerURL: base, ProjectID: projectID, Mode: syncModeManual,
 		TokenEnc: sealed, DeviceID: a.deviceID(), BoundAt: time.Now(),
 		Pushed: map[string]string{}, Revs: map[string]int64{},
 	}
@@ -277,7 +274,7 @@ func (a *app) bindSync(col *collection) {
 	a.syncTokenDraft = ""
 	a.syncBindMsg = ""
 	a.setStatus(T("已绑定项目 ")+strconv.FormatUint(projectID, 10), false)
-	a.startSync(col, true, mode != syncModeMirror)
+	a.startSync(col, true, true)
 }
 
 // startSync runs one sync in the background when there is a window, inline in
@@ -297,6 +294,9 @@ func (a *app) startSync(col *collection, pull, push bool) {
 		rep := a.runSync(col, pull, push)
 		done := func() {
 			a.syncBusy = false
+			if pull && !rep.pullFailed {
+				a.setSyncRemoteUpdate(col, false)
+			}
 			if rep.hasErrors() {
 				a.setStatus(T("同步有问题：")+rep.summary(), true)
 			}
@@ -437,6 +437,9 @@ func (a *app) syncPanelGroup(c *ui.Context, t *ui.Theme, title string, cols []*c
 				color := t.TextMuted
 				if col.Binding.IsBound() {
 					state = fmt.Sprintf(T("项目 %d · %s"), col.Binding.ProjectID, formatSyncTimeShort(col.Binding.LastSync))
+					if a.syncHasRemoteUpdate(col) {
+						state += " · " + T("有更新")
+					}
 					color = t.Text
 				}
 				if col.Dir == "" {

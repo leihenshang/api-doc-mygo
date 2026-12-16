@@ -848,5 +848,8 @@ func (a *app) syncBadgeFor(col *collection) (string, bool) {
 	if label != "" && col != nil && col.Binding.IsBound() && !a.syncRootEnabled(col) {
 		return T("同步已暂停"), true
 	}
+	if label != "" && col != nil && col.Binding.IsBound() && a.syncRootEnabled(col) && a.syncHasRemoteUpdate(col) {
+		label += " · " + T("有更新")
+	}
 	return label, ro
 }

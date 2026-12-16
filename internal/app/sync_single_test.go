@@ -21,14 +21,14 @@ func TestSyncBindingRejectsSecondProject(t *testing.T) {
 	a := newApp([]*collection{col})
 	first := syncBinding{
 		Linked: true, ServerURL: "https://one.example.com", ProjectID: 11,
-		Mode: syncModeAuto, TokenEnc: "pat:v1:x",
+		Mode: syncModeManual, TokenEnc: "pat:v1:x",
 	}
 	if err := a.setSyncBinding(col, first); err != nil {
 		t.Fatal(err)
 	}
 	second := syncBinding{
 		Linked: true, ServerURL: "https://two.example.com", ProjectID: 22,
-		Mode: syncModeAuto, TokenEnc: "pat:v1:y",
+		Mode: syncModeManual, TokenEnc: "pat:v1:y",
 	}
 	if err := a.setSyncBinding(col, second); err == nil {
 		t.Fatal("second project was accepted; a collection must keep one binding")
@@ -60,7 +60,7 @@ func TestSyncPanelHasNoMultiSourceUI(t *testing.T) {
 	a := newApp([]*collection{col})
 	if err := a.setSyncBinding(col, syncBinding{
 		Linked: true, ServerURL: "https://one.example.com", ProjectID: 11,
-		Mode: syncModeAuto, TokenEnc: "pat:v1:x",
+		Mode: syncModeManual, TokenEnc: "pat:v1:x",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -110,6 +110,9 @@ func TestSyncBindingReadsDesktopFile(t *testing.T) {
 	}
 	if b.Pushed["uid-1"] != "h1" {
 		t.Errorf("pushed hashes lost: %+v", b.Pushed)
+	}
+	if b.Mode != syncModeManual {
+		t.Errorf("legacy mode %q should normalize to manual", b.Mode)
 	}
 }
 

@@ -36,13 +36,6 @@ type (
 	Payload  = syncapi.Payload
 )
 
-// Sync modes, matching the desktop client's .sync.json `mode`.
-const (
-	ModeAuto   = "auto"   // bidirectional
-	ModeManual = "manual" // push automatically, pull on demand
-	ModeMirror = "mirror" // pull only
-)
-
 // maxBody caps any sync response: a broken or hostile server must not be able
 // to exhaust memory before the JSON decoder runs.
 const maxBody = 32 << 20

@@ -21,38 +21,10 @@ import (
 // kept in raw and written back untouched.
 const SyncBindingFile = ".sync.json"
 
-// Sync modes, matching the desktop client's .sync.json `mode`.
-const (
-	SyncModeAuto   = "auto"   // bidirectional
-	SyncModeManual = "manual" // automatic push, manual pull
-	SyncModeMirror = "mirror" // pull only
-)
-
-func SyncModeLabels() []string {
-	return []string{i18n.T("auto（双向）"), i18n.T("manual（自动推、手动拉）"), i18n.T("mirror（只拉）")}
-}
-
-func SyncModeFromName(name string) string {
-	switch {
-	case strings.HasPrefix(name, "auto"):
-		return SyncModeAuto
-	case strings.HasPrefix(name, "manual"):
-		return SyncModeManual
-	case strings.HasPrefix(name, "mirror"):
-		return SyncModeMirror
-	}
-	return SyncModeAuto
-}
-
-func SyncModeName(mode string) string {
-	switch mode {
-	case SyncModeManual:
-		return i18n.T("manual（自动推、手动拉）")
-	case SyncModeMirror:
-		return i18n.T("mirror（只拉）")
-	}
-	return i18n.T("auto（双向）")
-}
+// SyncModeManual is the only sync mode: the timer polls the server for newer
+// changes, while pulling and pushing are explicit user actions. Legacy values
+// in .sync.json are normalized to this on load and save.
+const SyncModeManual = "manual"
 
 // SyncBinding is one root's attachment to a sync source.
 //
@@ -95,23 +67,14 @@ func (b SyncBinding) IsBound() bool {
 	return b.Linked && b.ServerURL != "" && b.ProjectID != 0
 }
 
-// ReadOnly reports whether local writes must be refused. A mirror is always
-// read-only, whatever the explicit flag says.
+// IsReadOnly reports whether local writes must be refused.
 func (b SyncBinding) IsReadOnly() bool {
-	return b.ReadOnly || b.Mode == SyncModeMirror
+	return b.ReadOnly
 }
 
-// ModeLabel is the short Chinese label used by the tree badge.
+// ModeLabel is the short label used by the tree badge and overview cards.
 func (b SyncBinding) ModeLabel() string {
-	switch b.Mode {
-	case SyncModeAuto:
-		return i18n.T("云端")
-	case SyncModeManual:
-		return i18n.T("云端 · 手动拉")
-	case SyncModeMirror:
-		return i18n.T("镜像")
-	}
-	return i18n.T("本地")
+	return i18n.T("云端 · 手动")
 }
 
 // LastSyncLabel is the short human form used by the overview card.
@@ -243,9 +206,7 @@ func LoadSyncBinding(dir string) SyncBinding {
 	if json.Unmarshal(data, &raw) == nil {
 		b.raw = raw
 	}
-	if b.Mode == "" {
-		b.Mode = SyncModeAuto
-	}
+	b.Mode = SyncModeManual
 	// A file written by this build carries every source; a file written by the
 	// desktop client (or an older build of this one) carries only the top level.
 	// Both load into the same shape: the active source plus its siblings.
@@ -253,7 +214,7 @@ func LoadSyncBinding(dir string) SyncBinding {
 		sources := make([]SyncBinding, 0, len(b.Sources))
 		for _, s := range b.Sources {
 			if s.Mode == "" {
-				s.Mode = SyncModeAuto
+				s.Mode = SyncModeManual
 			}
 			if s.ID == "" {
 				s.ID = SyncSourceID(s)
@@ -285,6 +246,7 @@ func LoadSyncBinding(dir string) SyncBinding {
 	// A plaintext token from an older build is sealed by store.LoadSyncBinding:
 	// that migration writes the file and reads the machine key, which this
 	// value layer must not do.
+	b.Mode = SyncModeManual
 	return b
 }
 
@@ -297,7 +259,7 @@ func SaveSyncBinding(dir string, b SyncBinding) error {
 		return errors.New(i18n.T("集合没有目录，无法写入同步绑定"))
 	}
 	if b.Mode == "" {
-		b.Mode = SyncModeAuto
+		b.Mode = SyncModeManual
 	}
 	// Merge unknown keys back before removing the raw view from the encoding:
 	// a map keeps the fields, and json.Marshal of the struct would drop them.
@@ -321,6 +283,7 @@ func (b SyncBinding) Marshal() ([]byte, error) {
 	// The top-level fields are the active source without its siblings; the
 	// source list itself is read from the original value, which still has it.
 	active := NormalizeBinding(b)
+	active.Mode = SyncModeManual
 	type plain SyncBinding
 	base, err := json.Marshal(plain(active))
 	if err != nil {

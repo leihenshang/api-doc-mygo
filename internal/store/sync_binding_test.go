@@ -14,7 +14,7 @@ func TestLoadSyncBindingSealsPlaintextToken(t *testing.T) {
 	dir := t.TempDir()
 	b := model.SyncBinding{
 		Linked: true, ServerURL: "https://sync.example.com", ProjectID: 7,
-		Mode: model.SyncModeAuto, TokenEnc: "plain-pat",
+		Mode: model.SyncModeManual, TokenEnc: "plain-pat",
 	}
 	if err := model.SaveSyncBinding(dir, b); err != nil {
 		t.Fatal(err)
@@ -42,7 +42,7 @@ func TestLoadSyncBindingSealsPlaintextToken(t *testing.T) {
 func TestLoadSyncBindingLeavesTokensItCannotMigrate(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	dir := t.TempDir()
-	if err := model.SaveSyncBinding(dir, model.SyncBinding{Linked: true, Mode: model.SyncModeAuto}); err != nil {
+	if err := model.SaveSyncBinding(dir, model.SyncBinding{Linked: true, Mode: model.SyncModeManual}); err != nil {
 		t.Fatal(err)
 	}
 	if got := LoadSyncBinding(dir); got.TokenEnc != "" {
@@ -53,7 +53,7 @@ func TestLoadSyncBindingLeavesTokensItCannotMigrate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := model.SaveSyncBinding(dir, model.SyncBinding{Linked: true, Mode: model.SyncModeAuto, TokenEnc: sealed}); err != nil {
+	if err := model.SaveSyncBinding(dir, model.SyncBinding{Linked: true, Mode: model.SyncModeManual, TokenEnc: sealed}); err != nil {
 		t.Fatal(err)
 	}
 	if got := LoadSyncBinding(dir); got.TokenEnc != sealed {
