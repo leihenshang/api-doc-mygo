@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -49,9 +48,9 @@ type Client struct {
 	HTTP       *http.Client
 }
 
-// NewClient validates and normalizes the server URL. Non-loopback hosts must
-// use https: the PAT travels in an Authorization header on every call, and
-// plaintext http would put a long-lived token on the wire.
+// NewClient validates and normalizes the server URL. Both http and https are
+// accepted; plain http only gets a UI warning, because the PAT travels in an
+// Authorization header on every call.
 func NewClient(baseURL, token, deviceID, deviceName string) (*Client, error) {
 	base, err := ValidateServerURL(baseURL)
 	if err != nil {
@@ -64,8 +63,9 @@ func NewClient(baseURL, token, deviceID, deviceName string) (*Client, error) {
 	}, nil
 }
 
-// ValidateServerURL accepts http/https and requires https unless the host is
-// this machine, where local development servers are the norm.
+// ValidateServerURL accepts http and https addresses alike. Plain http is
+// allowed on purpose; the UI shows a warning so the user can decide whether
+// the token is safe on their network.
 func ValidateServerURL(raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -79,26 +79,21 @@ func ValidateServerURL(raw string) (string, error) {
 		return "", fmt.Errorf("服务端地址缺少主机名（需要形如 https://host:port）: %s", trimmed)
 	}
 	switch strings.ToLower(u.Scheme) {
-	case "https":
-	case "http":
-		if !isLoopbackHost(u.Hostname()) {
-			return "", fmt.Errorf("服务端地址 %s 使用明文 http，会把访问令牌明文发到网络上；请改用 https（本机回环地址除外）", trimmed)
-		}
+	case "https", "http":
 	default:
 		return "", fmt.Errorf("服务端地址只支持 http/https: %s", trimmed)
 	}
 	return strings.TrimRight(u.String(), "/"), nil
 }
 
-func isLoopbackHost(host string) bool {
-	switch strings.ToLower(strings.Trim(host, "[]")) {
-	case "", "localhost":
-		return true
+// UsesPlainHTTP reports whether raw is an http:// address. The UI uses it to
+// show the "not encrypted" warning without re-parsing the draft everywhere.
+func UsesPlainHTTP(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
 	}
-	if ip := net.ParseIP(strings.Trim(host, "[]")); ip != nil {
-		return ip.IsLoopback()
-	}
-	return false
+	return strings.EqualFold(u.Scheme, "http")
 }
 
 // envelope is the server's uniform {code,msg,data} reply.

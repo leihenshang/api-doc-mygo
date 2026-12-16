@@ -464,16 +464,63 @@ func TestSyncPanelUI(t *testing.T) {
 			t.Errorf("panel missing %q: %q", want, tt.Texts())
 		}
 	}
-	// A bad URL is rejected without touching the binding.
+	// Plain http is allowed; the form shows a warning so the user knows the
+	// token travels unencrypted on the network.
 	a.syncServerDraft = "http://remote.example.com"
-	a.syncTokenDraft = "tok"
-	a.syncProjectDraft = "1"
-	a.bindSync(c)
-	if c.Binding.IsBound() {
-		t.Error("plain http to a remote host must be refused")
+	tt.Frame()
+	if !tt.HasText("当前服务器地址使用 http（明文传输）") {
+		t.Errorf("http warning missing: %q", tt.Texts())
 	}
-	if !strings.Contains(a.syncBindMsg, "明文 http") {
-		t.Errorf("bind message = %q", a.syncBindMsg)
+	a.syncServerDraft = "https://api-doc.example.com"
+	tt.Frame()
+	for _, line := range tt.Texts() {
+		if strings.Contains(line, "当前服务器地址使用 http") {
+			t.Errorf("http warning shown for https: %q", line)
+		}
+	}
+	if _, err := syncing.ValidateServerURL("http://remote.example.com"); err != nil {
+		t.Errorf("plain http to a remote host should be accepted: %v", err)
+	}
+	if _, err := syncing.ValidateServerURL("ftp://remote.example.com"); err == nil {
+		t.Error("unsupported scheme must still be rejected")
+	}
+}
+
+// A bound collection on an http server keeps working and shows the plaintext
+// warning in the bound panel; https shows no warning.
+func TestSyncBoundPanelHTTPWarning(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	c := syncTestCollection(t)
+	a := newAppForTest(t, c)
+	sealed, err := syncing.SealPAT("tok", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.setSyncBinding(c, syncBinding{
+		Linked: true, ServerURL: "http://sync.example.com", ProjectID: 7,
+		Mode: syncModeManual, TokenEnc: sealed,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a.syncOpen = true
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	if !tt.HasText("当前服务器地址使用 http（明文传输）") {
+		t.Errorf("bound panel missing http warning: %q", tt.Texts())
+	}
+
+	c.Binding = syncBinding{}
+	if err := a.setSyncBinding(c, syncBinding{
+		Linked: true, ServerURL: "https://sync.example.com", ProjectID: 7,
+		Mode: syncModeManual, TokenEnc: sealed,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	for _, line := range tt.Texts() {
+		if strings.Contains(line, "当前服务器地址使用 http") {
+			t.Errorf("http warning shown for https: %q", line)
+		}
 	}
 }
 

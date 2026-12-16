@@ -112,6 +112,10 @@ func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
 		ui.Textf(c, T("项目 %d · %s"), b.ProjectID, b.ModeLabel()).FontSize(12)
 		ui.Text(c, b.ServerURL).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(b.ServerURL)
 	})
+	if syncing.UsesPlainHTTP(b.ServerURL) {
+		ui.Text(c, T("当前服务器地址使用 http（明文传输），访问令牌会以明文在网络中传输；非本机服务建议改用 https。")).
+			FontSize(10.5).TextColor(t.Warning)
+	}
 	ui.Textf(c, T("游标 %d · 上次同步 %s"), b.Cursor, formatSyncTime(b.LastSync)).FontSize(11).TextColor(t.TextMuted)
 	if a.syncHasRemoteUpdate(col) {
 		ui.Text(c, T("服务器有更新，点「立即同步」或「仅拉取」获取。")).FontSize(11).TextColor(t.Warning)
@@ -172,6 +176,10 @@ func (a *app) syncBindForm(c *ui.Context, col *collection) {
 	t := c.Theme()
 	ui.Text(c, T("绑定项目")).Bold().FontSize(12)
 	singleLineInput(c, &a.syncServerDraft).Placeholder("https://api-doc.example.com").Width(420).Label(T("同步服务器"))
+	if syncing.UsesPlainHTTP(a.syncServerDraft) {
+		ui.Text(c, T("当前服务器地址使用 http（明文传输），访问令牌会以明文在网络中传输；非本机服务建议改用 https。")).
+			FontSize(10.5).TextColor(t.Warning)
+	}
 	singleLineInput(c, &a.syncTokenDraft).Password().Placeholder(T("PAT 或个人访问令牌")).Width(420).Label(T("同步令牌"))
 	singleLineInput(c, &a.syncProjectDraft).Placeholder(T("项目 ID")).Width(200).Label(T("同步项目"))
 	ui.Text(c, T("绑定后定时只检查服务器是否有更新；拉取和推送都在这里手动点击。")).FontSize(10.5).TextColor(t.TextMuted)

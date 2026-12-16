@@ -1599,4 +1599,5 @@ var enText = map[string]string{
 	"同步 %s":   "Sync %s",
 	"上次同步有错误": "Last sync had errors",
 	"同步管理":    "Sync manager",
+	"当前服务器地址使用 http（明文传输），访问令牌会以明文在网络中传输；非本机服务建议改用 https。": "This server address uses plain http: the access token travels unencrypted on the network. Use https unless it is a local server.",
 }
