@@ -621,6 +621,7 @@ var enText = map[string]string{
 	"命令":           "Command",
 	"命令搜索":         "Search commands",
 	"响应":           "Response",
+	"字段":           "Field",
 	"响应不是 JSON 对象": "The response is not a JSON object",
 	"响应体为空":        "The response body is empty",
 	"响应分段：":        "Response sections",

@@ -34,3 +34,28 @@ func TestExportSelectionFiltersRequestsAndDocs(t *testing.T) {
 		t.Errorf("openapi scope = %s", api)
 	}
 }
+
+// The single-file Markdown (also the source for PDF) must include response
+// documentation, just like the ZIP export.
+func TestExportMarkdownScopeIncludesRespDoc(t *testing.T) {
+	c := &collection{Name: "导出响应"}
+	r := &Request{
+		Name: "查询", Method: "POST", URL: "https://x/query",
+		RespDoc: &respDoc{
+			Status: 200, ContentType: "application/json", Type: "object",
+			Sample:  `{"type":"collection"}`,
+			Params:  []respParam{{FieldName: "type", Type: "string", Required: true, Description: "固定 collection"}},
+			Headers: []KV{{Name: "X-Trace", Value: "1", Enabled: true}},
+		},
+	}
+	md := exportMarkdownScope(c, []*Request{r}, nil)
+	for _, want := range []string{
+		"### 响应", "- 状态码：`200`", "- 返回结构：`object`",
+		"**响应字段**", "| type | string | yes | 固定 collection |", "**响应头**", "X-Trace",
+		"**响应示例**", `{"type":"collection"}`,
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("single-file markdown lacks %q:\n%s", want, md)
+		}
+	}
+}

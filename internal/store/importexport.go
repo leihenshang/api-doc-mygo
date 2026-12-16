@@ -416,7 +416,66 @@ func requestBodyMarkdown(r *Request) string {
 		}
 		b.WriteString("\n")
 	}
+	writeRespDocMarkdown(&b, r.RespDoc)
 	return b.String()
+}
+
+// writeRespDocMarkdown renders the response-side documentation (respdoc):
+// status, content type and JSON root shape, the documented field table,
+// response headers and the sample body. Without it a request exported as
+// Markdown/HTML/PDF showed only how to call the endpoint and never what it
+// returns; the desktop client publishes the same block.
+func writeRespDocMarkdown(b *strings.Builder, d *respDoc) {
+	if d == nil || d.IsEmpty() {
+		return
+	}
+	b.WriteString("### " + i18n.T("响应") + "\n\n")
+	if d.Status != 0 {
+		b.WriteString(i18n.Tf("- 状态码：`%d`\n", d.Status))
+	}
+	if d.ContentType != "" {
+		b.WriteString(i18n.Tf("- 内容类型：`%s`\n", d.ContentType))
+	}
+	if d.Type != "" {
+		b.WriteString(i18n.Tf("- 返回结构：`%s`\n", d.Type))
+	}
+	b.WriteString("\n")
+	var params []respParam
+	for _, p := range d.Params {
+		if p.FieldName != "" {
+			params = append(params, p)
+		}
+	}
+	if len(params) > 0 {
+		b.WriteString("**" + i18n.T("响应字段") + "**\n\n")
+		b.WriteString("| " + i18n.T("字段") + " | " + i18n.T("类型") + " | " + i18n.T("必填") + " | " + i18n.T("说明") + " | " + i18n.T("示例") + " |\n")
+		b.WriteString("| --- | --- | --- | --- | --- |\n")
+		for _, p := range params {
+			b.WriteString("| " + EscapeMD(p.FieldName) + " | " + EscapeMD(p.Type) + " | " + map[bool]string{true: "yes", false: "no"}[p.Required] + " | " + EscapeMD(p.Description) + " | " + EscapeMD(p.Example) + " |\n")
+		}
+		b.WriteString("\n")
+	}
+	var headers []KV
+	for _, h := range d.Headers {
+		if h.Name != "" && h.Enabled {
+			headers = append(headers, h)
+		}
+	}
+	if len(headers) > 0 {
+		b.WriteString("**" + i18n.T("响应头") + "**\n\n")
+		b.WriteString("| Header | Value |\n| --- | --- |\n")
+		for _, h := range headers {
+			b.WriteString("| " + EscapeMD(h.Name) + " | " + EscapeMD(h.Value) + " |\n")
+		}
+		b.WriteString("\n")
+	}
+	if sample := strings.TrimSpace(d.Sample); sample != "" {
+		lang := ""
+		if d.ContentType == "json" || strings.Contains(strings.ToLower(d.ContentType), "json") {
+			lang = "json"
+		}
+		b.WriteString("**" + i18n.T("响应示例") + "**\n\n```" + lang + "\n" + sample + "\n```\n\n")
+	}
 }
 
 func ExportMarkdownScope(c *collection, reqs []*Request, docs []*mdDoc) string {

@@ -407,14 +407,7 @@ func (r *pdfRenderer) table(rows []string) {
 }
 
 func splitTableRow(row string) []string {
-	row = strings.TrimSpace(row)
-	row = strings.TrimPrefix(row, "|")
-	row = strings.TrimSuffix(row, "|")
-	parts := strings.Split(row, "|")
-	for i := range parts {
-		parts[i] = strings.TrimSpace(parts[i])
-	}
-	return parts
+	return splitTableCells(row)
 }
 
 // image embeds a local image when it exists and can be read; a remote or

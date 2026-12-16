@@ -231,3 +231,63 @@ func TestExportMarkdownZipNoEmptyFence(t *testing.T) {
 		t.Errorf("empty docs left a fence: %s", body)
 	}
 }
+
+// A request's response-side documentation (respdoc) must travel with the
+// exported Markdown: status, content type, JSON shape, field table, headers
+// and sample. Previously the export stopped after the request fields, so an
+// endpoint's response was missing from every exported document.
+func TestExportMarkdownZipIncludesRespDoc(t *testing.T) {
+	c := &collection{Name: "响应文档"}
+	reqs := []*Request{{
+		Name: "查询", Method: "POST", URL: "https://x/query",
+		Headers: []KV{{Name: "Content-Type", Value: "application/json", Enabled: true}},
+		RespDoc: &respDoc{
+			Status:      200,
+			ContentType: "application/json",
+			Type:        "object",
+			Sample:      `{"code":0,"data":[{"name":"张三"}]}`,
+			Headers:     []KV{{Name: "X-Request-ID", Value: "req-001", Enabled: true}},
+			Params: []respParam{
+				{FieldName: "code", Type: "integer", Required: true, Description: "状态码 | 0 成功", Example: "0"},
+				{FieldName: "data[].name", Type: "string", Description: "名称"},
+			},
+		},
+	}}
+	var buf bytes.Buffer
+	if err := ExportMarkdownZip(c, reqs, nil, &buf); err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	body := zipFiles(t, buf.Bytes())["响应文档/查询.md"]
+	for _, want := range []string{
+		"### 响应",
+		"- 状态码：`200`",
+		"- 内容类型：`application/json`",
+		"- 返回结构：`object`",
+		"**响应字段**",
+		"| 字段 | 类型 | 必填 | 说明 | 示例 |",
+		"| code | integer | yes | 状态码 \\| 0 成功 | 0 |",
+		"| data[].name | string | no | 名称 |  |",
+		"**响应头**",
+		"| X-Request-ID | req-001 |",
+		"**响应示例**",
+		"```json\n{\"code\":0,\"data\":[{\"name\":\"张三\"}]}\n```",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("exported markdown lacks %q:\n%s", want, body)
+		}
+	}
+}
+
+// A request without respdoc must not get an empty response section.
+func TestExportMarkdownZipOmitsEmptyRespDoc(t *testing.T) {
+	c := &collection{Name: "无响应"}
+	reqs := []*Request{{Name: "a", Method: "GET", URL: "http://x", RespDoc: &respDoc{}}}
+	var buf bytes.Buffer
+	if err := ExportMarkdownZip(c, reqs, nil, &buf); err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	body := zipFiles(t, buf.Bytes())["无响应/a.md"]
+	if strings.Contains(body, "### 响应") || strings.Contains(body, "响应字段") {
+		t.Errorf("empty respdoc produced a response section:\n%s", body)
+	}
+}

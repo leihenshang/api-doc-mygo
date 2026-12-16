@@ -171,6 +171,46 @@ func TestInlinePlainDropsMarkers(t *testing.T) {
 	}
 }
 
+// splitTableRow must honor escaped pipes the Markdown exporter writes ("\|"),
+// otherwise a response field description containing "|" would shift every
+// later column in the PDF table.
+func TestPDFTableRowKeepsEscapedPipe(t *testing.T) {
+	cells := splitTableRow(`| code | integer | yes | 状态码 \| 0 成功 | 0 |`)
+	if len(cells) != 5 {
+		t.Fatalf("cells = %d (%q), want 5", len(cells), cells)
+	}
+	if cells[3] != "状态码 | 0 成功" {
+		t.Errorf("escaped pipe cell = %q", cells[3])
+	}
+}
+
+// The PDF source (single-file Markdown) carries the response documentation.
+func TestPDFSourceContainsRespDoc(t *testing.T) {
+	c := &collection{Name: "PDF 响应"}
+	r := &Request{
+		Name: "查询", Method: "GET", URL: "http://x/q",
+		RespDoc: &respDoc{
+			Status: 200, ContentType: "application/json", Type: "object",
+			Sample: `{"id":1}`,
+			Params: []respParam{{FieldName: "id", Type: "int64", Required: true, Description: "主键"}},
+		},
+	}
+	md := exportMarkdownScope(c, []*Request{r}, nil)
+	for _, want := range []string{"### 响应", "- 状态码：`200`", "**响应字段**", "| id | int64 | yes | 主键 |", "**响应示例**", `{"id":1}`} {
+		if !strings.Contains(md, want) {
+			t.Errorf("PDF markdown lacks %q:\n%s", want, md)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "r.pdf")
+	pages, err := exportPDF(md, path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pages < 1 {
+		t.Errorf("pages = %d", pages)
+	}
+}
+
 // newTestPDF builds the same document the exporter uses, without the footer and
 // margins, so width measurements match the real layout.
 func newTestPDF(font []byte) *fpdf.Fpdf {

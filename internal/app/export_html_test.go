@@ -25,6 +25,12 @@ func TestAPIHTMLExportEndToEnd(t *testing.T) {
 	r.BodyRaw = `{"name":"<script>alert(1)</script>"}`
 	r.Fields = []Field{{Name: "name", Type: "string", Required: true, Example: "张三|李四"}}
 	r.Docs = "## 说明\n\n> 注意 <script>\n\n1. 第一步\n2. 第二步\n\n| 列 | 值 |\n| --- | --- |\n| a\\|b | c |\n"
+	r.RespDoc = &respDoc{
+		Status: 200, ContentType: "application/json", Type: "object",
+		Sample:  `{"ok":true}`,
+		Params:  []respParam{{FieldName: "ok", Type: "boolean", Required: true, Description: "是否成功 | 布尔", Example: "true"}},
+		Headers: []KV{{Name: "X-Trace", Value: "t-1", Enabled: true}},
+	}
 
 	out := collectionHTMLExport("集合 <A>", t.TempDir(), []*Request{r}, nil)
 
@@ -44,6 +50,16 @@ func TestAPIHTMLExportEndToEnd(t *testing.T) {
 		"<td>张三|李四</td>",
 		"<td>a|b</td>",
 		"<td>X-Note</td>",
+		// Response documentation travels with the exported page.
+		"<h3>响应</h3>",
+		"<strong>响应字段</strong>",
+		"<td>ok</td>",
+		"<td>boolean</td>",
+		"<td>是否成功 | 布尔</td>",
+		"<strong>响应头</strong>",
+		"<td>X-Trace</td>",
+		"<strong>响应示例</strong>",
+		"&#34;ok&#34;:true",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("exported HTML lacks %q\n%s", want, out)
@@ -57,6 +73,9 @@ func TestAPIHTMLExportEndToEnd(t *testing.T) {
 	}
 	if strings.Contains(out, "<td>a</td>") {
 		t.Error("escaped pipe in the docs table was treated as a cell separator")
+	}
+	if strings.Contains(out, "<td>是否成功 </td>") {
+		t.Error("response description containing a pipe was split into two cells")
 	}
 }
 
