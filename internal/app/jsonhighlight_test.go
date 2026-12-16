@@ -1,0 +1,124 @@
+package app
+
+import (
+	"testing"
+
+	"api-doc-mygo/internal/jsonview"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+)
+
+func TestJSONHighlightUsesResponsePalette(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		h := newJSONHighlight(`{"name":"api"}`, "请求体内容", "")
+		h.applyTheme(&ui.Theme{Dark: dark}, false)
+		if h.state.Theme == nil {
+			t.Fatalf("dark=%v: theme not applied", dark)
+		}
+		for _, c := range []struct {
+			name string
+			got  ui.Color
+			want ui.Color
+		}{
+			{"key", h.state.Theme.Tokens[editor.TokenProperty].Color, jsonview.Color(jsonview.Key, dark)},
+			{"string", h.state.Theme.Tokens[editor.TokenString].Color, jsonview.Color(jsonview.String, dark)},
+			{"escape", h.state.Theme.Tokens[editor.TokenEscape].Color, jsonview.Color(jsonview.String, dark)},
+			{"number", h.state.Theme.Tokens[editor.TokenNumber].Color, jsonview.Color(jsonview.Number, dark)},
+			{"literal", h.state.Theme.Tokens[editor.TokenConstant].Color, jsonview.Color(jsonview.Literal, dark)},
+			{"punctuation", h.state.Theme.Tokens[editor.TokenPunctuation].Color, jsonview.Color(jsonview.Punct, dark)},
+			{"operator", h.state.Theme.Tokens[editor.TokenOperator].Color, jsonview.Color(jsonview.Punct, dark)},
+		} {
+			if c.got != c.want {
+				t.Errorf("dark=%v %s color = %v, want %v", dark, c.name, c.got, c.want)
+			}
+		}
+	}
+}
+
+func TestJSONHighlightSync(t *testing.T) {
+	a := testApp()
+	r := a.collections[0].Folders[0].Requests[0].Clone()
+	tb := &tab{Req: r, Seq: 1}
+	h := newJSONHighlight(r.BodyRaw, "请求体内容", "")
+
+	tb.BodyHL = h
+	h.state.Buffer.Set(`{"name":"typed","n":1}`)
+	if !h.sync(&tb.Req.BodyRaw, &tb.Dirty) {
+		t.Fatal("typing should be reported")
+	}
+	if tb.Req.BodyRaw != `{"name":"typed","n":1}` || !tb.Dirty {
+		t.Errorf("body = %q dirty=%v", tb.Req.BodyRaw, tb.Dirty)
+	}
+
+	tb.Req.BodyRaw = `{"from":"outside"}`
+	if !h.sync(&tb.Req.BodyRaw, &tb.Dirty) {
+		t.Fatal("external body change should be reported")
+	}
+	if got := h.state.Buffer.String(); got != `{"from":"outside"}` {
+		t.Errorf("buffer = %q after external change", got)
+	}
+}
+
+func TestJSONHighlightLanguageFollowsContentType(t *testing.T) {
+	a := testApp()
+	r := a.collections[0].Folders[0].Requests[0].Clone()
+	tb := &tab{Req: r, Seq: 1}
+	doc := tb.Req.EnsureRespDoc()
+	doc.Sample = `{"code":0}`
+
+	h := newJSONHighlight(doc.Sample, "响应数据", "")
+	tb.RespSampleHL = h
+	if !sampleIsJSON(doc) {
+		t.Fatal("a JSON sample with no content type should be highlighted")
+	}
+
+	doc.ContentType = respTypeXML
+	doc.Sample = `<root/>`
+	if sampleIsJSON(doc) {
+		t.Fatal("an XML sample should not use the JSON palette")
+	}
+	h.applyLanguage(sampleIsJSON(doc))
+	if h.state.Buffer.Language() != nil {
+		t.Error("XML sample should switch to plain text")
+	}
+	h.applyLanguage(true)
+	if h.state.Buffer.Language() != jsonBodyLanguage {
+		t.Error("JSON sample should switch to the JSON lexer")
+	}
+
+	// The body only gets JSON colors for the json type, never for form or raw.
+	h.applyLanguage(r.BodyType == "json")
+	if r.BodyType == "json" && h.state.Buffer.Language() != jsonBodyLanguage {
+		t.Error("json body should use the JSON lexer")
+	}
+}
+
+func TestBodyAndSampleEditorsAreInTheUI(t *testing.T) {
+	a := testApp()
+	r := a.collections[0].Folders[0].Requests[0].Clone()
+	r.BodyType = "json"
+	r.BodyRaw = `{"name":"api"}`
+	r.EnsureRespDoc().Sample = `{"code":0}`
+	a.openRequest(r)
+	tt := ui.NewTester(a.view, 1120, 760)
+
+	tb := a.activeTab()
+	tb.Section = 1
+	tt.Frame()
+	if tb.BodyHL == nil || tb.BodyHL.state.Buffer.String() != r.BodyRaw {
+		t.Fatalf("request body editor missing or out of sync: %+v", tb.BodyHL)
+	}
+	if _, ok := tt.Access("请求体内容"); !ok {
+		t.Fatal("请求体内容 editor not found")
+	}
+
+	tb.Section = 4
+	tt.Frame()
+	if tb.RespSampleHL == nil || tb.RespSampleHL.state.Buffer.String() != r.EnsureRespDoc().Sample {
+		t.Fatalf("response sample editor missing or out of sync: %+v", tb.RespSampleHL)
+	}
+	if _, ok := tt.Access("响应数据"); !ok {
+		t.Fatal("响应数据 editor not found")
+	}
+}

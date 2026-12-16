@@ -70,9 +70,14 @@ func (a *app) responseFieldsPane(c *ui.Context, tab *tab) {
 		default:
 			// An empty editor used to be a plain grey rectangle with no hint:
 			// it read as a broken control rather than "nothing yet".
-			ui.TextArea(c, &doc.Sample).Fill().MinHeight(180).Font("monospace").
-				Placeholder(T("// 发送请求后自动填入；也可直接粘贴 JSON / XML")).
-				Label(T("响应数据")).OnChange(func() { tab.Dirty = true })
+			if tab.RespSampleHL == nil {
+				tab.RespSampleHL = newJSONHighlight(doc.Sample, T("响应数据"), T("// 发送请求后自动填入；也可直接粘贴 JSON / XML"))
+			}
+			h := tab.RespSampleHL
+			h.sync(&doc.Sample, &tab.Dirty)
+			h.applyLanguage(sampleIsJSON(doc))
+			h.applyTheme(c.Theme(), a.lineNumbers)
+			h.view(c, 180)
 		}
 	})
 }

@@ -16,10 +16,12 @@ type tab struct {
 	Req           *Request
 	Doc           *mdDoc
 	Md            *mdEditor
-	URLHL         *urlHighlight // experimental inline URL variable editor
-	jsonDoc       *jsonDoc      // formatted body; its tokens and spans are built on demand
-	jsonDepth     int           // 0 all, 1-3 collapse deeper containers
-	jsonTree      *jsonTreeNode // parsed response tree, rebuilt when the body changes
+	URLHL         *urlHighlight  // experimental inline URL variable editor
+	BodyHL        *jsonHighlight // editable request body with response-colored JSON
+	RespSampleHL  *jsonHighlight // editable response sample with response-colored JSON
+	jsonDoc       *jsonDoc       // formatted body; its tokens and spans are built on demand
+	jsonDepth     int            // 0 all, 1-3 collapse deeper containers
+	jsonTree      *jsonTreeNode  // parsed response tree, rebuilt when the body changes
 	jsonTreeBody  string
 	jsonCollapsed map[string]bool // paths the user collapsed by hand
 	xmlDoc        *xmlDoc         // colored XML response body

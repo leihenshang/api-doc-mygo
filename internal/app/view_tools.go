@@ -32,11 +32,9 @@ func toolIcon(id string) *ui.SVG {
 	}
 }
 
-// activityBar is the fixed rail left of the tree: collection and tools on top,
-// the settings gear pinned to the bottom edge as the reference does. The gear
-// used to sit at the right end of the top bar; putting it here keeps every
-// "app-level" action on one rail and leaves the bar's right side to the view
-// toggles. The dialog it opens is unchanged.
+// activityBar is the fixed rail left of the tree: the view actions stay at the
+// top, and the settings gear now lives in the top bar with the other app
+// actions. The dialog itself is unchanged.
 func (a *app) activityBar(c *ui.Context) ui.Element {
 	t := c.Theme()
 	return ui.Column(c).Background(t.Background).
@@ -53,12 +51,6 @@ func (a *app) activityBar(c *ui.Context) ui.Element {
 		})
 		a.activityAction(c, iconbutton.Layers, T("同步管理"), a.activity == activitySync, func() {
 			a.activity = activitySync
-		})
-		// The spacer pushes the gear to the bottom; the row above stays at the
-		// top so the rail grows from both ends.
-		ui.Spacer(c).Grow(1)
-		a.activityAction(c, iconbutton.Gear, T("设置"), false, func() {
-			a.openSettings()
 		})
 	})
 }

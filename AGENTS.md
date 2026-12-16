@@ -101,7 +101,7 @@ bash scripts/build-windows.sh  # Windows 产物（手写 go build 会丢图标�
 | 入口 | 根 `main.go` | 只调用 `internal/app.Main` |
 | 应用外壳 | `app.go`、`app_tabs.go`、`app_topbar.go`、`app_files.go`、`app_palette.go`、`app_actions.go` | 参数与窗口、`app` 状态、根视图、页签栏、顶栏、命令面板、保存与发送动作 |
 | 模型与集合 | `internal/model/*.go`、`model_aliases.go`、`internal/store/collection*.go`、`internal/store/docs.go`、`internal/store/import*.go`、`lifecycle.go`、`drafts.go`、`history.go`、`undo.go`、`find.go` | 请求/文档/集合模型；集合 YAML 读写、请求与分组增删改、回收站 |
-| 请求与发送 | `internal/send/client*.go`、`internal/send/httpclient.go`、`internal/send/stream_client.go`、`internal/send/cookies.go`、`internal/send/url.go`、`grpc_client.go`、`urlsync.go`、`urlhighlight.go`、`runner.go`、`format.go`、`images.go`、`fieldmap.go` | 变量替换、HTTP/gRPC/SSE 发送、认证与断言、URL、批量运行、格式化 |
+| 请求与发送 | `internal/send/client*.go`、`internal/send/httpclient.go`、`internal/send/stream_client.go`、`internal/send/cookies.go`、`internal/send/url.go`、`grpc_client.go`、`urlsync.go`、`urlhighlight.go`、`jsonhighlight.go`、`runner.go`、`format.go`、`images.go`、`fieldmap.go` | 变量替换、HTTP/gRPC/SSE 发送、认证与断言、URL、批量运行、格式化、请求体与响应示例的 JSON 着色 |
 | 文档与导出 | `internal/store/docs.go`、`internal/store/examples.go`、`internal/store/import*.go`、`doc_assets.go`、`docgen.go`、`respdoc.go`、`respdoc_view.go`、`mdeditor.go`、`markdown_html.go`、`pdf.go`、`export.go`、`export_scope.go`、`share.go` | 文档、接口文档、响应字段、编辑器、HTML/PDF、导入导出 |
 | 同步 | `sync_binding.go`、`sync_engine.go`、`sync_payload*.go`、`sync_conflict.go`、`sync_index.go`、`watch.go`、`view_sync.go` | 单项目绑定、拉取/推送、冲突、索引、外部监听、同步面板 |
 | MCP | `mcp_server.go`、`mcp_tools.go`、`mcp_tools_args.go`、`view_mcp.go` | 服务开关、鉴权、工具注册、MCP 面板 |

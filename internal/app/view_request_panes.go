@@ -105,9 +105,14 @@ func (a *app) bodyEditor(c *ui.Context, tab *tab) {
 			fieldTable(c, &tab.Req.Fields, tab)
 			return
 		}
-		ui.TextArea(c, &tab.Req.BodyRaw).Fill().MinHeight(160).Font("monospace").
-			Placeholder(T("输入 JSON / XML / 表单内容，可用 {{变量}}")).
-			Label(T("请求体内容")).OnChange(func() { tab.Dirty = true })
+		if tab.BodyHL == nil {
+			tab.BodyHL = newJSONHighlight(tab.Req.BodyRaw, T("请求体内容"), T("输入 JSON / XML / 表单内容，可用 {{变量}}"))
+		}
+		h := tab.BodyHL
+		h.sync(&tab.Req.BodyRaw, &tab.Dirty)
+		h.applyLanguage(tab.Req.BodyType == "json")
+		h.applyTheme(c.Theme(), a.lineNumbers)
+		h.view(c, 160)
 	})
 }
 

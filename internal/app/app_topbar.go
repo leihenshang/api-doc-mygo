@@ -7,6 +7,7 @@ import (
 	"runtime"
 
 	"api-doc-mygo/internal/channel"
+	"api-doc-mygo/internal/iconbutton"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -36,12 +37,14 @@ func (a *app) toolbar(c *ui.Context) {
 		a.envChip(c)
 		a.searchChip(c)
 		ui.Spacer(c).Grow(1)
+		// The gear sits ahead of the view toggles so the right end of the bar
+		// reads 设置 → 分栏 → 主题, with the app-level action before the toggles.
+		if a.topbarIcon(c, iconbutton.Gear, T("设置"), T("设置")).Clicked() {
+			a.openSettings()
+		}
 		if a.topbarIcon(c, iconSplit, T("分栏"), T("切换请求/响应分栏方向")).Clicked() {
 			a.toggleSplit()
 		}
-		// The gear moved to the bottom of the activity rail (view_tools.go); the
-		// two remaining icons keep their order and stay flush right, so the row
-		// reads the same with one fewer button.
 		a.themeButton(c)
 	})
 }
