@@ -378,30 +378,14 @@ func requestBodyMarkdown(r *Request) string {
 	if r.Summary != "" {
 		b.WriteString(r.Summary + "\n\n")
 	}
-	// The parameter table and the auth type are what a reader needs to call the
-	// endpoint; without them the exported document described a request nobody
-	// could reproduce.
-	if len(r.Params) > 0 {
-		b.WriteString("| Param | Value |\n| --- | --- |\n")
-		for _, p := range r.Params {
-			if p.Enabled && p.Name != "" {
-				b.WriteString("| " + EscapeMD(p.Name) + " | " + EscapeMD(p.Value) + " |\n")
-			}
-		}
-		b.WriteString("\n")
-	}
+	// Each table carries a title. The parameter and header tables used to start
+	// straight with a bare "| Param | Value |" row, so a reader scrolling the
+	// exported document could not tell which section the rows belonged to.
+	writeMDTitleTable(&b, i18n.T("请求参数（Query）"), "Param", "Value", r.Params)
 	if auth := authLabel(r); auth != "" {
 		b.WriteString(i18n.T("认证：") + auth + "\n\n")
 	}
-	if len(r.Headers) > 0 {
-		b.WriteString("| Header | Value |\n| --- | --- |\n")
-		for _, h := range r.Headers {
-			if h.Enabled && h.Name != "" {
-				b.WriteString("| " + EscapeMD(h.Name) + " | " + EscapeMD(h.Value) + " |\n")
-			}
-		}
-		b.WriteString("\n")
-	}
+	writeMDTitleTable(&b, i18n.T("请求头"), "Header", "Value", r.Headers)
 	if r.BodyRaw != "" {
 		lang := ""
 		if r.BodyType == "json" {
@@ -410,6 +394,7 @@ func requestBodyMarkdown(r *Request) string {
 		b.WriteString("```" + lang + "\n" + r.BodyRaw + "\n```\n\n")
 	}
 	if len(r.Fields) > 0 {
+		b.WriteString("**" + i18n.T("请求体字段") + "**\n\n")
 		b.WriteString("| Field | Type | Required | Example |\n| --- | --- | --- | --- |\n")
 		for _, f := range r.Fields {
 			b.WriteString("| " + EscapeMD(f.Name) + " | " + EscapeMD(f.Type) + " | " + map[bool]string{true: "yes", false: "no"}[f.Required] + " | " + EscapeMD(f.Example) + " |\n")
@@ -418,6 +403,26 @@ func requestBodyMarkdown(r *Request) string {
 	}
 	writeRespDocMarkdown(&b, r.RespDoc)
 	return b.String()
+}
+
+// writeMDTitleTable writes one titled key/value table, skipping the whole
+// section when every row is a blank or disabled draft.
+func writeMDTitleTable(b *strings.Builder, title, keyHead, valHead string, rows []KV) {
+	live := make([]KV, 0, len(rows))
+	for _, row := range rows {
+		if row.Enabled && row.Name != "" {
+			live = append(live, row)
+		}
+	}
+	if len(live) == 0 {
+		return
+	}
+	b.WriteString("**" + title + "**\n\n")
+	b.WriteString("| " + keyHead + " | " + valHead + " |\n| --- | --- |\n")
+	for _, row := range live {
+		b.WriteString("| " + EscapeMD(row.Name) + " | " + EscapeMD(row.Value) + " |\n")
+	}
+	b.WriteString("\n")
 }
 
 // writeRespDocMarkdown renders the response-side documentation (respdoc):

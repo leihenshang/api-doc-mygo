@@ -278,6 +278,58 @@ func TestExportMarkdownZipIncludesRespDoc(t *testing.T) {
 	}
 }
 
+// Every request table carries a section title: a bare "| Param | Value |"
+// table gave a reader no way to tell the parameter rows from the headers.
+func TestExportMarkdownZipTitlesRequestTables(t *testing.T) {
+	c := &collection{Name: "表格标题"}
+	reqs := []*Request{{
+		Name: "查询", Method: "GET", URL: "https://x/q",
+		Params:  []KV{{Name: "page", Value: "1", Enabled: true}},
+		Headers: []KV{{Name: "Accept", Value: "application/json", Enabled: true}},
+		Fields:  []Field{{Name: "name", Type: "string", Required: true}},
+	}}
+	var buf bytes.Buffer
+	if err := ExportMarkdownZip(c, reqs, nil, &buf); err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	body := zipFiles(t, buf.Bytes())["表格标题/查询.md"]
+	for _, want := range []string{
+		"**请求参数（Query）**", "| Param | Value |",
+		"**请求头**", "| Header | Value |",
+		"**请求体字段**", "| Field | Type | Required | Example |",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("exported markdown lacks %q:\n%s", want, body)
+		}
+	}
+	// The title must precede its own table, not follow it.
+	if strings.Index(body, "**请求参数（Query）**") > strings.Index(body, "| page | 1 |") {
+		t.Error("parameter title comes after its table")
+	}
+	if strings.Index(body, "**请求头**") > strings.Index(body, "| Accept | application/json |") {
+		t.Error("header title comes after its table")
+	}
+}
+
+// A table with only disabled or blank draft rows is left out entirely instead
+// of printing a lonely header row.
+func TestExportMarkdownZipSkipsEmptyRequestTables(t *testing.T) {
+	c := &collection{Name: "空表"}
+	reqs := []*Request{{
+		Name: "查询", Method: "GET", URL: "https://x/q",
+		Params:  []KV{{Name: "off", Value: "1"}},
+		Headers: []KV{{Name: "", Value: ""}},
+	}}
+	var buf bytes.Buffer
+	if err := ExportMarkdownZip(c, reqs, nil, &buf); err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	body := zipFiles(t, buf.Bytes())["空表/查询.md"]
+	if strings.Contains(body, "**请求参数（Query）**") || strings.Contains(body, "**请求头**") {
+		t.Errorf("empty table produced a title and header row:\n%s", body)
+	}
+}
+
 // A request without respdoc must not get an empty response section.
 func TestExportMarkdownZipOmitsEmptyRespDoc(t *testing.T) {
 	c := &collection{Name: "无响应"}
