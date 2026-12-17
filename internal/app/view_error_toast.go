@@ -39,7 +39,8 @@ func (a *app) errToastStack(c *ui.Context) {
 func (a *app) errToastCard(c *ui.Context, t *ui.Theme, i int) {
 	msg := a.errToasts[i].Text
 	ui.Row(c).Width(errToastWidth).Padding(10, 10).Gap(8).AlignItems(ui.Start).
-		Radius(appControlRadius).Background(t.Surface).Children(func() {
+		Radius(appControlRadius).Background(t.Surface).
+		Border(1, t.Border).Shadow(0, 4, 14, 0, ui.RGBA(0, 0, 0, 0.12)).Children(func() {
 		// A danger bar reads as "this needs attention" before the text is
 		// parsed, and keeps the card distinct from the panels behind it.
 		ui.Column(c).Width(3).Height(16).Radius(2).
