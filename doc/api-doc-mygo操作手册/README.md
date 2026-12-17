@@ -62,7 +62,8 @@ bash scripts/focus.sh <模式>     # 内循环，非完成判定
 | 你要做的事 | 命令 | 本机实测（12 核） |
 |---|---|---|
 | 没改，只确认还绿 | `bash scripts/check.sh` | 0.3s |
-| 改文档 / README / 规范 | `bash scripts/check.sh` | 3.8s（只跑 static） |
+| 改设计文档 / 规范 / README | 不用跑门禁 | 通读确认前后规则一致即可 |
+| 改任务清单或中英文案 | `bash scripts/check.sh` | 3.8s（static 的数字与文案检查真会读这些文件） |
 | 改 Go 代码 / 修 bug / 重构 | `bash scripts/check.sh` | 46s（test 与 race 并行） |
 | 只改一张截图基线 | `bash scripts/check.sh` | 重跑 go 组并比对 PNG |
 | 小改动边改边试 | `bash scripts/focus.sh CollectionMenu` | 4–12s（**非完成判定**） |
@@ -70,6 +71,18 @@ bash scripts/focus.sh <模式>     # 内循环，非完成判定
 | 只跑 race | `bash scripts/race.sh` | 冷 31s / 热 12s |
 | 只跑截图基线 | `go test -run TestGoldenScreens ./internal/app` | 命中缓存 1.5s |
 | 重建基线 | `UPDATE_GOLDEN=1 go test -run TestGoldenScreens ./internal/app` | 8s，**必须人工看 PNG** |
+
+### 改设计文档不用跑门禁
+
+static 组会被任何文件变化触发，是因为它按全仓库内容算哈希；但「触发重跑」不等于「检查覆盖了改动」。
+它实际读的只有三类文件：`.go` 源码（gofmt、残留标记、包结构、行数）、`internal/i18n/locale_en.go`
+与源码里的 `T("…")` 文案、任务清单目录下的数字和「当前建议」。
+
+设计文档、规范、操作手册、README 都不在里面。改这些文件跑门禁，结果只说明代码没被带坏，
+不能说明文档写对了；验证方式是通读全文，确认前后规则不打架、旧说法已删干净。
+
+只有两种文档改动要跑 static：改了任务清单目录里的数字或建议段落，或改了界面文案
+（含英文表）。这两种会真的被上面那些检查读到。
 
 `focus.sh` 用 `-run` 跑匹配用例，把内循环从 ~46s 压到 ~12s，但看不见 static 与跨包影响。
 只有**同时**满足四条才可以代替全量：

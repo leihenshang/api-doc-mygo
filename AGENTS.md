@@ -71,7 +71,9 @@ go tool mygo build .           # 打包到 build/
 bash scripts/build-windows.sh  # Windows 产物（手写 go build 会丢图标与版本资源）
 ```
 
-提交前必须跑 `bash scripts/check.sh` 全量。什么时候可以只跑局部、失败怎么读、各自耗时，
+改代码提交前必须跑 `bash scripts/check.sh` 全量。只改设计文档 / 规范 / README 不用跑门禁：
+static 组按全仓库哈希被触发，但只检查 Go 源码、文案表和任务清单数字，读不到这些文档；
+改这类文档靠通读确认前后一致。什么时候可以只跑局部、失败怎么读、各自耗时，
 全在 [`操作手册/README.md`](doc/api-doc-mygo操作手册/README.md) 的「门禁与检查」。
 
 ## 硬规则
