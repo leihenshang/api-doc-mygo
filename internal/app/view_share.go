@@ -203,7 +203,7 @@ func (a *app) shareHeader(c *ui.Context, r *Request) {
 		ui.Text(c, r.Name).Bold().FontSize(14).SingleLine()
 		ui.Spacer(c).Grow(1)
 		if controlButton(c, T("复制 cURL"), T("复制分享接口的 cURL")).Clicked() {
-			mygo.Clipboard.WriteText(cURLCommand(r))
+			mygo.Clipboard.WriteText(cURLCommand(a.codeRequestFor(r)))
 			a.setStatus(T("已复制 cURL"), false)
 		}
 		if controlButton(c, T("复制 URL"), T("复制分享接口的 URL")).Clicked() {

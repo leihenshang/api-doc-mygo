@@ -20,16 +20,32 @@ func cURLCommand(r *Request) string {
 	}
 	// The query parameters live in their own table, so the URL alone is not the
 	// whole request: without this a copied command silently lost ?page=2.
-	url := r.URL
-	if q := queryFromParams(r); q != "" {
-		if strings.Contains(url, "?") {
-			url += "&" + q
-		} else {
-			url += "?" + q
+	// Pairs already present in the URL are skipped, because the editor keeps
+	// the URL and the parameter table in sync and appending blindly produced
+	// ?address=1&address=1.
+	fullURL := r.URL
+	existing := queryPairs(rawQueryOf(fullURL))
+	var added []string
+	for _, k := range enabledKVs(r.Params) {
+		if k.Name == "" || queryContainsPair(existing, k.Name, k.Value) {
+			continue
 		}
+		added = append(added, url.QueryEscape(k.Name)+"="+url.QueryEscape(k.Value))
+	}
+	if len(added) > 0 {
+		base, fragment := splitURLQuery(fullURL)
+		if q := rawQueryOf(fullURL); q != "" {
+			base += "?" + q + "&" + strings.Join(added, "&")
+		} else {
+			base += "?" + strings.Join(added, "&")
+		}
+		if fragment != "" {
+			base += "#" + fragment
+		}
+		fullURL = base
 	}
 	parts := []string{"curl", "-X", method}
-	parts = append(parts, shellQuote(url))
+	parts = append(parts, shellQuote(fullURL))
 	for _, h := range enabledKVs(r.Headers) {
 		parts = append(parts, "-H", shellQuote(h.Name+": "+h.Value))
 	}
@@ -50,21 +66,15 @@ func cURLCommand(r *Request) string {
 	return strings.Join(parts, " ")
 }
 
-// queryFromParams renders the enabled parameter rows as a query string.
-func queryFromParams(r *Request) string {
-	var b strings.Builder
-	for _, k := range enabledKVs(r.Params) {
-		if k.Name == "" {
-			continue
+// queryContainsPair reports whether the URL query already carries this exact
+// name/value pair, comparing decoded values like the send path does.
+func queryContainsPair(pairs [][2]string, name, value string) bool {
+	for _, p := range pairs {
+		if p[0] == name && p[1] == value {
+			return true
 		}
-		if b.Len() > 0 {
-			b.WriteByte('&')
-		}
-		b.WriteString(url.QueryEscape(k.Name))
-		b.WriteByte('=')
-		b.WriteString(url.QueryEscape(k.Value))
 	}
-	return b.String()
+	return false
 }
 
 // curlAuthArgs turns the request's authentication into curl flags. The token is

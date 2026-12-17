@@ -77,7 +77,7 @@ func (a *app) responseActionButtons(c *ui.Context, tab *tab, res *result) {
 			}
 			if m.Item(T("复制为 cURL")).Chosen() {
 				if tab.Req != nil {
-					mygo.Clipboard.WriteText(cURLCommand(tab.Req))
+					mygo.Clipboard.WriteText(cURLCommand(a.codeRequestFor(tab.Req)))
 					a.setStatus(T("已复制 cURL"), false)
 				}
 			}
@@ -135,13 +135,12 @@ func (a *app) responseToolRow(c *ui.Context, tab *tab, res *result) {
 		ui.Text(c, T("原文")).FontSize(11.5).TextColor(t.TextMuted).Shrink(0)
 		if !tab.Raw {
 			labels := []string{T("全部展开"), T("折叠 1 层"), T("折叠 2 层"), T("折叠 3 层")}
-			fold := labels[tab.jsonDepth]
+			fold := labels[tab.jsonTree.depth]
 			ui.Select(c, &fold, labels).Height(appControlHeight).Width(104).Label(T("内容折叠"))
 			for i, label := range labels {
-				if fold == label && tab.jsonDepth != i {
-					tab.jsonDepth = i
+				if fold == label && tab.jsonTree.depth != i {
+					tab.jsonTree.setDepth(i)
 					tab.jsonDoc = nil
-					tab.jsonTree, tab.jsonTreeBody, tab.jsonCollapsed = nil, "", nil
 				}
 			}
 		}

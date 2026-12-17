@@ -221,8 +221,10 @@ func (a *app) trimInactiveResponseCaches(active *tab) {
 		if t == nil || t == active || t.Res == nil || len(t.Res.Body) < cacheTrimBytes {
 			continue
 		}
-		t.jsonDoc, t.jsonTree, t.jsonTreeBody = nil, nil, ""
-		t.jsonCollapsed = nil
+		t.jsonDoc = nil
+		t.jsonTree.reset()
+		t.bodyTree.reset()
+		t.respSampleTree.reset()
 		t.xmlDoc = nil
 		t.formattedBody, t.formattedSrc, t.formattedKind = "", "", ""
 	}

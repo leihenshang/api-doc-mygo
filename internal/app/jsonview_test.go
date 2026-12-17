@@ -58,7 +58,7 @@ func TestTreeViewLeavesBodyUnparsed(t *testing.T) {
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 
-	if tab.jsonTree == nil {
+	if tab.jsonTree.root == nil {
 		t.Fatal("the tree view did not build the tree")
 	}
 	if tab.jsonDoc != nil {
@@ -75,11 +75,13 @@ func TestTrimInactiveResponseCaches(t *testing.T) {
 	a := testApp()
 	big := strings.Repeat("x", cacheTrimBytes+1)
 	hidden := &tab{
-		Res:           &result{Body: big},
-		jsonDoc:       &jsonDoc{Body: big, Text: big},
-		jsonTree:      &jsonTreeNode{},
-		jsonTreeBody:  big,
-		jsonCollapsed: map[string]bool{"$.a": true},
+		Res:     &result{Body: big},
+		jsonDoc: &jsonDoc{Body: big, Text: big},
+		jsonTree: jsonTree{
+			root:      &jsonTreeNode{},
+			body:      big,
+			collapsed: map[string]bool{"$.a": true},
+		},
 		formattedBody: big,
 		formattedSrc:  big,
 	}
@@ -89,8 +91,8 @@ func TestTrimInactiveResponseCaches(t *testing.T) {
 
 	a.trimInactiveResponseCaches(shown)
 
-	if hidden.jsonDoc != nil || hidden.jsonTree != nil || hidden.jsonTreeBody != "" ||
-		hidden.formattedBody != "" || hidden.jsonCollapsed != nil {
+	if hidden.jsonDoc != nil || hidden.jsonTree.root != nil || hidden.jsonTree.body != "" ||
+		hidden.formattedBody != "" || hidden.jsonTree.collapsed != nil {
 		t.Errorf("hidden tab kept its caches: %+v", hidden)
 	}
 	if small.jsonDoc == nil {
@@ -148,12 +150,12 @@ func TestManyLargeResponsesShareOneParse(t *testing.T) {
 	}
 	for i, tb := range a.tabs {
 		if i == a.active {
-			if tb.jsonTree == nil {
+			if tb.jsonTree.root == nil {
 				t.Error("the visible tab did not build its tree")
 			}
 			continue
 		}
-		if tb.jsonTree != nil || tb.jsonDoc != nil || tb.formattedBody != "" {
+		if tb.jsonTree.root != nil || tb.jsonDoc != nil || tb.formattedBody != "" {
 			t.Errorf("tab %d kept a parsed copy of its body", i)
 		}
 	}

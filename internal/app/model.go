@@ -11,27 +11,28 @@ import (
 // collection overview (Overview). Req is nil for document and overview tabs;
 // the MD editor state lives in Md.
 type tab struct {
-	Overview      bool        // collection overview tab, shown as a normal closeable tab
-	Scope         *ScopeState // set for folder/collection scope-settings tabs
-	Req           *Request
-	Doc           *mdDoc
-	Md            *mdEditor
-	URLHL         *urlHighlight  // experimental inline URL variable editor
-	BodyHL        *jsonHighlight // editable request body with response-colored JSON
-	RespSampleHL  *jsonHighlight // editable response sample with response-colored JSON
-	jsonDoc       *jsonDoc       // formatted body; its tokens and spans are built on demand
-	jsonDepth     int            // 0 all, 1-3 collapse deeper containers
-	jsonTree      *jsonTreeNode  // parsed response tree, rebuilt when the body changes
-	jsonTreeBody  string
-	jsonCollapsed map[string]bool // paths the user collapsed by hand
-	xmlDoc        *xmlDoc         // colored XML response body
-	Res           *result
-	exampleName   string
-	exampleUID    string
-	formattedBody string // response body formatted in place; "" means original
-	formattedSrc  string // body the formatting was derived from (auto-invalidates)
-	formattedKind string // json | xml, for the toggle label
-	Dirty         bool
+	Overview         bool        // collection overview tab, shown as a normal closeable tab
+	Scope            *ScopeState // set for folder/collection scope-settings tabs
+	Req              *Request
+	Doc              *mdDoc
+	Md               *mdEditor
+	URLHL            *urlHighlight  // experimental inline URL variable editor
+	BodyHL           *jsonHighlight // editable request body with response-colored JSON
+	RespSampleHL     *jsonHighlight // editable response sample with response-colored JSON
+	jsonDoc          *jsonDoc       // formatted body; its tokens and spans are built on demand
+	jsonTree         jsonTree       // response JSON tree view (parsed tree + fold + list state)
+	bodyTree         jsonTree       // request body JSON tree view
+	respSampleTree   jsonTree       // response sample JSON tree view
+	BodyTreeOn       bool           // request body shows the JSON tree instead of the source editor
+	RespSampleTreeOn bool           // response sample shows the JSON tree instead of the source editor
+	xmlDoc           *xmlDoc        // colored XML response body
+	Res              *result
+	exampleName      string
+	exampleUID       string
+	formattedBody    string // response body formatted in place; "" means original
+	formattedSrc     string // body the formatting was derived from (auto-invalidates)
+	formattedKind    string // json | xml, for the toggle label
+	Dirty            bool
 	// 地址栏与参数表互相跟随：两个指纹记录上一次画帧看到的样子，
 	// 谁的指纹变了就朝另一侧同步（见 syncURLAndParams）。
 	paramsSig      string
