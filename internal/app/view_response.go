@@ -98,6 +98,22 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			}
 		})
 	}
+	// The tree view is JSON's default and has its own scroll/list, so it sits
+	// outside the shared Scroll: the body's outer Scroll would measure every
+	// row, and a 400KB body has tens of thousands.
+	if tab.RespSection == 0 && res.Err == nil && !res.Binary && !responseLooksBinary(res) &&
+		!tab.Raw && !(a.findOpen && a.findText != "") {
+		body := res.Body
+		if tab.formattedBody != "" && tab.formattedSrc == res.Body {
+			body = tab.formattedBody
+		}
+		if strings.TrimSpace(body) != "" {
+			if tab.jsonTree.ensure(body) {
+				tab.jsonTree.view(c, 0)
+				return
+			}
+		}
+	}
 	ui.Scroll(c).Grow(1).Fill().Background(t.Background).Radius(8).Padding(10).Children(func() {
 		switch tab.RespSection {
 		case 0:
@@ -127,16 +143,6 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			if strings.TrimSpace(body) == "" {
 				ui.Text(c, T("响应体为空")).TextColor(t.TextMuted)
 				return
-			}
-			// The tree view is what a JSON response shows by default, so try it
-			// before parsing colors: a large body then costs its text, not its
-			// tokens and spans. The find bar needs the flat body instead, whose
-			// lines drive scrolling to a match.
-			if !tab.Raw && !(a.findOpen && a.findText != "") {
-				if tree, ok := tab.jsonTreeFor(body); ok {
-					a.jsonTreeView(c, tab, tree)
-					return
-				}
 			}
 			var doc *jsonDoc
 			var highlighted bool

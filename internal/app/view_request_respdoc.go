@@ -55,6 +55,8 @@ func (a *app) responseFieldsPane(c *ui.Context, tab *tab) {
 			if ui.Button(c, T("从当前响应生成")).Height(26).Clicked() {
 				a.saveResponseSample(tab)
 			}
+			ui.Switch(c, &tab.RespSampleTreeOn).Label(T("树形"))
+			ui.Text(c, T("树形")).FontSize(11.5).TextColor(t.TextMuted).Shrink(0)
 			ui.Spacer(c).Grow(1)
 			if ui.Button(c, T("格式化")).Height(26).Clicked() {
 				a.formatResponseSample(tab)
@@ -68,6 +70,11 @@ func (a *app) responseFieldsPane(c *ui.Context, tab *tab) {
 		case 2:
 			a.respParamsTable(c, tab, doc)
 		default:
+			// 树形 reuses the response pane's JSON tree; anything that is not a
+			// JSON object/array falls back to the source editor with a hint.
+			if tab.RespSampleTreeOn && jsonTreePane(c, &tab.respSampleTree, doc.Sample, 240) {
+				return
+			}
 			// An empty editor used to be a plain grey rectangle with no hint:
 			// it read as a broken control rather than "nothing yet".
 			if tab.RespSampleHL == nil {

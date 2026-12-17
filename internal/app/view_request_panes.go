@@ -80,6 +80,8 @@ func (a *app) bodyEditor(c *ui.Context, tab *tab) {
 		// pane as soon as the fields ran long.
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			compactSegmented(c, &tab.BodyMode, T("原文"), T("字段表格")).Label(T("请求体显示"))
+			ui.Switch(c, &tab.BodyTreeOn).Label(T("树形"))
+			ui.Text(c, T("树形")).FontSize(11.5).TextColor(t.TextMuted).Shrink(0)
 			ui.Spacer(c).Grow(1)
 			if ui.Button(c, T("生成数据表格")).Height(26).Clicked() {
 				if derived, err := fields.Derive(tab.Req.BodyRaw); err == nil {
@@ -103,6 +105,12 @@ func (a *app) bodyEditor(c *ui.Context, tab *tab) {
 		}
 		if tab.BodyMode == 1 {
 			fieldTable(c, &tab.Req.Fields, tab)
+			return
+		}
+		// 树形 is the same JSON tree the response pane draws, reused here so a
+		// large body is browsable without editing raw text. Non-JSON content
+		// falls back to the source editor with a hint.
+		if tab.BodyTreeOn && jsonTreePane(c, &tab.bodyTree, tab.Req.BodyRaw, 240) {
 			return
 		}
 		if tab.BodyHL == nil {

@@ -1,7 +1,9 @@
 package app
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -38,15 +40,14 @@ func TestJSONTreeFoldsPerNode(t *testing.T) {
 		}
 	}
 
-	root, ok := tab.jsonTreeFor(tab.Res.Body)
-	if !ok {
+	if !tab.jsonTree.ensure(tab.Res.Body) {
 		t.Fatal("no tree")
 	}
-	user := findJSONNode(root, "$.user")
+	user := findJSONNode(tab.jsonTree.root, "$.user")
 	if user == nil {
 		t.Fatal("$.user missing")
 	}
-	tab.toggleJSONNode(user)
+	tab.jsonTree.toggle(user)
 	tt.Frame()
 	if tt.HasText(`"name": "alice"`) {
 		t.Error("collapsed user still rendered its children")
@@ -55,7 +56,7 @@ func TestJSONTreeFoldsPerNode(t *testing.T) {
 		t.Errorf("collapsed user row missing: %q", tt.Texts())
 	}
 
-	tab.toggleJSONNode(user)
+	tab.jsonTree.toggle(user)
 	tt.Frame()
 	if !tt.HasText(`"name": "alice"`) {
 		t.Error("expanded user did not restore its children")
@@ -63,24 +64,24 @@ func TestJSONTreeFoldsPerNode(t *testing.T) {
 }
 
 func TestJSONTreeDepthPresetAndManualFold(t *testing.T) {
-	tab := &tab{jsonDepth: 1}
-	tree, ok := tab.jsonTreeFor(`{"a":{"b":{"c":1}},"d":2}`)
-	if !ok {
+	tab := &tab{}
+	tab.jsonTree.depth = 1
+	if !tab.jsonTree.ensure(`{"a":{"b":{"c":1}},"d":2}`) {
 		t.Fatal("no tree")
 	}
-	aNode := findJSONNode(tree, "$.a")
-	bNode := findJSONNode(tree, "$.a.b")
+	aNode := findJSONNode(tab.jsonTree.root, "$.a")
+	bNode := findJSONNode(tab.jsonTree.root, "$.a.b")
 	if aNode == nil || bNode == nil {
 		t.Fatal("nodes missing")
 	}
-	if !tab.jsonCollapsedAt(aNode) || !tab.jsonCollapsedAt(bNode) {
+	if !tab.jsonTree.collapsedAt(aNode) || !tab.jsonTree.collapsedAt(bNode) {
 		t.Error("depth 1 should collapse first-level containers")
 	}
-	tab.toggleJSONNode(aNode)
-	if tab.jsonCollapsedAt(aNode) {
+	tab.jsonTree.toggle(aNode)
+	if tab.jsonTree.collapsedAt(aNode) {
 		t.Error("manual triangle should expand a preset-collapsed node")
 	}
-	if !tab.jsonCollapsedAt(bNode) {
+	if !tab.jsonTree.collapsedAt(bNode) {
 		t.Error("expanding the parent changed the preset for a deeper node")
 	}
 }
@@ -110,5 +111,133 @@ func TestJSONTreeTriangleClick(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText(`"a": 1`) {
 		t.Error("second click did not expand")
+	}
+}
+
+// The tree list builds only the rows in view: a large response with tens of
+// thousands of nodes must build a bounded number of rows per frame instead of
+// every node (which made scrolling and dragging a ~400KB JSON stutter).
+func TestJSONTreeLargeBodyBuildsOnlyVisibleRows(t *testing.T) {
+	if testing.Short() {
+		t.Skip("large body skipped in -short")
+	}
+	a := testApp()
+	a.openRequest(a.collections[0].Requests[0])
+	tab := a.activeTab()
+	var b strings.Builder
+	b.WriteString(`{"data":[`)
+	for b.Len() < 400<<10 {
+		b.WriteString(`{"id":123,"name":"用户名称","tags":["x","y"]},`)
+	}
+	b.WriteString(`{}]}`)
+	tab.Res = &result{Status: 200, StatusText: "OK", Method: "GET", URL: "http://example.test/api", Body: b.String(), ContentType: "application/json"}
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	rows := len(tab.jsonTree.rowsFor())
+	if rows < 5000 {
+		t.Fatalf("expected a large tree, got %d rows", rows)
+	}
+	// A virtual list builds only its viewport (plus overscan), not the whole
+	// tree: the visible text list must be far smaller than the row count.
+	visibleTexts := len(tt.Texts())
+	if visibleTexts > 600 {
+		t.Errorf("built %d texts for %d rows; the tree is not virtualized", visibleTexts, rows)
+	}
+	// And the frame after the first (rows measured) stays cheap and shows
+	// the first rows.
+	start := time.Now()
+	tt.Frame()
+	if d := time.Since(start); d > 200*time.Millisecond {
+		t.Errorf("steady frame took %v for a 400KB JSON; want < 200ms", d)
+	}
+	if !tt.HasText(`"name": "用户名称"`) {
+		t.Errorf("first rows not rendered: %q", tt.Texts()[:min(5, len(tt.Texts()))])
+	}
+}
+
+// The request body and the response sample reuse the same JSON tree component:
+// turning on 树形 draws the foldable, virtualized rows and folding a node hides
+// its children in both places.
+func TestJSONTreeReusedByBodyAndSample(t *testing.T) {
+	a := testApp()
+	r := a.collections[0].Folders[0].Requests[0].Clone()
+	r.BodyType = "json"
+	r.BodyRaw = `{"name":"api","nested":{"id":1,"tags":["a","b"]}}`
+	doc := r.EnsureRespDoc()
+	doc.ContentType = respTypeJSON
+	doc.Sample = `{"code":0,"data":[{"id":7,"name":"x"}]}`
+	a.openRequest(r)
+	tab := a.activeTab()
+	tt := ui.NewTester(a.view, 1120, 760)
+
+	tab.Section = 1
+	tt.Frame()
+	if tab.BodyTreeOn {
+		t.Fatal("tree should be off by default")
+	}
+	tab.BodyTreeOn = true
+	tt.Frame()
+	for _, want := range []string{`"name": "api"`, `"nested": {`, `"id": 1`} {
+		if !tt.HasText(want) {
+			t.Errorf("request body tree missing %q: %q", want, tt.Texts())
+		}
+	}
+	if tab.bodyTree.root == nil || len(tab.bodyTree.rowsFor()) == 0 {
+		t.Fatal("body tree was not built")
+	}
+	nested := findJSONNode(tab.bodyTree.root, "$.nested")
+	if nested == nil {
+		t.Fatal("$.nested missing in body tree")
+	}
+	tab.bodyTree.toggle(nested)
+	tt.Frame()
+	if tt.HasText(`"id": 1`) {
+		t.Error("folding a body tree node did not hide its children")
+	}
+	if !tt.HasText(`"nested": {…}`) {
+		t.Errorf("folded body tree row missing: %q", tt.Texts())
+	}
+
+	tab.Section = 4
+	tt.Frame()
+	tab.RespSampleTreeOn = true
+	tt.Frame()
+	for _, want := range []string{`"code": 0`, `"data": [`, `"id": 7`} {
+		if !tt.HasText(want) {
+			t.Errorf("response sample tree missing %q: %q", want, tt.Texts())
+		}
+	}
+	if tab.respSampleTree.root == nil || len(tab.respSampleTree.rowsFor()) == 0 {
+		t.Fatal("response sample tree was not built")
+	}
+	data := findJSONNode(tab.respSampleTree.root, "$.data")
+	if data == nil {
+		t.Fatal("$.data missing in sample tree")
+	}
+	tab.respSampleTree.toggle(data)
+	tt.Frame()
+	if tt.HasText(`"id": 7`) {
+		t.Error("folding a sample tree node did not hide its children")
+	}
+}
+
+// Non-JSON text in the body editor falls back to the source editor with a hint
+// instead of drawing an empty tree.
+func TestJSONTreeBodyFallsBackForNonJSON(t *testing.T) {
+	a := testApp()
+	r := a.collections[0].Folders[0].Requests[0].Clone()
+	r.BodyType = "text"
+	r.BodyRaw = `hello world`
+	a.openRequest(r)
+	tab := a.activeTab()
+	tab.Section = 1
+	tab.BodyTreeOn = true
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	if !tt.HasText("内容不是 JSON 对象或数组，无法显示树形") {
+		t.Errorf("missing non-JSON hint: %q", tt.Texts())
+	}
+	if tab.BodyHL == nil || tab.BodyHL.state.Buffer.String() != "hello world" {
+		t.Errorf("non-JSON body should stay in the source editor")
 	}
 }
