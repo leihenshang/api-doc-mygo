@@ -32,6 +32,7 @@ var (
 	resolve             = sendpkg.Resolve
 	resolveWithGlobals  = sendpkg.ResolveWith
 	resolveKVs          = sendpkg.ResolveKVs
+	resolveKVsWith      = sendpkg.ResolveKVsWith
 	resolveValue        = sendpkg.ResolveValue
 	send                = sendpkg.Send
 	sendSSE             = sendpkg.SendSSE

@@ -77,7 +77,7 @@ func (a *app) responseActionButtons(c *ui.Context, tab *tab, res *result) {
 			}
 			if m.Item(T("复制为 cURL")).Chosen() {
 				if tab.Req != nil {
-					mygo.Clipboard.WriteText(cURLCommand(tab.Req))
+					mygo.Clipboard.WriteText(cURLCommand(a.codeRequestFor(tab.Req)))
 					a.setStatus(T("已复制 cURL"), false)
 				}
 			}

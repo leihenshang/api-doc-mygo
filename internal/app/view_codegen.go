@@ -12,8 +12,104 @@ func (a *app) openCodeGen(tab *tab) {
 		return
 	}
 	a.codeLang = "curl"
-	a.codeText = codeSnippet(tab.Req, a.codeLang)
+	a.codeText = codeSnippet(a.codeRequest(tab), a.codeLang)
 	a.codeOpen = true
+}
+
+// codeRequest is the request with {{variables}} substituted, so the generated
+// code can be run as-is. The dialog and the "导出 CURL" menu both go through
+// it; reading tab.Req directly left placeholders such as {{baseUrl}} in the
+// copied command.
+func (a *app) codeRequest(tab *tab) *Request {
+	if tab == nil {
+		return nil
+	}
+	return a.codeRequestFor(tab.Req)
+}
+
+func (a *app) codeRequestFor(r *Request) *Request {
+	if r == nil {
+		return nil
+	}
+	var env *environment
+	// A shared request is not part of any collection; resolving it against the
+	// viewer's active environment could substitute unrelated values.
+	if !r.ReadOnly {
+		if idx := a.collectionOwning(r, nil); idx >= 0 && idx < len(a.collections) {
+			env = a.envForCollection(a.collections[idx])
+		} else {
+			env = a.currentEnv()
+		}
+	}
+	return resolveCodeRequest(r, env)
+}
+
+// resolveCodeRequest returns a copy whose URL, parameters, headers, body, form
+// and auth carry their resolved values. Unresolved placeholders are left as
+// written so the user can see which variable is missing.
+func resolveCodeRequest(r *Request, env *environment) *Request {
+	if r == nil {
+		return nil
+	}
+	c := r.Clone()
+	resolveOne := func(s string) string {
+		out, _ := resolveWithGlobals(s, env, c.Vars, c.Globals)
+		return out
+	}
+	c.URL = resolveOne(c.URL)
+	c.Params = resolveKVsWith(mergeCodeParams(c.DefaultParams, c.Params), env, c.Vars, c.Globals)
+	c.Headers = resolveKVsWith(mergeCodeHeaders(c.DefaultHeaders, c.Headers), env, c.Vars, c.Globals)
+	c.BodyRaw = resolveOne(c.BodyRaw)
+	c.BodyForm = resolveKVsWith(c.BodyForm, env, c.Vars, c.Globals)
+	c.AuthUser, c.AuthPass = resolveOne(c.AuthUser), resolveOne(c.AuthPass)
+	c.AuthToken, c.AuthKey, c.AuthValue = resolveOne(c.AuthToken), resolveOne(c.AuthKey), resolveOne(c.AuthValue)
+	if c.DefaultAuth != nil {
+		auth := *c.DefaultAuth
+		auth.User, auth.Pass = resolveOne(auth.User), resolveOne(auth.Pass)
+		auth.Token, auth.Key, auth.Value = resolveOne(auth.Token), resolveOne(auth.Key), resolveOne(auth.Value)
+		c.DefaultAuth = &auth
+	}
+	return c
+}
+
+// mergeCodeParams layers request params over inherited ones the same way the
+// send path does: an own row with the same name replaces the inherited one,
+// and a disabled own row still suppresses it.
+func mergeCodeParams(inherited, own []KV) []KV {
+	ownNames := make(map[string]bool, len(own))
+	for _, k := range own {
+		ownNames[k.Name] = true
+	}
+	out := make([]KV, 0, len(inherited)+len(own))
+	for _, k := range inherited {
+		if !ownNames[k.Name] {
+			out = append(out, k)
+		}
+	}
+	return append(out, own...)
+}
+
+// mergeCodeHeaders resolves inherited and own headers separately, letting an
+// own header replace the inherited one with the same name.
+func mergeCodeHeaders(inherited, own []KV) []KV {
+	out := make([]KV, 0, len(inherited)+len(own))
+	index := make(map[string]int, len(own))
+	for _, k := range own {
+		if k.Name != "" {
+			index[k.Name] = -1
+		}
+	}
+	// Own rows keep their order; inherited rows come first unless replaced.
+	for _, k := range inherited {
+		if _, taken := index[k.Name]; taken {
+			continue
+		}
+		out = append(out, k)
+	}
+	for _, k := range own {
+		out = append(out, k)
+	}
+	return out
 }
 
 func (a *app) codeDialog(c *ui.Context) {
@@ -26,7 +122,7 @@ func (a *app) codeDialog(c *ui.Context) {
 			if lang != a.codeLang {
 				a.codeLang = lang
 				if tb := a.activeTab(); tb != nil && tb.Req != nil {
-					a.codeText = codeSnippet(tb.Req, lang)
+					a.codeText = codeSnippet(a.codeRequest(tb), lang)
 				}
 			}
 		})

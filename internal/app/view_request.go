@@ -370,8 +370,7 @@ func (a *app) httpRequestHead(c *ui.Context, tab *tab) {
 				a.curlOpen, a.curlText = true, ""
 			}
 			if m.Item(T("导出 CURL")).Chosen() {
-				mygo.Clipboard.WriteText(cURLCommand(tab.Req))
-				a.setStatus(T("已复制 cURL"), false)
+				a.openCodeGen(tab)
 			}
 			if m.Item(T("代码生成")).Chosen() {
 				a.openCodeGen(tab)
