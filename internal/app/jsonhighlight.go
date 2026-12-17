@@ -94,10 +94,38 @@ func (h *jsonHighlight) applyTheme(t *ui.Theme, lineNumbers bool) {
 	h.state.Theme = th
 }
 
-func (h *jsonHighlight) view(c *ui.Context, minHeight float32) {
+const (
+	jsonEditorMinHeight     float32 = 160
+	jsonEditorMaxHeight     float32 = 1200
+	jsonEditorDefaultHeight float32 = 360 // large enough for a real JSON body without dragging
+	jsonEditorGripHeight    float32 = 10
+)
+
+// view draws the editor and a grip on its bottom edge. The height is kept by
+// the caller per tab: dragging the grip changes the value in place, and the
+// next frame gives the editor that height without disturbing its text.
+func (h *jsonHighlight) view(c *ui.Context, height *float32) {
 	t := c.Theme()
-	ui.Box(c).Fill().MinHeight(minHeight).Border(1, t.Border).Radius(appControlRadius).Children(func() {
-		editor.View(c, h.state).Grow(1).FillWidth()
+	if *height <= 0 {
+		*height = jsonEditorDefaultHeight
+	}
+	ui.Column(c).FillWidth().Shrink(0).Children(func() {
+		ui.Box(c).FillWidth().Height(*height).Border(1, t.Border).Radius(appControlRadius).Children(func() {
+			editor.View(c, h.state).Grow(1).FillWidth()
+		})
+		grip := ui.Box(c).FillWidth().Height(jsonEditorGripHeight).Cursor(ui.CursorResizeNS).
+			Label(T("拖动调整编辑器高度")).Tooltip(T("拖动调整编辑器高度"))
+		if _, dy, ok := grip.Dragged(); ok && dy != 0 {
+			next := *height + dy
+			*height = min(max(next, jsonEditorMinHeight), jsonEditorMaxHeight)
+		}
+		grip.Children(func() {
+			col := t.Border
+			if grip.Hovered() || grip.Pressed() {
+				col = t.Accent
+			}
+			ui.Box(c).Width(36).Height(3).Radius(2).Background(col)
+		})
 	})
 }
 

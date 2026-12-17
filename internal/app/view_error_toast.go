@@ -2,7 +2,7 @@ package app
 
 import "github.com/egoist/mygo/ui"
 
-// errToastStack draws the system-level errors in the window's lower-right
+// errToastStack draws the system-level errors in the window's lower-left
 // corner. They live here rather than in the status bar because a failure to
 // open a collection or export a file has to stay readable until the user has
 // dealt with it, and the bar's single line is overwritten by the next status
@@ -22,10 +22,10 @@ func (a *app) errToastStack(c *ui.Context) {
 	}
 	t := c.Theme()
 	ui.Overlay(c, func() {
-		// Bottom-up column, right-aligned: the newest message sits at the
-		// bottom, next to where the eye already goes for status.
-		ui.Column(c).Absolute().Right(errToastPad).Bottom(errToastPad).
-			Width(errToastWidth).Gap(8).AlignItems(ui.End).Children(func() {
+		// Bottom-up column, left-aligned: the newest message sits at the
+		// bottom left, clear of the status bar's action buttons on the right.
+		ui.Column(c).Absolute().Left(errToastPad).Bottom(errToastPad).
+			Width(errToastWidth).Gap(8).AlignItems(ui.Start).Children(func() {
 			for i := len(a.errToasts) - 1; i >= 0; i-- {
 				a.errToastCard(c, t, i)
 			}
@@ -39,8 +39,7 @@ func (a *app) errToastStack(c *ui.Context) {
 func (a *app) errToastCard(c *ui.Context, t *ui.Theme, i int) {
 	msg := a.errToasts[i].Text
 	ui.Row(c).Width(errToastWidth).Padding(10, 10).Gap(8).AlignItems(ui.Start).
-		Radius(appControlRadius).Background(t.Surface).
-		BorderWidth(1).BorderColor(t.Danger).Children(func() {
+		Radius(appControlRadius).Background(t.Surface).Children(func() {
 		// A danger bar reads as "this needs attention" before the text is
 		// parsed, and keeps the card distinct from the panels behind it.
 		ui.Column(c).Width(3).Height(16).Radius(2).

@@ -122,3 +122,51 @@ func TestBodyAndSampleEditorsAreInTheUI(t *testing.T) {
 		t.Fatal("响应数据 editor not found")
 	}
 }
+
+// The grip under each editor is draggable: pulling it down grows the editor,
+// the new height survives later frames, and the JSON stays intact.
+func TestJSONEditorDragResizesHeight(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		section int
+		height  func(*tab) *float32
+	}{
+		{"body", 1, func(tb *tab) *float32 { return &tb.bodyEditHeight }},
+		{"sample", 4, func(tb *tab) *float32 { return &tb.sampleEditHeight }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp()
+			r := a.collections[0].Folders[0].Requests[0].Clone()
+			r.BodyType = "json"
+			r.BodyRaw = `{"name":"api"}`
+			r.EnsureRespDoc().Sample = `{"code":0}`
+			a.openRequest(r)
+			tt := ui.NewTester(a.view, 1120, 900)
+			tb := a.activeTab()
+			tb.Section = tc.section
+			tt.Frame()
+
+			grip, ok := tt.Access("拖动调整编辑器高度")
+			if !ok {
+				t.Fatal("resize grip not found")
+			}
+			x, y := grip.Bounds.X+grip.Bounds.W/2, grip.Bounds.Y+grip.Bounds.H/2
+			tt.Press(x, y)
+			tt.Move(x, y+90)
+			tt.Release(x, y+90)
+			tt.Frame()
+
+			got := *tc.height(tb)
+			if got <= jsonEditorDefaultHeight+20 {
+				t.Errorf("drag did not grow the editor: height = %v, want > %v", got, jsonEditorDefaultHeight+20)
+			}
+			if got > jsonEditorMaxHeight {
+				t.Errorf("height %v exceeds the %v cap", got, jsonEditorMaxHeight)
+			}
+			tt.Frame()
+			if *tc.height(tb) != got {
+				t.Errorf("height changed on a later frame: %v, want %v", *tc.height(tb), got)
+			}
+		})
+	}
+}
