@@ -109,7 +109,6 @@ func (a *app) dialogs(c *ui.Context) {
 	a.codeDialog(c)
 	a.curlImportDialog(c)
 	a.bulkEditDialog(c)
-	a.findDialog(c)
 	a.aboutDialog(c)
 	a.shortcutsDialog(c)
 }

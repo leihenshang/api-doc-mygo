@@ -73,6 +73,9 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 	streamEventsView(c, tab)
 	// Searching needs the flat, colored body, which a large response should not
 	// pay for unless the find bar is actually in use.
+	if a.findOpen {
+		a.findBar(c)
+	}
 	var matches [][2]int
 	current := 0
 	if a.findOpen || a.findText != "" {
@@ -84,19 +87,6 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 		current = 0
 	} else if current >= len(matches) {
 		current = len(matches) - 1
-	}
-	// 弹窗打开时不画这条：弹窗里已有同样的命中计数与上一处/下一处，
-	// 两处并排显示同一组数字只会让人以为有两份结果。
-	if a.findText != "" && !a.findOpen {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Textf(c, T("查找 %q：%d / %d"), a.findText, map[bool]int{true: current + 1, false: 0}[len(matches) > 0], len(matches)).FontSize(11).TextColor(t.TextMuted)
-			if controlButton(c, T("上一处"), T("查找上一处")).Clicked() {
-				a.findStep(-1, len(matches))
-			}
-			if controlButton(c, T("下一处"), T("查找下一处")).Clicked() {
-				a.findStep(1, len(matches))
-			}
-		})
 	}
 	// The tree view is JSON's default and has its own scroll/list, so it sits
 	// outside the shared Scroll: the body's outer Scroll would measure every
@@ -112,6 +102,34 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 				tab.jsonTree.view(c, 0)
 				return
 			}
+		}
+	}
+	// While the find bar is open the flat body is drawn as a virtualized line
+	// list: a single RichText over 400KB of syntax spans made the shared text
+	// layout walk every span for every line, freezing each keystroke.
+	if tab.RespSection == 0 && a.findOpen && res.Err == nil &&
+		!res.Binary && !responseLooksBinary(res) {
+		body := res.Body
+		if tab.formattedBody != "" && tab.formattedSrc == res.Body {
+			body = tab.formattedBody
+		}
+		if strings.TrimSpace(body) != "" {
+			text := body
+			var spans []ui.Span
+			styled := false
+			if !tab.Raw {
+				if doc, ok := tab.jsonTokens(body); ok {
+					text = doc.Text
+					spans = doc.Spans(c.Theme().Dark)
+					styled = true
+				} else if xdoc, ok := tab.xmlTokens(body); ok {
+					text = xdoc.Text
+					spans = xdoc.Spans(c.Theme().Dark)
+					styled = true
+				}
+			}
+			a.findVirtualView(c, tab, text, c.Theme().Dark, spans, matches, current, styled)
+			return
 		}
 	}
 	ui.Scroll(c).Grow(1).Fill().Background(t.Background).Radius(8).Padding(10).Children(func() {
@@ -153,12 +171,9 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			if highlighted {
 				text = doc.Text
 			}
-			if a.findOpen && a.findText != "" && strings.Contains(text, a.findText) {
-				ui.Text(c, T("命中 ")+"1"+T(" 处")).FontSize(11).TextColor(t.Warning)
-			}
 			if highlighted {
 				spans := doc.Spans(c.Theme().Dark)
-				if a.findScope == 0 && a.findOpen && a.findText != "" && len(matches) > 0 && current < len(matches) {
+				if a.findOpen && a.findScope == 0 && len(matches) > 0 && current < len(matches) {
 					ls, le := lineRangeAt(text, matches[current][0])
 					spans = tintLine(spans, ls, le, t.Accent.Alpha(0.10))
 				}
@@ -169,11 +184,8 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			}
 			if !tab.Raw {
 				if xdoc, ok := tab.xmlTokens(body); ok {
-					if a.findOpen && a.findText != "" && strings.Contains(xdoc.Text, a.findText) {
-						ui.Text(c, T("命中 ")+"1"+T(" 处")).FontSize(11).TextColor(t.Warning)
-					}
 					xspans := xdoc.Spans(c.Theme().Dark)
-					if a.findScope == 0 && a.findOpen && a.findText != "" && len(matches) > 0 && current < len(matches) {
+					if a.findOpen && a.findScope == 0 && len(matches) > 0 && current < len(matches) {
 						ls, le := lineRangeAt(xdoc.Text, matches[current][0])
 						xspans = tintLine(xspans, ls, le, t.Accent.Alpha(0.10))
 					}

@@ -228,66 +228,6 @@ func (a *app) openExampleDialog(uid string) {
 	a.exampleOpen = true
 }
 
-func (a *app) findDialog(c *ui.Context) {
-	closeFind := func() {
-		a.findOpen = false
-		if tab := a.activeTab(); tab != nil {
-			tab.RespSection = 0
-		}
-	}
-	appModalAtClose(c, &a.findOpen, appDialogNarrow, T("查找响应"), func() {
-		if tab := a.activeTab(); tab != nil {
-			tab.RespSection = 0
-		}
-	}, func() {
-		in := singleLineInput(c, &a.findText).Placeholder(T("文本")).FillWidth().AutoFocus().Label(T("查找内容"))
-		scopes := []string{T("正文"), T("响应头"), T("全部")}
-		scope := scopes[(a.findScope)%len(scopes)]
-		// 范围与两个复选框同一行：三项都是「搜什么、怎么搜」的选项，竖排占三行没必要。
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Select(c, &scope, scopes).Height(appControlHeight).Width(96).Shrink(0).Label(T("搜索范围"))
-			ui.Checkbox(c, &a.findCase, T("区分大小写")).Label(T("查找区分大小写"))
-			ui.Checkbox(c, &a.findRegex, T("正则")).Label(T("查找使用正则"))
-		})
-		if scope != scopes[a.findScope] {
-			for i, s := range scopes {
-				if s == scope {
-					a.findScope = i
-					// 搜响应头时把面板切到该分段，否则命中数在屏幕上无处可看。
-					if tab := a.activeTab(); tab != nil && tab.Res != nil {
-						if i == 1 {
-							tab.RespSection = 1
-						} else if i == 0 && tab.RespSection == 1 {
-							tab.RespSection = 0
-						}
-					}
-				}
-			}
-		}
-		text := a.responseSearchText()
-		matches := findMatches(text, a.findText, a.findCase, a.findRegex)
-		ui.Textf(c, T("命中 %d 处"), len(matches)).FontSize(11).TextColor(c.Theme().TextMuted)
-		// 上一处/下一处 are the actions; 关闭 is the exit, so it is a plain
-		// button on the right, not a full-width accent one that outweighs the
-		// two things the dialog is for.
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if controlButton(c, T("上一处"), T("查找上一处")).Clicked() {
-				a.findStep(-1, len(matches))
-			}
-			if controlButton(c, T("下一处"), T("查找下一处")).Clicked() {
-				a.findStep(1, len(matches))
-			}
-			ui.Spacer(c).Grow(1)
-			if controlButton(c, T("关闭"), T("关闭查找")).Clicked() {
-				closeFind()
-			}
-		})
-		if in.Submitted() {
-			closeFind()
-		}
-	})
-}
-
 func (a *app) aboutDialog(c *ui.Context) {
 	appModalAt(c, &a.aboutOpen, appDialogMedium, T("关于"), func() {
 		t := c.Theme()

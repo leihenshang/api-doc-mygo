@@ -26,6 +26,9 @@ type tab struct {
 	BodyTreeOn       bool           // request body shows the JSON tree instead of the source editor
 	RespSampleTreeOn bool           // response sample shows the JSON tree instead of the source editor
 	xmlDoc           *xmlDoc        // colored XML response body
+	findView         *findViewCache // line projection of the flat response while find is open
+	findList         ui.ListState   // scroll position of the virtualized find view
+	findScrollKey    string         // last match key scrolled to in findList
 	Res              *result
 	exampleName      string
 	exampleUID       string

@@ -142,11 +142,13 @@ type app struct {
 	confirmRun   func()
 	confirmOK    string
 
-	findOpen  bool
-	findText  string
-	findCase  bool
-	findRegex bool
-	findIndex int
+	findOpen      bool // the response pane's inline find bar is open
+	findText      string
+	findCase      bool
+	findRegex     bool
+	findIndex     int
+	findLastQuery string
+	findFocus     bool // focus the find field on this frame (magnifier, Ctrl+F)
 
 	settingsOpen bool
 	// settingsSnapshot is the prefs from when the dialog opened; nil after a
@@ -515,7 +517,7 @@ func (a *app) view(c *ui.Context) {
 	}
 	if c.Shortcut(ui.Cmd, ui.KeyF) {
 		if tb := a.activeRequestTab(); tb != nil && tb.Res != nil {
-			a.findOpen = true
+			a.findOpen, a.findFocus = true, true
 		}
 	}
 	ui.Column(c).Fill().Children(func() {

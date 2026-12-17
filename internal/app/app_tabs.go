@@ -226,6 +226,9 @@ func (a *app) trimInactiveResponseCaches(active *tab) {
 		t.bodyTree.reset()
 		t.respSampleTree.reset()
 		t.xmlDoc = nil
+		t.findView = nil
+		t.findList = ui.ListState{}
+		t.findScrollKey = ""
 		t.formattedBody, t.formattedSrc, t.formattedKind = "", "", ""
 	}
 }

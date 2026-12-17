@@ -36,8 +36,6 @@ func TestDialogCloseCrossClosesTitledDialogs(t *testing.T) {
 			func(a *app) bool { return a.shareOpen }},
 		{"sync", func(a *app) { a.syncOpen = true },
 			func(a *app) bool { return a.syncOpen }},
-		{"find", func(a *app) { a.findOpen, a.findText = true, "code" },
-			func(a *app) bool { return a.findOpen }},
 		{"about", func(a *app) { a.aboutOpen = true },
 			func(a *app) bool { return a.aboutOpen }},
 		{"shortcuts", func(a *app) { a.shortcutsOpen = true },

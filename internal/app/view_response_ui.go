@@ -59,7 +59,7 @@ func (a *app) responseActionButtons(c *ui.Context, tab *tab, res *result) {
 			a.copyResponse(tab)
 		}
 		if iconbuttonGhost(c, iconSearch, T("查找响应"), T("查找")).Clicked() {
-			a.findOpen = true
+			a.findOpen, a.findFocus = true, true
 		}
 		if !res.Binary && strings.TrimSpace(res.Body) != "" {
 			tip := T("格式化")
