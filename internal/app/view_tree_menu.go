@@ -442,14 +442,24 @@ func (a *app) deleteSelected() {
 			switch it.kind {
 			case "req":
 				if r := findRequest(col, it.id); r != nil {
+					if err := a.recordPendingDelete(col, "api", r.UID, r.Name); err != nil {
+						a.setStatus(err.Error(), true)
+						return
+					}
 					if err := deleteRequestFile(col, r); err != nil {
+						_ = a.dropPendingDelete(col, r.UID)
 						a.setStatus(err.Error(), true)
 						return
 					}
 				}
 			case "doc":
 				if d := findDoc(col, it.id); d != nil {
+					if err := a.recordPendingDelete(col, "doc", d.ID, d.Name); err != nil {
+						a.setStatus(err.Error(), true)
+						return
+					}
 					if err := deleteDocFile(col, d); err != nil {
+						_ = a.dropPendingDelete(col, d.ID)
 						a.setStatus(err.Error(), true)
 						return
 					}

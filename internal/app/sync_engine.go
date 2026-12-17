@@ -246,6 +246,9 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 		return rep
 	}
 	b := col.Binding
+	// A restored or re-imported item cancels its own deletion before anything
+	// is sent: the user changed their mind, so the file must win.
+	a.reconcilePendingDeletes(col)
 	if pull {
 		if err := a.pullChanges(col, cl, &b, &rep); err != nil {
 			rep.Errors = append(rep.Errors, "拉取失败："+err.Error())
@@ -273,6 +276,11 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 		}
 		if err := a.pushDocs(col, cl, &b, &rep); err != nil {
 			rep.Errors = append(rep.Errors, "推送文档失败："+err.Error())
+		}
+		// Deletions go last, and in their own batch: a project that allows
+		// edits but not deletes must not fail every other push.
+		if err := a.pushDeletes(col, cl, &b, &rep); err != nil {
+			rep.Errors = append(rep.Errors, "推送删除失败："+err.Error())
 		}
 	}
 	b.LastSync = time.Now()

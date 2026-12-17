@@ -31,10 +31,20 @@ func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport, b
 		if it.Op == "delete" || it.Deleted {
 			return a.applySyncAPIDelete(col, it, rep)
 		}
+		if _, pending := a.pendingDeleteOf(col, it.UID); pending {
+			// Deleted here and not yet confirmed: bringing it back would undo
+			// the user's deletion, so the local intent stays in charge.
+			rep.Skipped++
+			return nil
+		}
 		return a.applySyncAPI(col, it, rep, b)
 	case "doc":
 		if it.Op == "delete" || it.Deleted {
 			return a.applySyncDocDelete(col, it, rep)
+		}
+		if _, pending := a.pendingDeleteOf(col, it.UID); pending {
+			rep.Skipped++
+			return nil
 		}
 		return a.applySyncDoc(col, it, rep, b)
 	case "variable_env":
@@ -214,12 +224,15 @@ func (a *app) overwriteDocFromPayload(col *collection, d *mdDoc, p syncing.Paylo
 func (a *app) applySyncAPIDelete(col *collection, it syncing.Item, rep *syncReport) error {
 	r := findRequestByUID(col, it.UID)
 	if r == nil {
+		// Both sides deleted it: nothing left to send, so drop the intent.
+		_ = a.dropPendingDelete(col, it.UID)
 		rep.Skipped++
 		return nil
 	}
 	if err := deleteRequestFile(col, r); err != nil {
 		return err
 	}
+	_ = a.dropPendingDelete(col, it.UID)
 	rep.Deleted++
 	a.reloadCollectionQuiet(col)
 	return nil
@@ -273,12 +286,14 @@ func (a *app) applySyncDoc(col *collection, it syncing.Item, rep *syncReport, b 
 func (a *app) applySyncDocDelete(col *collection, it syncing.Item, rep *syncReport) error {
 	d := findDocByUID(col, it.UID)
 	if d == nil {
+		_ = a.dropPendingDelete(col, it.UID)
 		rep.Skipped++
 		return nil
 	}
 	if err := deleteDocFile(col, d); err != nil {
 		return err
 	}
+	_ = a.dropPendingDelete(col, it.UID)
 	rep.Deleted++
 	a.reloadCollectionQuiet(col)
 	return nil

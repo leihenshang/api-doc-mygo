@@ -78,6 +78,9 @@ func (a *app) syncSidebarEntry(c *ui.Context, col *collection, t *ui.Theme) {
 					ui.Text(c, T("上次同步有错误")).FontSize(10).TextColor(t.Danger).SingleLine().Tooltip(rep.summary())
 				}
 			}
+			if n := len(a.pendingDeletes(col)); n > 0 {
+				ui.Text(c, Tf("待删 %d", n)).FontSize(10).TextColor(t.Warning).SingleLine()
+			}
 		}
 
 		if running {

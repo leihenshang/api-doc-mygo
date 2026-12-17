@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -312,8 +313,15 @@ func (b SyncBinding) Marshal() ([]byte, error) {
 		m["sources"] = flat
 		m["activeSource"] = active.ActiveSource
 	}
+	// Keys this struct models must not come back from the raw copy: a field
+	// cleared to its zero value is omitted by omitempty, and restoring the old
+	// value would resurrect deleted revisions or push baselines.
+	knownKeys := bindingJSONKeys()
 	for k, v := range b.raw {
 		if _, known := m[k]; known {
+			continue
+		}
+		if knownKeys[k] {
 			continue
 		}
 		var anyVal any
@@ -326,6 +334,21 @@ func (b SyncBinding) Marshal() ([]byte, error) {
 		return nil, err
 	}
 	return append(out, '\n'), nil
+}
+
+// bindingJSONKeys lists every json key the SyncBinding struct models.
+func bindingJSONKeys() map[string]bool {
+	keys := map[string]bool{}
+	t := reflect.TypeOf(SyncBinding{})
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		name := strings.Split(f.Tag.Get("json"), ",")[0]
+		if name == "" || name == "-" {
+			continue
+		}
+		keys[name] = true
+	}
+	return keys
 }
 
 // ClearSyncBinding removes the binding, returning the root to local.

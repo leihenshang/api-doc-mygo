@@ -17,6 +17,14 @@ func (a *app) setSyncBinding(col *collection, b syncBinding) error {
 	if col.Binding.IsBound() && b.IsBound() && syncSourceID(b) != syncSourceID(col.Binding) {
 		return errors.New(T("一个集合只能绑定一个项目，请先解绑再换绑"))
 	}
+	// A binding to a different project must not carry old deletion intents into
+	// it: those uids belong to the previous server. Same project keeps them, so
+	// an unbind/rebind does not lose a pending delete.
+	if b.IsBound() {
+		if old, err := loadSyncDeletes(col.Dir); err == nil && old.Source != "" && old.Source != syncSourceID(b) {
+			_ = clearSyncDeletes(col.Dir)
+		}
+	}
 	b = normalizeBinding(b.Flatten())
 	if err := saveSyncBinding(col.Dir, b); err != nil {
 		return err

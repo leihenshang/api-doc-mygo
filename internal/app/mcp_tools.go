@@ -443,7 +443,11 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
+			if err := a.recordPendingDelete(c, "api", r.UID, r.Name); err != nil {
+				return "", err
+			}
 			if err := deleteRequestFile(c, r); err != nil {
+				_ = a.dropPendingDelete(c, r.UID)
 				return "", err
 			}
 			a.mcpReload(c)
@@ -629,7 +633,11 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
+			if err := a.recordPendingDelete(c, "doc", d.ID, d.Name); err != nil {
+				return "", err
+			}
 			if err := deleteDocFile(c, d); err != nil {
+				_ = a.dropPendingDelete(c, d.ID)
 				return "", err
 			}
 			a.mcpReload(c)

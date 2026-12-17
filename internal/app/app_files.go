@@ -529,6 +529,9 @@ func (a *app) confirmDeleteRequest(c *collection, r *Request) {
 	id := r.ID
 	a.confirmTitle = T("删除请求")
 	a.confirmText = fmt.Sprintf(T("将从磁盘删除「%s」，无法撤销。"), displayName(r))
+	if c != nil && c.Binding.IsBound() {
+		a.confirmText += T("下次同步会从服务器删除它。")
+	}
 	a.confirmRun = func() { a.deleteRequest(c, id) }
 	a.confirmOpen = true
 }
@@ -542,7 +545,14 @@ func (a *app) deleteRequest(c *collection, id string) {
 		a.setStatus(T("请求已不存在"), true)
 		return
 	}
+	// Record the intent first: if the record fails the file stays, so the
+	// deletion can never reach the tree without reaching the server.
+	if err := a.recordPendingDelete(c, "api", r.UID, r.Name); err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
 	if err := deleteRequestFile(c, r); err != nil {
+		_ = a.dropPendingDelete(c, r.UID)
 		a.setStatus(err.Error(), true)
 		return
 	}
@@ -558,6 +568,9 @@ func (a *app) confirmDeleteDoc(c *collection, d *mdDoc) {
 	id := d.ID
 	a.confirmTitle = T("删除文档")
 	a.confirmText = fmt.Sprintf(T("将从磁盘删除「%s」，无法撤销。"), d.Name)
+	if c != nil && c.Binding.IsBound() {
+		a.confirmText += T("下次同步会从服务器删除它。")
+	}
 	a.confirmRun = func() { a.deleteDoc(c, id) }
 	a.confirmOpen = true
 }
@@ -572,7 +585,12 @@ func (a *app) deleteDoc(c *collection, id string) {
 		return
 	}
 	name := d.Name
+	if err := a.recordPendingDelete(c, "doc", d.ID, name); err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
 	if err := deleteDocFile(c, d); err != nil {
+		_ = a.dropPendingDelete(c, d.ID)
 		a.setStatus(err.Error(), true)
 		return
 	}

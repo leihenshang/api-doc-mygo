@@ -13,6 +13,92 @@ import (
 	"api-doc-mygo/internal/syncing"
 )
 
+// pushDeletes sends locally deleted requests and documents, one batch of its
+// own: the server checks the delete permission for a whole batch, and folding
+// these into the upsert batch would fail ordinary edits on a project where the
+// user cannot delete.
+//
+// Each op carries the revision this device last saw, so a teammate's edit made
+// after the local delete is a conflict rather than a silent removal.
+func (a *app) pushDeletes(col *collection, cl *syncing.Client, b *syncBinding, rep *syncReport) error {
+	list, err := loadSyncDeletes(col.Dir)
+	if err != nil {
+		// A corrupt list pauses deletion instead of silently forgetting it.
+		rep.Errors = append(rep.Errors, err.Error())
+		return nil
+	}
+	source := syncSourceID(*b)
+	if list.Source != "" && list.Source != source {
+		// Leftover from another project: rebinding clears it; never send it here.
+		return nil
+	}
+	if len(list.Pending) == 0 {
+		return nil
+	}
+	var ops []syncing.Op
+	byOp := map[string]pendingDelete{}
+	unknown := map[string]pendingDelete{}
+	for _, p := range list.Pending {
+		if p.Type != "api" && p.Type != "doc" {
+			continue
+		}
+		rev := b.Revs[p.UID]
+		if rev <= 0 {
+			// No revision this device ever saw: the item may be hand-copied or
+			// come from another machine, and a delete at base_rev 0 would drop
+			// a server version nobody here has seen. Ask the user first.
+			unknown[p.UID] = p
+			continue
+		}
+		id := syncOpID(p.Type+"-del", p.UID, "delete")
+		ops = append(ops, syncing.Op{OpID: id, Op: "delete", Type: p.Type, UID: p.UID, BaseRev: rev})
+		byOp[id] = p
+	}
+	for _, p := range unknown {
+		// Pending confirmation, not a conflict: the row is shown so the user
+		// can choose to force the delete, but the cursor still advances.
+		recordConflict(rep, syncConflict{
+			Kind: p.Type, UID: p.UID, Name: conflictName(p.Name, p.UID),
+			Reason: T("不清楚服务器上的版本，确认后才删除"),
+		})
+	}
+	if len(ops) == 0 {
+		return nil
+	}
+	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: ops})
+	if err != nil {
+		return err
+	}
+	for _, res := range resp.Results {
+		p, ok := byOp[res.OpID]
+		if !ok {
+			continue
+		}
+		switch res.Status {
+		case "ok":
+			rep.Pushed++
+			_ = a.dropPendingDelete(col, p.UID)
+			delete(b.Pushed, p.UID)
+			delete(b.Pushed, "doc:"+p.UID)
+			delete(b.Revs, p.UID)
+		case "conflict":
+			rep.Conflicts++
+			rep.Errors = append(rep.Errors, Tf("删除冲突：%s 在删除前被改过", conflictName(p.Name, p.UID)))
+			recordConflict(rep, syncConflict{
+				Kind: p.Type, UID: p.UID, Name: conflictName(p.Name, p.UID),
+				Reason: T("删除前这条被别人改过"),
+			})
+		case "rejected":
+			rep.Rejected++
+			rep.Errors = append(rep.Errors, Tf("删除被拒绝：%s %s", conflictName(p.Name, p.UID), res.Reason))
+		}
+	}
+	if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
+		b.Cursor = resp.Cursor
+	}
+	return nil
+}
+
 // syncOpID is the idempotency key of one op. The server keys sync_op by op_id
 // alone, not by project, so a constant "<uid>:upsert" makes every later edit of
 // the same item look like a retry and be skipped. Hashing the content version

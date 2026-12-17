@@ -47,18 +47,29 @@ func (a *app) syncConflictRow(c *ui.Context, col *collection, i int, cf syncConf
 			ui.Text(c, cf.Name).FontSize(11.5).Grow(1).MinWidth(0).SingleLine().Tooltip(cf.Reason)
 			ui.Text(c, syncConflictSide(cf)).FontSize(10.5).TextColor(t.TextMuted).Shrink(0)
 			if cf.Kind == "api" || cf.Kind == "doc" {
-				if controlButton(c, T("差异"), Tf("%s 看差异", cf.Name)).Clicked() {
-					if open {
-						a.syncConflictOpen = ""
-					} else {
-						a.syncConflictOpen = conflictKey(cf)
+				if _, isDelete := a.pendingDeleteOf(col, cf.UID); isDelete {
+					// A delete conflict resolves to "delete it anyway" or "drop
+					// the intent": there is no local file left to rewrite.
+					if controlButton(c, T("用我的"), Tf("%s 用我的", cf.Name)).Clicked() {
+						a.confirmPendingDelete(col, cf)
 					}
-				}
-				if controlButton(c, T("用我的"), Tf("%s 用我的", cf.Name)).Clicked() {
-					a.useLocalConflict(col, i)
-				}
-				if controlButton(c, T("用服务端"), Tf("%s 用服务端", cf.Name)).Clicked() {
-					a.useServerConflict(col, i)
+					if controlButton(c, T("用服务端"), Tf("%s 用服务端", cf.Name)).Clicked() {
+						a.revokePendingDelete(col, cf)
+					}
+				} else {
+					if controlButton(c, T("差异"), Tf("%s 看差异", cf.Name)).Clicked() {
+						if open {
+							a.syncConflictOpen = ""
+						} else {
+							a.syncConflictOpen = conflictKey(cf)
+						}
+					}
+					if controlButton(c, T("用我的"), Tf("%s 用我的", cf.Name)).Clicked() {
+						a.useLocalConflict(col, i)
+					}
+					if controlButton(c, T("用服务端"), Tf("%s 用服务端", cf.Name)).Clicked() {
+						a.useServerConflict(col, i)
+					}
 				}
 			} else {
 				ui.Text(c, T("在对应面板核对后重新同步")).FontSize(10.5).TextColor(t.TextMuted).Shrink(0)

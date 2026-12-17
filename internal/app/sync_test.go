@@ -27,6 +27,12 @@ type syncServer struct {
 	cursor int64
 	pushes []syncing.PushReq
 	fail   bool
+	// rejectDeletes makes the stub answer "rejected" for delete ops, which is
+	// how a project without the delete permission behaves.
+	rejectDeletes bool
+	// conflictDeletes makes the stub answer "conflict" for delete ops with a
+	// stale base_rev, the way the server reports an item edited after a delete.
+	conflictDeletes bool
 }
 
 func (s *syncServer) writeJSON(w http.ResponseWriter, data any) {
@@ -76,6 +82,14 @@ func (s *syncServer) handler() http.Handler {
 		s.pushes = append(s.pushes, req)
 		results := make([]syncing.OpResult, 0, len(req.Ops))
 		for i, op := range req.Ops {
+			if s.rejectDeletes && op.Op == "delete" {
+				results = append(results, syncing.OpResult{OpID: op.OpID, Status: "rejected", Reason: "forbidden"})
+				continue
+			}
+			if s.conflictDeletes && op.Op == "delete" && op.BaseRev > 0 {
+				results = append(results, syncing.OpResult{OpID: op.OpID, Status: "conflict", ItemRev: op.BaseRev + 5, Reason: "rev changed"})
+				continue
+			}
 			results = append(results, syncing.OpResult{OpID: op.OpID, Status: "ok", ItemRev: s.cursor + int64(i) + 1})
 		}
 		s.cursor += int64(len(req.Ops))

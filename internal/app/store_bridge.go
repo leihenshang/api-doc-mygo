@@ -112,5 +112,8 @@ var (
 	validEntryName               = store.ValidEntryName
 	validEnvName                 = store.ValidEnvName
 	writeImportedRequest         = store.WriteImportedRequest
+	storeLoadSyncDeletes         = store.LoadSyncDeletes
+	storeSaveSyncDeletes         = store.SaveSyncDeletes
+	storeClearSyncDeletes        = store.ClearSyncDeletes
 	writeRequestName             = store.WriteRequestName
 )

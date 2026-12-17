@@ -1,0 +1,226 @@
+package app
+
+// 待删清单（.sync-deletes.json）：本机明确删除的接口 / 文档，在下一次同步时
+// 通知服务器。只在用户真的删除时记录，不靠「目录里没有这个文件」推断——
+// 新设备、解析失败、只拿到一部分数据都会表现为「文件不在」，误判会删掉别人的数据。
+//
+// 记录先落盘、再移文件；服务器确认前不清记录。规则见
+// doc/api-doc-mygo设计文档/同步与冲突处理-实现细节.md §14。
+
+import (
+	"time"
+
+	"api-doc-mygo/internal/model"
+	"api-doc-mygo/internal/syncing"
+)
+
+type (
+	syncDeletes   = model.SyncDeletes
+	pendingDelete = model.PendingDelete
+)
+
+var (
+	loadSyncDeletes  = storeLoadSyncDeletes
+	saveSyncDeletes  = storeSaveSyncDeletes
+	clearSyncDeletes = storeClearSyncDeletes
+)
+
+// recordPendingDelete writes a deletion intent for one api or doc. It is called
+// before the file leaves the tree: if the write fails the caller must not move
+// the file, or the deletion would never reach the server.
+//
+// Only bound, non-read-only roots with a server uid record anything. A local
+// item that was never synced has no server object to delete, and a read-only
+// binding must never send writes.
+func (a *app) recordPendingDelete(col *collection, kind, uid, name string) error {
+	if col == nil || col.Dir == "" || uid == "" {
+		return nil
+	}
+	if !col.Binding.IsBound() || col.Binding.IsReadOnly() {
+		return nil
+	}
+	list, err := loadSyncDeletes(col.Dir)
+	if err != nil {
+		return err
+	}
+	source := syncSourceID(col.Binding)
+	if list.Source != "" && list.Source != source {
+		// The list belongs to another project; rebinding clears it, so a stale
+		// one is skipped rather than sent to the wrong project.
+		return nil
+	}
+	list.Source = source
+	// A repeated deletion of the same uid replaces the old row: the name may
+	// have changed, and two rows would produce two identical delete ops.
+	kept := list.Pending[:0]
+	for _, p := range list.Pending {
+		if p.UID == uid {
+			continue
+		}
+		kept = append(kept, p)
+	}
+	list.Pending = append(kept, pendingDelete{UID: uid, Type: kind, Name: name, DeletedAt: time.Now()})
+	return saveSyncDeletes(col.Dir, list)
+}
+
+// dropPendingDelete removes one intent, used after the server confirms the
+// deletion and when the same item reappears locally (a restore from trash).
+func (a *app) dropPendingDelete(col *collection, uid string) error {
+	if col == nil || col.Dir == "" || uid == "" {
+		return nil
+	}
+	list, err := loadSyncDeletes(col.Dir)
+	if err != nil {
+		return err
+	}
+	kept := make([]pendingDelete, 0, len(list.Pending))
+	changed := false
+	for _, p := range list.Pending {
+		if p.UID == uid {
+			changed = true
+			continue
+		}
+		kept = append(kept, p)
+	}
+	if !changed {
+		return nil
+	}
+	list.Pending = kept
+	return saveSyncDeletes(col.Dir, list)
+}
+
+// pendingDeleteOf reports whether uid is already waiting for a server delete.
+func (a *app) pendingDeleteOf(col *collection, uid string) (pendingDelete, bool) {
+	if col == nil || col.Dir == "" || uid == "" {
+		return pendingDelete{}, false
+	}
+	list, err := loadSyncDeletes(col.Dir)
+	if err != nil {
+		return pendingDelete{}, false
+	}
+	source := syncSourceID(col.Binding)
+	if list.Source != "" && source != "" && list.Source != source {
+		return pendingDelete{}, false
+	}
+	for _, p := range list.Pending {
+		if p.UID == uid {
+			return p, true
+		}
+	}
+	return pendingDelete{}, false
+}
+
+// pendingDeletes returns the root's current intents, for the panel's count and
+// the sidebar's list. A corrupt file reports nothing here: the push step is
+// where the error must surface, not a panel that draws every frame.
+func (a *app) pendingDeletes(col *collection) []pendingDelete {
+	if col == nil || col.Dir == "" {
+		return nil
+	}
+	list, err := loadSyncDeletes(col.Dir)
+	if err != nil {
+		return nil
+	}
+	source := syncSourceID(col.Binding)
+	if list.Source != "" && source != "" && list.Source != source {
+		return nil
+	}
+	return list.Pending
+}
+
+// reconcilePendingDeletes cancels intents whose item is back on disk: a restore
+// from trash or a re-import means the user changed their mind, and pushing a
+// delete would destroy the file they just brought back.
+func (a *app) reconcilePendingDeletes(col *collection) {
+	if col == nil || col.Dir == "" {
+		return
+	}
+	list, err := loadSyncDeletes(col.Dir)
+	if err != nil || len(list.Pending) == 0 {
+		return
+	}
+	live := map[string]bool{}
+	for _, r := range allRequests(col) {
+		live[r.UID] = true
+	}
+	for _, d := range allDocs(col) {
+		live[d.ID] = true
+	}
+	kept := make([]pendingDelete, 0, len(list.Pending))
+	changed := false
+	for _, p := range list.Pending {
+		if live[p.UID] {
+			changed = true
+			continue
+		}
+		kept = append(kept, p)
+	}
+	if !changed {
+		return
+	}
+	list.Pending = kept
+	_ = saveSyncDeletes(col.Dir, list)
+}
+
+// confirmPendingDelete forces a conflicted deletion through: the revision goes
+// to 0, which is the server's "no baseline, overwrite" case, so the teammate's
+// later edit loses and the item is removed.
+func (a *app) confirmPendingDelete(col *collection, cf syncConflict) {
+	cl, err := a.syncClientFor(col)
+	if err != nil {
+		a.setStatus(T("无法发送删除：")+err.Error(), true)
+		return
+	}
+	b := col.Binding
+	id := syncOpID(cf.Kind+"-del", cf.UID, "delete")
+	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: []syncing.Op{{
+		OpID: id, Op: "delete", Type: cf.Kind, UID: cf.UID, BaseRev: 0,
+	}}})
+	if err != nil {
+		a.setStatus(T("无法发送删除：")+err.Error(), true)
+		return
+	}
+	for _, res := range resp.Results {
+		if res.OpID != id {
+			continue
+		}
+		if res.Status != "ok" {
+			a.setStatus(T("删除被拒绝：")+res.Reason, true)
+			return
+		}
+		_ = a.dropPendingDelete(col, cf.UID)
+		delete(b.Pushed, cf.UID)
+		delete(b.Pushed, "doc:"+cf.UID)
+		delete(b.Revs, cf.UID)
+		if err := a.setSyncBinding(col, b); err != nil {
+			a.setStatus(T("保存绑定失败：")+err.Error(), true)
+			return
+		}
+		a.dropConflict(col, a.indexOfConflict(col, cf.UID))
+		a.setStatus(T("已从服务器删除"), false)
+	}
+}
+
+// revokePendingDelete drops the deletion intent and pulls the server version
+// back, which is what "use the server" means when the local file is already
+// gone.
+func (a *app) revokePendingDelete(col *collection, cf syncConflict) {
+	_ = a.dropPendingDelete(col, cf.UID)
+	a.dropConflict(col, a.indexOfConflict(col, cf.UID))
+	a.startSync(col, true, false)
+	a.setStatus(T("已撤销删除，正在取回服务端版本"), false)
+}
+
+// indexOfConflict finds a conflict row's index by uid; -1 when it is gone.
+func (a *app) indexOfConflict(col *collection, uid string) int {
+	rep, ok := a.collectionSyncReport(col)
+	if !ok {
+		return -1
+	}
+	for i, cf := range rep.ConflictsDetail {
+		if cf.UID == uid {
+			return i
+		}
+	}
+	return -1
+}
