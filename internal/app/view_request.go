@@ -567,33 +567,36 @@ func (a *app) urlCompletionItems(tab *tab, prefix string) []editor.Completion {
 	return out
 }
 
-// envVarValue resolves a variable against the selected environment only:
-// URL hovers and the red missing marker deliberately ignore request/global
-// variables, so the user sees what the chosen environment will actually give.
-func (a *app) envVarValue(name string) (string, bool) {
-	env := a.currentEnv()
-	if env == nil {
-		return "", false
-	}
-	return env.Value(name)
-}
-
-// envSignature changes when the selected environment, or one of its values,
-// changes; the URL tokenizer uses it to rebuild invalid-variable colors.
-func (a *app) envSignature() string {
-	env := a.currentEnv()
-	if env == nil {
-		return ""
-	}
+// varSignature changes when any scope a URL variable can resolve in changes;
+// the URL tokenizer uses it to rebuild invalid-variable colors.
+func (a *app) varSignature(tab *tab) string {
 	var b strings.Builder
-	b.WriteString(env.Name)
-	for _, v := range env.Vars {
-		if v.Enabled {
-			b.WriteByte('\x00')
-			b.WriteString(v.Name)
-			b.WriteByte('=')
-			b.WriteString(v.Value)
+	if env := a.currentEnv(); env != nil {
+		b.WriteString(env.Name)
+		for _, v := range env.Vars {
+			if v.Enabled {
+				b.WriteByte('\x00')
+				b.WriteString(v.Name)
+				b.WriteByte('=')
+				b.WriteString(v.Value)
+			}
 		}
+	}
+	add := func(vars []KV) {
+		for _, v := range vars {
+			if v.Enabled {
+				b.WriteByte('\x00')
+				b.WriteString(v.Name)
+				b.WriteByte('=')
+				b.WriteString(v.Value)
+			}
+		}
+	}
+	if tab != nil && tab.Req != nil {
+		add(tab.Req.Vars)
+	}
+	if col := a.currentCollection(); col != nil {
+		add(col.Globals)
 	}
 	return b.String()
 }

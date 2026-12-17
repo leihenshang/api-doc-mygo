@@ -29,9 +29,9 @@ var urlVarLanguage = &editor.Language{
 	}),
 }
 
-// urlVarLanguageFor colors variables present in the selected environment as
-// variables and the rest as invalid, so missing variables are red in the URL
-// itself, not only in the hover card.
+// urlVarLanguageFor colors variables that resolve in any scope as variables
+// and the rest as invalid, so missing variables are red in the URL itself and
+// the color agrees with what the hover card reports.
 func (a *app) urlVarLanguageFor(tab *tab) *editor.Language {
 	return &editor.Language{
 		Name: "API URL",
@@ -41,12 +41,9 @@ func (a *app) urlVarLanguageFor(tab *tab) *editor.Language {
 				if m[0] > pos {
 					tokens = append(tokens, editor.Token{End: m[0], Kind: editor.TokenText})
 				}
-				name := strings.TrimSpace(line[m[2]:m[3]])
-				if i := strings.IndexByte(name, ':'); i >= 0 {
-					name = strings.TrimSpace(name[:i])
-				}
+				name, _, _ := parseVarExpression(strings.TrimSpace(line[m[2]:m[3]]))
 				kind := editor.TokenVariable
-				if _, ok := a.envVarValue(name); !ok {
+				if _, ok := a.varValue(tab, name); !ok {
 					kind = editor.TokenInvalid
 				}
 				tokens = append(tokens, editor.Token{End: m[1], Kind: kind})
@@ -60,10 +57,10 @@ func (a *app) urlVarLanguageFor(tab *tab) *editor.Language {
 	}
 }
 
-// applyLanguage rebuilds the tokenizer only when the selected environment
+// applyLanguage rebuilds the tokenizer only when one of the variable scopes
 // changes; resetting it every frame would throw away the editor's token cache.
 func (h *urlHighlight) applyLanguage(a *app, tab *tab) {
-	sig := a.envSignature()
+	sig := a.varSignature(tab)
 	if sig == h.langSig {
 		return
 	}
@@ -81,11 +78,14 @@ type urlHighlight struct {
 	hoverText string // last hover shown; kept so tests can verify the interaction
 }
 
-// urlVarInfo is what a hover over {{name}} reports.
+// urlVarInfo is what a hover over {{name}} reports. Source names the layer
+// that actually won, so an overlapping variable shows where its value came
+// from instead of only the value.
 type urlVarInfo struct {
 	Start, End int
 	Name       string
 	Value      string
+	Source     string
 	OK         bool
 }
 
@@ -145,8 +145,8 @@ func urlVarBackgrounds(c *ui.Context, a *app, tab *tab, src string) []editor.Tex
 	t := c.Theme()
 	var out []editor.TextBackground
 	for _, m := range varPattern.FindAllStringSubmatchIndex(src, -1) {
-		name := strings.TrimSpace(src[m[2]:m[3]])
-		_, ok := a.envVarValue(name)
+		name, _, _ := parseVarExpression(strings.TrimSpace(src[m[2]:m[3]]))
+		_, ok := a.varValue(tab, name)
 		color := t.Danger.Alpha(0.18)
 		if ok {
 			color = t.Accent.Alpha(0.18)
@@ -164,9 +164,10 @@ func (a *app) urlVarAt(tab *tab, src string, offset int) (urlVarInfo, bool) {
 		if offset < m[0] || offset >= m[1] {
 			continue
 		}
-		info := urlVarInfo{Start: m[0], End: m[1], Name: strings.TrimSpace(src[m[2]:m[3]])}
-		value, ok := a.envVarValue(info.Name)
-		info.Value, info.OK = value, ok
+		name, _, _ := parseVarExpression(strings.TrimSpace(src[m[2]:m[3]]))
+		info := urlVarInfo{Start: m[0], End: m[1], Name: name}
+		value, ok, source := a.varValueWithSource(tab, name)
+		info.Value, info.OK, info.Source = value, ok, source
 		return info, true
 	}
 	return urlVarInfo{}, false
@@ -179,7 +180,7 @@ func (h *urlHighlight) showVarHover(a *app, tab *tab, r editor.HoverRequest) {
 		return
 	}
 	if info.OK {
-		h.hoverText = info.Value
+		h.hoverText = Tf("来自 %s：%s", info.Source, info.Value)
 	} else {
 		h.hoverText = T("未匹配到变量")
 	}
