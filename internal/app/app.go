@@ -13,6 +13,7 @@ import (
 	"api-doc-mygo/internal/mcp"
 	"api-doc-mygo/internal/settings"
 	"api-doc-mygo/internal/syncindex"
+	"api-doc-mygo/internal/syncing"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -216,6 +217,11 @@ type app struct {
 	syncTokenDraft   string
 	syncProjectDraft string
 	syncBindMsg      string
+	// syncProjects caches the server's project list for the binding dropdown.
+	syncProjects     []syncing.Project
+	syncProjectsKey  string
+	syncProjectsErr  string
+	syncProjectsBusy bool
 	syncPassphrase   string // in-memory passphrase for secret variables
 	syncIndexes      map[string]*syncindex.Index
 	nextAutoSync     time.Time     // next update-poll run for bound roots

@@ -172,6 +172,10 @@ func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
 // syncBindForm collects the server, PAT, project and mode. The PAT is sealed
 // with the local key before it touches disk; the form field itself is cleared
 // on success so the token is not left on screen.
+//
+// The project is picked from the server's project list (fetched once the
+// server + token are valid) instead of typing an ID; a free-text fallback is
+// kept for servers that do not answer the project list.
 func (a *app) syncBindForm(c *ui.Context, col *collection) {
 	t := c.Theme()
 	ui.Text(c, T("绑定项目")).Bold().FontSize(12)
@@ -181,7 +185,7 @@ func (a *app) syncBindForm(c *ui.Context, col *collection) {
 			FontSize(10.5).TextColor(t.Warning)
 	}
 	singleLineInput(c, &a.syncTokenDraft).Password().Placeholder(T("PAT 或个人访问令牌")).Width(420).Label(T("同步令牌"))
-	singleLineInput(c, &a.syncProjectDraft).Placeholder(T("项目 ID")).Width(200).Label(T("同步项目"))
+	a.syncProjectPicker(c, t)
 	ui.Text(c, T("绑定后定时只检查服务器是否有更新；拉取和推送都在这里手动点击。")).FontSize(10.5).TextColor(t.TextMuted)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if controlPrimaryButton(c, T("绑定"), T("绑定同步")).Clicked() {
@@ -191,6 +195,110 @@ func (a *app) syncBindForm(c *ui.Context, col *collection) {
 			ui.Text(c, a.syncBindMsg).FontSize(11).TextColor(t.TextMuted)
 		}
 	})
+}
+
+// syncProjectPicker draws the project row: a dropdown of the server's projects
+// when they were loaded, otherwise a "加载项目列表" button plus the manual ID
+// field. Changing server/token drops the cached list so the next open refetches.
+func (a *app) syncProjectPicker(c *ui.Context, t *ui.Theme) {
+	base, baseErr := syncing.ValidateServerURL(a.syncServerDraft)
+	token := strings.TrimSpace(a.syncTokenDraft)
+	key := base + "|" + token
+	if baseErr != nil || token == "" {
+		key = ""
+	}
+	if key != a.syncProjectsKey {
+		a.syncProjectsKey = key
+		a.syncProjects = nil
+		a.syncProjectsErr = ""
+		a.syncProjectsBusy = false
+	}
+	if key != "" && a.syncProjects == nil && !a.syncProjectsBusy && a.syncProjectsErr == "" {
+		a.fetchSyncProjects(key)
+	}
+
+	label := T("同步项目")
+	switch {
+	case a.syncProjectsBusy:
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Spinner(c)
+			ui.Text(c, T("正在加载项目列表…")).FontSize(11).TextColor(t.TextMuted)
+		})
+		return
+	case len(a.syncProjects) > 0:
+		names := make([]string, 0, len(a.syncProjects))
+		for _, p := range a.syncProjects {
+			names = append(names, fmt.Sprintf("%s（#%d）", p.Title, p.ID))
+		}
+		cur := names[0]
+		if a.syncProjectDraft != "" {
+			for i, p := range a.syncProjects {
+				if strconv.FormatUint(p.ID, 10) == a.syncProjectDraft {
+					cur = names[i]
+					break
+				}
+			}
+		}
+		ui.Select(c, &cur, names).Height(appControlHeight).Width(420).Label(label)
+		if i := indexOf(names, cur); i >= 0 {
+			a.syncProjectDraft = strconv.FormatUint(a.syncProjects[i].ID, 10)
+		}
+		return
+	case a.syncProjectsErr != "":
+		ui.Text(c, T("读取项目列表失败：")+a.syncProjectsErr).FontSize(11).TextColor(t.Warning).Selectable()
+	}
+
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		singleLineInput(c, &a.syncProjectDraft).Placeholder(T("项目 ID")).Width(200).Label(label)
+		if key != "" && controlButton(c, T("加载项目列表"), T("加载同步项目列表")).Clicked() {
+			a.syncProjectsErr = ""
+			a.fetchSyncProjects(key)
+		}
+	})
+}
+
+// fetchSyncProjects loads the project list for the draft server + token off
+// the main thread (inline when headless) and caches it on the app.
+func (a *app) fetchSyncProjects(key string) {
+	a.syncProjectsBusy = true
+	a.syncProjectsErr = ""
+	base, err := syncing.ValidateServerURL(a.syncServerDraft)
+	if err != nil {
+		a.syncProjectsBusy = false
+		a.syncProjectsErr = err.Error()
+		return
+	}
+	token := strings.TrimSpace(a.syncTokenDraft)
+	deviceID, deviceName := a.deviceID(), a.deviceName()
+	do := func() {
+		cl, cerr := syncing.NewClient(base, token, deviceID, deviceName)
+		var list []syncing.Project
+		if cerr == nil {
+			list, cerr = cl.Projects()
+		}
+		apply := func() {
+			if a.syncProjectsKey != key {
+				return // draft changed while the request was in flight
+			}
+			a.syncProjectsBusy = false
+			if cerr != nil {
+				a.syncProjectsErr = cerr.Error()
+				return
+			}
+			a.syncProjects = list
+			a.syncProjectsErr = ""
+		}
+		if a.win != nil {
+			a.win.Update(apply)
+		} else {
+			apply()
+		}
+	}
+	if a.win != nil {
+		a.jobs.Go(do)
+	} else {
+		do()
+	}
 }
 
 // syncPassphraseForm sets the passphrase used to encrypt secret variable

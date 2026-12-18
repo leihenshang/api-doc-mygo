@@ -33,6 +33,8 @@ type syncServer struct {
 	// conflictDeletes makes the stub answer "conflict" for delete ops with a
 	// stale base_rev, the way the server reports an item edited after a delete.
 	conflictDeletes bool
+	// projects is what GET /api/project returns (the binding form's picker).
+	projects []syncing.Project
 }
 
 func (s *syncServer) writeJSON(w http.ResponseWriter, data any) {
@@ -44,6 +46,12 @@ func (s *syncServer) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/meta", func(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, map[string]any{"server_version": "test", "sync_proto": 1, "features": []string{"sync"}})
+	})
+	mux.HandleFunc("/api/project", func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		projects := s.projects
+		s.mu.Unlock()
+		s.writeJSON(w, map[string]any{"items": projects, "total": len(projects)})
 	})
 	mux.HandleFunc("/api/sync/state", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
@@ -702,4 +710,83 @@ func newAppForTest(t *testing.T, cols ...*collection) *app {
 	a := newApp(cols)
 	t.Cleanup(func() { a.closeSyncIndexes() })
 	return a
+}
+
+// The binding form lists the server's projects instead of asking for an ID:
+// once the server and token are filled in, the project row becomes a dropdown
+// of "标题（#ID）" options and choosing one sets the project draft.
+func TestSyncBindFormListsProjects(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv := &syncServer{t: t, projects: []syncing.Project{
+		{ID: 7, Title: "用户中心"},
+		{ID: 9, Title: "订单系统"},
+	}}
+	ts := httptest.NewServer(srv.handler())
+	defer ts.Close()
+
+	c := syncTestCollection(t)
+	a := newAppForTest(t, c)
+	a.syncServerDraft = ts.URL
+	a.syncTokenDraft = "test-token"
+	a.syncOpen = true
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+
+	if len(a.syncProjects) != 2 {
+		t.Fatalf("projects = %+v, want 2 from /api/project", a.syncProjects)
+	}
+	if a.syncProjectsErr != "" {
+		t.Fatalf("projects err = %q", a.syncProjectsErr)
+	}
+	if !tt.HasText("用户中心（#7）") {
+		t.Fatalf("project dropdown options missing: %q", tt.Texts())
+	}
+	// Picking the second project updates the draft the bind button reads.
+	clickSelect(t, tt, "同步项目")
+	tt.Frame()
+	if err := tt.Click("订单系统（#9）"); err != nil {
+		t.Fatalf("pick project: %v", err)
+	}
+	tt.Frame()
+	if a.syncProjectDraft != "9" {
+		t.Errorf("syncProjectDraft = %q, want 9", a.syncProjectDraft)
+	}
+}
+
+// A failing project list does not block binding: the error is shown and the
+// manual ID field plus a retry button stay available.
+func TestSyncBindFormProjectListFailureFallsBackToID(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv := &syncServer{t: t, fail: true}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/project" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"code":34,"msg":"没有找到用户信息或登陆超时，请重新登陆试试"}`))
+			return
+		}
+		srv.handler().ServeHTTP(w, r)
+	}))
+	defer ts.Close()
+
+	c := syncTestCollection(t)
+	a := newAppForTest(t, c)
+	a.syncServerDraft = ts.URL
+	a.syncTokenDraft = "bad-token"
+	a.syncOpen = true
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+
+	if !tt.HasText("读取项目列表失败：") {
+		t.Fatalf("project list error missing: %q", tt.Texts())
+	}
+	if _, ok := tt.Find("同步项目"); !ok {
+		t.Fatalf("manual project ID field missing: %q", tt.Texts())
+	}
+	if err := tt.Click("加载项目列表"); err != nil {
+		t.Fatalf("retry button: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("读取项目列表失败：") {
+		t.Errorf("error should stay after a failed retry: %q", tt.Texts())
+	}
 }
