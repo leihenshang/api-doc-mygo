@@ -86,12 +86,11 @@ func TestSyncExtraFieldContract(t *testing.T) {
 
 	var params []map[string]any
 	decodeExtraRows(t, m, "params", &params)
-	// query 两行在前，随后 JSON 体按服务端口径展平（键序 addr/age/name/tags）。
-	wantFields := []string{"page", "debug", "addr", "addr.city", "age", "name", "tags"}
-	if len(params) != len(wantFields) {
-		t.Fatalf("params 行数 = %d, want %d: %v", len(params), len(wantFields), params)
+	// params 只承载 URL 查询参数（不再混入 JSON 请求体展平行）。
+	if len(params) != 2 {
+		t.Fatalf("params 行数 = %d, want 2: %v", len(params), params)
 	}
-	for i, want := range wantFields {
+	for i, want := range []string{"page", "debug"} {
 		if params[i]["fieldName"] != want {
 			t.Errorf("params[%d].fieldName = %v, want %q", i, params[i]["fieldName"], want)
 		}
@@ -104,12 +103,6 @@ func TestSyncExtraFieldContract(t *testing.T) {
 	}
 	if params[1]["enabled"] != false {
 		t.Errorf("disabled query param 缺 enabled:false: %v", params[1])
-	}
-	if params[3]["type"] != "string" || params[3]["example"] != "SH" {
-		t.Errorf("flattened body row = %v", params[3])
-	}
-	if params[4]["type"] != "integer" || params[4]["example"] != "20" {
-		t.Errorf("flattened integer row = %v", params[4])
 	}
 
 	// settings 三态整数：false=0, true=1；不出现布尔/null。
@@ -348,8 +341,8 @@ func TestApplySyncSettingsTolerant(t *testing.T) {
 	}
 }
 
-// JSON 体展平后能以 query 行在前的方式还原，query 参数与 body 互不吞并。
-func TestSyncParamsFlattenUnflattenRoundTrip(t *testing.T) {
+// 查询参数进 params、JSON 请求体字段进 bodyFields，两者互不混淆。
+func TestSyncParamsAndBodyFieldsSeparate(t *testing.T) {
 	src := &Request{
 		Kind:     "http",
 		Params:   []KV{{Name: "q", Value: "hi", Enabled: true}},
@@ -359,21 +352,24 @@ func TestSyncParamsFlattenUnflattenRoundTrip(t *testing.T) {
 	m := syncExtraMap(t, src)
 	var rows []syncParamRow
 	decodeExtraRows(t, m, "params", &rows)
-	if len(rows) != 4 || rows[0].FieldName != "q" {
+	if len(rows) != 1 || rows[0].FieldName != "q" {
 		t.Fatalf("params rows = %+v", rows)
 	}
+	var fields []syncBodyFieldRow
+	decodeExtraRows(t, m, "bodyFields", &fields)
+	if len(fields) != 3 || fields[0].Name != "ok" || fields[1].Name != "user" || fields[2].Name != "user.id" {
+		t.Fatalf("bodyFields rows = %+v", fields)
+	}
 	got := &Request{Kind: "http"}
-	applyRequestExtra(got, `{"params":`+mustJSONString(t, m["params"])+`}`)
+	applyRequestExtra(got, marshalSyncJSON(map[string]any{
+		"params":     m["params"],
+		"bodyFields": m["bodyFields"],
+	}))
 	if len(got.Params) != 1 || got.Params[0].Name != "q" || got.Params[0].Value != "hi" {
 		t.Errorf("query params = %+v", got.Params)
 	}
-	var gotBody, wantBody any
-	if err := json.Unmarshal([]byte(got.BodyRaw), &gotBody); err != nil {
-		t.Fatalf("rebuilt body invalid: %v (%s)", err, got.BodyRaw)
-	}
-	_ = json.Unmarshal([]byte(src.BodyRaw), &wantBody)
-	if got.BodyType != "json" || !reflect.DeepEqual(gotBody, wantBody) {
-		t.Errorf("rebuilt body = %s, want %s", got.BodyRaw, src.BodyRaw)
+	if len(got.Fields) != 3 || got.Fields[2].Name != "user.id" {
+		t.Errorf("body fields = %+v", got.Fields)
 	}
 }
 
@@ -387,8 +383,8 @@ func mustJSONString(t *testing.T, v any) string {
 	return string(r)
 }
 
-// 空 params 清空 JSON 体，但不清 form/multipart 体（服务端不建模它们）。
-func TestApplySyncParamsClearOnlyJSONBody(t *testing.T) {
+// 空 params 只清空查询参数，不影响任何请求体类型。
+func TestApplySyncParamsClearOnlyQuery(t *testing.T) {
 	form := &Request{
 		Kind: "http", BodyType: "multipart",
 		BodyForm: []KV{{Name: "f", Value: "x", Enabled: true}},
@@ -408,8 +404,11 @@ func TestApplySyncParamsClearOnlyJSONBody(t *testing.T) {
 		Params: []KV{{Name: "q", Value: "1", Enabled: true}},
 	}
 	applyRequestExtra(jsonReq, `{"params":""}`)
-	if jsonReq.BodyType != "" || jsonReq.BodyRaw != "" || len(jsonReq.Fields) != 0 {
-		t.Errorf("JSON 体应被清空: %+v", jsonReq)
+	if len(jsonReq.Params) != 0 {
+		t.Errorf("params 应被清空: %+v", jsonReq.Params)
+	}
+	if jsonReq.BodyType != "json" || jsonReq.BodyRaw != `{"a":1}` || len(jsonReq.Fields) != 1 {
+		t.Errorf("params 清空不应改动 JSON 体: %+v", jsonReq)
 	}
 }
 

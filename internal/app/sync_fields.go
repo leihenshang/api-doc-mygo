@@ -19,6 +19,9 @@ type syncHeaderRow struct {
 }
 
 // syncParamRow 请求参数行（对齐服务端 apiParamRow / Web ApiParam）。
+//
+// 只用一张表承载 URL 查询参数；JSON 请求体字段独立走 bodyFields（collection.Body.Fields），
+// 两处互不混放，读取方不需要再按路径/类型猜测归属。
 type syncParamRow struct {
 	FieldName   string `json:"fieldName"`
 	Type        string `json:"type"`
@@ -165,20 +168,12 @@ func syncHeadersJSON(headers []KV) string {
 }
 
 func syncParamsJSON(r *Request) string {
+	if len(r.Params) == 0 {
+		return ""
+	}
 	rows := make([]syncParamRow, 0, len(r.Params))
 	for _, p := range r.Params {
 		rows = append(rows, syncParamRowFromKV(p))
-	}
-	if strings.EqualFold(r.BodyType, "json") {
-		if raw := strings.TrimSpace(syncBodyContent(r)); raw != "" {
-			var v any
-			if json.Unmarshal([]byte(raw), &v) == nil {
-				rows = flattenSyncJSON("", v, rows)
-			}
-		}
-	}
-	if len(rows) == 0 {
-		return ""
 	}
 	return marshalSyncJSON(rows)
 }
@@ -217,7 +212,18 @@ func syncBodyDescsJSON(m map[string]string) string {
 	return marshalSyncJSON(m)
 }
 
-func syncBodyFieldsJSON(fields []Field) string {
+func syncBodyFieldsJSON(r *Request) string {
+	fields := r.Fields
+	// JSON 请求体尚未生成字段表时按原文派生一次（离散字段表与请求体原文分离后，
+	// 另一端靠字段表渲染「请求体参数」；没有字段表的旧请求不会凭空丢字段说明）。
+	if len(fields) == 0 && strings.EqualFold(r.BodyType, "json") {
+		if raw := strings.TrimSpace(syncBodyContent(r)); raw != "" {
+			var v any
+			if json.Unmarshal([]byte(raw), &v) == nil {
+				fields = flattenSyncJSON("", v, nil)
+			}
+		}
+	}
 	if len(fields) == 0 {
 		return ""
 	}
@@ -278,9 +284,9 @@ func syncAssertsJSON(asserts []Assertion) string {
 	return marshalSyncJSON(rows)
 }
 
-// ---- JSON 展平 / 还原（与 Web / 客户端同口径）----
+// ---- JSON 展平（请求体字段表，与 Web / 客户端同口径）----
 
-func flattenSyncJSON(prefix string, v any, out []syncParamRow) []syncParamRow {
+func flattenSyncJSON(prefix string, v any, out []Field) []Field {
 	switch t := v.(type) {
 	case map[string]any:
 		keys := make([]string, 0, len(t))
@@ -293,7 +299,8 @@ func flattenSyncJSON(prefix string, v any, out []syncParamRow) []syncParamRow {
 			if prefix != "" {
 				p = prefix + "." + k
 			}
-			out = append(out, syncParamRow{FieldName: p, Type: syncJSONTypeName(t[k]), Example: syncJSONExample(t[k])})
+			typ := syncJSONTypeName(t[k])
+			out = append(out, Field{Name: p, Type: typ, Example: syncJSONExample(t[k])})
 			out = flattenSyncJSON(p, t[k], out)
 		}
 	case []any:

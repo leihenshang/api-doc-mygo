@@ -105,7 +105,7 @@ func syncExtraValues(r *Request) map[string]any {
 	extra["body"] = bodyTextForSync(r)
 	extra["bodyForm"] = syncBodyFormJSON(r.BodyForm)
 	extra["bodyDescs"] = syncBodyDescsJSON(r.BodyDescs)
-	extra["bodyFields"] = syncBodyFieldsJSON(r.Fields)
+	extra["bodyFields"] = syncBodyFieldsJSON(r)
 	extra["auth"] = syncAuthJSON(r)
 	extra["settings"] = syncSettingsJSON(r)
 	extra["script"] = syncScriptJSON(r)

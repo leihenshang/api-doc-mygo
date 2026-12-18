@@ -5,7 +5,6 @@ package app
 
 import (
 	"encoding/json"
-	"strconv"
 	"strings"
 )
 
@@ -56,150 +55,20 @@ func applySyncHeaders(r *Request, s string) {
 func applySyncParams(r *Request, s string) {
 	if strings.TrimSpace(s) == "" {
 		r.Params = nil
-		if strings.EqualFold(r.BodyType, "json") {
-			clearSyncBody(r)
-		}
 		return
 	}
 	var rows []syncParamRow
 	if json.Unmarshal([]byte(s), &rows) != nil {
 		return
 	}
-	bodyStart := -1
-	for i, row := range rows {
-		if strings.ContainsAny(row.FieldName, ".[") || !syncIsStringish(row.Type) {
-			bodyStart = i
-			break
-		}
-	}
 	params := make([]KV, 0, len(rows))
-	var bodyRows []syncParamRow
-	for i, row := range rows {
-		if bodyStart >= 0 && i >= bodyStart {
-			bodyRows = append(bodyRows, row)
-			continue
-		}
+	for _, row := range rows {
 		params = append(params, KV{
 			Name: row.FieldName, Value: row.Example, Description: row.Description,
 			Enabled: enabledOf(row.Enabled),
 		})
 	}
 	r.Params = params
-	switch {
-	case len(bodyRows) > 0:
-		if b, err := json.Marshal(unflattenSyncRows(bodyRows)); err == nil {
-			clearSyncBody(r)
-			r.BodyType = "json"
-			r.BodyRaw = string(b)
-		}
-	case strings.EqualFold(r.BodyType, "json"):
-		clearSyncBody(r)
-	}
-}
-
-func clearSyncBody(r *Request) {
-	r.BodyType = ""
-	r.BodyRaw = ""
-	r.BodyData = ""
-	r.BodyForm = nil
-	r.Fields = nil
-	r.BodyDescs = nil
-}
-
-func syncIsStringish(typ string) bool {
-	return typ == "" || strings.EqualFold(typ, "string")
-}
-
-func unflattenSyncRows(rows []syncParamRow) any {
-	root := map[string]any{}
-	for _, row := range rows {
-		tokens := strings.Split(row.FieldName, ".")
-		cur := root
-		for i, token := range tokens {
-			isArr := strings.HasSuffix(token, "[]")
-			key := strings.TrimSuffix(token, "[]")
-			last := i == len(tokens)-1
-			if isArr {
-				arr := syncEnsureArray(cur, key)
-				if last {
-					if len(arr) == 0 {
-						cur[key] = []any{syncTypedLeaf(row)}
-					}
-					break
-				}
-				cur = syncEnsureArrayElemMap(arr, cur, key)
-				continue
-			}
-			if last {
-				if _, exists := cur[key]; !exists {
-					cur[key] = syncTypedLeaf(row)
-				}
-				break
-			}
-			cur = syncEnsureObject(cur, key)
-		}
-	}
-	return root
-}
-
-func syncEnsureArray(m map[string]any, key string) []any {
-	if arr, ok := m[key].([]any); ok {
-		return arr
-	}
-	arr := []any{}
-	m[key] = arr
-	return arr
-}
-
-func syncEnsureArrayElemMap(arr []any, parent map[string]any, key string) map[string]any {
-	if len(arr) == 0 {
-		elem := map[string]any{}
-		parent[key] = []any{elem}
-		return elem
-	}
-	if elem, ok := arr[0].(map[string]any); ok {
-		return elem
-	}
-	elem := map[string]any{}
-	parent[key] = []any{elem}
-	return elem
-}
-
-func syncEnsureObject(m map[string]any, key string) map[string]any {
-	if v, ok := m[key].(map[string]any); ok {
-		return v
-	}
-	next := map[string]any{}
-	m[key] = next
-	return next
-}
-
-func syncTypedLeaf(row syncParamRow) any {
-	switch row.Type {
-	case "object":
-		return map[string]any{}
-	case "array":
-		return []any{}
-	case "null":
-		return nil
-	case "boolean":
-		b, _ := strconv.ParseBool(row.Example)
-		return b
-	case "integer":
-		n, err := strconv.ParseInt(row.Example, 10, 64)
-		if err != nil {
-			return 0
-		}
-		return n
-	case "number":
-		f, err := strconv.ParseFloat(row.Example, 64)
-		if err != nil {
-			return 0
-		}
-		return f
-	default:
-		return row.Example
-	}
 }
 
 func applySyncResponseDoc(r *Request, m map[string]any) {
@@ -246,6 +115,11 @@ func applySyncResponseDoc(r *Request, m map[string]any) {
 func applySyncExtended(r *Request, m map[string]any) {
 	if v, ok := m["bodyType"].(string); ok {
 		r.BodyType = v
+		// 服务端把请求体类型清空（none）时，请求体各列一并清空：
+		// 否则旧 raw/form 会留在已判为「无请求体」的请求里。
+		if v == "" {
+			clearSyncBody(r)
+		}
 	}
 	if v, ok := m["body"].(string); ok {
 		applySyncBodyText(r, v)
@@ -285,6 +159,16 @@ func applySyncBodyText(r *Request, s string) {
 		return
 	}
 	r.BodyRaw = s
+}
+
+// clearSyncBody 清空请求体各列（请求体类型被清空或清空 body 时调用）。
+func clearSyncBody(r *Request) {
+	r.BodyType = ""
+	r.BodyRaw = ""
+	r.BodyData = ""
+	r.BodyForm = nil
+	r.Fields = nil
+	r.BodyDescs = nil
 }
 
 func applySyncBodyForm(r *Request, s string) {
