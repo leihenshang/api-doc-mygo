@@ -59,6 +59,7 @@ var (
 	importBruno                  = store.ImportBruno
 	importCollectionJSON         = store.ImportCollectionJSON
 	importCollectionPackage      = store.ImportCollectionPackage
+	isCollectionPackage          = store.IsCollectionPackage
 	importInsomnia               = store.ImportInsomnia
 	importOpenAPI                = store.ImportOpenAPI
 	importPostman                = store.ImportPostman

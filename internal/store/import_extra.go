@@ -366,16 +366,22 @@ func ImportCollectionPackage(parentDir, src, name string) (string, error) {
 		if _, err := os.Stat(filepath.Join(src, "opencollection.yml")); err != nil {
 			return "", errors.New(i18n.T("目录里没有 opencollection.yml"))
 		}
-		if err := CopyTree(src, dest); err != nil {
+		if err := copyCollectionDir(src, dest); err != nil {
 			return "", err
 		}
 	} else {
-		data, err := os.ReadFile(src)
-		if err != nil {
-			return "", err
-		}
-		if err := ImportCollectionJSON(dest, name, data); err != nil {
-			return "", err
+		if strings.EqualFold(filepath.Ext(src), ".zip") {
+			if err := importCollectionZip(src, dest); err != nil {
+				return "", err
+			}
+		} else {
+			data, err := os.ReadFile(src)
+			if err != nil {
+				return "", err
+			}
+			if err := ImportCollectionJSON(dest, name, data); err != nil {
+				return "", err
+			}
 		}
 	}
 	if err := NormalizeImportedPackage(dest, name); err != nil {
@@ -407,6 +413,10 @@ func NormalizeImportedPackage(dest, name string) error {
 		if err != nil || info.IsDir() {
 			return err
 		}
+		rel, _ := filepath.Rel(dest, path)
+		if packageSkipNormalize(rel) {
+			return nil
+		}
 		// baseName, not name: the enclosing parameter is the collection's name,
 		// and shadowing it worked only because it had been consumed already.
 		baseName := info.Name()
@@ -420,9 +430,6 @@ func NormalizeImportedPackage(dest, name string) error {
 			ff.Meta.UID = NewPackageUID("folder")
 			return explorer.WriteFolder(path, ff)
 		case strings.HasSuffix(lower, ".yml") || strings.HasSuffix(lower, ".yaml"):
-			if lower == "opencollection.yml" || strings.Contains(lower, ".secrets.") {
-				return nil
-			}
 			rf, err := explorer.ReadRequest(path)
 			if err != nil {
 				return nil
@@ -430,8 +437,9 @@ func NormalizeImportedPackage(dest, name string) error {
 			rf.Meta.UID = NewPackageUID("request")
 			return explorer.WriteRequest(path, rf)
 		case strings.HasSuffix(lower, ".md") || strings.HasSuffix(lower, ".markdown"):
-			rel, _ := filepath.Rel(dest, path)
-			if strings.HasPrefix(filepath.ToSlash(rel), "docs/") || strings.EqualFold(name, "README.md") {
+			// Only root-level documents are collected into docs/; a Markdown
+			// file already inside a folder or docs/ is where the author put it.
+			if strings.ContainsRune(filepath.ToSlash(rel), '/') {
 				return nil
 			}
 			// baseName, not name: `name` is the collection's name, and using it
@@ -443,7 +451,7 @@ func NormalizeImportedPackage(dest, name string) error {
 				if _, err := os.Stat(target); os.IsNotExist(err) {
 					break
 				}
-				target = filepath.Join(docsDir, fmt.Sprintf("%s-%d%s", strings.TrimSuffix(name, filepath.Ext(name)), i, filepath.Ext(name)))
+				target = filepath.Join(docsDir, fmt.Sprintf("%s-%d%s", strings.TrimSuffix(baseName, filepath.Ext(baseName)), i, filepath.Ext(baseName)))
 			}
 			data, err := os.ReadFile(path)
 			if err != nil {

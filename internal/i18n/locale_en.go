@@ -1636,4 +1636,7 @@ var enText = map[string]string{
 	"覆盖本地修改":             "Overwrite local changes",
 	"这条内容已在服务器上删除，当前页签保留的是本地内容。": "This item was deleted on the server; this tab keeps the local content.",
 	"部分页签对应的条目已被服务器删除，可另存为保留内容":  "Some tabs' items were deleted on the server; use Save As to keep their content",
+	"集合 ZIP 解析失败：%w": "Failed to parse the collection ZIP: %w",
+	"集合 ZIP 条目过多":    "The collection ZIP has too many entries",
+	"集合 ZIP 解压后过大":   "The collection ZIP expands to too much data",
 }

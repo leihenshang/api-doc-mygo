@@ -319,29 +319,20 @@ func (a *app) runImport(col *collection) {
 		a.transferMsg = T("请填写文件路径")
 		return
 	}
-	folder := strings.Trim(strings.TrimSpace(a.transferFolder), "/")
 	info, statErr := os.Stat(path)
-	var rep importReport
-	var err error
-	// The collection-package branch does not care whether the source is a
-	// directory or a file — importCollectionPackage reads either. It used to be
-	// written twice, once per branch, with identical bodies.
-	if a.importFormat == fmtPackage && statErr == nil {
-		dest, ierr := importCollectionPackage(filepath.Dir(col.Dir), path, "")
-		if ierr != nil {
-			a.transferMsg = ierr.Error()
-			return
-		}
-		if nc, lerr := loadCollection(dest); lerr == nil {
-			a.collections = append(a.collections, nc)
-			a.activeCol = len(a.collections) - 1
-			a.transferMsg = Tf("已导入集合包 %s", dest)
-			a.setStatus(a.transferMsg, false)
-		}
+	if statErr != nil {
+		a.transferMsg = statErr.Error()
 		return
 	}
+	if a.wantsCollectionPackage(path) {
+		a.importCollectionPackageAt(path)
+		return
+	}
+	folder := strings.Trim(strings.TrimSpace(a.transferFolder), "/")
+	var rep importReport
+	var err error
 	switch {
-	case statErr == nil && info.IsDir():
+	case info.IsDir():
 		rep, err = importBruno(col, folder, path)
 	default:
 		data, rerr := os.ReadFile(path)
@@ -381,6 +372,53 @@ func (a *app) runImport(col *collection) {
 		a.transferMsg += T("；") + strings.Join(rep.Warnings, T("；"))
 	}
 	a.setStatus(a.transferMsg, false)
+}
+
+// wantsCollectionPackage routes collection directories, collection ZIPs and
+// explicit 集合包 choice to the package importer. Before this, 自动识别 sent an
+// exported collection directory to the Bruno importer, which found no .bru
+// files and reported "已导入 0 个请求".
+func (a *app) wantsCollectionPackage(path string) bool {
+	if a.importFormat == fmtPackage {
+		return true
+	}
+	if a.importFormat != "" && a.importFormat != fmtAuto {
+		return false
+	}
+	return isCollectionPackage(path)
+}
+
+// importCollectionPackageAt materializes the package as its own collection and
+// opens it through the normal adoption path, so the root starts folded, its
+// environment is registered and the tree refreshes. The message names the
+// collection rather than the full path it lives at.
+func (a *app) importCollectionPackageAt(src string) {
+	dest, err := importCollectionPackage(a.windowDir(), src, "")
+	if err != nil {
+		a.transferMsg = err.Error()
+		return
+	}
+	nc, err := loadCollection(dest)
+	if err != nil {
+		a.transferMsg = err.Error()
+		return
+	}
+	a.adoptCollection(nc)
+	a.openOverview()
+	a.transferMsg = Tf("已导入集合包 %s", nc.Name)
+	a.setStatus(a.transferMsg, false)
+}
+
+// windowDir is where an imported collection directory is created: beside the
+// active collection when it is on disk, otherwise under the config directory.
+func (a *app) windowDir() string {
+	if col := a.currentCollection(); col != nil && col.Dir != "" {
+		return filepath.Dir(col.Dir)
+	}
+	if dir, err := os.UserConfigDir(); err == nil {
+		return dir
+	}
+	return os.TempDir()
 }
 
 func (a *app) runExport(col *collection, format string) {
