@@ -79,10 +79,17 @@ func (a *app) saveTab(t *tab) (string, error) {
 	if t.Req.ID == "" {
 		return "", errors.New(T("临时请求没有落盘路径，请用「另存为」保存"))
 	}
-	if err := saveRequest(a.currentCollection(), t.Req); err != nil {
+	c := a.currentCollection()
+	if err := saveRequest(c, t.Req); err != nil {
 		return "", err
 	}
-	deleteDraft(a.currentCollection(), t.Req.ID)
+	// The tree reads the collection's Request objects, not the tab's draft.
+	// Write the saved draft back in place so a renamed title shows up now
+	// instead of waiting for the file watcher to reload the whole collection.
+	if r := findRequest(c, t.Req.ID); r != nil {
+		*r = *t.Req.Clone()
+	}
+	deleteDraft(c, t.Req.ID)
 	t.Dirty = false
 	return T("已保存 ") + t.Req.Name, nil
 }
