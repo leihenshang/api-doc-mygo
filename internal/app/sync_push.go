@@ -7,9 +7,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"path/filepath"
 	"strconv"
 	"strings"
 
+	"api-doc-mygo/internal/explorer"
 	"api-doc-mygo/internal/syncing"
 )
 
@@ -128,9 +131,14 @@ func (a *app) pushGroups(col *collection, cl *syncing.Client, b *syncBinding, re
 				continue
 			}
 			if f.UID == "" {
-				// The reserved docs/assets directory has no folder.yml and no
-				// entries to push; an empty synthetic folder is not an error.
-				if len(f.Requests) > 0 {
+				// A folder without folder.yml (hand-made, docs, dragged in) gets
+				// one now so it can be pushed and its items keep a group_uid.
+				if uid, err := a.ensureFolderUID(col, f); err == nil {
+					f.UID = uid
+				}
+			}
+			if f.UID == "" {
+				if len(f.Requests) > 0 || len(f.Docs) > 0 {
 					rep.Errors = append(rep.Errors, Tf("分组 %s 缺少 UID，已跳过（其下请求会因 parent_missing 被拒）", f.Name))
 				}
 				walk(f.Children, parent)
@@ -186,6 +194,23 @@ func (a *app) pushGroups(col *collection, cl *syncing.Client, b *syncBinding, re
 		b.Cursor = resp.Cursor
 	}
 	return nil
+}
+
+// ensureFolderUID writes a folder.yml for a folder that has none and returns
+// its uid, so a directory created outside the app still syncs as a group.
+func (a *app) ensureFolderUID(col *collection, f *folder) (string, error) {
+	if col == nil || col.Dir == "" || f == nil || f.Path == "" {
+		return "", errors.New("no folder")
+	}
+	dir := filepath.Join(col.Dir, filepath.FromSlash(f.Path))
+	if err := ensureFolderMeta(dir, f.Name, f.Seq); err != nil {
+		return "", err
+	}
+	ff, err := explorer.ReadFolder(filepath.Join(dir, "folder.yml"))
+	if err != nil {
+		return "", err
+	}
+	return ff.Meta.UID, nil
 }
 
 // pushLocal sends requests whose content changed since the last push. Deletes
@@ -496,6 +521,13 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 	return nil
 }
 
+// docFolderUID resolves a document's folder to its group uid, creating a
+// missing folder.yml on the way so a plain directory (docs or hand-made)
+// syncs under its own group instead of "未分组".
+func (a *app) docFolderUID(col *collection, folderPath string) string {
+	return folderUIDForPath(col, folderPath)
+}
+
 // pushDocs sends markdown documents. DocSeq rides along because ordering is
 // part of the document: a teammate who reorders a chapter expects the same
 // order after pulling.
@@ -514,7 +546,7 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 			// that the next save performs anyway.
 			continue
 		}
-		folderUID := folderUIDForPath(col, d.Folder)
+		folderUID := a.docFolderUID(col, d.Folder)
 		hash := syncVarHash(d.ID, d.Content, strconv.Itoa(d.Seq), d.Name, folderUID)
 		key := "doc:" + d.ID
 		hashes[key] = hash

@@ -150,7 +150,7 @@ func (a *app) saveAll() {
 }
 
 // openNewDoc resets the dialog for a new document. folder is the tree path to
-// prefill ("", docs/; ".", collection root; otherwise a folder's full path).
+// prefill ("" or ".", collection root; otherwise a folder's full path).
 // Clearing newDocLoc matters: the dialog selects by location label, and a label
 // left over from a previous open would silently override this folder.
 func (a *app) openNewDoc(folder string) {
@@ -161,7 +161,7 @@ func (a *app) openNewDoc(folder string) {
 }
 
 // newDocAt creates a document from a tree node and opens it in the editor.
-// folder "" = docs/, "." = collection root.
+// folder "" or "." = collection root.
 func (a *app) newDocAt(folder, name string) {
 	c := a.currentCollection()
 	if c == nil {

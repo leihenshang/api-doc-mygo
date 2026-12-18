@@ -153,7 +153,7 @@ func (a *app) paletteActions() []command {
 		{T("新建 gRPC 请求"), T("临时 gRPC 请求，保存时另存为"), cmdKindAction, func() { a.newScratchKind("grpc") }},
 		{T("新建 WebSocket 请求"), T("临时 WebSocket 请求，保存时另存为"), cmdKindAction, func() { a.newScratchKind("websocket") }},
 		{T("新建 SSE 请求"), T("临时 SSE 请求，保存时另存为"), cmdKindAction, func() { a.newScratchKind("sse") }},
-		{T("新建文档"), T("docs/ 或当前分组"), cmdKindAction, func() { a.openNewDoc("") }},
+		{T("新建文档"), T("集合根或当前分组"), cmdKindAction, func() { a.openNewDoc("") }},
 		{T("新建分组"), T("写入 folder.yml"), cmdKindAction, func() {
 			a.newFolderOpen = true
 			a.newFolderName = ""

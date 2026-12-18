@@ -210,7 +210,7 @@ func TestRenameDocFile(t *testing.T) {
 	if err := renameDocFile(c, d, "新名"); err != nil {
 		t.Fatal(err)
 	}
-	if d.Path != "docs/新名.md" {
+	if d.Path != "新名.md" {
 		t.Errorf("path = %q", d.Path)
 	}
 	c2, err := loadCollection(c.Dir)

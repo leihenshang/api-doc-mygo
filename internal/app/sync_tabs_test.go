@@ -262,7 +262,7 @@ func TestServerDeletedDocTabSavesAsNewDoc(t *testing.T) {
 		t.Error("doc tab should stop being marked deleted after Save As")
 	}
 	name := docTab.Doc.Name
-	if _, err := os.Stat(filepath.Join(c.Dir, "docs", name+".md")); err != nil {
+	if _, err := os.Stat(filepath.Join(c.Dir, name+".md")); err != nil {
 		t.Errorf("saved document missing: %v", err)
 	}
 	c = reloadRoot(t, a, c)

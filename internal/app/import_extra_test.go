@@ -121,8 +121,11 @@ func TestCollectionPackageRenewsUIDAndMovesDocs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dest, "docs", "notes.md")); err != nil {
-		t.Fatalf("docs not moved: %v", err)
+	if _, err := os.Stat(filepath.Join(dest, "notes.md")); err != nil {
+		t.Fatalf("root document lost: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "docs")); err == nil {
+		t.Error("import created a docs directory; docs is no longer special")
 	}
 	data, _ := os.ReadFile(filepath.Join(dest, "a.yml"))
 	if strings.Contains(string(data), "old-request") {

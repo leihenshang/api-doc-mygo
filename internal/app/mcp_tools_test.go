@@ -238,9 +238,9 @@ func TestMCPSaveDocImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	link, _ := res["link"].(string)
-	// The link is relative to the document, so a docs/ document points one
-	// level up: the editor's paste path produces the same shape.
-	if !strings.HasPrefix(link, "![示意图](../assets/") {
+	// The link is relative to the document; a root document points straight at
+	// assets/ the same way the editor's paste path produces.
+	if !strings.HasPrefix(link, "![示意图](./assets/") {
 		t.Errorf("link = %q", link)
 	}
 	entries, err := os.ReadDir(filepath.Join(c.Dir, "assets"))
