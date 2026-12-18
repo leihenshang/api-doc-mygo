@@ -99,7 +99,6 @@ func (a *app) dialogs(c *ui.Context) {
 	a.newDocDialog(c)
 	a.newFolderDialog(c)
 	a.renameDialog(c)
-	a.confirmDialog(c)
 	a.paletteDialog(c)
 	a.settingsDialog(c)
 	a.mcpPanel(c)
@@ -111,6 +110,10 @@ func (a *app) dialogs(c *ui.Context) {
 	a.bulkEditDialog(c)
 	a.aboutDialog(c)
 	a.shortcutsDialog(c)
+	// Confirm last: it is opened from inside another dialog (sync settings,
+	// cookie jar, trash...) and overlays paint in build order, so drawing it
+	// before its parent would bury it behind the parent's panel.
+	a.confirmDialog(c)
 }
 
 // newFolderDialog creates a folder (and its folder.yml) from the tree menus.

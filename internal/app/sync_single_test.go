@@ -141,3 +141,43 @@ func TestConflictCopySingleSource(t *testing.T) {
 		t.Errorf("conflict copy missing: %v", err)
 	}
 }
+
+// The unbind confirmation opens while the sync dialog is still up. Overlays
+// paint in build order, so confirmDialog has to be built after the other
+// dialogs; otherwise the confirm card is buried behind the sync panel and its
+// buttons cannot be clicked.
+func TestUnbindConfirmDrawsAboveSyncDialog(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "opencollection.yml"), []byte("info:/n  name: 单源\nopencollection: 1.0.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	col := &collection{Name: "单源", Dir: dir}
+	a := newApp([]*collection{col})
+	if err := a.setSyncBinding(col, syncBinding{
+		Linked: true, ServerURL: "https://one.example.com", ProjectID: 11,
+		Mode: syncModeManual, TokenEnc: "pat:v1:x",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a.syncOpen = true
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	if err := tt.Click("解绑…"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.confirmOpen || !a.syncOpen {
+		t.Fatalf("confirmOpen=%v syncOpen=%v, want both true", a.confirmOpen, a.syncOpen)
+	}
+	// The confirm card must be the top layer: its action button has to receive
+	// the click while the sync dialog stays open behind it.
+	if err := tt.Click("确认解绑"); err != nil {
+		t.Fatalf("confirm button unreachable: %v", err)
+	}
+	if a.confirmOpen {
+		t.Error("confirm dialog still open after confirming")
+	}
+	if col.Binding.IsBound() {
+		t.Error("binding still present after confirming unbind")
+	}
+}
