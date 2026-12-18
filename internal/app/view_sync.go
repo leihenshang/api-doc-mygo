@@ -245,7 +245,7 @@ func (a *app) syncReportCard(c *ui.Context, col *collection) {
 	}
 	ui.Textf(c, T("%s · 用时 %d ms"), rep.summary(), rep.Duration.Milliseconds()).FontSize(11).TextColor(color)
 	for _, e := range rep.Errors {
-		ui.Text(c, "· "+e).FontSize(10.5).TextColor(t.Danger).SingleLine().Tooltip(e)
+		ui.Text(c, "· "+e).FontSize(10.5).TextColor(t.Danger).SingleLine().Tooltip(e).Selectable()
 	}
 }
 

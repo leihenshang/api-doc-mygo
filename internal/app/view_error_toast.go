@@ -36,6 +36,10 @@ func (a *app) errToastStack(c *ui.Context) {
 // errToastCard draws one message. The close button captures its own index; the
 // stack is rebuilt on dismissal, and a stale handler would otherwise remove a
 // different entry.
+//
+// The message is selectable (drag, double-click, Cmd/Ctrl+C) and has its own
+// copy button: sync failures are long and often pasted into a chat or issue,
+// and dragging across a wrapped paragraph is unreliable.
 func (a *app) errToastCard(c *ui.Context, t *ui.Theme, i int) {
 	msg := a.errToasts[i].Text
 	ui.Row(c).Width(errToastWidth).Padding(10, 10).Gap(8).AlignItems(ui.Start).
@@ -47,10 +51,36 @@ func (a *app) errToastCard(c *ui.Context, t *ui.Theme, i int) {
 			Background(t.Danger).Shrink(0).Margin(0, 4, 0, 0)
 		ui.Column(c).Gap(4).Grow(1).MinWidth(0).Children(func() {
 			ui.Text(c, T("操作失败")).FontSize(12).Bold().TextColor(t.Danger).SingleLine()
-			ui.Text(c, msg).FontSize(12).TextColor(t.Text).Wrap().Tooltip(msg)
+			ui.Text(c, msg).FontSize(12).TextColor(t.Text).Wrap().Tooltip(msg).Selectable()
 		})
+		if errToastIconButton(c, iconCopy, T("复制错误信息"), T("复制"), 20).Clicked() {
+			writeClipboard(msg)
+			a.setStatus(T("已复制错误信息"), false)
+		}
 		if dialogCloseButtonSized(c, T("关闭提示"), 20) {
 			a.dismissErrorToast(i)
 		}
 	})
+}
+
+// errToastIconButton is the compact 20px icon action used on a toast card. It
+// mirrors dialogCloseButtonSized's three states so the copy and close buttons
+// read as the same family.
+func errToastIconButton(c *ui.Context, icon *ui.SVG, a11y, tip string, size float32) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label(a11y).Width(size).Height(size).Padding(3).Radius(appControlRadius).Tooltip(tip)
+	pressed, hovered := b.Pressed(), b.Hovered()
+	glyph := t.TextMuted
+	switch {
+	case pressed:
+		b = b.Background(t.Accent.Alpha(0.16))
+		glyph = t.Accent
+	case hovered:
+		b = b.Background(t.SurfaceHover)
+		glyph = t.Text
+	}
+	b.Children(func() {
+		ui.Icon(c, icon).FontSize(12).TextColor(glyph)
+	})
+	return b
 }

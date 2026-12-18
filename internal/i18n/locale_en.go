@@ -133,6 +133,8 @@ var enText = map[string]string{
 	"操作失败": "Operation failed",
 	"操作未完成，详见左下角提示": "The operation did not complete; see the message in the bottom-left corner",
 	"关闭提示":    "Dismiss this message",
+	"复制错误信息":  "Copy error message",
+	"已复制错误信息": "Copied error message",
 	"打开集合失败：": "Couldn't open the collection: ",
 	"初始化集合":   "Initialise collection",
 	"初始化":     "Initialise",

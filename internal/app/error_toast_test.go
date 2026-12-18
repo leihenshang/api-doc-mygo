@@ -131,3 +131,45 @@ func TestErrorToastRendersAndCloses(t *testing.T) {
 		t.Error("dismissed toast is still drawn")
 	}
 }
+
+// The message is selectable (drag / Cmd+C) and the card's copy button writes
+// the whole text to the clipboard: sync errors are long and get pasted into a
+// chat, and selecting a wrapped paragraph by hand is unreliable.
+func TestErrorToastTextIsSelectableAndCopyable(t *testing.T) {
+	a := testApp()
+	const msg = "同步有问题：拉取 0 · 应用 0 · 错误：拉取失败：服务端返回 34"
+	a.setStatus(msg, true)
+
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	if !tt.HasText(msg) {
+		t.Fatalf("toast not drawn; texts=%q", tt.Texts())
+	}
+	r, ok := tt.Find(msg)
+	if !ok {
+		t.Fatal("toast text not found")
+	}
+	// Click into the message, select all of it and copy: it must be selectable
+	// text, not a plain label.
+	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(ui.Cmd, ui.KeyC)
+	if got := tt.Clipboard(); !strings.Contains(got, "服务端返回 34") {
+		t.Errorf("select-all copy = %q, want the toast text", got)
+	}
+
+	// The dedicated copy button writes the full message and confirms it.
+	var copied string
+	orig := writeClipboard
+	writeClipboard = func(s string) { copied = s }
+	t.Cleanup(func() { writeClipboard = orig })
+	if err := tt.Click("复制错误信息"); err != nil {
+		t.Fatal(err)
+	}
+	if copied != msg {
+		t.Errorf("copy button wrote %q, want %q", copied, msg)
+	}
+	if a.status != "已复制错误信息" {
+		t.Errorf("status = %q, want the copy confirmation", a.status)
+	}
+}
