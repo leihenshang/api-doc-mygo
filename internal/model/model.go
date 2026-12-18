@@ -5,24 +5,20 @@ package model
 import (
 	"time"
 
+	share "github.com/leihenshang/api-doc-go-share/collection"
+
 	"api-doc-mygo/internal/fields"
 )
 
 // KV is one enabled row of a query-string, header or variable table.
 //
-// The json tags are lower-case because this struct is what an MCP client reads
-// when it fetches a request and what it writes back. Before them, JSON carried
-// the Go field names (Name/Value/Enabled) while every other MCP key was
-// lower-case, so a response mixed `headers[].Name` with `fields[].name`. YAML
-// keeps its own tags: the on-disk format is unchanged.
+// 行字段（Name/Value/Description/Enabled/Type）复用共享 collection.KV；
+// UID 与 Secret 只在环境/全局变量行上使用（变量稳定身份、敏感值标记），
+// 请求参数与请求头行为零值。
 type KV struct {
-	UID         string `yaml:"uid,omitempty" json:"uid,omitempty"`
-	Name        string `yaml:"name" json:"name"`
-	Value       string `yaml:"value" json:"value"`
-	Description string `yaml:"description,omitempty" json:"description,omitempty"`
-	Enabled     bool   `yaml:"enabled" json:"enabled"`
-	Type        string `yaml:"type,omitempty" json:"type,omitempty"`
-	Secret      bool   `yaml:"secret,omitempty" json:"secret,omitempty"`
+	share.KV `yaml:",inline"`
+	UID      string `yaml:"uid,omitempty" json:"uid,omitempty"`
+	Secret   bool   `yaml:"secret,omitempty" json:"secret,omitempty"`
 }
 
 // Field is the field-table row shared with internal/fields.

@@ -6,6 +6,8 @@ package app
 import (
 	"encoding/json"
 	"strings"
+
+	syncapi "github.com/leihenshang/api-doc-go-share/syncapi"
 )
 
 func applyRequestExtra(r *Request, extraJSON string) {
@@ -17,19 +19,19 @@ func applyRequestExtra(r *Request, extraJSON string) {
 	if json.Unmarshal([]byte(raw), &m) != nil {
 		return
 	}
-	if v, ok := m["desc"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeyDesc].(string); ok {
 		r.Docs = v
 	}
-	if v, ok := m["summary"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeySummary].(string); ok {
 		r.Summary = v
 	}
 	if r.Kind == "grpc" {
 		return
 	}
-	if v, ok := m["headers"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeyHeaders].(string); ok {
 		applySyncHeaders(r, v)
 	}
-	if v, ok := m["params"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeyParams].(string); ok {
 		applySyncParams(r, v)
 	}
 	applySyncResponseDoc(r, m)
@@ -72,10 +74,10 @@ func applySyncParams(r *Request, s string) {
 }
 
 func applySyncResponseDoc(r *Request, m map[string]any) {
-	_, hasType := m["retType"]
-	_, hasParams := m["retParams"]
-	_, hasSample := m["retSample"]
-	_, hasContentType := m["retContentType"]
+	_, hasType := m[syncapi.ExtraKeyRetType]
+	_, hasParams := m[syncapi.ExtraKeyRetParams]
+	_, hasSample := m[syncapi.ExtraKeyRetSample]
+	_, hasContentType := m[syncapi.ExtraKeyRetContentType]
 	if !hasType && !hasParams && !hasSample && !hasContentType {
 		return
 	}
@@ -83,13 +85,13 @@ func applySyncResponseDoc(r *Request, m map[string]any) {
 	if doc == nil {
 		doc = &respDoc{}
 	}
-	if v, ok := m["retType"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeyRetType].(string); ok {
 		doc.Type = v
 	}
-	if v, ok := m["retContentType"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeyRetContentType].(string); ok {
 		doc.ContentType = v
 	}
-	if v, ok := m["retParams"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeyRetParams].(string); ok {
 		if strings.TrimSpace(v) == "" {
 			doc.Params = nil
 		} else {
@@ -99,7 +101,7 @@ func applySyncResponseDoc(r *Request, m map[string]any) {
 			}
 		}
 	}
-	if v, ok := m["retSample"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeyRetSample].(string); ok {
 		if doc.Sample != v {
 			doc.Status, doc.Headers = 0, nil
 		}
@@ -113,7 +115,7 @@ func applySyncResponseDoc(r *Request, m map[string]any) {
 }
 
 func applySyncExtended(r *Request, m map[string]any) {
-	if v, ok := m["bodyType"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeyBodyType].(string); ok {
 		r.BodyType = v
 		// 服务端把请求体类型清空（none）时，请求体各列一并清空：
 		// 否则旧 raw/form 会留在已判为「无请求体」的请求里。
@@ -121,31 +123,31 @@ func applySyncExtended(r *Request, m map[string]any) {
 			clearSyncBody(r)
 		}
 	}
-	if v, ok := m["body"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeyBody].(string); ok {
 		applySyncBodyText(r, v)
 	}
-	if v, ok := m["bodyForm"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeyBodyForm].(string); ok {
 		applySyncBodyForm(r, v)
 	}
-	if v, ok := m["bodyDescs"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeyBodyDescs].(string); ok {
 		applySyncBodyDescs(r, v)
 	}
-	if v, ok := m["bodyFields"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeyBodyFields].(string); ok {
 		applySyncBodyFields(r, v)
 	}
-	if v, ok := m["auth"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeyAuth].(string); ok {
 		applySyncAuth(r, v)
 	}
-	if v, ok := m["settings"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeySettings].(string); ok {
 		applySyncSettings(r, v)
 	}
-	if v, ok := m["script"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeyScript].(string); ok {
 		applySyncScript(r, v)
 	}
-	if v, ok := m["vars"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeyVars].(string); ok {
 		applySyncVars(r, v)
 	}
-	if v, ok := m["asserts"].(string); ok {
+	if v, ok := m[syncapi.ExtraKeyAsserts].(string); ok {
 		applySyncAsserts(r, v)
 	}
 }

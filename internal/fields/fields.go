@@ -7,20 +7,13 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	share "github.com/leihenshang/api-doc-go-share/collection"
 )
 
-// Field describes one JSON field in a body or response.
-//
-// The json tags are lower-case to match the rest of the MCP payload: this
-// struct is returned inside a request's `fields` and copied back by a client
-// that edits the table.
-type Field struct {
-	Name        string `yaml:"name" json:"name"`
-	Type        string `yaml:"type" json:"type"`
-	Required    bool   `yaml:"required" json:"required"`
-	Example     string `yaml:"example,omitempty" json:"example,omitempty"`
-	Description string `yaml:"description,omitempty" json:"description,omitempty"`
-}
+// Field 请求体字段表格的一行：与共享 collection.BodyField 同形，
+// 直接 alias 过去，避免两处各自维护字段名与 yaml/json tag。
+type Field = share.BodyField
 
 // Derive flattens a JSON object into the field table the checklist calls
 // 「从当前响应生成」 / 「从请求体生成」. Object keys are sorted, arrays take

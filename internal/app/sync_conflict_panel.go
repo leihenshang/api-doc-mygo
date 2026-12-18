@@ -46,7 +46,7 @@ func (a *app) syncConflictRow(c *ui.Context, col *collection, i int, cf syncConf
 			ui.Text(c, syncConflictKind(cf.Kind)).FontSize(10.5).TextColor(t.TextMuted).Width(40).Shrink(0)
 			ui.Text(c, cf.Name).FontSize(11.5).Grow(1).MinWidth(0).SingleLine().Tooltip(cf.Reason)
 			ui.Text(c, syncConflictSide(cf)).FontSize(10.5).TextColor(t.TextMuted).Shrink(0)
-			if cf.Kind == "api" || cf.Kind == "doc" {
+			if cf.Kind == syncing.TypeAPI || cf.Kind == syncing.TypeDoc {
 				if _, isDelete := a.pendingDeleteOf(col, cf.UID); isDelete {
 					// A delete conflict resolves to "delete it anyway" or "drop
 					// the intent": there is no local file left to rewrite.
@@ -122,15 +122,15 @@ func conflictKeyFor(col *collection, cf syncConflict) string {
 // syncConflictKind is the short label the row starts with.
 func syncConflictKind(kind string) string {
 	switch kind {
-	case "api":
+	case syncing.TypeAPI:
 		return T("接口")
-	case "doc":
+	case syncing.TypeDoc:
 		return T("文档")
-	case "example":
+	case syncing.TypeExample:
 		return T("示例")
-	case "variable":
+	case syncing.TypeVariable:
 		return T("变量")
-	case "variable_env":
+	case syncing.TypeVarEnv:
 		return T("环境")
 	default:
 		return kind
@@ -214,7 +214,7 @@ func (a *app) useLocalConflict(col *collection, i int) {
 			continue
 		}
 		switch res.Status {
-		case "ok":
+		case syncing.StatusOK:
 			if b.Pushed == nil {
 				b.Pushed = map[string]string{}
 			}
@@ -244,7 +244,7 @@ func (a *app) useServerConflict(col *collection, i int) {
 	if !ok {
 		return
 	}
-	if cf.Kind != "api" && cf.Kind != "doc" {
+	if cf.Kind != syncing.TypeAPI && cf.Kind != syncing.TypeDoc {
 		a.setStatus(T("该类型请在对应面板核对后重新同步"), true)
 		return
 	}
@@ -253,7 +253,7 @@ func (a *app) useServerConflict(col *collection, i int) {
 		b.Pushed = map[string]string{}
 	}
 	switch cf.Kind {
-	case "api":
+	case syncing.TypeAPI:
 		r := findRequestByUID(col, cf.UID)
 		if r == nil {
 			a.setStatus(T("本地已找不到这条请求，请重新拉取"), true)
@@ -264,7 +264,7 @@ func (a *app) useServerConflict(col *collection, i int) {
 			return
 		}
 		b.Pushed[r.UID] = syncRequestHash(r)
-	case "doc":
+	case syncing.TypeDoc:
 		d := findDocByUID(col, cf.UID)
 		if d == nil {
 			a.setStatus(T("本地已找不到这篇文档，请重新拉取"), true)
@@ -290,7 +290,7 @@ func (a *app) useServerConflict(col *collection, i int) {
 // copy, with the key and hash the binding records on success.
 func (a *app) conflictLocalOp(col *collection, cf syncConflict) (syncing.Op, string, string, error) {
 	switch cf.Kind {
-	case "api":
+	case syncing.TypeAPI:
 		r := findRequestByUID(col, cf.UID)
 		if r == nil {
 			return syncing.Op{}, "", "", errText(T("本地已找不到这条请求，请重新拉取"))
@@ -301,10 +301,10 @@ func (a *app) conflictLocalOp(col *collection, cf syncConflict) (syncing.Op, str
 		}
 		hash := syncRequestHash(r)
 		return syncing.Op{
-			OpID: syncOpID("api", r.UID, hash), Op: "upsert", Type: "api", UID: r.UID,
+			OpID: syncOpID("api", r.UID, hash), Op: syncing.OpUpsert, Type: syncing.TypeAPI, UID: r.UID,
 			BaseRev: 0, Payload: payload,
 		}, r.UID, hash, nil
-	case "doc":
+	case syncing.TypeDoc:
 		d := findDocByUID(col, cf.UID)
 		if d == nil {
 			return syncing.Op{}, "", "", errText(T("本地已找不到这篇文档，请重新拉取"))
@@ -316,7 +316,7 @@ func (a *app) conflictLocalOp(col *collection, cf syncConflict) (syncing.Op, str
 		}
 		hash := syncVarHash(d.ID, d.Content, strconv.Itoa(d.Seq), d.Name, folderUID)
 		return syncing.Op{
-			OpID: syncOpID("doc", d.ID, hash), Op: "upsert", Type: "doc", UID: d.ID,
+			OpID: syncOpID("doc", d.ID, hash), Op: syncing.OpUpsert, Type: syncing.TypeDoc, UID: d.ID,
 			BaseRev: 0, Payload: p,
 		}, "doc:" + d.ID, hash, nil
 	}

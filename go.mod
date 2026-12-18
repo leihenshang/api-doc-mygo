@@ -9,7 +9,7 @@ require (
 	github.com/dop251/goja v0.0.0-20260926152631-39ec2650adc9
 	github.com/egoist/mygo v0.11.1
 	github.com/go-pdf/fpdf v0.9.0
-	github.com/leihenshang/api-doc-go-share v0.15.3
+	github.com/leihenshang/api-doc-go-share v0.16.0
 	golang.org/x/crypto v0.57.0
 	golang.org/x/image v0.46.0
 	golang.org/x/net v0.59.0

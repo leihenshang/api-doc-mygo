@@ -35,6 +35,23 @@ type (
 	Payload  = syncapi.Payload
 )
 
+// 线协议常量别名：字符串真源在 syncapi，调用方不再手写字面量。
+const (
+	TypeGroup        = syncapi.TypeGroup
+	TypeAPI          = syncapi.TypeAPI
+	TypeDoc          = syncapi.TypeDoc
+	TypeExample      = syncapi.TypeExample
+	TypeVariable     = syncapi.TypeVariable
+	TypeVarEnv       = syncapi.TypeVarEnv
+	TypeFieldMapping = syncapi.TypeFieldMapping
+	TypeDefaults     = syncapi.TypeDefaults
+	OpUpsert         = syncapi.OpUpsert
+	OpDelete         = syncapi.OpDelete
+	StatusOK         = syncapi.StatusOK
+	StatusConflict   = syncapi.StatusConflict
+	StatusRejected   = syncapi.StatusRejected
+)
+
 // maxBody caps any sync response: a broken or hostile server must not be able
 // to exhaust memory before the JSON decoder runs.
 const maxBody = 32 << 20

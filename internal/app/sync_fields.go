@@ -8,28 +8,16 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	syncapi "github.com/leihenshang/api-doc-go-share/syncapi"
 )
 
-// syncHeaderRow 请求头行（对齐服务端 apiHeaderRow / Web ApiHeader）。
-type syncHeaderRow struct {
-	Name        string `json:"name"`
-	Value       string `json:"value"`
-	Description string `json:"description"`
-	Enabled     *bool  `json:"enabled,omitempty"`
-}
-
-// syncParamRow 请求参数行（对齐服务端 apiParamRow / Web ApiParam）。
-//
-// 只用一张表承载 URL 查询参数；JSON 请求体字段独立走 bodyFields（collection.Body.Fields），
-// 两处互不混放，读取方不需要再按路径/类型猜测归属。
-type syncParamRow struct {
-	FieldName   string `json:"fieldName"`
-	Type        string `json:"type"`
-	Required    bool   `json:"required"`
-	Description string `json:"description"`
-	Example     string `json:"example"`
-	Enabled     *bool  `json:"enabled,omitempty"`
-}
+// 同步行结构统一引用共享 syncapi 的类型别名：字段名与 json tag 的唯一真源在
+// api-doc-go-share/syncapi/extra.go，客户端不再维护第二份定义。
+type (
+	syncHeaderRow = syncapi.HeaderRow
+	syncParamRow  = syncapi.ParamRow
+)
 
 func syncParamRowFromKV(p KV) syncParamRow {
 	return syncParamRow{
@@ -39,41 +27,16 @@ func syncParamRowFromKV(p KV) syncParamRow {
 }
 
 // syncFormRow 请求体表单行（对齐服务端 http_request_body_form）。
-type syncFormRow struct {
-	Name        string `json:"name"`
-	Value       string `json:"value,omitempty"`
-	Enabled     bool   `json:"enabled"`
-	Description string `json:"description,omitempty"`
-	Type        string `json:"type,omitempty"`
-}
+type syncFormRow = syncapi.FormRow
 
 // syncBodyFieldRow 请求体字段表格行（对齐共享 collection.BodyField）。
-type syncBodyFieldRow struct {
-	Name        string `json:"name"`
-	Type        string `json:"type"`
-	Required    bool   `json:"required"`
-	Example     string `json:"example,omitempty"`
-	Description string `json:"description,omitempty"`
-}
+type syncBodyFieldRow = syncapi.BodyFieldRow
 
 // syncSettingsRow 请求设置行：布尔用 1/0/-1 表示 是/否/未设置。
-type syncSettingsRow struct {
-	Timeout         int   `json:"timeout,omitempty"`
-	FollowRedirects int8  `json:"followRedirects"`
-	MaxRedirects    int   `json:"maxRedirects,omitempty"`
-	InsecureSSL     int8  `json:"insecureSsl"`
-	EncodeURL       *bool `json:"encodeUrl,omitempty"`
-}
+type syncSettingsRow = syncapi.SettingsRow
 
-// syncAuthRow 认证配置（对齐共享 collection.Auth 的 JSON 形态）。
 // syncRespParamRow 响应字段行（对齐 Web ApiParam；五个键始终显式输出）。
-type syncRespParamRow struct {
-	FieldName   string `json:"fieldName"`
-	Type        string `json:"type"`
-	Required    bool   `json:"required"`
-	Description string `json:"description"`
-	Example     string `json:"example"`
-}
+type syncRespParamRow = syncapi.RespParamRow
 
 func syncResponseParamsJSON(params []respParam) string {
 	if len(params) == 0 {
@@ -89,31 +52,13 @@ func syncResponseParamsJSON(params []respParam) string {
 	return marshalSyncJSON(rows)
 }
 
-type syncAuthRow struct {
-	Type     string `json:"type,omitempty"`
-	Username string `json:"username,omitempty"`
-	Password string `json:"password,omitempty"`
-	Token    string `json:"token,omitempty"`
-	Key      string `json:"key,omitempty"`
-	Value    string `json:"value,omitempty"`
-	In       string `json:"in,omitempty"`
-}
+type syncAuthRow = syncapi.AuthRow
 
-type syncScriptRow struct {
-	PreRequest   string `json:"preRequest,omitempty"`
-	PostResponse string `json:"postResponse,omitempty"`
-}
+type syncScriptRow = syncapi.ScriptRow
 
-type syncScriptVar struct {
-	Name    string `json:"name"`
-	Value   string `json:"value"`
-	Enabled bool   `json:"enabled"`
-}
+type syncScriptVar = syncapi.ScriptVar
 
-type syncAssertRow struct {
-	Name string `json:"name,omitempty"`
-	Expr string `json:"expr"`
-}
+type syncAssertRow = syncapi.AssertRow
 
 func disabledPtr(enabled bool) *bool {
 	if enabled {

@@ -172,9 +172,9 @@ func (a *app) confirmPendingDelete(col *collection, cf syncConflict) {
 		return
 	}
 	b := col.Binding
-	id := syncOpID(cf.Kind+"-del", cf.UID, "delete")
+	id := syncOpID(cf.Kind+"-del", cf.UID, syncing.OpDelete)
 	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: []syncing.Op{{
-		OpID: id, Op: "delete", Type: cf.Kind, UID: cf.UID, BaseRev: 0,
+		OpID: id, Op: syncing.OpDelete, Type: cf.Kind, UID: cf.UID, BaseRev: 0,
 	}}})
 	if err != nil {
 		a.setStatus(T("无法发送删除：")+err.Error(), true)
@@ -184,7 +184,7 @@ func (a *app) confirmPendingDelete(col *collection, cf syncConflict) {
 		if res.OpID != id {
 			continue
 		}
-		if res.Status != "ok" {
+		if res.Status != syncing.StatusOK {
 			a.setStatus(T("删除被拒绝：")+res.Reason, true)
 			return
 		}

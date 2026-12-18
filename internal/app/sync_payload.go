@@ -9,6 +9,8 @@ import (
 	"os"
 
 	"api-doc-mygo/internal/syncing"
+
+	syncapi "github.com/leihenshang/api-doc-go-share/syncapi"
 )
 
 // osHostname is a variable so tests can pin the device name.
@@ -81,35 +83,35 @@ func folderUIDForPath(c *collection, path string) string {
 // protocol left untouched by omitting the key).
 func syncExtraValues(r *Request) map[string]any {
 	extra := map[string]any{
-		"desc":      r.Docs,
-		"summary":   r.Summary,
-		"headers":   "",
-		"params":    "",
-		"retType":   "",
-		"retParams": "",
-		"retSample": "",
+		syncapi.ExtraKeyDesc:      r.Docs,
+		syncapi.ExtraKeySummary:   r.Summary,
+		syncapi.ExtraKeyHeaders:   "",
+		syncapi.ExtraKeyParams:    "",
+		syncapi.ExtraKeyRetType:   "",
+		syncapi.ExtraKeyRetParams: "",
+		syncapi.ExtraKeyRetSample: "",
 	}
 	if r.Kind == "grpc" {
 		return extra
 	}
-	extra["retContentType"] = ""
-	extra["headers"] = syncHeadersJSON(r.Headers)
-	extra["params"] = syncParamsJSON(r)
+	extra[syncapi.ExtraKeyRetContentType] = ""
+	extra[syncapi.ExtraKeyHeaders] = syncHeadersJSON(r.Headers)
+	extra[syncapi.ExtraKeyParams] = syncParamsJSON(r)
 	if d := r.RespDoc; d != nil {
-		extra["retType"] = d.Type
-		extra["retSample"] = d.Sample
-		extra["retContentType"] = d.ContentType
-		extra["retParams"] = syncResponseParamsJSON(d.Params)
+		extra[syncapi.ExtraKeyRetType] = d.Type
+		extra[syncapi.ExtraKeyRetSample] = d.Sample
+		extra[syncapi.ExtraKeyRetContentType] = d.ContentType
+		extra[syncapi.ExtraKeyRetParams] = syncResponseParamsJSON(d.Params)
 	}
-	extra["bodyType"] = r.BodyType
-	extra["body"] = bodyTextForSync(r)
-	extra["bodyForm"] = syncBodyFormJSON(r.BodyForm)
-	extra["bodyDescs"] = syncBodyDescsJSON(r.BodyDescs)
-	extra["bodyFields"] = syncBodyFieldsJSON(r)
-	extra["auth"] = syncAuthJSON(r)
-	extra["settings"] = syncSettingsJSON(r)
-	extra["script"] = syncScriptJSON(r)
-	extra["vars"] = syncVarsJSON(r.Vars)
-	extra["asserts"] = syncAssertsJSON(r.Assertions)
+	extra[syncapi.ExtraKeyBodyType] = r.BodyType
+	extra[syncapi.ExtraKeyBody] = bodyTextForSync(r)
+	extra[syncapi.ExtraKeyBodyForm] = syncBodyFormJSON(r.BodyForm)
+	extra[syncapi.ExtraKeyBodyDescs] = syncBodyDescsJSON(r.BodyDescs)
+	extra[syncapi.ExtraKeyBodyFields] = syncBodyFieldsJSON(r)
+	extra[syncapi.ExtraKeyAuth] = syncAuthJSON(r)
+	extra[syncapi.ExtraKeySettings] = syncSettingsJSON(r)
+	extra[syncapi.ExtraKeyScript] = syncScriptJSON(r)
+	extra[syncapi.ExtraKeyVars] = syncVarsJSON(r.Vars)
+	extra[syncapi.ExtraKeyAsserts] = syncAssertsJSON(r.Assertions)
 	return extra
 }

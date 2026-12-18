@@ -39,7 +39,7 @@ func (a *app) pushDeletes(col *collection, cl *syncing.Client, b *syncBinding, r
 	byOp := map[string]pendingDelete{}
 	unknown := map[string]pendingDelete{}
 	for _, p := range list.Pending {
-		if p.Type != "api" && p.Type != "doc" {
+		if p.Type != syncing.TypeAPI && p.Type != syncing.TypeDoc {
 			continue
 		}
 		rev := b.Revs[p.UID]
@@ -50,8 +50,8 @@ func (a *app) pushDeletes(col *collection, cl *syncing.Client, b *syncBinding, r
 			unknown[p.UID] = p
 			continue
 		}
-		id := syncOpID(p.Type+"-del", p.UID, "delete")
-		ops = append(ops, syncing.Op{OpID: id, Op: "delete", Type: p.Type, UID: p.UID, BaseRev: rev})
+		id := syncOpID(p.Type+"-del", p.UID, syncing.OpDelete)
+		ops = append(ops, syncing.Op{OpID: id, Op: syncing.OpDelete, Type: p.Type, UID: p.UID, BaseRev: rev})
 		byOp[id] = p
 	}
 	for _, p := range unknown {
@@ -75,20 +75,20 @@ func (a *app) pushDeletes(col *collection, cl *syncing.Client, b *syncBinding, r
 			continue
 		}
 		switch res.Status {
-		case "ok":
+		case syncing.StatusOK:
 			rep.Pushed++
 			_ = a.dropPendingDelete(col, p.UID)
 			delete(b.Pushed, p.UID)
 			delete(b.Pushed, "doc:"+p.UID)
 			delete(b.Revs, p.UID)
-		case "conflict":
+		case syncing.StatusConflict:
 			rep.Conflicts++
 			rep.Errors = append(rep.Errors, Tf("删除冲突：%s 在删除前被改过", conflictName(p.Name, p.UID)))
 			recordConflict(rep, syncConflict{
 				Kind: p.Type, UID: p.UID, Name: conflictName(p.Name, p.UID),
 				Reason: T("删除前这条被别人改过"),
 			})
-		case "rejected":
+		case syncing.StatusRejected:
 			rep.Rejected++
 			rep.Errors = append(rep.Errors, Tf("删除被拒绝：%s %s", conflictName(p.Name, p.UID), res.Reason))
 		}
@@ -144,7 +144,7 @@ func (a *app) pushGroups(col *collection, cl *syncing.Client, b *syncBinding, re
 				id := syncOpID("group", f.UID, hash)
 				opIDs[id] = f.UID
 				ops = append(ops, syncing.Op{
-					OpID: id, Op: "upsert", Type: "group", UID: f.UID,
+					OpID: id, Op: syncing.OpUpsert, Type: syncing.TypeGroup, UID: f.UID,
 					BaseRev: b.Revs[f.UID], Payload: p,
 				})
 			}
@@ -168,16 +168,16 @@ func (a *app) pushGroups(col *collection, cl *syncing.Client, b *syncBinding, re
 			continue
 		}
 		switch res.Status {
-		case "ok":
+		case syncing.StatusOK:
 			rep.Pushed++
 			b.Pushed["group:"+uid] = hashes["group:"+uid]
 			if res.ItemRev > 0 {
 				b.Revs[uid] = res.ItemRev
 			}
-		case "conflict":
+		case syncing.StatusConflict:
 			rep.Conflicts++
 			rep.Errors = append(rep.Errors, T("分组冲突：")+uid+" "+(res.Reason))
-		case "rejected":
+		case syncing.StatusRejected:
 			rep.Rejected++
 			rep.Errors = append(rep.Errors, T("分组被拒绝：")+uid+" "+(res.Reason))
 		}
@@ -221,7 +221,7 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 		id := syncOpID("api", r.UID, hash)
 		opIDs[id] = r.UID
 		ops = append(ops, syncing.Op{
-			OpID: id, Op: "upsert", Type: "api", UID: r.UID,
+			OpID: id, Op: syncing.OpUpsert, Type: syncing.TypeAPI, UID: r.UID,
 			BaseRev: b.Revs[r.UID], Payload: payload,
 		})
 	}
@@ -241,16 +241,16 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 			continue
 		}
 		switch res.Status {
-		case "ok":
+		case syncing.StatusOK:
 			rep.Pushed++
 			b.Pushed[uid] = hashes[uid]
 			if res.ItemRev > 0 {
 				b.Revs[uid] = res.ItemRev
 			}
-		case "conflict":
+		case syncing.StatusConflict:
 			rep.Conflicts++
 			r := byUID[uid]
-			cf := syncConflict{Kind: "api", UID: uid, Reason: res.Reason}
+			cf := syncConflict{Kind: syncing.TypeAPI, UID: uid, Reason: res.Reason}
 			if r != nil {
 				cf.Name = conflictName(r.Name, uid)
 				if payload, perr := syncPayloadFor(col, r); perr == nil {
@@ -271,7 +271,7 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 			}
 			rep.Errors = append(rep.Errors, T("冲突：")+uid+" "+(res.Reason))
 			recordConflict(rep, cf)
-		case "rejected":
+		case syncing.StatusRejected:
 			rep.Rejected++
 			rep.Errors = append(rep.Errors, "拒绝："+uid+" "+(res.Reason))
 		}
@@ -317,7 +317,7 @@ func (a *app) pushExamples(col *collection, cl *syncing.Client, b *syncBinding, 
 			}
 			id := syncOpID("example", ex.UID, hash)
 			opKeys[id] = key
-			ops = append(ops, syncing.Op{OpID: id, Op: "upsert", Type: "example", UID: ex.UID,
+			ops = append(ops, syncing.Op{OpID: id, Op: syncing.OpUpsert, Type: syncing.TypeExample, UID: ex.UID,
 				BaseRev: b.Revs[ex.UID], Payload: p})
 		}
 	}
@@ -328,7 +328,7 @@ func (a *app) pushExamples(col *collection, cl *syncing.Client, b *syncBinding, 
 		}
 		id := syncOpID("example-del", uid, "delete")
 		opKeys[id] = key
-		ops = append(ops, syncing.Op{OpID: id, Op: "delete", Type: "example", UID: uid})
+		ops = append(ops, syncing.Op{OpID: id, Op: syncing.OpDelete, Type: syncing.TypeExample, UID: uid})
 		delete(b.Pushed, key)
 	}
 	if len(ops) == 0 {
@@ -350,7 +350,7 @@ func (a *app) pushExamples(col *collection, cl *syncing.Client, b *syncBinding, 
 			continue
 		}
 		switch res.Status {
-		case "ok":
+		case syncing.StatusOK:
 			rep.Pushed++
 			if hashes[key] != "" {
 				b.Pushed[key] = hashes[key]
@@ -358,11 +358,11 @@ func (a *app) pushExamples(col *collection, cl *syncing.Client, b *syncBinding, 
 			if uid, cut := strings.CutPrefix(key, "example:"); cut && res.ItemRev > 0 {
 				b.Revs[uid] = res.ItemRev
 			}
-		case "conflict":
+		case syncing.StatusConflict:
 			rep.Conflicts++
 			rep.Errors = append(rep.Errors, T("响应示例冲突：")+key+" "+res.Reason)
-			recordConflict(rep, syncConflict{Kind: "example", UID: key, Name: strings.TrimPrefix(key, "example:"), Reason: res.Reason})
-		case "rejected":
+			recordConflict(rep, syncConflict{Kind: syncing.TypeExample, UID: key, Name: strings.TrimPrefix(key, "example:"), Reason: res.Reason})
+		case syncing.StatusRejected:
 			rep.Rejected++
 			rep.Errors = append(rep.Errors, "响应示例被拒绝："+key+" "+res.Reason)
 		}
@@ -408,7 +408,7 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 			envPayload, _ := json.Marshal(syncing.Payload{Name: env.Name})
 			id := syncOpID("env", env.UID, envHash)
 			opKeys[id] = envKey
-			ops = append(ops, syncing.Op{OpID: id, Op: "upsert", Type: "variable_env", UID: env.UID,
+			ops = append(ops, syncing.Op{OpID: id, Op: syncing.OpUpsert, Type: syncing.TypeVarEnv, UID: env.UID,
 				BaseRev: b.Revs[env.UID], Payload: envPayload})
 		}
 		for _, v := range env.Vars {
@@ -444,7 +444,7 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 			})
 			id := syncOpID("var", env.UID+":"+v.Name, varHash)
 			opKeys[id] = varKey
-			ops = append(ops, syncing.Op{OpID: id, Op: "upsert", Type: "variable", UID: env.UID + ":" + v.Name,
+			ops = append(ops, syncing.Op{OpID: id, Op: syncing.OpUpsert, Type: syncing.TypeVariable, UID: env.UID + ":" + v.Name,
 				BaseRev: b.Revs[env.UID+":"+v.Name], Payload: p})
 		}
 	}
@@ -470,7 +470,7 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 			continue
 		}
 		switch res.Status {
-		case "ok":
+		case syncing.StatusOK:
 			rep.Pushed++
 			b.Pushed[key] = hashes[key]
 			// The revision of an environment or a variable is keyed by the same
@@ -484,11 +484,11 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 					b.Revs[strings.TrimPrefix(key, "env:")] = res.ItemRev
 				}
 			}
-		case "conflict":
+		case syncing.StatusConflict:
 			rep.Conflicts++
 			rep.Errors = append(rep.Errors, T("变量冲突：")+key+" "+res.Reason)
-			recordConflict(rep, syncConflict{Kind: "variable", UID: key, Name: strings.TrimPrefix(strings.TrimPrefix(key, "var:"), "env:"), Reason: res.Reason})
-		case "rejected":
+			recordConflict(rep, syncConflict{Kind: syncing.TypeVariable, UID: key, Name: strings.TrimPrefix(strings.TrimPrefix(key, "var:"), "env:"), Reason: res.Reason})
+		case syncing.StatusRejected:
 			rep.Rejected++
 			rep.Errors = append(rep.Errors, "变量被拒绝："+key+" "+res.Reason)
 		}
@@ -531,7 +531,7 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 		}
 		id := syncOpID("doc", d.ID, hash)
 		opIDs[id] = d.ID
-		ops = append(ops, syncing.Op{OpID: id, Op: "upsert", Type: "doc", UID: d.ID,
+		ops = append(ops, syncing.Op{OpID: id, Op: syncing.OpUpsert, Type: syncing.TypeDoc, UID: d.ID,
 			BaseRev: b.Revs[d.ID], Payload: p})
 	}
 	if len(ops) == 0 {
@@ -550,16 +550,16 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 			continue
 		}
 		switch res.Status {
-		case "ok":
+		case syncing.StatusOK:
 			rep.Pushed++
 			b.Pushed["doc:"+uid] = hashes["doc:"+uid]
 			if res.ItemRev > 0 {
 				b.Revs[uid] = res.ItemRev
 			}
-		case "conflict":
+		case syncing.StatusConflict:
 			rep.Conflicts++
 			d := byUID[uid]
-			cf := syncConflict{Kind: "doc", UID: uid, Reason: res.Reason}
+			cf := syncConflict{Kind: syncing.TypeDoc, UID: uid, Reason: res.Reason}
 			if d != nil {
 				cf.Name = conflictName(d.Name, uid)
 				cf.Local = d.Content
@@ -576,7 +576,7 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 			}
 			rep.Errors = append(rep.Errors, T("文档冲突：")+uid+" "+(res.Reason))
 			recordConflict(rep, cf)
-		case "rejected":
+		case syncing.StatusRejected:
 			rep.Rejected++
 			rep.Errors = append(rep.Errors, "文档被拒绝："+uid+" "+(res.Reason))
 		}

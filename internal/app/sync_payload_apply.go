@@ -21,14 +21,14 @@ import (
 // push, so api and doc items get it.
 func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport, b *syncBinding) error {
 	switch it.Type {
-	case "group":
-		if it.Op == "delete" || it.Deleted {
+	case syncing.TypeGroup:
+		if it.Op == syncing.OpDelete || it.Deleted {
 			rep.Skipped++ // deleting a folder would drop its requests; leave it to the user
 			return nil
 		}
 		return a.applySyncGroup(col, it)
-	case "api":
-		if it.Op == "delete" || it.Deleted {
+	case syncing.TypeAPI:
+		if it.Op == syncing.OpDelete || it.Deleted {
 			return a.applySyncAPIDelete(col, it, rep)
 		}
 		if _, pending := a.pendingDeleteOf(col, it.UID); pending {
@@ -38,8 +38,8 @@ func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport, b
 			return nil
 		}
 		return a.applySyncAPI(col, it, rep, b)
-	case "doc":
-		if it.Op == "delete" || it.Deleted {
+	case syncing.TypeDoc:
+		if it.Op == syncing.OpDelete || it.Deleted {
 			return a.applySyncDocDelete(col, it, rep)
 		}
 		if _, pending := a.pendingDeleteOf(col, it.UID); pending {
@@ -47,11 +47,11 @@ func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport, b
 			return nil
 		}
 		return a.applySyncDoc(col, it, rep, b)
-	case "variable_env":
+	case syncing.TypeVarEnv:
 		return a.applySyncEnv(col, it)
-	case "variable":
+	case syncing.TypeVariable:
 		return a.applySyncVariable(col, it, rep)
-	case "defaults":
+	case syncing.TypeDefaults:
 		dp, err := payloadOf(it)
 		if err != nil {
 			return err
@@ -61,8 +61,8 @@ func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport, b
 		}
 		rep.Applied++
 		return nil
-	case "example":
-		if it.Op == "delete" || it.Deleted {
+	case syncing.TypeExample:
+		if it.Op == syncing.OpDelete || it.Deleted {
 			return a.applySyncExampleDelete(col, it, rep)
 		}
 		return a.applySyncExample(col, it, rep)
@@ -305,7 +305,7 @@ func (a *app) applySyncEnv(col *collection, it syncing.Item) error {
 	if err != nil {
 		return err
 	}
-	if it.Op == "delete" || it.Deleted {
+	if it.Op == syncing.OpDelete || it.Deleted {
 		return nil
 	}
 	name := strings.TrimSpace(p.Name)
@@ -561,7 +561,7 @@ func docDirty(c *collection, d *mdDoc, b *syncBinding) bool {
 // edit, and there is no conflict report to fall back on here.
 func (a *app) keepLocalRequest(col *collection, r *Request, p syncing.Payload, b *syncBinding, rep *syncReport) error {
 	rep.Kept++
-	cf := syncConflict{Kind: "api", UID: r.UID, Name: conflictName(r.Name, r.UID), FromPull: true, Payload: p}
+	cf := syncConflict{Kind: syncing.TypeAPI, UID: r.UID, Name: conflictName(r.Name, r.UID), FromPull: true, Payload: p}
 	if payload, err := syncPayloadFor(col, r); err == nil {
 		cf.Local = prettyJSON(payload)
 	}
@@ -583,7 +583,7 @@ func (a *app) keepLocalRequest(col *collection, r *Request, p syncing.Payload, b
 // keepLocalDoc is keepLocalRequest for a document.
 func (a *app) keepLocalDoc(col *collection, d *mdDoc, p syncing.Payload, b *syncBinding, rep *syncReport) error {
 	rep.Kept++
-	cf := syncConflict{Kind: "doc", UID: d.ID, Name: conflictName(d.Name, d.ID), Local: d.Content, Server: p.Content, FromPull: true, Payload: p}
+	cf := syncConflict{Kind: syncing.TypeDoc, UID: d.ID, Name: conflictName(d.Name, d.ID), Local: d.Content, Server: p.Content, FromPull: true, Payload: p}
 	path, err := saveServerDocConflict(col, d, p, bindingSourceID(b))
 	if err != nil {
 		cf.Reason = err.Error()

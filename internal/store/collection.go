@@ -91,11 +91,7 @@ func FromEnvKVs(in []KV) []explorer.EnvVar {
 }
 
 func ToFields(in []fieldFile) []Field {
-	out := make([]Field, 0, len(in))
-	for _, f := range in {
-		out = append(out, Field{Name: f.Name, Type: f.Type, Required: f.Required, Example: f.Example, Description: f.Description})
-	}
-	return out
+	return append([]Field(nil), in...)
 }
 
 // ErrNeedsInit reports a directory that has no opencollection.yml. It is
@@ -717,11 +713,7 @@ func FromKVs(in []KV) []kvFile {
 }
 
 func FromFields(in []Field) []fieldFile {
-	out := make([]fieldFile, 0, len(in))
-	for _, f := range in {
-		out = append(out, fieldFile{Name: f.Name, Type: f.Type, Required: f.Required, Example: f.Example, Description: f.Description})
-	}
-	return out
+	return append([]fieldFile(nil), in...)
 }
 
 // ValidEntryName rejects names that would escape their folder or break the
