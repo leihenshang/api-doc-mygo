@@ -185,6 +185,9 @@ func (a *app) openDoc(d *mdDoc) {
 		ed.splitPercent = a.prefs.DocSplit
 	}
 	tb := &tab{Doc: d, Md: ed, Seq: a.seq}
+	if col := a.currentCollection(); col != nil {
+		tb.colDir = col.Dir
+	}
 	a.tabs = append(a.tabs, tb)
 	a.overview = false
 	a.active = len(a.tabs) - 1

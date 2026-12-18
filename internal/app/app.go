@@ -110,6 +110,7 @@ type app struct {
 	saveAsCol        string // 目标集合的目录；空表示按当前集合推断
 	saveAsFolder     string // 目标分组；空是集合根
 	saveAsErr        string
+	saveAsTab        *tab // Save As target tab; nil means the active one
 	exampleOpen      bool
 	exampleUID       string // empty = save new, non-empty = rename
 	exampleNameDraft string
@@ -624,9 +625,7 @@ func (a *app) workspace(c *ui.Context) {
 				tb.Md.setImageLoader(docImageLoader(col, tb.Doc.Path))
 			}
 		}
-		ui.Column(c).Fill().MinHeight(0).Children(func() {
-			tb.Md.embeddedView(c)
-		})
+		a.docTabBody(c, tb)
 		return
 	}
 	// Each request tab remembers its own direction and ratio. The toolbar

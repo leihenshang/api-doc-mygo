@@ -338,6 +338,9 @@ func (a *app) startSync(col *collection, pull, push bool) {
 			if pull && !rep.pullFailed {
 				a.setSyncRemoteUpdate(col, false)
 			}
+			// Apply the synced content to tabs that are already open for this
+			// collection; a dirty tab keeps its local edit and gets a prompt.
+			a.refreshAfterSync(col)
 			if rep.hasErrors() {
 				a.setStatus(T("同步有问题：")+rep.summary(), true)
 			}

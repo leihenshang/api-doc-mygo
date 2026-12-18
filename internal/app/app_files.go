@@ -180,6 +180,7 @@ func (a *app) openSaveAs(t *tab) {
 	if t == nil || t.Req == nil {
 		return
 	}
+	a.saveAsTab = t
 	a.saveAsName = t.Req.Name
 	a.saveAsErr = ""
 	a.saveAsCol = ""
@@ -189,6 +190,14 @@ func (a *app) openSaveAs(t *tab) {
 	if a.saveAsCol == "" {
 		if cols := a.diskCollections(); len(cols) > 0 {
 			a.saveAsCol = cols[0].Dir
+		}
+	}
+	// A request whose own collection is known keeps its target there, even
+	// when the tab is not the active one (a server-deleted tab saved while
+	// another tab is in front).
+	if t.Req.Root != "" {
+		if c := a.collectionByDir(t.Req.Root); c != nil && c.Dir != "" {
+			a.saveAsCol = c.Dir
 		}
 	}
 	a.saveAsFolder = ""
@@ -251,7 +260,10 @@ func requestFolderPaths(c *collection) []string {
 // tree: saving into a collection the user is not looking at used to look like
 // nothing happened.
 func (a *app) saveAs(name string) {
-	t := a.activeRequestTab()
+	t := a.saveAsTab
+	if t == nil {
+		t = a.activeRequestTab()
+	}
 	if t == nil || t.Req == nil {
 		a.saveAsErr = T("当前标签没有可保存的请求")
 		a.setStatus(a.saveAsErr, true)
@@ -303,9 +315,11 @@ func (a *app) saveAs(name string) {
 	}
 	t.Req = r
 	t.Dirty = false
+	t.serverDeleted = false
 	a.lastSaved = time.Now()
 	a.saveAsOpen = false
 	a.saveAsErr = ""
+	a.saveAsTab = nil
 	// Reload the target and switch to it: the tree must show the new file, and
 	// a save into another collection must not look like a silent no-op. The tab
 	// travels with the file — tabs are per collection, so leaving it behind

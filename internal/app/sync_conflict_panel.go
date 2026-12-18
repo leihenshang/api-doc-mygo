@@ -281,6 +281,7 @@ func (a *app) useServerConflict(col *collection, i int) {
 		return
 	}
 	a.reloadCollectionQuiet(col)
+	a.refreshAfterSync(col)
 	a.dropConflict(col, i)
 	a.setStatus(T("已采用服务端版本"), false)
 }

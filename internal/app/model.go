@@ -36,6 +36,15 @@ type tab struct {
 	formattedSrc     string // body the formatting was derived from (auto-invalidates)
 	formattedKind    string // json | xml, for the toggle label
 	Dirty            bool
+	// serverDeleted marks a tab whose item was removed on the server: the tab
+	// keeps its content for Save As instead of closing. Cleared when the tab
+	// is refreshed or saved as a copy.
+	serverDeleted bool
+	// colDir records which collection a document tab belongs to. A request tab
+	// carries this on Req.Root; a document has no such field, and a server
+	// delete removes it from the tree, so the tab needs its own pointer to
+	// resolve the collection for Save As and refresh.
+	colDir string
 	// 地址栏与参数表互相跟随：两个指纹记录上一次画帧看到的样子，
 	// 谁的指纹变了就朝另一侧同步（见 syncURLAndParams）。
 	paramsSig      string

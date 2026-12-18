@@ -18,6 +18,7 @@ import (
 // went to another collection's root.
 func (a *app) saveAsDialog(c *ui.Context) {
 	appModalAt(c, &a.saveAsOpen, appDialogNarrow, T("另存为请求"), func() {
+		a.saveAsTab = nil
 		t := c.Theme()
 		cols := a.diskCollections()
 		if len(cols) == 0 {

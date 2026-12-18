@@ -308,6 +308,9 @@ func paramsSignature(rows []KV) string {
 
 func (a *app) requestPane(c *ui.Context, tab *tab) {
 	a.syncURLAndParams(tab)
+	if tab.serverDeleted {
+		a.serverDeletedBanner(c, tab)
+	}
 	a.requestTitle(c, tab)
 	if tab.Req.Kind == "grpc" {
 		a.grpcRequestPane(c, tab)
@@ -327,6 +330,9 @@ func (a *app) requestPane(c *ui.Context, tab *tab) {
 func (a *app) httpRequestHead(c *ui.Context, tab *tab) {
 	t := c.Theme()
 	a.syncURLAndParams(tab)
+	if tab.serverDeleted {
+		a.serverDeletedBanner(c, tab)
+	}
 	a.requestTitle(c, tab)
 	// The URL shrinks and the buttons keep their size, as the design has it: a
 	// wrapping row would let flexbox squeeze the URL down to its first token.
