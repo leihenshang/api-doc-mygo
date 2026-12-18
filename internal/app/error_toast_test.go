@@ -100,7 +100,8 @@ func TestDismissingOneToastKeepsTheRest(t *testing.T) {
 	}
 }
 
-// The card is on screen, in the corner, and its close button actually closes it.
+// The card is on screen in the lower-left corner, and its close button
+// actually closes it.
 func TestErrorToastRendersAndCloses(t *testing.T) {
 	a := testApp()
 	a.setStatus("打开集合失败：没有权限", true)
@@ -110,13 +111,13 @@ func TestErrorToastRendersAndCloses(t *testing.T) {
 	if !tt.HasText("操作失败") || !tt.HasText("打开集合失败：没有权限") {
 		t.Fatalf("toast not drawn; texts=%q", tt.Texts())
 	}
-	// Lower-right: past the middle of both axes.
+	// Lower-left: left of the middle, below the middle.
 	r, ok := tt.Find("打开集合失败：没有权限")
 	if !ok {
 		t.Fatal("toast text not found")
 	}
-	if r.X < 1120/2 || r.Y < 760/2 {
-		t.Errorf("toast at %v, want the bottom-right corner", r)
+	if r.X > 1120/2 || r.Y < 760/2 {
+		t.Errorf("toast at %v, want the bottom-left corner", r)
 	}
 
 	if err := tt.Click("关闭提示"); err != nil {

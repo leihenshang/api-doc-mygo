@@ -84,7 +84,7 @@ func (a *app) responseFieldsPane(c *ui.Context, tab *tab) {
 			h.sync(&doc.Sample, &tab.Dirty)
 			h.applyLanguage(sampleIsJSON(doc))
 			h.applyTheme(c.Theme(), a.lineNumbers)
-			h.view(c, 180)
+			h.view(c, &tab.sampleEditHeight)
 		}
 	})
 }

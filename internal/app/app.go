@@ -769,7 +769,7 @@ func (a *app) statusBar(c *ui.Context) {
 		status := a.status
 		if status == "" {
 			if len(a.errToasts) > 0 {
-				status = T("操作未完成，详见右下角提示")
+				status = T("操作未完成，详见左下角提示")
 			} else {
 				status = T("就绪 · Mock 服务") + map[bool]string{true: T("运行中"), false: T("未启动")}[a.mockOn]
 			}
@@ -802,11 +802,6 @@ func (a *app) statusBar(c *ui.Context) {
 		// 响应区的 Cookie 分段，按钮看着像没反应，也找不到 cookie 管理入口。
 		statusAction(c, iconCookie, "Cookie", false, func() { a.cookieOpen = true })
 		statusAction(c, iconTrash, T("回收站"), false, func() { a.trashOpen = true })
-
-		if !a.lastSaved.IsZero() {
-			ui.Text(c, T("已保存 ")+a.lastSaved.Format("15:04")).
-				FontSize(11).Font("monospace").TextColor(t.TextMuted).Shrink(0)
-		}
 	})
 }
 

@@ -19,6 +19,8 @@ type tab struct {
 	URLHL            *urlHighlight  // experimental inline URL variable editor
 	BodyHL           *jsonHighlight // editable request body with response-colored JSON
 	RespSampleHL     *jsonHighlight // editable response sample with response-colored JSON
+	bodyEditHeight   float32        // dragged height of the request body editor, 0 = default
+	sampleEditHeight float32        // dragged height of the response sample editor, 0 = default
 	jsonDoc          *jsonDoc       // formatted body; its tokens and spans are built on demand
 	jsonTree         jsonTree       // response JSON tree view (parsed tree + fold + list state)
 	bodyTree         jsonTree       // request body JSON tree view

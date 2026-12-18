@@ -129,8 +129,9 @@ func TestURLVariableHover(t *testing.T) {
 	}
 
 	tb.URLHL.state.OnHover(editor.HoverRequest{Offset: inside})
-	if tb.URLHL.hoverText != info.Value {
-		t.Errorf("hover text = %q, want just the environment value %q", tb.URLHL.hoverText, info.Value)
+	want := Tf("来自 %s：%s", info.Source, info.Value)
+	if tb.URLHL.hoverText != want {
+		t.Errorf("hover text = %q, want %q", tb.URLHL.hoverText, want)
 	}
 
 	outside := strings.Index(src, "/echo")
@@ -162,9 +163,9 @@ func TestURLVariableHoverUndefined(t *testing.T) {
 	}
 }
 
-// Only the selected environment counts for the URL hover and the red marker;
-// a request variable with the same name is not a substitute.
-func TestURLVariableHoverUsesSelectedEnvironmentOnly(t *testing.T) {
+// A request variable resolves in the hover and names its scope, so an
+// overlapping variable shows where the effective value came from.
+func TestURLVariableHoverShowsRequestSource(t *testing.T) {
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])
 	tt := ui.NewTester(a.view, 1120, 760)
@@ -175,12 +176,48 @@ func TestURLVariableHoverUsesSelectedEnvironmentOnly(t *testing.T) {
 	tb.Req.Vars = []KV{{Name: "onlyInRequest", Value: "from-request", Enabled: true}}
 	tt.Frame()
 	info, ok := a.urlVarAt(tb, tb.Req.URL, 3)
-	if !ok || info.OK {
-		t.Fatalf("request variable should not satisfy an env-only hover: %+v", info)
+	if !ok || !info.OK || info.Source != "请求变量" {
+		t.Fatalf("request variable should resolve in hover: %+v ok=%v", info, ok)
 	}
 	tb.URLHL.state.OnHover(editor.HoverRequest{Offset: 3})
-	if tb.URLHL.hoverText != "未匹配到变量" {
-		t.Errorf("hover = %q", tb.URLHL.hoverText)
+	if want := Tf("来自 %s：%s", info.Source, info.Value); tb.URLHL.hoverText != want {
+		t.Errorf("hover = %q, want %q", tb.URLHL.hoverText, want)
+	}
+	// The token must not be flagged invalid once a non-env scope defines it.
+	tokens, _ := a.urlVarLanguageFor(tb).Tokenizer.Tokenize(tb.Req.URL, 0, nil)
+	if len(tokens) == 0 || tokens[0].Kind != editor.TokenVariable {
+		t.Errorf("request variable token kinds = %+v", tokens)
+	}
+}
+
+// The narrowest scope wins and the hover names it, even when the same name
+// exists in the environment and in the collection's globals.
+func TestURLVariableHoverShowsWinningScope(t *testing.T) {
+	c := testDiskCollection(t)
+	c.Globals = []KV{{Name: "region", Value: "global-cn", Enabled: true}}
+	env := &environment{Name: "dev", Vars: []KV{{Name: "region", Value: "env-us", Enabled: true}}}
+	c.Envs["dev"], c.EnvOrder = env, []string{"dev"}
+	a := newApp([]*collection{c})
+	a.envNames[c.Name] = "dev"
+	r := &Request{ID: "r.yml", Name: "r", URL: "{{region}}", Method: "GET", Kind: "http"}
+	a.openRequest(r)
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	tb := a.activeTab()
+
+	info, _ := a.urlVarAt(tb, tb.Req.URL, 3)
+	if info.Value != "env-us" || info.Source != "环境 dev" {
+		t.Fatalf("env should win over global: %+v", info)
+	}
+	env.Vars = nil
+	info, _ = a.urlVarAt(tb, tb.Req.URL, 3)
+	if info.Value != "global-cn" || info.Source != "全局变量" {
+		t.Fatalf("global should win when env drops the name: %+v", info)
+	}
+	tb.Req.Vars = []KV{{Name: "region", Value: "request-eu", Enabled: true}}
+	info, _ = a.urlVarAt(tb, tb.Req.URL, 3)
+	if info.Value != "request-eu" || info.Source != "请求变量" {
+		t.Fatalf("request variable should win over all: %+v", info)
 	}
 }
 

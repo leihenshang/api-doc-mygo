@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The bottom bar shows the status line, the last save time, and the panels
-// that have no other entry. The collection's size lives on the overview page.
+// The bottom bar shows the status line and the panels that have no other
+// entry. The last save time lives on the request title row, not here.
 func TestStatusBarCountsActionsAndSavedTime(t *testing.T) {
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])
@@ -17,7 +17,10 @@ func TestStatusBarCountsActionsAndSavedTime(t *testing.T) {
 	tt.Frame()
 
 	if !tt.HasText("已保存 09:05") {
-		t.Errorf("saved time missing: %q", tt.Texts())
+		t.Errorf("saved time missing from the request title row: %q", tt.Texts())
+	}
+	if bar, ok := tt.Access("已保存 09:05"); ok && bar.Bounds.Y > 760-40 {
+		t.Errorf("saved time still drawn in the status bar: %+v", bar.Bounds)
 	}
 
 	if err := tt.Click("请求历史"); err != nil {

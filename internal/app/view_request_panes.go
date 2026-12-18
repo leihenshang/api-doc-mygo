@@ -120,7 +120,7 @@ func (a *app) bodyEditor(c *ui.Context, tab *tab) {
 		h.sync(&tab.Req.BodyRaw, &tab.Dirty)
 		h.applyLanguage(tab.Req.BodyType == "json")
 		h.applyTheme(c.Theme(), a.lineNumbers)
-		h.view(c, 160)
+		h.view(c, &tab.bodyEditHeight)
 	})
 }
 

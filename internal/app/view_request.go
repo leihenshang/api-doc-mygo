@@ -43,19 +43,24 @@ func softField(c *ui.Context, value *string, label, placeholder string, size, gr
 	return in
 }
 
+const savedAtWidth float32 = 84 // 右端「已保存 15:04」的固定占位，避免文字出现时概述宽度跳动
+
 // requestTitle draws the request header on one row: the name and the summary
-// sit side by side, the summary filling the rest. The request's file path is
-// not shown here — the tree already shows where the request lives.
+// sit side by side, the summary filling the rest, and the last save time holds
+// a fixed slot on the right. The request's file path is not shown here — the
+// tree already shows where the request lives.
 func (a *app) requestTitle(c *ui.Context, tab *tab) {
 	if tab.Req == nil {
 		return
 	}
+	t := c.Theme()
 	rowW := a.requestPaneWidth(c, tab)
 	// 宽度沿用原字号 16.25 / 加粗的测量值，使标题框宽与概述间距保持不变（只改
-	// 标题的渲染字号 14.625、取消加粗，属于纯样式调整）。最宽不超过行宽 1/3；
+	// 标题的渲染字号 14.625、取消加粗，属于纯样式调整）。最宽不超过可用宽度 1/3；
 	// 概述字号不变、用弱色压暗，占满剩余空间，间距约为标题宽度的 10%。
 	nameW, _ := c.MeasureText(0, ui.Span{Text: tab.Req.Name, Size: 16.25, Weight: 700})
-	nameW = min(nameW+16, max(rowW/3, 24)) // 16 = 输入框左右 padding；至少 24，至多 1/3
+	avail := rowW - savedAtWidth - 8
+	nameW = min(nameW+16, max(avail/3, 24)) // 16 = 输入框左右 padding；至少 24，至多可用宽度 1/3
 	gap := min(max(nameW*0.10, 6), 24)
 	ui.Row(c).Gap(gap).Padding(0, 2).AlignItems(ui.Center).Children(func() {
 		// 两者都是可编辑输入框，过长时框内裁剪；不再挂 Tooltip 显示全文。
@@ -64,10 +69,17 @@ func (a *app) requestTitle(c *ui.Context, tab *tab) {
 		if name.Changed() {
 			tab.Dirty = true
 		}
-		summary := softField(c, &tab.Req.Summary, T("请求概述"), T("添加概要…"), 11, 1).TextColor(c.Theme().TextMuted)
+		summary := softField(c, &tab.Req.Summary, T("请求概述"), T("添加概要…"), 11, 1).TextColor(t.TextMuted)
 		if summary.Changed() {
 			tab.Dirty = true
 		}
+		// 空串也占位：保存时间从无到有时概述宽度不变。
+		saved := ""
+		if !a.lastSaved.IsZero() {
+			saved = T("已保存 ") + a.lastSaved.Format("15:04")
+		}
+		ui.Text(c, saved).FontSize(11).Font("monospace").TextColor(t.TextMuted).
+			Width(savedAtWidth).Shrink(0).SingleLine().Tooltip(saved)
 	})
 }
 
@@ -561,33 +573,36 @@ func (a *app) urlCompletionItems(tab *tab, prefix string) []editor.Completion {
 	return out
 }
 
-// envVarValue resolves a variable against the selected environment only:
-// URL hovers and the red missing marker deliberately ignore request/global
-// variables, so the user sees what the chosen environment will actually give.
-func (a *app) envVarValue(name string) (string, bool) {
-	env := a.currentEnv()
-	if env == nil {
-		return "", false
-	}
-	return env.Value(name)
-}
-
-// envSignature changes when the selected environment, or one of its values,
-// changes; the URL tokenizer uses it to rebuild invalid-variable colors.
-func (a *app) envSignature() string {
-	env := a.currentEnv()
-	if env == nil {
-		return ""
-	}
+// varSignature changes when any scope a URL variable can resolve in changes;
+// the URL tokenizer uses it to rebuild invalid-variable colors.
+func (a *app) varSignature(tab *tab) string {
 	var b strings.Builder
-	b.WriteString(env.Name)
-	for _, v := range env.Vars {
-		if v.Enabled {
-			b.WriteByte('\x00')
-			b.WriteString(v.Name)
-			b.WriteByte('=')
-			b.WriteString(v.Value)
+	if env := a.currentEnv(); env != nil {
+		b.WriteString(env.Name)
+		for _, v := range env.Vars {
+			if v.Enabled {
+				b.WriteByte('\x00')
+				b.WriteString(v.Name)
+				b.WriteByte('=')
+				b.WriteString(v.Value)
+			}
 		}
+	}
+	add := func(vars []KV) {
+		for _, v := range vars {
+			if v.Enabled {
+				b.WriteByte('\x00')
+				b.WriteString(v.Name)
+				b.WriteByte('=')
+				b.WriteString(v.Value)
+			}
+		}
+	}
+	if tab != nil && tab.Req != nil {
+		add(tab.Req.Vars)
+	}
+	if col := a.currentCollection(); col != nil {
+		add(col.Globals)
 	}
 	return b.String()
 }

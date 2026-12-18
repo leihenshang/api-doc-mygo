@@ -94,10 +94,48 @@ func (h *jsonHighlight) applyTheme(t *ui.Theme, lineNumbers bool) {
 	h.state.Theme = th
 }
 
-func (h *jsonHighlight) view(c *ui.Context, minHeight float32) {
+const (
+	jsonEditorMinHeight     float32 = 160
+	jsonEditorMaxHeight     float32 = 1200
+	jsonEditorDefaultHeight float32 = 360 // large enough for a real JSON body without dragging
+	jsonEditorGripHeight    float32 = 10
+)
+
+// view draws the editor and a grip on its bottom edge. The height is kept by
+// the caller per tab: dragging the grip changes the value in place, and the
+// next frame gives the editor that height without disturbing its text.
+func (h *jsonHighlight) view(c *ui.Context, height *float32) {
 	t := c.Theme()
-	ui.Box(c).Fill().MinHeight(minHeight).Border(1, t.Border).Radius(appControlRadius).Children(func() {
-		editor.View(c, h.state).Grow(1).FillWidth()
+	if *height <= 0 {
+		*height = jsonEditorDefaultHeight
+	}
+	ui.Column(c).FillWidth().Shrink(0).Children(func() {
+		// The 1 DIP padding keeps the editor's own background off the border,
+		// so the rounded corners close instead of being painted over.
+		ui.Box(c).FillWidth().Height(*height).Padding(1).Border(1, t.Border).Radius(appControlRadius).Children(func() {
+			editor.View(c, h.state).Grow(1).FillWidth()
+		})
+		// A standard bottom divider with a centered grip, like mygo's split
+		// handles, rather than a short line pinned to one side.
+		grip := ui.Row(c).FillWidth().Height(jsonEditorGripHeight).Cursor(ui.CursorResizeNS).
+			Justify(ui.Center).Role(ui.RoleSplitter).
+			Label(T("拖动调整编辑器高度")).Tooltip(T("拖动调整编辑器高度"))
+		if _, dy, ok := grip.Dragged(); ok && dy != 0 {
+			next := *height + dy
+			*height = min(max(next, jsonEditorMinHeight), jsonEditorMaxHeight)
+		}
+		active := grip.Hovered() || grip.Pressed()
+		grip.Children(func() {
+			col := t.Border
+			if active {
+				col = t.Accent
+			}
+			w := float32(24)
+			if active {
+				w = 36
+			}
+			ui.Box(c).Width(w).Height(3).Radius(2).Background(col)
+		})
 	})
 }
 
