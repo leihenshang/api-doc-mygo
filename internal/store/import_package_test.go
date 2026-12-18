@@ -106,10 +106,13 @@ func TestImportCollectionPackageDirAndZipRoundTrip(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(dest, "用户中心", "folder.yml")); err != nil {
 				t.Errorf("folder missing: %v", err)
 			}
-			// The root-level document moves into docs/, while a document that
-			// already lived in a folder stays beside its requests.
+			// Documents stay where the package put them: root-level and
+			// folder documents alike.
 			if got := docNames(AllDocs(back)); !got["说明"] || !got["附录"] {
 				t.Errorf("docs = %v", got)
+			}
+			if _, err := os.Stat(filepath.Join(dest, "说明.md")); err != nil {
+				t.Errorf("root document moved unexpectedly: %v", err)
 			}
 			if _, err := os.Stat(filepath.Join(dest, "文档", "附录.md")); err != nil {
 				t.Errorf("nested document moved unexpectedly: %v", err)

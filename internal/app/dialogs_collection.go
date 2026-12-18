@@ -120,7 +120,7 @@ func (a *app) newDocDialog(c *ui.Context) {
 			// The dialog carries a folder path, but the Select shows labels.
 			// Resolve the chosen label back to its path; if that ever fails
 			// (stale label, renamed group), fall back to the folder the dialog
-			// was opened for — never silently drop into docs/.
+			// was opened for — never silently drop into another folder.
 			folder := a.newDocFolder
 			if idx := indexOf(locs, a.newDocLoc); idx >= 0 && idx < len(folders) {
 				folder = folders[idx]
@@ -291,21 +291,19 @@ func (a *app) shortcutsDialog(c *ui.Context) {
 }
 
 // docLocations returns the labels and folder values offered by the new-doc
-// dialog. Folder "" means the collection's docs/ directory; "." is its root.
+// dialog. Folder "" or "." is the collection root; every folder is listed
+// once (docs is an ordinary folder now).
 func docLocations(c *collection) ([]string, []string) {
-	labels := []string{T("docs/（默认）"), T("集合根")}
-	folders := []string{"", "."}
+	labels := []string{T("集合根")}
+	folders := []string{""}
 	if c != nil {
 		var walk func(*folder)
 		walk = func(f *folder) {
-			// "" already means docs/, so do not list the docs folder twice.
 			// The label must come from locLabel(f.Path): the dialog selects by
 			// label and maps back with indexOf, so using f.Name here would give
 			// nested folders a label that cannot be resolved to their path.
-			if f.Path != "docs" {
-				labels = append(labels, locLabel(f.Path))
-				folders = append(folders, f.Path)
-			}
+			labels = append(labels, locLabel(f.Path))
+			folders = append(folders, f.Path)
 			for _, child := range f.Children {
 				walk(child)
 			}
@@ -318,10 +316,8 @@ func docLocations(c *collection) ([]string, []string) {
 }
 
 func locLabel(folder string) string {
-	switch {
-	case folder == "":
-		return T("docs/（默认）")
-	case folder == ".":
+	switch folder {
+	case "", ".":
 		return T("集合根")
 	default:
 		return folder + "/"

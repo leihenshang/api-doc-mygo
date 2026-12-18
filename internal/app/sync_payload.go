@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 
+	"api-doc-mygo/internal/explorer"
 	"api-doc-mygo/internal/syncing"
 
 	syncapi "github.com/leihenshang/api-doc-go-share/syncapi"
@@ -51,15 +53,32 @@ func syncPayloadFor(c *collection, r *Request) (json.RawMessage, error) {
 }
 
 // folderUIDForPath walks the tree to the folder's uid, which is what the
-// server stores as group_uid.
+// server stores as group_uid. A folder that exists on disk but has no
+// folder.yml (docs, hand-made) gets one written so it can sync as a group.
 func folderUIDForPath(c *collection, path string) string {
 	if c == nil || path == "" {
 		return ""
 	}
-	if f := findFolder(c, path); f != nil {
+	f := findFolder(c, path)
+	if f == nil {
+		return ""
+	}
+	if f.UID != "" {
 		return f.UID
 	}
-	return ""
+	if c.Dir == "" {
+		return ""
+	}
+	dir := filepath.Join(c.Dir, filepath.FromSlash(f.Path))
+	if err := ensureFolderMeta(dir, f.Name, f.Seq); err != nil {
+		return ""
+	}
+	ff, err := explorer.ReadFolder(filepath.Join(dir, "folder.yml"))
+	if err != nil {
+		return ""
+	}
+	f.UID = ff.Meta.UID
+	return f.UID
 }
 
 // syncExtraValues is the aggregate the server stores in api.extras and hands

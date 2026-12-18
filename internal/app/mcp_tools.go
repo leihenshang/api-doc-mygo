@@ -536,7 +536,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 		write("create_doc", "创建 Markdown 文档（name 不带 .md 扩展名，会自动补）", "write", mcpSchema(map[string]any{
 			"collection": collection,
 			"name":       mcpProp("string", "文档名，不需要扩展名"),
-			"folder":     mcpProp("string", "docs 或分组路径；留空为 docs"),
+			"folder":     mcpProp("string", "分组路径；留空为集合根"),
 			"content":    mcpProp("string", "正文"),
 		}, "name"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {

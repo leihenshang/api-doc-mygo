@@ -96,13 +96,13 @@ func TestMCPCreateDocStripsExtension(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &obj); err != nil {
 		t.Fatal(err)
 	}
-	if obj.Path != "docs/接口说明.md" {
-		t.Fatalf("path = %q，应为 docs/接口说明.md", obj.Path)
+	if obj.Path != "接口说明.md" {
+		t.Fatalf("path = %q，应为 接口说明.md", obj.Path)
 	}
-	if _, err := os.Stat(filepath.Join(c.Dir, "docs", "接口说明.md.md")); err == nil {
+	if _, err := os.Stat(filepath.Join(c.Dir, "接口说明.md.md")); err == nil {
 		t.Error("写出了 readme.md.md 形式的双扩展名文件")
 	}
-	if _, err := os.Stat(filepath.Join(c.Dir, "docs", "接口说明.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(c.Dir, "接口说明.md")); err != nil {
 		t.Errorf("文档没落盘：%v", err)
 	}
 }
@@ -148,10 +148,10 @@ func TestRenameDocStripsExtension(t *testing.T) {
 	if d.Name != "新名" {
 		t.Errorf("name = %q，应为 新名", d.Name)
 	}
-	if _, err := os.Stat(filepath.Join(c.Dir, "docs", "新名.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(c.Dir, "新名.md")); err != nil {
 		t.Errorf("重命名后文件不存在：%v", err)
 	}
-	if _, err := os.Stat(filepath.Join(c.Dir, "docs", "新名.md.md")); err == nil {
+	if _, err := os.Stat(filepath.Join(c.Dir, "新名.md.md")); err == nil {
 		t.Error("重命名写出了双扩展名文件")
 	}
 }

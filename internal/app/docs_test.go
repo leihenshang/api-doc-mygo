@@ -34,7 +34,7 @@ func TestCreateDocRoundTrip(t *testing.T) {
 	if d.Name != "快速开始" || d.ID == "" {
 		t.Fatalf("doc %+v", d)
 	}
-	path := filepath.Join(c.Dir, "docs", "快速开始.md")
+	path := filepath.Join(c.Dir, "快速开始.md")
 	if b, err := os.ReadFile(path); err != nil {
 		t.Fatalf("doc not written: %v", err)
 	} else {
@@ -168,7 +168,7 @@ func TestViewCreateDocFromTree(t *testing.T) {
 	if !tt.HasText("测试文档") {
 		t.Errorf("tree/tab should show the new document: %q", tt.Texts())
 	}
-	if _, err := os.Stat(filepath.Join(c.Dir, "docs", "测试文档.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(c.Dir, "测试文档.md")); err != nil {
 		t.Errorf("doc file missing: %v", err)
 	}
 }

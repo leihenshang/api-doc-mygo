@@ -790,3 +790,114 @@ func TestSyncBindFormProjectListFailureFallsBackToID(t *testing.T) {
 		t.Errorf("error should stay after a failed retry: %q", tt.Texts())
 	}
 }
+
+// docs is an ordinary folder: a document under docs/ is pushed with that
+// folder's group_uid, and a docs directory that came without a folder.yml gets
+// one written on push so the group and its documents sync together.
+func TestSyncPushesDocsFolderAsGroup(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv := &syncServer{t: t, cursor: 0}
+	ts := httptest.NewServer(srv.handler())
+	defer ts.Close()
+
+	c := syncTestCollection(t)
+	if _, err := createFolder(c, "", "docs"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := createDoc(c, "docs", "说明")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newAppForTest(t, c)
+	bindTestRoot(t, a, c, ts.URL)
+	rep := a.runSync(c, false, true)
+	if rep.hasErrors() {
+		t.Fatalf("push errors: %v", rep.Errors)
+	}
+
+	docsFolder := findFolder(c, "docs")
+	if docsFolder == nil || docsFolder.UID == "" {
+		t.Fatalf("docs folder has no uid: %+v", docsFolder)
+	}
+	var groupPushed, docGroupUID string
+	for _, push := range srv.pushes {
+		for _, op := range push.Ops {
+			if op.Type == "group" && op.UID == docsFolder.UID {
+				groupPushed = op.UID
+			}
+			if op.Type == "doc" && op.UID == d.ID {
+				var p syncing.Payload
+				if err := json.Unmarshal(op.Payload, &p); err == nil {
+					docGroupUID = p.GroupUID
+				}
+			}
+		}
+	}
+	if groupPushed == "" {
+		t.Errorf("docs group not pushed: %+v", srv.pushes)
+	}
+	if docGroupUID != docsFolder.UID {
+		t.Errorf("doc group_uid = %q, want %q", docGroupUID, docsFolder.UID)
+	}
+}
+
+// A plain docs directory without folder.yml (the old layout) gets a folder.yml
+// on push, so its documents land under a group on the server instead of 未分组.
+func TestSyncAddsFolderYMLForPlainDocsDir(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv := &syncServer{t: t}
+	ts := httptest.NewServer(srv.handler())
+	defer ts.Close()
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "opencollection.yml"), []byte("opencollection: 1.0.0\ninfo:/n  name: 旧集合\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "docs", "说明.md"), []byte("---\nuid: doc-old\nname: 说明\nseq: 1\n---\n# 说明\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadCollection(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := findFolder(c, "docs"); f == nil || f.UID != "" {
+		t.Fatalf("fixture docs should have no uid: %+v", f)
+	}
+	a := newAppForTest(t, c)
+	bindTestRoot(t, a, c, ts.URL)
+	rep := a.runSync(c, false, true)
+	if rep.hasErrors() {
+		t.Fatalf("push errors: %v", rep.Errors)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "docs", "folder.yml")); err != nil {
+		t.Fatalf("folder.yml not written for docs: %v", err)
+	}
+	uid := findFolder(c, "docs").UID
+	if uid == "" {
+		t.Fatal("docs folder still has no uid after push")
+	}
+	var groupUID, docGroupUID string
+	for _, push := range srv.pushes {
+		for _, op := range push.Ops {
+			if op.Type == "group" && op.UID == uid {
+				groupUID = uid
+			}
+			if op.Type == "doc" && op.UID == "doc-old" {
+				var p syncing.Payload
+				if err := json.Unmarshal(op.Payload, &p); err == nil {
+					docGroupUID = p.GroupUID
+				}
+			}
+		}
+	}
+	if groupUID == "" || docGroupUID != uid {
+		t.Errorf("group=%q doc.group_uid=%q, want both %q", groupUID, docGroupUID, uid)
+	}
+}

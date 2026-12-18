@@ -252,7 +252,7 @@ func (a *app) applySyncDoc(col *collection, it syncing.Item, rep *syncReport, b 
 		if !contentChanged && !seqChanged {
 			return nil
 		}
-		if docDirty(col, d, b) {
+		if a.docDirty(col, d, b) {
 			return a.keepLocalDoc(col, d, p, b, rep)
 		}
 		if err := a.overwriteDocFromPayload(col, d, p); err != nil {
@@ -266,7 +266,13 @@ func (a *app) applySyncDoc(col *collection, it syncing.Item, rep *syncReport, b 
 	if name == "" {
 		name = T("未命名文档")
 	}
-	d, err := createDoc(col, "", safeEntryName(name))
+	folder := ""
+	if p.GroupUID != "" {
+		if f := findFolderByUID(col, p.GroupUID); f != nil {
+			folder = f.Path
+		}
+	}
+	d, err := createDoc(col, folder, safeEntryName(name))
 	if err != nil {
 		return err
 	}
@@ -544,7 +550,7 @@ func requestDirty(r *Request, b *syncBinding) bool {
 }
 
 // docDirty is requestDirty for a document, hashed the way pushDocs hashes it.
-func docDirty(c *collection, d *mdDoc, b *syncBinding) bool {
+func (a *app) docDirty(c *collection, d *mdDoc, b *syncBinding) bool {
 	if d == nil || b == nil || b.Pushed == nil {
 		return false
 	}
@@ -552,7 +558,7 @@ func docDirty(c *collection, d *mdDoc, b *syncBinding) bool {
 	if !ok {
 		return false
 	}
-	folderUID := folderUIDForPath(c, d.Folder)
+	folderUID := a.docFolderUID(c, d.Folder)
 	return pushed != syncVarHash(d.ID, d.Content, strconv.Itoa(d.Seq), d.Name, folderUID)
 }
 

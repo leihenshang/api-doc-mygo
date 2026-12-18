@@ -26,15 +26,24 @@ func InitCollectionDir(dir, name string) error {
 	return explorer.WriteManifest(path, mf, "1.0.0")
 }
 
-// EnsureFolderMeta writes a folder.yml at dir when it has none, so a folder
-// materialized from requests alone shows up with a stable name and uid.
+// EnsureFolderMeta writes a folder.yml at dir when it has none, and fills in
+// a missing meta.uid on an existing one, so every folder can be synced as a
+// group with a stable identity.
 func EnsureFolderMeta(dir, name string, seq int) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	path := filepath.Join(dir, "folder.yml")
 	if _, err := os.Stat(path); err == nil {
-		return nil
+		ff, err := explorer.ReadFolder(path)
+		if err != nil {
+			return nil
+		}
+		if ff.Meta.UID != "" {
+			return nil
+		}
+		ff.Meta.UID = NewPackageUID("folder")
+		return explorer.WriteFolder(path, ff)
 	}
 	ff := &explorer.FolderFile{}
 	ff.Info.Name = name

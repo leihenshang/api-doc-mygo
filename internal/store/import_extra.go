@@ -395,18 +395,13 @@ func NewPackageUID(prefix string) string {
 	return fmt.Sprintf("%s-%d", prefix, time.Now().UnixNano())
 }
 
-// NormalizeImportedPackage gives every imported node a fresh UID and keeps
-// Markdown documents in docs/. Copying keeps the original files readable even
-// when the package came from another machine with conflicting UIDs.
+// NormalizeImportedPackage gives every imported node a fresh UID. Documents
+// stay where they are in the package; docs is no longer a special directory.
 func NormalizeImportedPackage(dest, name string) error {
 	mf := &explorer.Manifest{OpenCollection: "1.0.0"}
 	mf.Info.Name = name
 	mf.Meta.UID = NewPackageUID("collection")
 	if err := explorer.WriteManifest(filepath.Join(dest, "opencollection.yml"), mf, "1.0.0"); err != nil {
-		return err
-	}
-	docsDir := filepath.Join(dest, "docs")
-	if err := os.MkdirAll(docsDir, 0o755); err != nil {
 		return err
 	}
 	err := filepath.Walk(dest, func(path string, info os.FileInfo, err error) error {
@@ -437,30 +432,8 @@ func NormalizeImportedPackage(dest, name string) error {
 			rf.Meta.UID = NewPackageUID("request")
 			return explorer.WriteRequest(path, rf)
 		case strings.HasSuffix(lower, ".md") || strings.HasSuffix(lower, ".markdown"):
-			// Only root-level documents are collected into docs/; a Markdown
-			// file already inside a folder or docs/ is where the author put it.
-			if strings.ContainsRune(filepath.ToSlash(rel), '/') {
-				return nil
-			}
-			// baseName, not name: `name` is the collection's name, and using it
-			// here moved every root-level .md to docs/<collection-name> with no
-			// extension, where the loader never found it. The document was
-			// silently lost.
-			target := filepath.Join(docsDir, baseName)
-			for i := 2; ; i++ {
-				if _, err := os.Stat(target); os.IsNotExist(err) {
-					break
-				}
-				target = filepath.Join(docsDir, fmt.Sprintf("%s-%d%s", strings.TrimSuffix(baseName, filepath.Ext(baseName)), i, filepath.Ext(baseName)))
-			}
-			data, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			if err := os.WriteFile(target, data, info.Mode().Perm()); err != nil {
-				return err
-			}
-			return os.Remove(path)
+			// Documents stay where the package put them (root or any folder).
+			return nil
 		}
 		return nil
 	})
@@ -525,10 +498,13 @@ func ImportCollectionJSON(dest, name string, data []byte) error {
 	}
 	for i, d := range pkg.Docs {
 		dir := dest
-		if strings.TrimSpace(d.Folder) != "" {
-			dir = filepath.Join(dest, filepath.FromSlash(strings.Trim(d.Folder, "/")))
+		folder := strings.Trim(strings.TrimSpace(d.Folder), "/")
+		if folder != "" {
+			dir = filepath.Join(dest, filepath.FromSlash(folder))
+			if err := EnsureFolderMeta(dir, filepath.Base(folder), 0); err != nil {
+				return err
+			}
 		}
-		dir = filepath.Join(dir, "docs")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}

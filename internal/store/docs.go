@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"api-doc-mygo/internal/explorer"
 	"api-doc-mygo/internal/i18n"
 	"gopkg.in/yaml.v3"
 )
@@ -101,7 +102,7 @@ func LoadDocFile(path, folderPath, root string) *mdDoc {
 }
 
 // LoadDocsIn scans a directory for .md documents. It is used for the
-// collection root, the docs/ directory and ordinary folders.
+// collection root and ordinary folders.
 func LoadDocsIn(dir, folderPath, root string) []*mdDoc {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -163,8 +164,8 @@ func DocHasFrontmatter(path string) bool {
 }
 
 // CreateDoc writes a new, empty document into a collection and returns it.
-// folder "" means the docs/ directory (api-doc-go's default location);
-// folder "." means the collection root.
+// folder "" or "." means the collection root; any other value is an ordinary
+// folder path (docs is no longer special).
 func CreateDoc(c *collection, folder, name string) (*mdDoc, error) {
 	if c == nil || c.Dir == "" {
 		return nil, errors.New(i18n.T("请先打开一个磁盘集合再新建文档"))
@@ -178,17 +179,11 @@ func CreateDoc(c *collection, folder, name string) (*mdDoc, error) {
 	}
 
 	base := c.Dir
-	docFolder := ""
-	switch folder {
-	case "", "docs":
-		// docs/ is an ordinary folder in the tree, so a new default document
-		// joins the docs folder instead of the collection root.
-		docFolder = "docs"
-		base = filepath.Join(base, "docs")
-	case ".":
-		// collection root
-	default:
-		docFolder = strings.Trim(filepath.ToSlash(folder), "/")
+	docFolder := strings.Trim(filepath.ToSlash(folder), "/")
+	if docFolder == "." {
+		docFolder = ""
+	}
+	if docFolder != "" {
 		// A folder may not be in the in-memory tree yet (MCP can create a doc
 		// in a group the next reload will discover), so do not require
 		// FindFolder. But reject ".." segments: without them a caller could
@@ -221,10 +216,18 @@ func CreateDoc(c *collection, folder, name string) (*mdDoc, error) {
 	if err := SaveDoc(c, d); err != nil {
 		return nil, err
 	}
-	// The folder may not exist in the in-memory tree yet (a brand new docs/
-	// directory), so make sure it is there before attaching the document.
+	// The folder may not exist in the in-memory tree yet, so make sure it is
+	// there before attaching the document; give a folder that has no
+	// folder.yml one, so the document can be synced under a real group uid.
 	if docFolder != "" {
-		EnsureFolder(c, docFolder)
+		f := EnsureFolder(c, docFolder)
+		if f != nil && f.UID == "" {
+			if err := EnsureFolderMeta(base, filepath.Base(docFolder), 0); err == nil {
+				if ff, rerr := explorer.ReadFolder(filepath.Join(base, "folder.yml")); rerr == nil {
+					f.UID = ff.Meta.UID
+				}
+			}
+		}
 	}
 	// Wire it into the in-memory tree so the tree shows it immediately.
 	AttachDoc(c, d)
