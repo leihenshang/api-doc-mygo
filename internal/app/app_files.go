@@ -39,7 +39,7 @@ func (a *app) saveActive() {
 // (no ID yet), or a request whose collection is not on disk — the built-in
 // demo collection has a name but no directory.
 func (a *app) needsSaveAs(t *tab) bool {
-	if t == nil || t.isDoc() || t.Req == nil {
+	if t == nil || t.isDoc() || t.Conflict != nil || t.Req == nil {
 		return false
 	}
 	if t.Req.ID == "" {
@@ -54,6 +54,9 @@ func (a *app) needsSaveAs(t *tab) bool {
 func (a *app) saveTab(t *tab) (string, error) {
 	if t == nil {
 		return "", errors.New(T("当前标签没有可保存的请求"))
+	}
+	if t.Conflict != nil {
+		return a.saveConflictTab(t)
 	}
 	if t.isDoc() {
 		c := a.currentCollection()

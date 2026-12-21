@@ -507,6 +507,11 @@ func tabTag(c *ui.Context, tb *tab) {
 			TextColor(ui.RGB(0x0e, 0x74, 0x90)).Shrink(0)
 		return
 	}
+	if tb.Conflict != nil {
+		ui.Text(c, "冲突").FontSize(11.5).FontWeight(500).
+			TextColor(ui.RGB(0xdc, 0x26, 0x26)).Shrink(0)
+		return
+	}
 	if tb.isDoc() {
 		ui.Text(c, "MD").FontSize(11.5).FontWeight(500).
 			TextColor(ui.RGB(0x00, 0x78, 0xd4)).Shrink(0)

@@ -58,7 +58,9 @@ func (a *app) syncConflictRow(c *ui.Context, col *collection, i int, cf syncConf
 					}
 				} else {
 					if controlButton(c, T("差异"), Tf("%s 看差异", cf.Name)).Clicked() {
-						if open {
+						if rec, ok := a.conflictRecForLive(col, cf); ok {
+							a.openConflictRecord(col, rec)
+						} else if open {
 							a.syncConflictOpen = ""
 						} else {
 							a.syncConflictOpen = conflictKey(cf)
@@ -183,6 +185,7 @@ func (a *app) dropConflict(col *collection, i int) {
 		*a.lastSyncReport = rep
 	}
 	a.syncConflictOpen = ""
+	a.closeConflictTabs(col.Dir, cf.UID, cf.RecordID)
 }
 
 // useLocalConflict pushes this device's version over the server's. base_rev 0
@@ -229,6 +232,7 @@ func (a *app) useLocalConflict(col *collection, i int) {
 				a.setStatus(T("保存绑定失败：")+err.Error(), true)
 				return
 			}
+			a.markConflictResolvedByRecord(col, cf, "local")
 			a.dropConflict(col, i)
 			a.setStatus(T("已用本地版本覆盖服务端"), false)
 		default:
@@ -249,6 +253,10 @@ func (a *app) useServerConflict(col *collection, i int) {
 		return
 	}
 	b := col.Binding
+	if err := a.backupLocalBeforeOverwrite(col, cf, bindingSourceID(&b)); err != nil {
+		a.setStatus(T("备份本机版本失败，未覆盖：")+err.Error(), true)
+		return
+	}
 	if b.Pushed == nil {
 		b.Pushed = map[string]string{}
 	}
@@ -282,6 +290,7 @@ func (a *app) useServerConflict(col *collection, i int) {
 	}
 	a.reloadCollectionQuiet(col)
 	a.refreshAfterSync(col)
+	a.markConflictResolvedByRecord(col, cf, "server")
 	a.dropConflict(col, i)
 	a.setStatus(T("已采用服务端版本"), false)
 }

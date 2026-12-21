@@ -114,5 +114,8 @@ func (a *app) syncSidebarEntry(c *ui.Context, col *collection, t *ui.Theme) {
 				}
 			}
 		})
+		if col.Dir != "" {
+			a.syncConflictCopies(c, col, t)
+		}
 	})
 }

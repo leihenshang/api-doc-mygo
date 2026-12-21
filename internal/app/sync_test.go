@@ -33,6 +33,11 @@ type syncServer struct {
 	// conflictDeletes makes the stub answer "conflict" for delete ops with a
 	// stale base_rev, the way the server reports an item edited after a delete.
 	conflictDeletes bool
+	// conflictUpserts makes the stub answer "conflict" for upsert ops with a
+	// stale base_rev, the way the server reports an item edited elsewhere.
+	conflictUpserts bool
+	// serverPayload is the server version returned with an upsert conflict.
+	serverPayload json.RawMessage
 	// projects is what GET /api/project returns (the binding form's picker).
 	projects []syncing.Project
 }
@@ -96,6 +101,10 @@ func (s *syncServer) handler() http.Handler {
 			}
 			if s.conflictDeletes && op.Op == "delete" && op.BaseRev > 0 {
 				results = append(results, syncing.OpResult{OpID: op.OpID, Status: "conflict", ItemRev: op.BaseRev + 5, Reason: "rev changed"})
+				continue
+			}
+			if s.conflictUpserts && op.Op == "upsert" && op.BaseRev > 0 {
+				results = append(results, syncing.OpResult{OpID: op.OpID, Status: "conflict", ItemRev: op.BaseRev + 5, Reason: "rev changed", Server: s.serverPayload})
 				continue
 			}
 			results = append(results, syncing.OpResult{OpID: op.OpID, Status: "ok", ItemRev: s.cursor + int64(i) + 1})

@@ -581,6 +581,7 @@ func (a *app) keepLocalRequest(col *collection, r *Request, p syncing.Payload, b
 		return nil
 	}
 	cf.Copy, cf.Reason = path, T("本地有未推送的修改")
+	a.persistConflictRecord(col, &cf, bindingSourceID(b))
 	rep.Errors = append(rep.Errors, Tf("拉取冲突：%s 本地有未推送的修改，已保留本地；服务端版本存于 %s", r.Name, path))
 	recordConflict(rep, cf)
 	return nil
@@ -598,6 +599,7 @@ func (a *app) keepLocalDoc(col *collection, d *mdDoc, p syncing.Payload, b *sync
 		return nil
 	}
 	cf.Copy, cf.Reason = path, T("本地有未推送的修改")
+	a.persistConflictRecord(col, &cf, bindingSourceID(b))
 	rep.Errors = append(rep.Errors, Tf("拉取冲突：%s 本地有未推送的修改，已保留本地；服务端版本存于 %s", d.Name, path))
 	recordConflict(rep, cf)
 	return nil

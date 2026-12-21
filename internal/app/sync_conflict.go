@@ -41,6 +41,10 @@ type syncConflict struct {
 	// FromPull tells which side won the write: a pull conflict kept the local
 	// file, a push conflict had it refused.
 	FromPull bool
+	// RecordID and SourceID identify the persisted conflict record, when the
+	// conflict was written to .conflicts/<source>/.
+	RecordID string
+	SourceID string
 }
 
 // diffLineCount caps the diff the panel draws: a long document would otherwise

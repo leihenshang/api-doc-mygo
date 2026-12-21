@@ -11,8 +11,9 @@ import (
 // collection overview (Overview). Req is nil for document and overview tabs;
 // the MD editor state lives in Md.
 type tab struct {
-	Overview         bool        // collection overview tab, shown as a normal closeable tab
-	Scope            *ScopeState // set for folder/collection scope-settings tabs
+	Overview         bool         // collection overview tab, shown as a normal closeable tab
+	Scope            *ScopeState  // set for folder/collection scope-settings tabs
+	Conflict         *conflictTab // set for a sync conflict difference tab
 	Req              *Request
 	Doc              *mdDoc
 	Md               *mdEditor
@@ -87,6 +88,9 @@ func (t *tab) title() string {
 	}
 	if t.Scope != nil {
 		return t.Scope.Title
+	}
+	if t.Conflict != nil {
+		return t.Conflict.rec.Name
 	}
 	if t.isDoc() {
 		return t.Doc.Name

@@ -289,11 +289,13 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 			if r != nil {
 				if path, cerr := saveConflictCopy(col, r, b.ID); cerr == nil {
 					cf.Copy = path
+					a.persistConflictRecord(col, &cf, b.ID)
 					rep.Errors = append(rep.Errors, Tf("冲突：%s %s（本地副本 %s）", uid, res.Reason, path))
 					recordConflict(rep, cf)
 					continue
 				}
 			}
+			a.persistConflictRecord(col, &cf, b.ID)
 			rep.Errors = append(rep.Errors, T("冲突：")+uid+" "+(res.Reason))
 			recordConflict(rep, cf)
 		case syncing.StatusRejected:
@@ -601,11 +603,13 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 			if d != nil {
 				if path, cerr := saveDocConflictCopy(col, d, b.ID); cerr == nil {
 					cf.Copy = path
+					a.persistConflictRecord(col, &cf, b.ID)
 					rep.Errors = append(rep.Errors, Tf("文档冲突：%s %s（本地副本 %s）", uid, res.Reason, path))
 					recordConflict(rep, cf)
 					continue
 				}
 			}
+			a.persistConflictRecord(col, &cf, b.ID)
 			rep.Errors = append(rep.Errors, T("文档冲突：")+uid+" "+(res.Reason))
 			recordConflict(rep, cf)
 		case syncing.StatusRejected:

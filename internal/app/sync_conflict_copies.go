@@ -1,0 +1,273 @@
+package app
+
+import (
+	"fmt"
+
+	"api-doc-mygo/internal/syncing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// 冲突副本列表：同步侧栏按集合列出 .conflicts/ 里未解决的冲突，点开看两版
+// 差异，并就地选边或标为已处理。跨轮、跨重启都能看到，不依赖内存里只留
+// 一轮的冲突清单。
+
+// syncConflictCopiesKey is the per-collection expansion key of the copy list.
+func syncConflictCopiesKey(col *collection) string {
+	return "conflictcopies:" + mockRootKey(col)
+}
+
+// conflictCopyKey identifies one row across frames: collection + record id.
+func conflictCopyKey(col *collection, rec conflictRecord) string {
+	return mockRootKey(col) + "|" + rec.ID
+}
+
+// conflictCopyEntry is one row of the sidebar list: the persisted record plus
+// the copies as they are now.
+type conflictCopyEntry struct {
+	rec conflictRecord
+}
+
+// conflictCopyEntries reads the collection's unresolved conflict records. A
+// read failure is returned so the sidebar can say so instead of drawing an
+// empty list.
+func (a *app) conflictCopyEntries(col *collection) ([]conflictCopyEntry, error) {
+	recs, err := loadConflictRecords(col)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]conflictCopyEntry, 0, len(recs))
+	for _, r := range recs {
+		out = append(out, conflictCopyEntry{rec: r})
+	}
+	return out, nil
+}
+
+// syncConflictCopies draws the per-collection conflict copy section in the
+// sync sidebar: a count, then one expandable row per unresolved record.
+func (a *app) syncConflictCopies(c *ui.Context, col *collection, t *ui.Theme) {
+	entries, err := a.conflictCopyEntries(col)
+	if err != nil {
+		ui.Text(c, T("冲突副本读取失败")).FontSize(10.5).TextColor(t.Danger).SingleLine().
+			Tooltip(err.Error())
+		return
+	}
+	if len(entries) == 0 {
+		return
+	}
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, T("冲突副本")).FontSize(10.5).FontWeight(500).TextColor(t.Text).Shrink(0)
+		ui.Textf(c, "%d", len(entries)).FontSize(10.5).TextColor(t.Danger)
+	})
+	for _, e := range entries {
+		a.syncConflictCopyRow(c, col, e.rec, t)
+	}
+}
+
+func (a *app) syncConflictCopyRow(c *ui.Context, col *collection, rec conflictRecord, t *ui.Theme) {
+	open := a.syncConflictOpen == conflictCopyKey(col, rec)
+	ui.Column(c).Gap(4).Children(func() {
+		row := ui.ButtonBase(c).Label(T("冲突副本 ")+rec.Name).
+			FillWidth().Height(24).Padding(0, 4).Radius(4).Gap(4).Justify(ui.Start)
+		if open {
+			row.Background(t.Surface)
+		} else if row.Hovered() {
+			row.Background(t.SurfaceHover)
+		}
+		row.Children(func() {
+			ui.Text(c, syncConflictKind(rec.Kind)).FontSize(10).TextColor(t.TextMuted).Shrink(0)
+			ui.Text(c, rec.Name).FontSize(10.5).TextColor(t.Text).SingleLine().
+				Grow(1).MinWidth(0).Tooltip(rec.Reason)
+			ui.Text(c, conflictCopySide(rec)).FontSize(10).TextColor(t.TextMuted).Shrink(0)
+		})
+		if row.Clicked() {
+			if open {
+				a.syncConflictOpen = ""
+			} else {
+				a.syncConflictOpen = conflictCopyKey(col, rec)
+			}
+		}
+		if open {
+			a.syncConflictCopyDetail(c, col, rec, t)
+		}
+	})
+}
+
+// conflictCopySide names where the conflict came from.
+func conflictCopySide(rec conflictRecord) string {
+	if rec.FromPull {
+		return T("来自拉取")
+	}
+	return T("来自推送")
+}
+
+// syncConflictCopyDetail shows the diff and the three actions for one record.
+func (a *app) syncConflictCopyDetail(c *ui.Context, col *collection, rec conflictRecord, t *ui.Theme) {
+	cf := rec.toSyncConflict()
+	ui.Column(c).Gap(4).Padding(4, 6).Background(t.Surface).Radius(t.Radius).Children(func() {
+		a.syncConflictDiff(c, cf, t)
+		if rec.Reason != "" {
+			ui.Text(c, rec.Reason).FontSize(10).TextColor(t.TextMuted).SingleLine().Tooltip(rec.Reason)
+		}
+		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+			canWrite := col.Binding.IsBound() && !col.Binding.IsReadOnly() && !a.syncBusy
+			if controlButton(c, T("查看差异"), Tf("%s 查看差异", rec.Name)).Clicked() {
+				a.openConflictRecord(col, rec)
+			}
+			if controlButton(c, T("用我的"), Tf("%s 用我的", rec.Name)).Disabled(!canWrite).Clicked() && canWrite {
+				a.useLocalConflictRecord(col, rec)
+			}
+			if controlButton(c, T("用服务端"), Tf("%s 用服务端", rec.Name)).Disabled(!canWrite).Clicked() && canWrite {
+				a.useServerConflictRecord(col, rec)
+			}
+		})
+		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+			if controlButton(c, T("标为已处理"), Tf("%s 标为已处理", rec.Name)).Clicked() {
+				a.markConflictCopyHandled(col, rec)
+			}
+		})
+	})
+}
+
+// markConflictCopyHandled hides a record from the list without touching the
+// files on disk: the copy stays for rollback.
+func (a *app) markConflictCopyHandled(col *collection, rec conflictRecord) {
+	dir := rec.dir
+	if dir == "" {
+		dir = conflictSourceDir(col, rec.SourceID)
+	}
+	if err := markConflictResolved(dir, rec.ID, "handled", rec.UID); err != nil {
+		a.setStatus(T("冲突副本状态未能保存：")+err.Error(), true)
+		return
+	}
+	if a.syncConflictOpen == conflictCopyKey(col, rec) {
+		a.syncConflictOpen = ""
+	}
+	a.closeConflictTabs(col.Dir, rec.UID, rec.ID)
+	a.setStatus(T("已标为已处理"), false)
+}
+
+// conflictCopyMatch returns the in-memory conflict row for a persisted record
+// when the current run still has it, so the live report and the sidebar act
+// on the same item.
+func (a *app) conflictCopyMatch(col *collection, rec conflictRecord) (int, bool) {
+	rep, ok := a.collectionSyncReport(col)
+	if !ok {
+		return -1, false
+	}
+	for i, cf := range rep.ConflictsDetail {
+		if cf.UID == rec.UID && cf.Kind == rec.Kind {
+			return i, true
+		}
+	}
+	return -1, false
+}
+
+// useLocalConflictRecord pushes the local version for a persisted record. The
+// live report row is reused when present so both lists drop together.
+func (a *app) useLocalConflictRecord(col *collection, rec conflictRecord) {
+	if i, ok := a.conflictCopyMatch(col, rec); ok {
+		a.useLocalConflict(col, i)
+		if rec.dir != "" {
+			if err := markConflictResolved(rec.dir, rec.ID, "local", rec.UID); err != nil {
+				a.setStatus(T("冲突副本状态未能保存：")+err.Error(), true)
+			}
+		}
+		a.closeConflictTabs(col.Dir, rec.UID, rec.ID)
+		return
+	}
+	cf := rec.toSyncConflict()
+	op, key, hash, err := a.conflictLocalOp(col, cf)
+	if err != nil {
+		a.setStatus(T("无法推送本地版本：")+err.Error(), true)
+		return
+	}
+	cl, err := a.syncClientFor(col)
+	if err != nil {
+		a.setStatus(T("无法推送本地版本：")+err.Error(), true)
+		return
+	}
+	b := col.Binding
+	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: []syncing.Op{op}})
+	if err != nil {
+		a.setStatus(T("无法推送本地版本：")+err.Error(), true)
+		return
+	}
+	for _, res := range resp.Results {
+		if res.OpID != op.OpID {
+			continue
+		}
+		if res.Status != syncing.StatusOK {
+			a.setStatus(T("推送被拒绝：")+res.Reason, true)
+			return
+		}
+		if b.Pushed == nil {
+			b.Pushed = map[string]string{}
+		}
+		if b.Revs == nil {
+			b.Revs = map[string]int64{}
+		}
+		b.Pushed[key] = hash
+		if res.ItemRev > 0 {
+			b.Revs[cf.UID] = res.ItemRev
+		}
+		if err := a.setSyncBinding(col, b); err != nil {
+			a.setStatus(T("保存绑定失败：")+err.Error(), true)
+			return
+		}
+		a.markConflictCopyHandled(col, rec)
+		a.setStatus(T("已用本地版本覆盖服务端"), false)
+	}
+}
+
+// useServerConflictRecord writes the server version for a persisted record,
+// backing up the current local file first.
+func (a *app) useServerConflictRecord(col *collection, rec conflictRecord) {
+	cf := rec.toSyncConflict()
+	if err := a.backupLocalBeforeOverwrite(col, cf, bindingSourceID(&col.Binding)); err != nil {
+		a.setStatus(T("备份本机版本失败，未覆盖：")+err.Error(), true)
+		return
+	}
+	b := col.Binding
+	if b.Pushed == nil {
+		b.Pushed = map[string]string{}
+	}
+	switch cf.Kind {
+	case syncing.TypeAPI:
+		r := findRequestByUID(col, cf.UID)
+		if r == nil {
+			a.setStatus(T("本地已找不到这条请求，请重新拉取"), true)
+			return
+		}
+		if err := a.overwriteRequestFromPayload(col, r, cf.Payload); err != nil {
+			a.setStatus(T("写入服务端版本失败：")+err.Error(), true)
+			return
+		}
+		b.Pushed[r.UID] = syncRequestHash(r)
+	case syncing.TypeDoc:
+		d := findDocByUID(col, cf.UID)
+		if d == nil {
+			a.setStatus(T("本地已找不到这篇文档，请重新拉取"), true)
+			return
+		}
+		if err := a.overwriteDocFromPayload(col, d, cf.Payload); err != nil {
+			a.setStatus(T("写入服务端版本失败：")+err.Error(), true)
+			return
+		}
+		b.Pushed["doc:"+d.ID] = syncVarHash(d.ID, d.Content, fmt.Sprintf("%d", d.Seq), d.Name, folderUIDForPath(col, d.Folder))
+	default:
+		a.setStatus(T("该类型请在对应面板核对后重新同步"), true)
+		return
+	}
+	if err := a.setSyncBinding(col, b); err != nil {
+		a.setStatus(T("保存绑定失败：")+err.Error(), true)
+		return
+	}
+	a.reloadCollectionQuiet(col)
+	a.refreshAfterSync(col)
+	a.markConflictCopyHandled(col, rec)
+	if i, ok := a.conflictCopyMatch(col, rec); ok {
+		a.dropConflict(col, i)
+	}
+	a.setStatus(T("已采用服务端版本"), false)
+}
