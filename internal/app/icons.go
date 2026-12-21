@@ -36,6 +36,7 @@ var (
 	iconPlug     = iconbutton.Plug
 	iconSplit    = iconbutton.Split
 	iconTransfer = iconbutton.Transfer
+	iconShuffle  = iconbutton.Shuffle
 )
 
 // appIcon is the mark the task bar and the tray show, drawn in the top bar in

@@ -251,8 +251,7 @@ type app struct {
 	paletteOpen      bool
 	paletteQuery     string
 	paletteSelected  int
-	// paletteTotal is how many rows matched before the display cap, so the panel
-	// can say "showing 12 of N" instead of silently cutting the list.
+	// paletteTotal is how many rows matched before the display cap (shows "12 of N").
 	paletteTotal int
 	titlebarMode string    // -titlebar flag value, shown in settings
 	lastSaved    time.Time // last successful write, shown in the status bar
@@ -267,6 +266,7 @@ type app struct {
 	toolOutput    string
 	toolMsg       string
 	toolErr       bool
+	randomTool    randomTool      // 随机工具的选项：类型与长度
 	sidebarWidth  float32         // collection tree width, draggable via the splitter
 	sidebarSaveAt time.Time       // debounce for persisting sidebarWidth
 	panePercent   float32         // request pane width, draggable via the splitter
@@ -339,6 +339,7 @@ func newApp(collections []*collection) *app {
 		selectedIDs:       map[string]bool{},
 		prefs:             settings.Default(),
 		jobs:              jobs.New(2),
+		randomTool:        randomDefaults(),
 	}
 	a.client, _ = newHTTPClient(clientOptions(a.prefs))
 	setMaxResponseMiB(a.prefs.MaxResponseMB())

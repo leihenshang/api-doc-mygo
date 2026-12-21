@@ -30,10 +30,11 @@ const (
 	toolTimestamp = "timestamp"
 	toolUUID      = "uuid"
 	toolHash      = "hash"
+	toolRandom    = "random"
 )
 
 func toolIDs() []string {
-	return []string{toolJSON, toolURL, toolBase64, toolTimestamp, toolUUID, toolHash}
+	return []string{toolJSON, toolURL, toolBase64, toolTimestamp, toolUUID, toolHash, toolRandom}
 }
 
 func toolLabel(id string) string {
@@ -50,6 +51,8 @@ func toolLabel(id string) string {
 		return T("UUID")
 	case toolHash:
 		return T("SHA-256")
+	case toolRandom:
+		return T("随机生成")
 	default:
 		return T("工具")
 	}
@@ -69,6 +72,8 @@ func toolHint(id string) string {
 		return T("生成随机的 UUID v4，不联网。")
 	case toolHash:
 		return T("计算文本的 SHA-256 摘要（小写十六进制）。")
+	case toolRandom:
+		return T("按类型和长度生成随机字符串或数字，不联网。")
 	default:
 		return ""
 	}

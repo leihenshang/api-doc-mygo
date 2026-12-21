@@ -27,6 +27,8 @@ func toolIcon(id string) *ui.SVG {
 		return iconbutton.Plus
 	case toolHash:
 		return iconHash
+	case toolRandom:
+		return iconShuffle
 	default:
 		return iconbutton.Code
 	}
@@ -127,6 +129,9 @@ func (a *app) toolWorkspace(c *ui.Context) {
 			ui.Text(c, T("工具")).FontSize(10).TextColor(t.TextMuted)
 		})
 		ui.Text(c, toolHint(id)).FontSize(11).TextColor(t.TextMuted)
+		if id == toolRandom {
+			a.randomToolOptions(c)
+		}
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			a.toolActions(c, id)
 		})
@@ -166,6 +171,8 @@ func (a *app) toolPlaceholder(id string) string {
 		return T("点「生成」创建 UUID v4")
 	case toolHash:
 		return T("输入要计算摘要的文本")
+	case toolRandom:
+		return T("点「生成」创建随机字符串或数字")
 	default:
 		return T("输入内容")
 	}
@@ -209,6 +216,10 @@ func (a *app) toolActions(c *ui.Context, id string) {
 	case toolHash:
 		if controlPrimaryButton(c, T("计算"), T("计算 SHA-256")).Clicked() {
 			a.hashToolInput()
+		}
+	case toolRandom:
+		if controlPrimaryButton(c, T("生成"), T("生成随机值")).Clicked() {
+			a.generateToolRandom()
 		}
 	}
 	if controlButton(c, T("复制结果"), T("复制工具结果")).Clicked() {

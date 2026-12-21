@@ -72,7 +72,7 @@ func TestActivityBarSwitchesToolsAndCollection(t *testing.T) {
 	if a.activity != activityTools || a.activeTool != toolJSON {
 		t.Fatalf("tools state = %d / %q", a.activity, a.activeTool)
 	}
-	for _, want := range []string{"JSON 格式化", "URL 编解码", "Base64", "时间戳", "UUID", "SHA-256", "工具输入"} {
+	for _, want := range []string{"JSON 格式化", "URL 编解码", "Base64", "时间戳", "UUID", "SHA-256", "随机生成", "工具输入"} {
 		if !tt.HasText(want) {
 			t.Errorf("tools page missing %q", want)
 		}
@@ -103,5 +103,87 @@ func TestJSONToolActions(t *testing.T) {
 	a.validateToolJSON()
 	if !a.toolErr || a.toolMsg == "" {
 		t.Fatalf("invalid validate = %q / %v", a.toolMsg, a.toolErr)
+	}
+}
+
+func TestRandomToolGeneratesByKindAndLength(t *testing.T) {
+	digits, err := randomString(randomDigits, 32)
+	if err != nil || len(digits) != 32 || strings.Trim(digits, "0123456789") != "" {
+		t.Fatalf("digits = %q, %v", digits, err)
+	}
+	lower, _ := randomString(randomLower, 24)
+	if len(lower) != 24 || strings.Trim(lower, "abcdefghijklmnopqrstuvwxyz") != "" {
+		t.Errorf("lower = %q", lower)
+	}
+	upper, _ := randomString(randomUpper, 24)
+	if len(upper) != 24 || strings.Trim(upper, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" {
+		t.Errorf("upper = %q", upper)
+	}
+	letters, _ := randomString(randomLower+randomUpper, 24)
+	if len(letters) != 24 || strings.ContainsAny(letters, "0123456789") {
+		t.Errorf("letters = %q", letters)
+	}
+	hex, _ := randomString(randomHex, 24)
+	if len(hex) != 24 || strings.Trim(hex, "0123456789abcdef") != "" {
+		t.Errorf("hex = %q", hex)
+	}
+	mixed, _ := randomString(randomDigits+randomLower+randomUpper, 64)
+	if len(mixed) != 64 || strings.Trim(mixed, randomDigits+randomLower+randomUpper) != "" {
+		t.Fatalf("mixed = %q", mixed)
+	}
+	for i := 0; i < 20; i++ {
+		v, err := generateRandomValue(randomTool{Kind: randomKindMixed, Len: 20})
+		if err != nil || len(v) != 20 {
+			t.Fatalf("generate %d = %q, %v", i, v, err)
+		}
+	}
+	if _, err := randomString(randomDigits, 0); err == nil {
+		t.Error("length 0 accepted")
+	}
+	if _, err := randomString(randomDigits, randomMaxLen+1); err == nil {
+		t.Error("length over cap accepted")
+	}
+}
+
+func TestRandomToolUI(t *testing.T) {
+	a := testApp()
+	a.activity = activityTools
+	a.activeTool = toolRandom
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	for _, want := range []string{"随机生成", "类型", "长度", "生成", "随机字符类型", "随机长度"} {
+		if !tt.HasText(want) {
+			t.Errorf("random tool missing %q: %q", want, tt.Texts())
+		}
+	}
+	if err := tt.Click("生成随机值"); err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	tt.Frame()
+	if a.toolErr || len(a.toolOutput) != randomDefLen {
+		t.Fatalf("output = %q / %q / %v", a.toolOutput, a.toolMsg, a.toolErr)
+	}
+	// 选类型并改长度：下拉点开选「数字」，步进器加 4。
+	clickSelect(t, tt, "随机字符类型")
+	tt.Frame()
+	if err := tt.Click("数字"); err != nil {
+		t.Fatalf("pick digits: %v", err)
+	}
+	tt.Frame()
+	if a.randomTool.Kind != randomKindDigits {
+		t.Fatalf("kind = %d, want digits", a.randomTool.Kind)
+	}
+	for i := 0; i < 4; i++ {
+		if err := tt.Click("增加"); err != nil {
+			t.Fatalf("increase %d: %v", i, err)
+		}
+		tt.Frame()
+	}
+	if err := tt.Click("生成随机值"); err != nil {
+		t.Fatalf("generate again: %v", err)
+	}
+	tt.Frame()
+	if len(a.toolOutput) != randomDefLen+4 || strings.Trim(a.toolOutput, "0123456789") != "" {
+		t.Fatalf("digits output = %q (len %d)", a.toolOutput, len(a.toolOutput))
 	}
 }
