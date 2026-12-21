@@ -31,8 +31,10 @@ var (
 	requestVar          = sendpkg.RequestVar
 	resolve             = sendpkg.Resolve
 	resolveWithGlobals  = sendpkg.ResolveWith
+	resolveWithScopes   = sendpkg.ResolveWithScopes
 	resolveKVs          = sendpkg.ResolveKVs
 	resolveKVsWith      = sendpkg.ResolveKVsWith
+	resolveKVsScopes    = sendpkg.ResolveKVsWithScopes
 	resolveValue        = sendpkg.ResolveValue
 	send                = sendpkg.Send
 	sendSSE             = sendpkg.SendSSE

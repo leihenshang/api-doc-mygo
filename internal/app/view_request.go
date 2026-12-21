@@ -429,7 +429,7 @@ func (a *app) httpRequestSection(c *ui.Context, tab *tab) {
 		case 6:
 			a.scriptPane(c, tab)
 		case 7:
-			assertEditor(c, tab)
+			a.assertEditor(c, tab)
 		case 8:
 			a.requestDocs(c, tab)
 		case 9:
@@ -559,6 +559,16 @@ func (a *app) urlCompletionItems(tab *tab, prefix string) []editor.Completion {
 				add(v.Name, "请求变量 = "+v.Value)
 			}
 		}
+		for _, v := range tab.Req.FolderVars {
+			if v.Enabled {
+				add(v.Name, "分组变量 = "+v.Value)
+			}
+		}
+		for _, v := range tab.Req.CollectionVars {
+			if v.Enabled {
+				add(v.Name, "集合变量 = "+v.Value)
+			}
+		}
 	}
 	if env := a.currentEnv(); env != nil {
 		for _, v := range env.Vars {
@@ -600,6 +610,8 @@ func (a *app) varSignature(tab *tab) string {
 	}
 	if tab != nil && tab.Req != nil {
 		add(tab.Req.Vars)
+		add(tab.Req.FolderVars)
+		add(tab.Req.CollectionVars)
 	}
 	if col := a.currentCollection(); col != nil {
 		add(col.Globals)
@@ -608,8 +620,16 @@ func (a *app) varSignature(tab *tab) string {
 }
 
 func (a *app) varValueWithSource(tab *tab, name string) (string, bool, string) {
-	if value, ok := requestVar(tab.Req.Vars, name); ok {
-		return value, true, T("请求变量")
+	if tab != nil && tab.Req != nil {
+		if value, ok := requestVar(tab.Req.Vars, name); ok {
+			return value, true, T("请求变量")
+		}
+		if value, ok := requestVar(tab.Req.FolderVars, name); ok {
+			return value, true, T("分组变量")
+		}
+		if value, ok := requestVar(tab.Req.CollectionVars, name); ok {
+			return value, true, T("集合变量")
+		}
 	}
 	if env := a.currentEnv(); env != nil {
 		if value, ok := env.Value(name); ok {

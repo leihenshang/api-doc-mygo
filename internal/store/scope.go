@@ -20,6 +20,7 @@ const (
 type scopeFile struct {
 	Params     []kvFile       `yaml:"params,omitempty"`
 	Headers    []kvFile       `yaml:"headers,omitempty"`
+	Vars       []kvFile       `yaml:"vars,omitempty"`
 	ScriptPre  string         `yaml:"scriptPre,omitempty"`
 	ScriptPost string         `yaml:"scriptPost,omitempty"`
 	Auth       *scopeAuthFile `yaml:"auth,omitempty"`
@@ -39,6 +40,7 @@ func scopeToModel(sf scopeFile) *ScopeDefaults {
 	s := &ScopeDefaults{
 		Params:     ToKVs(sf.Params),
 		Headers:    ToKVs(sf.Headers),
+		Vars:       ToKVs(sf.Vars),
 		ScriptPre:  sf.ScriptPre,
 		ScriptPost: sf.ScriptPost,
 	}
@@ -51,7 +53,7 @@ func scopeToModel(sf scopeFile) *ScopeDefaults {
 
 func scopeToExtra(s *ScopeDefaults) scopeFile {
 	sf := scopeFile{Params: FromKVs(s.Params), Headers: FromKVs(s.Headers),
-		ScriptPre: s.ScriptPre, ScriptPost: s.ScriptPost}
+		Vars: FromKVs(s.Vars), ScriptPre: s.ScriptPre, ScriptPost: s.ScriptPost}
 	if s.Auth != nil {
 		sf.Auth = &scopeAuthFile{Type: s.Auth.Type, User: s.Auth.User, Pass: s.Auth.Pass,
 			Token: s.Auth.Token, Key: s.Auth.Key, Value: s.Auth.Value, In: s.Auth.In}

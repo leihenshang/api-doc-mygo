@@ -556,7 +556,7 @@ func scopeConfigured(s *ScopeDefaults) bool {
 	if s == nil {
 		return false
 	}
-	return len(s.Params) > 0 || len(s.Headers) > 0 ||
+	return len(s.Params) > 0 || len(s.Headers) > 0 || len(s.Vars) > 0 ||
 		s.ScriptPre != "" || s.ScriptPost != "" || (s.Auth != nil && s.Auth.Type != "" && s.Auth.Type != "none")
 }
 
@@ -572,6 +572,9 @@ func overviewScopeSummary(s *ScopeDefaults) string {
 	}
 	if n := len(s.Headers); n > 0 {
 		parts = append(parts, Tf("请求头 %d", n))
+	}
+	if n := len(s.Vars); n > 0 {
+		parts = append(parts, Tf("变量 %d", n))
 	}
 	if s.ScriptPre != "" || s.ScriptPost != "" {
 		parts = append(parts, T("脚本"))

@@ -18,7 +18,7 @@ type kvTableOpts struct {
 // band, 34 DIP rows with a rule between them, and inputs that carry no border
 // until the row is hovered. Parameters, headers, variables and form fields all
 // use it, so they line up with each other and with the design.
-func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
+func (a *app) kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 	t := c.Theme()
 	cols := kvTableCols(opts)
 	widths := tableColWidths(tab, opts.key, cols)
@@ -67,9 +67,9 @@ func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 					tableBodyCell(c, func() {
 						switch cols[ci].slot {
 						case "name":
-							kvFieldFill(c, &(*rows)[i].Name, fmt.Sprintf(T("%s 名称 %d"), opts.key, i+1))
+							a.kvFieldFill(c, tab, &(*rows)[i].Name, fmt.Sprintf(T("%s 名称 %d"), opts.key, i+1))
 						case "value":
-							kvFieldFill(c, &(*rows)[i].Value, fmt.Sprintf(T("%s 值 %d"), opts.key, i+1))
+							a.kvFieldFill(c, tab, &(*rows)[i].Value, fmt.Sprintf(T("%s 值 %d"), opts.key, i+1))
 						case "file":
 							isFile := (*rows)[i].Type == "file"
 							if ui.Checkbox(c, &isFile, T("文件")).Label(fmt.Sprintf(T("%s 文件 %d"), opts.key, i+1)).Changed() {
@@ -83,7 +83,7 @@ func kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 								}
 							}
 						case "desc":
-							kvFieldFill(c, &(*rows)[i].Description, fmt.Sprintf(T("%s 说明 %d"), opts.key, i+1))
+							a.kvFieldFill(c, tab, &(*rows)[i].Description, fmt.Sprintf(T("%s 说明 %d"), opts.key, i+1))
 						}
 					})
 				})
@@ -301,13 +301,14 @@ func kvOrderButton(c *ui.Context, glyph, label string, show bool, run func(), ex
 // so a dragged boundary moves the input with the header rule above it. The
 // outline is there at rest — a table of borderless inputs reads as plain text,
 // and the whole point of the table is that its values can be edited.
-func kvFieldFill(c *ui.Context, v *string, label string) {
+func (a *app) kvFieldFill(c *ui.Context, tab *tab, v *string, label string) {
 	t := c.Theme()
-	ui.TextInput(c, v).Label(label).FontSize(11.5).Height(26).Padding(2, 8).
+	in := ui.TextInput(c, v).Label(label).FontSize(11.5).Height(26).Padding(2, 8).
 		Background(t.Background).Border(1.5, t.Border).MinWidth(0).Grow(1).Shrink(1)
+	a.attachVarTooltip(tab, in, *v)
 }
 
-func kvField(c *ui.Context, v *string, w float32, label string) {
+func (a *app) kvField(c *ui.Context, tab *tab, v *string, w float32, label string) {
 	t := c.Theme()
 	in := ui.TextInput(c, v).Label(label).FontSize(11.5).Height(26).Padding(2, 8).
 		Background(t.Background).Border(1.5, t.Border).MinWidth(0)
@@ -316,6 +317,7 @@ func kvField(c *ui.Context, v *string, w float32, label string) {
 	} else {
 		in.Grow(1).MinWidth(100)
 	}
+	a.attachVarTooltip(tab, in, *v)
 }
 
 // tableHead is the heading row above a table: the section's own title on the

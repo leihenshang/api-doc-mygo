@@ -35,7 +35,7 @@ func (a *app) sendGRPC(ctx context.Context, r *Request, env *environment, emit f
 	// kept in globals worked everywhere except here, reported as a missing
 	// variable — the kind of gap that makes people blame the address.
 	resolveText := func(s string) (string, error) {
-		out, missing := resolveWithGlobals(s, env, r.Vars, r.Globals)
+		out, missing := resolveWithScopes(s, env, r.Vars, r.FolderVars, r.CollectionVars, r.Globals)
 		if len(missing) > 0 {
 			return "", fmt.Errorf(T("缺少变量：%s"), strings.Join(missing, ", "))
 		}

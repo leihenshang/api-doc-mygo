@@ -22,8 +22,17 @@ func Resolve(s string, env *environment, reqVars []KV) (string, []string) {
 // variables, then environment, then globals, then built-ins: the narrowest
 // scope wins, so a per-environment value still overrides a project default.
 func ResolveWith(s string, env *environment, reqVars, globals []KV) (string, []string) {
+	return ResolveWithScopes(s, env, reqVars, nil, nil, globals)
+}
+
+// ResolveWithScopes is the full scope chain: request > folder > collection >
+// environment > globals > built-ins > default value. Folder and collection
+// are the scope settings' Vars; between them folder wins, and both win over
+// the active environment. Missing names are deduplicated in encounter order.
+func ResolveWithScopes(s string, env *environment, reqVars, folderVars, collectionVars, globals []KV) (string, []string) {
 	var missing []string
-	out := resolveValueWith(s, env, reqVars, globals, map[string]bool{}, &missing)
+	layers := scopeLayers{env: env, req: reqVars, folder: folderVars, collection: collectionVars, globals: globals}
+	out := resolveValueLayers(s, layers, map[string]bool{}, &missing)
 	seen := map[string]bool{}
 	uniq := missing[:0]
 	for _, name := range missing {
@@ -35,14 +44,28 @@ func ResolveWith(s string, env *environment, reqVars, globals []KV) (string, []s
 	return out, uniq
 }
 
+// scopeLayers carries every variable layer into one recursive walk so nested
+// references resolve in the same precedence order at every depth.
+type scopeLayers struct {
+	env        *environment
+	req        []KV
+	folder     []KV
+	collection []KV
+	globals    []KV
+}
+
 // ResolveValue resolves variables recursively so an environment value may
 // reference another one. seen breaks cycles; a cyclic reference is reported as
 // missing instead of recursing forever.
 func ResolveValue(s string, env *environment, reqVars []KV, seen map[string]bool, missing *[]string) string {
-	return resolveValueWith(s, env, reqVars, nil, seen, missing)
+	return resolveValueLayers(s, scopeLayers{env: env, req: reqVars}, seen, missing)
 }
 
 func resolveValueWith(s string, env *environment, reqVars, globals []KV, seen map[string]bool, missing *[]string) string {
+	return resolveValueLayers(s, scopeLayers{env: env, req: reqVars, globals: globals}, seen, missing)
+}
+
+func resolveValueLayers(s string, layers scopeLayers, seen map[string]bool, missing *[]string) string {
 	return VarPattern.ReplaceAllStringFunc(s, func(match string) string {
 		name, fallback, hasFallback := ParseVarExpression(match[2 : len(match)-2])
 		if name == "" {
@@ -53,10 +76,24 @@ func resolveValueWith(s string, env *environment, reqVars, globals []KV, seen ma
 			return match
 		}
 		raw, ok := "", false
-		if v, found := RequestVar(reqVars, name); found {
-			raw, ok = v, true
-		} else if env != nil {
-			if v, found := env.Value(name); found {
+		switch {
+		case len(layers.req) > 0:
+			if v, found := RequestVar(layers.req, name); found {
+				raw, ok = v, true
+			}
+		}
+		if !ok && len(layers.folder) > 0 {
+			if v, found := RequestVar(layers.folder, name); found {
+				raw, ok = v, true
+			}
+		}
+		if !ok && len(layers.collection) > 0 {
+			if v, found := RequestVar(layers.collection, name); found {
+				raw, ok = v, true
+			}
+		}
+		if !ok && layers.env != nil {
+			if v, found := layers.env.Value(name); found {
 				raw, ok = v, true
 			}
 		}
@@ -64,8 +101,8 @@ func resolveValueWith(s string, env *environment, reqVars, globals []KV, seen ma
 		// request variables (checked first above). They used to be missing from
 		// this chain entirely, so a variable the hover hint showed as coming
 		// from globals failed at send time with "缺少变量".
-		if !ok && len(globals) > 0 {
-			if v, found := RequestVar(globals, name); found {
+		if !ok && len(layers.globals) > 0 {
+			if v, found := RequestVar(layers.globals, name); found {
 				raw, ok = v, true
 			}
 		}
@@ -88,7 +125,7 @@ func resolveValueWith(s string, env *environment, reqVars, globals []KV, seen ma
 			next[k] = true
 		}
 		next[name] = true
-		return resolveValueWith(raw, env, reqVars, globals, next, missing)
+		return resolveValueLayers(raw, layers, next, missing)
 	})
 }
 
@@ -119,16 +156,39 @@ func ResolveKVs(in []KV, env *environment, reqVars []KV) []KV {
 // ResolveKVsWith is ResolveKVs plus the globals layer, for headers and
 // parameters whose values may name a project-level variable.
 func ResolveKVsWith(in []KV, env *environment, reqVars, globals []KV) []KV {
+	return ResolveKVsWithScopes(in, env, reqVars, nil, nil, globals)
+}
+
+// ResolveKVsWithScopes resolves every enabled row with the full scope chain
+// (request > folder > collection > environment > globals).
+func ResolveKVsWithScopes(in []KV, env *environment, reqVars, folderVars, collectionVars, globals []KV) []KV {
 	out := make([]KV, 0, len(in))
 	for _, k := range in {
 		if !k.Enabled {
 			continue
 		}
-		n, _ := ResolveWith(k.Name, env, reqVars, globals)
-		v, _ := ResolveWith(k.Value, env, reqVars, globals)
+		n, _ := ResolveWithScopes(k.Name, env, reqVars, folderVars, collectionVars, globals)
+		v, _ := ResolveWithScopes(k.Value, env, reqVars, folderVars, collectionVars, globals)
 		out = append(out, KV{Name: n, Value: v, Description: k.Description, Enabled: true, Type: k.Type})
 	}
 	return out
+}
+
+// ResolveForRequest resolves s with a request's scope layers: the request's
+// own vars, then its folder vars, then the collection vars, then env/globals.
+func ResolveForRequest(s string, r *Request, env *environment, reqVars []KV) (string, []string) {
+	if r == nil {
+		return ResolveWith(s, env, reqVars, nil)
+	}
+	return ResolveWithScopes(s, env, reqVars, r.FolderVars, r.CollectionVars, r.Globals)
+}
+
+// ResolveKVsForRequest is ResolveKVsWithScopes using a request's layers.
+func ResolveKVsForRequest(in []KV, r *Request, env *environment, reqVars []KV) []KV {
+	if r == nil {
+		return ResolveKVsWithScopes(in, env, reqVars, nil, nil, nil)
+	}
+	return ResolveKVsWithScopes(in, env, reqVars, r.FolderVars, r.CollectionVars, r.Globals)
 }
 
 func BuiltinVar(name string) (string, bool) {

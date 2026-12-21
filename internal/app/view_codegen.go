@@ -53,14 +53,14 @@ func resolveCodeRequest(r *Request, env *environment) *Request {
 	}
 	c := r.Clone()
 	resolveOne := func(s string) string {
-		out, _ := resolveWithGlobals(s, env, c.Vars, c.Globals)
+		out, _ := resolveWithScopes(s, env, c.Vars, c.FolderVars, c.CollectionVars, c.Globals)
 		return out
 	}
 	c.URL = resolveOne(c.URL)
-	c.Params = resolveKVsWith(mergeCodeParams(c.DefaultParams, c.Params), env, c.Vars, c.Globals)
-	c.Headers = resolveKVsWith(mergeCodeHeaders(c.DefaultHeaders, c.Headers), env, c.Vars, c.Globals)
+	c.Params = resolveKVsScopes(mergeCodeParams(c.DefaultParams, c.Params), env, c.Vars, c.FolderVars, c.CollectionVars, c.Globals)
+	c.Headers = resolveKVsScopes(mergeCodeHeaders(c.DefaultHeaders, c.Headers), env, c.Vars, c.FolderVars, c.CollectionVars, c.Globals)
 	c.BodyRaw = resolveOne(c.BodyRaw)
-	c.BodyForm = resolveKVsWith(c.BodyForm, env, c.Vars, c.Globals)
+	c.BodyForm = resolveKVsScopes(c.BodyForm, env, c.Vars, c.FolderVars, c.CollectionVars, c.Globals)
 	c.AuthUser, c.AuthPass = resolveOne(c.AuthUser), resolveOne(c.AuthPass)
 	c.AuthToken, c.AuthKey, c.AuthValue = resolveOne(c.AuthToken), resolveOne(c.AuthKey), resolveOne(c.AuthValue)
 	if c.DefaultAuth != nil {

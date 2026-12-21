@@ -93,7 +93,7 @@ func (a *app) grpcRequestPane(c *ui.Context, tab *tab) {
 				})
 			}
 			ui.Text(c, T("元数据")).Bold().FontSize(12)
-			kvTable(c, tab, &g.Metadata, kvTableOpts{key: "metadata", withDesc: true})
+			a.kvTable(c, tab, &g.Metadata, kvTableOpts{key: "metadata", withDesc: true})
 			ui.Text(c, T("请求消息（protojson）")).Bold().FontSize(12)
 			ui.TextArea(c, &g.Message).Placeholder(`{"name":"alice"}`).Height(140).Font("monospace").Label(T("gRPC 请求消息"))
 			ui.Row(c).Gap(8).Children(func() {

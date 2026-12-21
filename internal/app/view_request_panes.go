@@ -20,7 +20,7 @@ func (a *app) paramsPane(c *ui.Context, tab *tab) {
 			a.openBulkEdit("query", &tab.Req.Params, T("批量编辑参数"))
 		}
 	})
-	kvTable(c, tab, &tab.Req.Params, kvTableOpts{key: "query", withDesc: true})
+	a.kvTable(c, tab, &tab.Req.Params, kvTableOpts{key: "query", withDesc: true})
 }
 
 func (a *app) headersPane(c *ui.Context, tab *tab) {
@@ -29,13 +29,13 @@ func (a *app) headersPane(c *ui.Context, tab *tab) {
 			a.openBulkEdit("header", &tab.Req.Headers, T("批量编辑请求头部"))
 		}
 	})
-	kvTable(c, tab, &tab.Req.Headers, kvTableOpts{key: "header", withDesc: true})
+	a.kvTable(c, tab, &tab.Req.Headers, kvTableOpts{key: "header", withDesc: true})
 }
 
 func (a *app) varsPane(c *ui.Context, tab *tab) {
 	ui.Text(c, T("发送前赋值的变量（值支持双花括号变量）；同名覆盖环境变量。")).
 		FontSize(11).TextColor(c.Theme().TextMuted).Padding(0, 2, 4, 2)
-	kvTable(c, tab, &tab.Req.Vars, kvTableOpts{key: "var"})
+	a.kvTable(c, tab, &tab.Req.Vars, kvTableOpts{key: "var"})
 }
 
 func (a *app) scriptPane(c *ui.Context, tab *tab) {
@@ -70,7 +70,7 @@ func (a *app) bodyEditor(c *ui.Context, tab *tab) {
 		})
 		if tab.Req.BodyType == "form" || tab.Req.BodyType == "multipart" {
 			ui.Text(c, T("表单字段（multipart 的值为文件路径时按文件发送）")).FontSize(11).TextColor(t.TextMuted)
-			kvTable(c, tab, &tab.Req.BodyForm, kvTableOpts{
+			a.kvTable(c, tab, &tab.Req.BodyForm, kvTableOpts{
 				key: "form", withDesc: true, files: tab.Req.BodyType == "multipart",
 			})
 			return
@@ -104,7 +104,7 @@ func (a *app) bodyEditor(c *ui.Context, tab *tab) {
 			ui.Text(c, T("无请求体（空字符串与 none 同义）")).FontSize(11).TextColor(t.TextMuted)
 		}
 		if tab.BodyMode == 1 {
-			fieldTable(c, &tab.Req.Fields, tab)
+			a.fieldTable(c, &tab.Req.Fields, tab)
 			return
 		}
 		// 树形 is the same JSON tree the response pane draws, reused here so a
@@ -140,7 +140,7 @@ func fieldTableCols() []tableCol {
 // fieldTable edits the request body's field list. It keeps the heading row and
 // the add button outside the scroll region, so a long list scrolls under a
 // fixed header.
-func fieldTable(c *ui.Context, fields *[]Field, tab *tab) {
+func (a *app) fieldTable(c *ui.Context, fields *[]Field, tab *tab) {
 	t := c.Theme()
 	cols := fieldTableCols()
 	widths := tableColWidths(tab, "fields", cols)
@@ -173,17 +173,17 @@ func fieldTable(c *ui.Context, fields *[]Field, tab *tab) {
 						tableBodyCell(c, func() {
 							switch cols[ci].slot {
 							case "name":
-								kvFieldFill(c, &(*fields)[i].Name, fmt.Sprintf(T("字段名 %d"), i+1))
+								a.kvFieldFill(c, tab, &(*fields)[i].Name, fmt.Sprintf(T("字段名 %d"), i+1))
 							case "type":
-								kvFieldFill(c, &(*fields)[i].Type, fmt.Sprintf(T("字段类型 %d"), i+1))
+								a.kvFieldFill(c, tab, &(*fields)[i].Type, fmt.Sprintf(T("字段类型 %d"), i+1))
 							case "required":
 								ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
 									ui.Checkbox(c, &(*fields)[i].Required, "").Label(fmt.Sprintf(T("字段必填 %d"), i+1))
 								})
 							case "example":
-								kvFieldFill(c, &(*fields)[i].Example, fmt.Sprintf(T("字段示例 %d"), i+1))
+								a.kvFieldFill(c, tab, &(*fields)[i].Example, fmt.Sprintf(T("字段示例 %d"), i+1))
 							case "desc":
-								kvFieldFill(c, &(*fields)[i].Description, fmt.Sprintf(T("字段说明 %d"), i+1))
+								a.kvFieldFill(c, tab, &(*fields)[i].Description, fmt.Sprintf(T("字段说明 %d"), i+1))
 							}
 						})
 					})
@@ -253,23 +253,23 @@ func (a *app) authEditor(c *ui.Context, tab *tab) {
 			}
 		case "basic":
 			formRow(c, T("用户名"), func() {
-				singleLineInput(c, &tab.Req.AuthUser).Label(T("用户名")).Placeholder(T("用户名")).Grow(1).MinWidth(120)
+				a.attachVarTooltip(tab, singleLineInput(c, &tab.Req.AuthUser).Label(T("用户名")).Placeholder(T("用户名")).Grow(1).MinWidth(120), tab.Req.AuthUser)
 			})
 			formRow(c, T("密码"), func() {
-				singleLineInput(c, &tab.Req.AuthPass).Label(T("密码")).Placeholder(T("密码")).Grow(1).MinWidth(120)
+				a.attachVarTooltip(tab, singleLineInput(c, &tab.Req.AuthPass).Label(T("密码")).Placeholder(T("密码")).Grow(1).MinWidth(120), tab.Req.AuthPass)
 			})
 		case "bearer":
 			// 行标签与输入框的可访问名都写「令牌」：一个说 Token、一个说令牌，
 			// 读屏念出来对不上，按名字定位控件的测试也会两处两样。
 			formRow(c, T("令牌"), func() {
-				singleLineInput(c, &tab.Req.AuthToken).Label(T("令牌")).Placeholder(T("Bearer token，可用 {{token}}")).Grow(1).MinWidth(120)
+				a.attachVarTooltip(tab, singleLineInput(c, &tab.Req.AuthToken).Label(T("令牌")).Placeholder(T("Bearer token，可用 {{token}}")).Grow(1).MinWidth(120), tab.Req.AuthToken)
 			})
 		case "apikey":
 			formRow(c, T("键名"), func() {
-				singleLineInput(c, &tab.Req.AuthKey).Label(T("键名")).Placeholder("X-API-Key").Width(200)
+				a.attachVarTooltip(tab, singleLineInput(c, &tab.Req.AuthKey).Label(T("键名")).Placeholder("X-API-Key").Width(200), tab.Req.AuthKey)
 			})
 			formRow(c, T("键值"), func() {
-				singleLineInput(c, &tab.Req.AuthValue).Label(T("键值")).Placeholder("{{apikey}}").Grow(1).MinWidth(120)
+				a.attachVarTooltip(tab, singleLineInput(c, &tab.Req.AuthValue).Label(T("键值")).Placeholder("{{apikey}}").Grow(1).MinWidth(120), tab.Req.AuthValue)
 			})
 			formRow(c, T("位置"), func() {
 				loc := tab.Req.AuthIn

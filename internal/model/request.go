@@ -68,7 +68,10 @@ type Request struct {
 	DefaultParams     []KV   // params inherited from collection/folder scope
 	DefaultScriptPre  string // script inherited from collection/folder scope
 	DefaultScriptPost string
-	DiskHash          string
+	// CollectionVars / FolderVars 是集合与分组级变量（分组优先于集合，二者都优先于环境）。
+	CollectionVars []KV
+	FolderVars     []KV
+	DiskHash       string
 }
 
 // Folder holds requests, documents and subfolders of a collection.
@@ -95,6 +98,8 @@ func (r *Request) Clone() *Request {
 	c.BodyForm = cloneKVs(r.BodyForm)
 	c.Vars = cloneKVs(r.Vars)
 	c.Globals = cloneKVs(r.Globals)
+	c.CollectionVars = cloneKVs(r.CollectionVars)
+	c.FolderVars = cloneKVs(r.FolderVars)
 	c.Fields = append([]Field(nil), r.Fields...)
 	c.Assertions = append([]Assertion(nil), r.Assertions...)
 	if len(r.BodyDescs) > 0 {

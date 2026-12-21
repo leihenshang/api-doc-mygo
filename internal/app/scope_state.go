@@ -183,9 +183,11 @@ func (a *app) scopeSettingsBody(c *ui.Context, s *ScopeState) {
 		s.Settings = &ScopeDefaults{}
 	}
 	tableHead(c, T("参数"), nil)
-	kvTable(c, nil, &s.Settings.Params, kvTableOpts{key: "scope-query", withDesc: true})
+	a.kvTable(c, nil, &s.Settings.Params, kvTableOpts{key: "scope-query", withDesc: true})
 	tableHead(c, T("请求头"), nil)
-	kvTable(c, nil, &s.Settings.Headers, kvTableOpts{key: "scope-header", withDesc: true})
+	a.kvTable(c, nil, &s.Settings.Headers, kvTableOpts{key: "scope-header", withDesc: true})
+	tableHead(c, T("变量"), nil)
+	a.kvTable(c, nil, &s.Settings.Vars, kvTableOpts{key: "scope-var"})
 
 	ui.Text(c, T("脚本")).FontSize(12).Bold()
 	ui.TextArea(c, &s.Settings.ScriptPre).Placeholder("bru.setVar('ts', Date.now())").
@@ -309,5 +311,7 @@ func (a *app) refreshOpenTabDefaults(col *collection) {
 		tb.Req.DefaultAuth = fresh.DefaultAuth
 		tb.Req.DefaultScriptPre = fresh.DefaultScriptPre
 		tb.Req.DefaultScriptPost = fresh.DefaultScriptPost
+		tb.Req.CollectionVars = append([]KV(nil), fresh.CollectionVars...)
+		tb.Req.FolderVars = append([]KV(nil), fresh.FolderVars...)
 	}
 }

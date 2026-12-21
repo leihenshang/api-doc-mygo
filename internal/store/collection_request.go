@@ -112,6 +112,11 @@ func SeedRequestDefaults(c *collection, r *Request) {
 		r.AuthType = "inherit"
 		r.DefaultAuth = s.Auth
 	}
+	// Keep the collection-level variable snapshot in step with the scope settings
+	// for requests built outside LoadCollection.
+	if len(s.Vars) > 0 {
+		r.CollectionVars = CloneKVs(s.Vars)
+	}
 }
 
 // RenameRequestFile renames the request's YAML file in place and updates

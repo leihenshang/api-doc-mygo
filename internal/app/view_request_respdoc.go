@@ -66,7 +66,7 @@ func (a *app) responseFieldsPane(c *ui.Context, tab *tab) {
 			FontSize(11).TextColor(t.TextMuted)
 		switch tab.RespFieldsMode {
 		case 1:
-			kvTable(c, tab, &doc.Headers, kvTableOpts{key: "respheader"})
+			a.kvTable(c, tab, &doc.Headers, kvTableOpts{key: "respheader"})
 		case 2:
 			a.respParamsTable(c, tab, doc)
 		default:
@@ -133,15 +133,15 @@ func (a *app) respParamsTable(c *ui.Context, tab *tab, doc *respDoc) {
 					tableBodyCell(c, func() {
 						switch cols[ci].slot {
 						case "name":
-							kvFieldFill(c, &doc.Params[i].FieldName, fmt.Sprintf(T("响应字段名 %d"), i+1))
+							a.kvFieldFill(c, tab, &doc.Params[i].FieldName, fmt.Sprintf(T("响应字段名 %d"), i+1))
 						case "type":
-							kvFieldFill(c, &doc.Params[i].Type, fmt.Sprintf(T("响应字段类型 %d"), i+1))
+							a.kvFieldFill(c, tab, &doc.Params[i].Type, fmt.Sprintf(T("响应字段类型 %d"), i+1))
 						case "required":
 							ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
 								ui.Checkbox(c, &doc.Params[i].Required, "").Label(fmt.Sprintf(T("响应字段必填 %d"), i+1))
 							})
 						case "desc":
-							kvFieldFill(c, &doc.Params[i].Description, fmt.Sprintf(T("响应字段说明 %d"), i+1))
+							a.kvFieldFill(c, tab, &doc.Params[i].Description, fmt.Sprintf(T("响应字段说明 %d"), i+1))
 						}
 					})
 				})
@@ -219,7 +219,7 @@ func (a *app) formatResponseSample(tab *tab) {
 	a.setStatus(T("已格式化响应数据"), false)
 }
 
-func assertEditor(c *ui.Context, tab *tab) {
+func (a *app) assertEditor(c *ui.Context, tab *tab) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(8).Children(func() {
 		// 文案必须跟引擎一致：求值时只绑定了 response（见 scripts.EvalBool），
@@ -250,8 +250,8 @@ func assertEditor(c *ui.Context, tab *tab) {
 					row.Background(t.Surface)
 				}
 				row.Children(func() {
-					kvField(c, &tab.Req.Assertions[i].Name, 180, fmt.Sprintf(T("断言名称 %d"), i+1))
-					kvField(c, &tab.Req.Assertions[i].Expr, 0, fmt.Sprintf(T("断言表达式 %d"), i+1))
+					a.kvField(c, tab, &tab.Req.Assertions[i].Name, 180, fmt.Sprintf(T("断言名称 %d"), i+1))
+					a.kvField(c, tab, &tab.Req.Assertions[i].Expr, 0, fmt.Sprintf(T("断言表达式 %d"), i+1))
 					del := ui.ButtonBase(c).Label(fmt.Sprintf(T("删除断言%d"), i+1)).Width(20).Height(20).
 						Radius(5).Justify(ui.Center).AlignItems(ui.Center).IgnoreInput(!hovered)
 					opacity := float32(0)

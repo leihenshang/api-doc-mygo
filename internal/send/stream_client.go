@@ -24,7 +24,7 @@ type StreamEvent struct {
 }
 
 func BuildStreamRequest(ctx context.Context, r *Request, env *environment) (*http.Request, error) {
-	rawURL, missing := ResolveWith(r.URL, env, r.Vars, r.Globals)
+	rawURL, missing := ResolveForRequest(r.URL, r, env, r.Vars)
 	if len(missing) > 0 {
 		return nil, fmt.Errorf(i18n.T("缺少变量：%s"), strings.Join(missing, ", "))
 	}
@@ -40,7 +40,7 @@ func BuildStreamRequest(ctx context.Context, r *Request, env *environment) (*htt
 	// the URL is skipped. Appending blindly sent ?tag=a&tag=a, while the HTTP
 	// path sent ?tag=a — the two disagreed for the same request.
 	existing := queryPairsOf(u.RawQuery)
-	for _, p := range ResolveKVsWith(mergeParams(r.DefaultParams, r.Params), env, r.Vars, r.Globals) {
+	for _, p := range ResolveKVsForRequest(mergeParams(r.DefaultParams, r.Params), r, env, r.Vars) {
 		if p.Enabled && p.Name != "" && !hasQueryPair(existing, p.Name, p.Value) {
 			q := u.Query()
 			q.Add(p.Name, p.Value)
@@ -63,7 +63,7 @@ func BuildStreamRequest(ctx context.Context, r *Request, env *environment) (*htt
 	// ResolveKVsWith, not ResolveKVs: the latter passes nil globals, so a
 	// {{global}} in a header value was sent unresolved (params above already
 	// use the globals-aware form).
-	for _, h := range ResolveKVsWith(r.Headers, env, r.Vars, r.Globals) {
+	for _, h := range ResolveKVsForRequest(r.Headers, r, env, r.Vars) {
 		if h.Enabled && h.Name != "" {
 			req.Header.Set(h.Name, h.Value)
 		}
@@ -197,7 +197,7 @@ func ParseSSE(ctx context.Context, body io.Reader, onEvent func(StreamEvent)) er
 
 func SendWebSocket(ctx context.Context, r *Request, env *environment, onEvent func(StreamEvent)) *result {
 	res := &result{URL: r.URL, Method: "WS", At: time.Now()}
-	rawURL, missing := ResolveWith(r.URL, env, r.Vars, r.Globals)
+	rawURL, missing := ResolveForRequest(r.URL, r, env, r.Vars)
 	if len(missing) > 0 {
 		res.Err = fmt.Errorf(i18n.T("缺少变量：%s"), strings.Join(missing, ", "))
 		return res
@@ -224,7 +224,7 @@ func SendWebSocket(ctx context.Context, r *Request, env *environment, onEvent fu
 	if u.Scheme == "wss" && r.InsecureSSL != nil && *r.InsecureSSL {
 		cfg.TlsConfig = &tls.Config{InsecureSkipVerify: true} // #nosec G402 -- explicit user opt-in
 	}
-	for _, h := range ResolveKVsWith(r.Headers, env, r.Vars, r.Globals) {
+	for _, h := range ResolveKVsForRequest(r.Headers, r, env, r.Vars) {
 		if h.Enabled && h.Name != "" {
 			cfg.Header.Set(h.Name, h.Value)
 		}

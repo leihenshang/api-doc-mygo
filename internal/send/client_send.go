@@ -66,7 +66,7 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 		}
 		reqVars = KvsFromMap(updated)
 	}
-	rawURL, missing := ResolveWith(r.URL, env, reqVars, r.Globals)
+	rawURL, missing := ResolveForRequest(r.URL, r, env, reqVars)
 	if len(missing) > 0 {
 		res.Err = fmt.Errorf(i18n.T("缺少变量：%s"), strings.Join(missing, ", "))
 		return res
@@ -81,7 +81,7 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 	// appending blindly used to send ?page=2&page=2.
 	// Inherited params merge by name with request params; the request wins.
 	allParams := mergeParams(r.DefaultParams, r.Params)
-	if ps := ResolveKVsWith(allParams, env, reqVars, r.Globals); len(ps) > 0 {
+	if ps := ResolveKVsForRequest(allParams, r, env, reqVars); len(ps) > 0 {
 		res.Params, res.ParamsTotal, res.ParamsTrunc = CapParams(ps)
 		u, err := url.Parse(rawURL)
 		if err != nil {
@@ -122,11 +122,11 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 	var contentType string
 	switch r.BodyType {
 	case "json", "text", "raw":
-		b, _ := ResolveWith(r.BodyRaw, env, reqVars, r.Globals)
+		b, _ := ResolveForRequest(r.BodyRaw, r, env, reqVars)
 		body = strings.NewReader(b)
 	case "form":
 		values := url.Values{}
-		formRows := ResolveKVsWith(r.BodyForm, env, reqVars, r.Globals)
+		formRows := ResolveKVsForRequest(r.BodyForm, r, env, reqVars)
 		for _, k := range formRows {
 			values.Add(k.Name, k.Value)
 		}
@@ -139,7 +139,7 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 	case "multipart":
 		var buf bytes.Buffer
 		mw := multipart.NewWriter(&buf)
-		for _, k := range ResolveKVsWith(r.BodyForm, env, reqVars, r.Globals) {
+		for _, k := range ResolveKVsForRequest(r.BodyForm, r, env, reqVars) {
 			if k.Name == "" {
 				continue
 			}
@@ -188,7 +188,7 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 		contentType = mw.FormDataContentType()
 	}
 	if r.BodyType == "json" && !json.Valid([]byte(func() string {
-		b, _ := ResolveWith(r.BodyRaw, env, reqVars, r.Globals)
+		b, _ := ResolveForRequest(r.BodyRaw, r, env, reqVars)
 		return b
 	}())) {
 		res.Err = errors.New(i18n.T("请求体不是合法 JSON"))
@@ -204,12 +204,12 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 		res.Err = fmt.Errorf(i18n.T("构造请求失败：%w"), err)
 		return res
 	}
-	for _, h := range ResolveKVsWith(r.DefaultHeaders, env, reqVars, r.Globals) {
+	for _, h := range ResolveKVsForRequest(r.DefaultHeaders, r, env, reqVars) {
 		if h.Name != "" {
 			httpReq.Header.Set(h.Name, h.Value)
 		}
 	}
-	for _, h := range ResolveKVsWith(r.Headers, env, reqVars, r.Globals) {
+	for _, h := range ResolveKVsForRequest(r.Headers, r, env, reqVars) {
 		if h.Name != "" {
 			httpReq.Header.Set(h.Name, h.Value)
 		}
@@ -451,7 +451,7 @@ func ApplyAuth(req *http.Request, r *Request, env *environment, vars []KV) ([]st
 	val := func(s string) string {
 		// Globals are part of the value chain everywhere else (headers, params,
 		// body); auth values use the same resolver so {{global}} works here too.
-		v, _ := ResolveWith(s, env, vars, r.Globals)
+		v, _ := ResolveForRequest(s, r, env, vars)
 		return v
 	}
 	authType, user, pass, token, keyName, keyValue, in := r.AuthType, r.AuthUser, r.AuthPass, r.AuthToken, r.AuthKey, r.AuthValue, r.AuthIn

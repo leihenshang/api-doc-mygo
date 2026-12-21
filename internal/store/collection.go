@@ -285,6 +285,9 @@ func mergeScope(base, over *ScopeDefaults) *ScopeDefaults {
 	if len(over.Headers) > 0 {
 		out.Headers = mergeScopeKVs(out.Headers, over.Headers)
 	}
+	if len(over.Vars) > 0 {
+		out.Vars = mergeScopeKVs(out.Vars, over.Vars)
+	}
 	if over.ScriptPre != "" {
 		out.ScriptPre = over.ScriptPre
 	}
@@ -332,19 +335,27 @@ func ApplyCollectionDefaults(c *collection, root *folder) {
 		return
 	}
 	base := collectionScope(c)
-	var walk func(*folder, *ScopeDefaults)
-	walk = func(f *folder, scope *ScopeDefaults) {
+	var walk func(*folder, *ScopeDefaults, []KV)
+	walk = func(f *folder, scope *ScopeDefaults, folderVars []KV) {
 		effective := mergeScope(scope, f.Settings)
+		ownVars := folderVars
+		if f.Settings != nil && len(f.Settings.Vars) > 0 {
+			ownVars = mergeScopeKVs(folderVars, f.Settings.Vars)
+		}
 		for _, r := range f.Requests {
 			applyScopeToRequest(r, effective)
+			r.CollectionVars = CloneKVs(base.Vars)
+			r.FolderVars = CloneKVs(ownVars)
 		}
 		for _, child := range f.Children {
-			walk(child, effective)
+			walk(child, effective, ownVars)
 		}
 	}
-	walk(root, base)
+	walk(root, base, nil)
 	for _, r := range c.Requests {
 		applyScopeToRequest(r, base)
+		r.CollectionVars = CloneKVs(base.Vars)
+		r.FolderVars = nil
 	}
 	// Every request carries the collection's globals so the send path can
 	// substitute them. A copy per request is what the resolver already takes

@@ -61,6 +61,8 @@ type ScopeDefaults struct {
 	ScriptPre  string
 	ScriptPost string
 	Auth       *AuthDefaults
+	// Vars 是集合/分组级变量：优先级 分组 > 集合 > 环境 > 全局。
+	Vars []KV
 }
 
 func (s *ScopeDefaults) Clone() *ScopeDefaults {
@@ -70,6 +72,7 @@ func (s *ScopeDefaults) Clone() *ScopeDefaults {
 	c := *s
 	c.Params = cloneKVs(s.Params)
 	c.Headers = cloneKVs(s.Headers)
+	c.Vars = cloneKVs(s.Vars)
 	if s.Auth != nil {
 		a := *s.Auth
 		c.Auth = &a
