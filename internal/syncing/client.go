@@ -226,6 +226,27 @@ func (c *Client) State(projectID uint64) (*State, error) {
 	return &s, err
 }
 
+// StateCounts is the /sync/state reply when the client sends its local
+// cursors: the same cursor fields plus the server's count of pending change
+// rows. Pointers distinguish an old server (field absent) from a real zero.
+type StateCounts struct {
+	Cursor             int64 `json:"cursor"`
+	OldestAvailable    int64 `json:"oldest_available"`
+	GlobalCursor       int64 `json:"global_cursor,omitempty"`
+	PendingCount       *int  `json:"pending_count,omitempty"`
+	PendingGlobalCount *int  `json:"pending_global_count,omitempty"`
+}
+
+// StateSince reads the project cursor and, when the server supports it, the
+// exact number of newer change rows since the client's cursors. The count is
+// advisory: callers fall back to the cursor gap when both fields are nil.
+func (c *Client) StateSince(projectID uint64, since, globalSince int64) (*StateCounts, error) {
+	var s StateCounts
+	path := fmt.Sprintf("/api/sync/state?project_id=%d&since=%d&global_since=%d", projectID, since, globalSince)
+	err := c.doRetry(http.MethodGet, path, nil, &s)
+	return &s, err
+}
+
 // Changes fetches one incremental page.
 func (c *Client) Changes(projectID uint64, since int64, limit int) (*Changes, error) {
 	var ch Changes

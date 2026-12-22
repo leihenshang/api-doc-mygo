@@ -48,6 +48,8 @@ func (a *app) setSyncBinding(col *collection, b syncBinding) error {
 // on first use. It lives in settings, not in a collection: one machine has one
 // id even when it syncs several roots.
 func (a *app) deviceID() string {
+	a.deviceMu.Lock()
+	defer a.deviceMu.Unlock()
 	if a.prefs.SyncDeviceID != "" {
 		return a.prefs.SyncDeviceID
 	}

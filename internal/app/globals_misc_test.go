@@ -94,7 +94,7 @@ func TestSecretGlobalMaskedInUI(t *testing.T) {
 	a := newApp([]*collection{c})
 	a.envOpen = true
 	tt := ui.NewTester(a.view, 1120, 760)
-	if !tt.HasText("共 1 条；优先级低于环境与请求变量，界面不会写回。") {
+	if !tt.HasText("共 1 条；优先级低于环境与请求变量，界面不会编辑值，只可删除。") {
 		t.Errorf("globals mirror missing: %q", tt.Texts())
 	}
 	if tt.HasText("real-secret") || tt.HasText("••••••") {

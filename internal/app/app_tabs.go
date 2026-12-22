@@ -106,8 +106,7 @@ func (a *app) openRequest(r *Request) {
 			// follow, or the row clicked last stays lit and the one just picked
 			// never is.
 			a.selected = r.ID
-			a.status = ""
-			a.statusErr = false
+			a.clearStatus()
 			return
 		}
 	}
@@ -137,8 +136,7 @@ func (a *app) openRequest(r *Request) {
 	// Opening a tab is navigation, not an operation result: do not put the
 	// request's folder/name path in the status bar. The base readiness line
 	// (or the previous action's result) stays there instead.
-	a.status = ""
-	a.statusErr = false
+	a.clearStatus()
 }
 
 // openDoc opens a markdown document in a tab. An already-open document is
@@ -161,8 +159,7 @@ func (a *app) openDoc(d *mdDoc) {
 			// Same as requests: refocusing an open document is navigation, so the
 			// tree highlight moves with it.
 			a.selected = d.ID
-			a.status = ""
-			a.statusErr = false
+			a.clearStatus()
 			return
 		}
 	}
@@ -193,8 +190,7 @@ func (a *app) openDoc(d *mdDoc) {
 	a.active = len(a.tabs) - 1
 	a.tabScrollSeq = a.seq
 	a.selected = d.ID
-	a.status = ""
-	a.statusErr = false
+	a.clearStatus()
 }
 
 // closeTab removes a tab; document drafts that are dirty are still discarded

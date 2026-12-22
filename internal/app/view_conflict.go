@@ -76,8 +76,7 @@ func (a *app) openConflictRecord(col *collection, rec conflictRecord) {
 	a.active = len(a.tabs) - 1
 	a.tabScrollSeq = a.seq
 	a.selected = ""
-	a.status = ""
-	a.statusErr = false
+	a.clearStatus()
 }
 
 // closeConflictTabs closes viewer tabs for a resolved conflict so a stale
@@ -149,7 +148,7 @@ func conflictViewHint(ct *conflictTab) string {
 
 func (a *app) conflictViewActions(c *ui.Context, col *collection, ct *conflictTab) {
 	rec := ct.rec
-	canWrite := col != nil && col.Binding.IsBound() && !col.Binding.IsReadOnly() && !a.syncBusy
+	canWrite := col != nil && col.Binding.IsBound() && !col.Binding.IsReadOnly() && !a.syncIsRunning(col)
 	if canWrite {
 		if controlPrimaryButton(c, T("保存合并结果"), Tf("%s 保存合并结果", rec.Name)).Clicked() {
 			a.saveConflictMerge(col, ct)

@@ -11,9 +11,9 @@ func (a *app) statusBar(c *ui.Context) {
 	col := t.TextMuted
 	ui.Row(c).Height(appControlHeight).Padding(0, 12).Gap(8).AlignItems(ui.Center).
 		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-		status := a.status
+		status, _, toastCount := a.statusSnapshot()
 		if status == "" {
-			if len(a.errToasts) > 0 {
+			if toastCount > 0 {
 				status = T("操作未完成，详见左下角提示")
 			} else {
 				status = T("就绪 · Mock 服务") + map[bool]string{true: T("运行中"), false: T("未启动")}[a.mockOn]

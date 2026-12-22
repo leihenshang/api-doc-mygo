@@ -93,6 +93,12 @@ const syncLogLimit = 50
 // recordSyncLog keeps the newest run first, so the panel lists recent activity
 // without a scroll to the bottom of an append-only log.
 func (a *app) recordSyncLog(line string) {
+	a.syncStateMu.Lock()
+	defer a.syncStateMu.Unlock()
+	a.recordSyncLogLocked(line)
+}
+
+func (a *app) recordSyncLogLocked(line string) {
 	a.syncLog = append([]string{time.Now().Format("15:04:05") + "  " + line}, a.syncLog...)
 	if len(a.syncLog) > syncLogLimit {
 		a.syncLog = a.syncLog[:syncLogLimit]
@@ -102,7 +108,9 @@ func (a *app) recordSyncLog(line string) {
 // recordCollectionSyncLog is recordSyncLog scoped to one collection, so the
 // sync sidebar can show each collection's own recent runs.
 func (a *app) recordCollectionSyncLog(key, line string) {
-	a.recordSyncLog(line)
+	a.syncStateMu.Lock()
+	defer a.syncStateMu.Unlock()
+	a.recordSyncLogLocked(line)
 	if key == "" {
 		return
 	}
@@ -116,11 +124,31 @@ func (a *app) recordCollectionSyncLog(key, line string) {
 	a.syncLogs[key] = logs
 }
 
+// saveSyncReport stores one run's report and log line atomically; concurrent
+// collection syncs each finish on their own goroutine.
+func (a *app) saveSyncReport(key string, rep syncReport) {
+	a.syncStateMu.Lock()
+	defer a.syncStateMu.Unlock()
+	r := rep
+	a.lastSyncReport = &r
+	a.lastSyncReportKey = key
+	a.syncLastCheck = rep.At
+	if key == "" {
+		return
+	}
+	if a.lastSyncReports == nil {
+		a.lastSyncReports = map[string]syncReport{}
+	}
+	a.lastSyncReports[key] = rep
+}
+
 // setCollectionSyncReport stores a collection's latest run report by root key.
 func (a *app) setCollectionSyncReport(key string, rep syncReport) {
 	if key == "" {
 		return
 	}
+	a.syncStateMu.Lock()
+	defer a.syncStateMu.Unlock()
 	if a.lastSyncReports == nil {
 		a.lastSyncReports = map[string]syncReport{}
 	}
@@ -135,6 +163,8 @@ func (a *app) collectionSyncReport(col *collection) (syncReport, bool) {
 		return syncReport{}, false
 	}
 	key := mockRootKey(col)
+	a.syncStateMu.Lock()
+	defer a.syncStateMu.Unlock()
 	if a.lastSyncReport != nil && a.lastSyncReportKey == key {
 		return *a.lastSyncReport, true
 	}
@@ -148,15 +178,21 @@ func (a *app) collectionSyncReport(col *collection) (syncReport, bool) {
 
 // collectionSyncLog returns the newest-first run log for one collection.
 func (a *app) collectionSyncLog(col *collection) []string {
-	if a == nil || col == nil || a.syncLogs == nil {
+	if a == nil || col == nil {
 		return nil
 	}
-	return a.syncLogs[mockRootKey(col)]
+	a.syncStateMu.Lock()
+	defer a.syncStateMu.Unlock()
+	if a.syncLogs == nil {
+		return nil
+	}
+	return append([]string(nil), a.syncLogs[mockRootKey(col)]...)
 }
 
 // syncIsRunning reports whether a run is in flight for this collection.
-// Runs stay serialized globally (syncBusy); the per-collection map exists so
-// the sync sidebar can mark the row that is actually running.
+// Runs are independent per collection (syncRunning keyed by root); syncBusy
+// stays as the derived "anything running" flag with a fallback for older
+// callers/tests that only set the flag.
 func (a *app) syncIsRunning(col *collection) bool {
 	if a == nil || col == nil {
 		return false
@@ -228,10 +264,7 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 	key := mockRootKey(col)
 	defer func() {
 		rep.Duration = time.Since(start)
-		a.lastSyncReport = &rep
-		a.lastSyncReportKey = key
-		a.setCollectionSyncReport(key, rep)
-		a.syncLastCheck = rep.At
+		a.saveSyncReport(key, rep)
 		a.recordCollectionSyncLog(key, "同步："+rep.summary())
 	}()
 
@@ -528,7 +561,7 @@ func (a *app) checkSyncState(col *collection) (bool, int, error) {
 	if err != nil {
 		return false, 0, err
 	}
-	state, err := cl.State(col.Binding.ProjectID)
+	state, err := cl.StateSince(col.Binding.ProjectID, col.Binding.Cursor, col.Binding.GlobalCursor)
 	if err != nil {
 		return false, 0, err
 	}
@@ -536,19 +569,32 @@ func (a *app) checkSyncState(col *collection) (bool, int, error) {
 	if !changed {
 		return false, 0, nil
 	}
-	// The poll stays lightweight: state already returned the cursors, so count
-	// the cursor gap instead of fetching the change list.
-	n := state.Cursor - col.Binding.Cursor
-	if n <= 0 {
-		n = state.GlobalCursor - col.Binding.GlobalCursor
-	}
-	if n <= 0 {
-		n = 1
+	// Prefer the server's row count (it knows how many change_log rows are
+	// pending). Old servers omit both fields, so fall back to the cursor gap.
+	n := 0
+	if state.PendingCount != nil || state.PendingGlobalCount != nil {
+		if state.PendingCount != nil {
+			n += *state.PendingCount
+		}
+		if state.PendingGlobalCount != nil {
+			n += *state.PendingGlobalCount
+		}
+		if n <= 0 {
+			n = 1
+		}
+	} else {
+		n = int(state.Cursor - col.Binding.Cursor)
+		if n <= 0 {
+			n = int(state.GlobalCursor - col.Binding.GlobalCursor)
+		}
+		if n <= 0 {
+			n = 1
+		}
 	}
 	if n > 999 {
 		n = 999
 	}
-	return true, int(n), nil
+	return true, n, nil
 }
 
 // pollManualUpdates performs the timer's state-only check for every manual
@@ -615,12 +661,12 @@ func (a *app) pollManualUpdateTargets(targets []*collection) {
 // asks for confirmation and suggests pulling first; the user can still push,
 // protected by the per-item base_rev conflict check.
 func (a *app) pushOnly(col *collection) {
-	if a.syncBusy {
-		a.setStatus(T("已有同步在进行"), true)
-		return
-	}
 	if col == nil || !col.Binding.IsBound() {
 		a.setStatus(T("请先绑定同步项目"), true)
+		return
+	}
+	if a.syncIsRunning(col) {
+		a.setStatus(T("这个集合已有同步在进行"), true)
 		return
 	}
 	if col.Binding.IsReadOnly() {

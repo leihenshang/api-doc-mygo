@@ -17,7 +17,8 @@ const (
 )
 
 func (a *app) errToastStack(c *ui.Context) {
-	if len(a.errToasts) == 0 {
+	toasts := a.errToastSnapshot()
+	if len(toasts) == 0 {
 		return
 	}
 	t := c.Theme()
@@ -26,8 +27,8 @@ func (a *app) errToastStack(c *ui.Context) {
 		// bottom left, clear of the status bar's action buttons on the right.
 		ui.Column(c).Absolute().Left(errToastPad).Bottom(errToastPad).
 			Width(errToastWidth).Gap(8).AlignItems(ui.Start).Children(func() {
-			for i := len(a.errToasts) - 1; i >= 0; i-- {
-				a.errToastCard(c, t, i)
+			for i := len(toasts) - 1; i >= 0; i-- {
+				a.errToastCard(c, t, i, toasts[i].Text)
 			}
 		})
 	})
@@ -40,8 +41,7 @@ func (a *app) errToastStack(c *ui.Context) {
 // The message is selectable (drag, double-click, Cmd/Ctrl+C) and has its own
 // copy button: sync failures are long and often pasted into a chat or issue,
 // and dragging across a wrapped paragraph is unreliable.
-func (a *app) errToastCard(c *ui.Context, t *ui.Theme, i int) {
-	msg := a.errToasts[i].Text
+func (a *app) errToastCard(c *ui.Context, t *ui.Theme, i int, msg string) {
 	ui.Row(c).Width(errToastWidth).Padding(10, 10).Gap(8).AlignItems(ui.Start).
 		Radius(appControlRadius).Background(t.Surface).
 		Border(1, t.Border).Shadow(0, 4, 14, 0, ui.RGBA(0, 0, 0, 0.12)).Children(func() {

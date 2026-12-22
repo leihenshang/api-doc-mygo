@@ -46,7 +46,17 @@ func (a *app) syncPendingRemoteCount() int {
 		}
 		total += a.syncRemoteUpdateCount(col)
 	}
+	if total > 999 {
+		total = 999
+	}
 	return total
+}
+
+// syncRemoteUpdateLabel is the shared "N items newer" wording used by the
+// sidebar summary line and the collection dot tooltip, so both show the same
+// count for the same collection.
+func (a *app) syncRemoteUpdateLabel(col *collection) string {
+	return Tf("服务器有更新 %d 条", a.syncRemoteUpdateCount(col))
 }
 
 // syncSidebarHeaderMenu is the title-row "···" menu: it acts on the current
@@ -73,7 +83,7 @@ func (a *app) syncSidebarHeaderMenu(c *ui.Context) {
 // header menu and the per-row menu call it so the two can never drift.
 func (a *app) syncMenuItems(m *ui.Menu, col *collection) {
 	paused := !a.syncRootEnabled(col)
-	canRun := col.Dir != "" && !a.syncBusy
+	canRun := col.Dir != "" && !a.syncIsRunning(col)
 	if m.Item(T("拉取")).Icon(syncMenuIcon(iconPull)).Disabled(!canRun || paused).Chosen() {
 		a.startSync(col, true, false)
 	}
@@ -146,7 +156,7 @@ func (a *app) syncSidebarEntry(c *ui.Context, col *collection, t *ui.Theme) {
 			if running {
 				ui.Spinner(c)
 			} else if a.syncHasRemoteUpdate(col) {
-				ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0).Tooltip(T("服务器有新更新"))
+				ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0).Tooltip(a.syncRemoteUpdateLabel(col))
 			}
 			if nConflicts+issues > 0 {
 				a.syncIssueBadge(c, nConflicts+issues, t)
@@ -177,7 +187,7 @@ func (a *app) syncSidebarEntry(c *ui.Context, col *collection, t *ui.Theme) {
 		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 			line := T("同步") + " " + formatSyncTimeShort(col.Binding.LastSync)
 			if a.syncHasRemoteUpdate(col) {
-				line += " · " + T("服务器有新更新")
+				line += " · " + a.syncRemoteUpdateLabel(col)
 			}
 			ui.Text(c, line).FontSize(10).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().
 				Tooltip(line)
@@ -227,7 +237,7 @@ func (a *app) syncIssueBadge(c *ui.Context, n int, t *ui.Theme) {
 // button: pull and push for this collection without opening the menu.
 func (a *app) syncQuickPullPushButtons(c *ui.Context, col *collection, t *ui.Theme) {
 	paused := !a.syncRootEnabled(col)
-	canRun := col.Dir != "" && !a.syncBusy
+	canRun := col.Dir != "" && !a.syncIsRunning(col)
 	name := a.mockPanelLabel(col)
 	for _, quick := range []struct {
 		icon    *ui.SVG

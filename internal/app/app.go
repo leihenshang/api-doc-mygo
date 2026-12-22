@@ -60,6 +60,12 @@ type app struct {
 	rootUI        map[string]rootUIState // per-root filter/selected snapshot
 	status        string
 	statusErr     bool
+	// statusMu guards the status line and error toasts: background sync runs
+	// write them while the UI thread renders the same fields.
+	statusMu sync.Mutex
+	// deviceMu serializes the lazy SyncDeviceID creation: concurrent collection
+	// syncs resolve their client on separate goroutines.
+	deviceMu sync.Mutex
 	// errToasts holds the system-level errors shown in the corner. Each entry
 	// is one message with its own close state: a failure to open a collection
 	// or export a file stays on screen until the user dismisses it, because the
@@ -211,6 +217,9 @@ type app struct {
 	// syncBusy keeps "anything running" for old callers; syncRunning is per root.
 	syncBusy    bool
 	syncRunning map[string]bool // root key -> a run is in flight for this collection
+	// syncStateMu guards the report/log fields below: concurrent collection
+	// syncs run in background goroutines and each records its own result.
+	syncStateMu sync.Mutex
 	// syncConflictOpen is the conflict row whose diff is shown, as
 	// "<root>|kind:uid"; empty when none is expanded.
 	syncConflictOpen string
@@ -307,6 +316,9 @@ type app struct {
 	diffTo    *result
 	diffRows  []diffLine
 	jobs      *jobs.Queue // background send/import/runner work
+	// syncJobs keeps collection syncs off the shared jobs queue so several
+	// collections can sync at once without waiting behind send/import work.
+	syncJobs *jobs.Queue
 }
 
 func newApp(collections []*collection) *app {
@@ -348,6 +360,7 @@ func newApp(collections []*collection) *app {
 		selectedIDs:            map[string]bool{},
 		prefs:                  settings.Default(),
 		jobs:                   jobs.New(2),
+		syncJobs:               jobs.New(8),
 		randomTool:             randomDefaults(),
 	}
 	a.client, _ = newHTTPClient(clientOptions(a.prefs))
@@ -447,14 +460,48 @@ func (a *app) activeRequestTab() *tab {
 // live somewhere the user can still read and dismiss. The bar only keeps the
 // fact that something failed, so its text is cleared rather than duplicated.
 func (a *app) setStatus(s string, err bool) {
+	a.statusMu.Lock()
+	defer a.statusMu.Unlock()
+	a.setStatusLocked(s, err)
+}
+
+// setStatusLocked is setStatus for callers already holding statusMu (the error
+// path needs to add a toast without releasing the lock in between).
+func (a *app) setStatusLocked(s string, err bool) {
 	if err {
 		a.status, a.statusErr = "", true
 		if s != "" {
-			a.pushErrorToast(s)
+			a.pushErrorToastLocked(s)
 		}
 		return
 	}
 	a.status, a.statusErr = s, false
+}
+
+// clearStatus resets the status line to nothing, keeping error toasts intact.
+func (a *app) clearStatus() {
+	a.setStatus("", false)
+}
+
+// statusSnapshot reads the status line and toast count atomically for the
+// renderer and tests.
+func (a *app) statusSnapshot() (status string, statusErr bool, toastCount int) {
+	a.statusMu.Lock()
+	defer a.statusMu.Unlock()
+	return a.status, a.statusErr, len(a.errToasts)
+}
+
+// errToastSnapshot copies the toast stack so the renderer can iterate it
+// without racing a background status update.
+func (a *app) errToastSnapshot() []errToast {
+	a.statusMu.Lock()
+	defer a.statusMu.Unlock()
+	if len(a.errToasts) == 0 {
+		return nil
+	}
+	out := make([]errToast, len(a.errToasts))
+	copy(out, a.errToasts)
+	return out
 }
 
 // errToastLimit bounds the stack so a burst of failures cannot cover the
@@ -465,6 +512,12 @@ const errToastLimit = 3
 // same message replaces the existing entry instead of stacking duplicates,
 // which is what a retried action would otherwise produce.
 func (a *app) pushErrorToast(msg string) {
+	a.statusMu.Lock()
+	defer a.statusMu.Unlock()
+	a.pushErrorToastLocked(msg)
+}
+
+func (a *app) pushErrorToastLocked(msg string) {
 	for i := range a.errToasts {
 		if a.errToasts[i].Text == msg {
 			a.errToasts[i].At = time.Now()
@@ -481,6 +534,8 @@ func (a *app) pushErrorToast(msg string) {
 // than sliced in place so the click handlers that captured an index cannot
 // remove the wrong entry after an earlier one went away.
 func (a *app) dismissErrorToast(i int) {
+	a.statusMu.Lock()
+	defer a.statusMu.Unlock()
 	if i < 0 || i >= len(a.errToasts) {
 		return
 	}

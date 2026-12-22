@@ -141,7 +141,7 @@ func conflictCopySide(rec conflictRecord) string {
 // cannot rewrite item by item only explain where to reconcile them.
 func (a *app) syncConflictCopyDetail(c *ui.Context, col *collection, rec conflictRecord, t *ui.Theme) {
 	cf := rec.toSyncConflict()
-	canWrite := col.Binding.IsBound() && !col.Binding.IsReadOnly() && !a.syncBusy
+	canWrite := col.Binding.IsBound() && !col.Binding.IsReadOnly() && !a.syncIsRunning(col)
 	ui.Column(c).Gap(4).Padding(4, 6).Background(t.Surface).Radius(t.Radius).Children(func() {
 		if rec.Delete {
 			if rec.Reason != "" {

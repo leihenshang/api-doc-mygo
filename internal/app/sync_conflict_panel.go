@@ -299,9 +299,11 @@ func (a *app) dropConflict(col *collection, i int) {
 		rep.Conflicts--
 	}
 	a.setCollectionSyncReport(mockRootKey(col), rep)
+	a.syncStateMu.Lock()
 	if a.lastSyncReport != nil && a.lastSyncReportKey == mockRootKey(col) {
 		*a.lastSyncReport = rep
 	}
+	a.syncStateMu.Unlock()
 	if a.syncConflictOpen == conflictKeyFor(col, cf) {
 		a.syncConflictOpen = ""
 	}

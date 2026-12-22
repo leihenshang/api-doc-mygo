@@ -66,7 +66,19 @@ func (s *syncServer) handler() http.Handler {
 	mux.HandleFunc("/api/sync/state", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.writeJSON(w, map[string]any{"cursor": s.cursor})
+		resp := map[string]any{"cursor": s.cursor}
+		if r.URL.Query().Get("since") != "" {
+			since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
+			n := 0
+			for _, it := range s.items {
+				if it.ItemRev > since {
+					n++
+				}
+			}
+			resp["pending_count"] = n
+			resp["pending_global_count"] = 0
+		}
+		s.writeJSON(w, resp)
 	})
 	mux.HandleFunc("/api/sync/changes", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()

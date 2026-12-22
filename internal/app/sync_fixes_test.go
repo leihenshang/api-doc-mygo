@@ -362,6 +362,7 @@ func TestExampleDeleteKeepsRecordUntilAccepted(t *testing.T) {
 	key := "example:" + uid
 	hash := syncVarHash(uid, ex.Name, ex.Body, fmt.Sprint(ex.Status), ex.ContentType, fmt.Sprint(ex.Seq))
 	c.Binding.Pushed = map[string]string{key: hash}
+	c.Binding.Revs = map[string]int64{uid: 1}
 	if err := a.setSyncBinding(c, c.Binding); err != nil {
 		t.Fatal(err)
 	}

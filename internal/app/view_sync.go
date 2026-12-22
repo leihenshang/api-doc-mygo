@@ -136,8 +136,8 @@ func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
 			FontSize(11).TextColor(t.Warning)
 	}
 	ui.Row(c).Gap(8).Children(func() {
-		running := a.syncIsRunning(col) || (a.syncBusy && len(a.syncRunning) == 0)
-		busy := running || a.syncBusy
+		running := a.syncIsRunning(col)
+		busy := running
 		if running {
 			ui.Spinner(c)
 			ui.Text(c, T("同步中…")).FontSize(11).TextColor(t.TextMuted)
@@ -491,27 +491,25 @@ func (a *app) bindSync(col *collection) {
 	a.startSync(col, true, true)
 }
 
-// startSync runs one sync in the background when there is a window, inline in
-// tests (no window). Runs stay serialized across collections (syncBusy) so two
-// concurrent runs cannot fight over the shared job queue and status line; the
-// per-collection marker is what the sidebar shows as "sync in progress".
+// startSync runs one collection's sync in the background when there is a
+// window, inline in tests (no window). Different collections run concurrently;
+// only the same collection is refused while its own run is still in flight,
+// and each sync holds that collection's directory lock.
 func (a *app) startSync(col *collection, pull, push bool) {
-	if a.syncBusy {
-		a.setStatus(T("已有同步在进行"), true)
-		return
-	}
 	if col == nil || !col.Binding.IsBound() {
 		a.setStatus(T("请先绑定同步项目"), true)
 		return
 	}
-	a.syncBusy = true
+	if a.syncIsRunning(col) {
+		a.setStatus(T("这个集合已有同步在进行"), true)
+		return
+	}
 	a.setSyncRunning(col, true)
 	a.refreshIndex(col)
 	run := func() {
 		rep := a.runSync(col, pull, push)
 		done := func() {
 			a.setSyncRunning(col, false)
-			a.syncBusy = false
 			if pull && !rep.pullFailed {
 				a.setSyncRemoteUpdate(col, false)
 			}
@@ -530,8 +528,13 @@ func (a *app) startSync(col *collection, pull, push bool) {
 	}
 	if a.win != nil {
 		// The HTTP calls are not UI work; only the state change is marshalled
-		// back to the main thread.
-		a.jobs.Go(run)
+		// back to the main thread. A dedicated queue keeps one collection's
+		// sync from queueing behind unrelated send/import jobs.
+		q := a.syncJobs
+		if q == nil {
+			q = a.jobs
+		}
+		q.Go(run)
 		return
 	}
 	run()

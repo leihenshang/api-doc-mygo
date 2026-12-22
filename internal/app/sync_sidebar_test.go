@@ -320,12 +320,12 @@ func TestSyncSidebarRemoteUpdateShowsNumericBadge(t *testing.T) {
 		t.Errorf("update badge should appear once on the activity bar, got %d", n)
 	}
 	// 集合摘要行保留更新说明与条数。
-	if !tt.HasText("服务器有新更新") {
-		t.Errorf("collection summary missing update note: %v", tt.Texts())
+	if !tt.HasText("服务器有更新 3 条") {
+		t.Errorf("collection summary missing update note with count: %v", tt.Texts())
 	}
 	// 更新说明与同步时间在同一行，不另占一行。
 	for _, ai := range tt.AccessAll() {
-		if ai.Name == "服务器有新更新" {
+		if ai.Name == "服务器有更新 3 条" {
 			t.Errorf("update note should fold into the sync-time line, got standalone %q", ai.Name)
 		}
 	}
