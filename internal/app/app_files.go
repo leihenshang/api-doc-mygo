@@ -413,14 +413,20 @@ func (a *app) confirmDeleteFolder(c *collection, f *folder) {
 		return
 	}
 	path := f.Path
+	// A non-empty folder on a writable binding asks how far the deletion
+	// reaches: local only (the safe default) or through the server's subtree.
+	if n := len(folderRemoteDeleteTargets(c, f)); n > 0 {
+		a.folderDel = folderDeleteChoice{Open: true, Path: path, Name: f.Name, Remote: n, Col: c}
+		return
+	}
 	a.confirmTitle = T("删除分组")
 	a.confirmText = T("将把「") + f.Name + T("」移动到 .trash，可从回收站恢复。")
 	a.confirmOK = T("删除分组")
-	a.confirmRun = func() { a.deleteFolderAt(c, path) }
+	a.confirmRun = func() { a.deleteFolderAt(c, path, false) }
 	a.confirmOpen = true
 }
 
-func (a *app) deleteFolderAt(c *collection, path string) {
+func (a *app) deleteFolderAt(c *collection, path string, cascade bool) {
 	if c == nil {
 		c = a.currentCollection()
 	}
@@ -429,7 +435,7 @@ func (a *app) deleteFolderAt(c *collection, path string) {
 		a.setStatus(T("分组已不存在"), true)
 		return
 	}
-	trash, propagated, err := a.deleteFolderForSync(c, f)
+	trash, propagated, err := a.deleteFolderForSync(c, f, cascade)
 	if err != nil {
 		a.setStatus(err.Error(), true)
 		return
@@ -443,6 +449,8 @@ func (a *app) deleteFolderAt(c *collection, path string) {
 	msg := T("已移动分组到回收站 ") + trash
 	if !propagated && c.Binding.IsBound() && !c.Binding.IsReadOnly() {
 		msg += " · " + T("非空分组仅在本机删除，不会从服务器删除")
+	} else if propagated && cascade {
+		msg += " · " + T("已加入待删清单，下次同步会从服务器删除整棵子树")
 	}
 	a.setStatus(msg, false)
 }

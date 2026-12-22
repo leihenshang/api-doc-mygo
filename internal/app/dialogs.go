@@ -110,6 +110,7 @@ func (a *app) dialogs(c *ui.Context) {
 	a.bulkEditDialog(c)
 	a.aboutDialog(c)
 	a.shortcutsDialog(c)
+	a.folderDeleteDialog(c)
 	// Confirm last: it is opened from inside another dialog (sync settings,
 	// cookie jar, trash...) and overlays paint in build order, so drawing it
 	// before its parent would bury it behind the parent's panel.

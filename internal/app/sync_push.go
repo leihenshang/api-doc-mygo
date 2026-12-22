@@ -343,8 +343,8 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 }
 
 // pushExamples uploads saved responses after their requests. The example UID
-// is the server identity; the request's uid is the parent. Deletions are
-// inferred from the pushed-hash keys, the same way the field dictionary works.
+// is the server identity; the request's uid is the parent. Deletions are not
+// inferred here: they travel through the pending-delete list in pushDeletes.
 func (a *app) pushExamples(col *collection, cl *syncing.Client, b *syncBinding, rep *syncReport) error {
 	var ops []syncing.Op
 	hashes := map[string]string{}
@@ -575,7 +575,7 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 	byUID := map[string]*mdDoc{}
 	opIDs := map[string]string{}
 	for _, d := range allDocs(col) {
-		if d.ID == "" || strings.Contains(d.ID, "/") || strings.HasSuffix(d.ID, ".md") {
+		if docSyncUID(d) == "" {
 			// No frontmatter uid: the ID is a relative path. Sync addresses
 			// documents by uid, and inventing one here would need a file rewrite
 			// that the next save performs anyway.

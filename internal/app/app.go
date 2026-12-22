@@ -144,6 +144,8 @@ type app struct {
 	// the target through currentCollection().
 	renameCol *collection
 
+	folderDel folderDeleteChoice
+
 	confirmOpen  bool
 	confirmTitle string
 	confirmText  string

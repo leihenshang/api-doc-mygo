@@ -261,6 +261,9 @@ func (a *app) useLocalConflictRecord(col *collection, rec conflictRecord) {
 		a.setStatus(T("无法推送本地版本：")+err.Error(), true)
 		return
 	}
+	// Remember which server version this push is about to replace, so the
+	// overwrite can be undone from the sync sidebar afterwards.
+	prev := a.capturePreOverwrite(col, cf)
 	b := col.Binding
 	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: []syncing.Op{op}})
 	if err != nil {
@@ -308,6 +311,7 @@ func (a *app) useLocalConflictRecord(col *collection, rec conflictRecord) {
 			a.dropConflict(col, i)
 		}
 		a.closeConflictTabs(col.Dir, rec.UID, rec.ID)
+		a.noteOverwrite(col, cf, prev, res.ItemRev, cf.Payload)
 		a.setStatus(T("已用本地版本覆盖服务端"), false)
 	}
 }
@@ -329,6 +333,7 @@ func (a *app) pushConflictLocal(col *collection, cf syncConflict, baseRev int64)
 	if err != nil {
 		return 0, "", "", err
 	}
+	prev := a.capturePreOverwrite(col, cf)
 	resp, err := cl.Push(&syncing.PushReq{ProjectID: col.Binding.ProjectID, Ops: []syncing.Op{op}})
 	if err != nil {
 		return 0, "", "", err
@@ -342,6 +347,7 @@ func (a *app) pushConflictLocal(col *collection, cf syncConflict, baseRev int64)
 			if resp.Cursor > col.Binding.Cursor {
 				col.Binding.Cursor = resp.Cursor
 			}
+			a.noteOverwrite(col, cf, prev, res.ItemRev, cf.Payload)
 			return res.ItemRev, key, hash, nil
 		case syncing.StatusConflict:
 			return 0, "", "", errText(T("服务器内容又有更新，请重新同步后再合并"))

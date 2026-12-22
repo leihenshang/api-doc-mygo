@@ -56,6 +56,7 @@ func (a *app) syncDialog(c *ui.Context) {
 			a.syncBoundPanel(c, col, b)
 			a.syncPollIntervalRow(c, col, t)
 			a.syncConflictCleanupRow(c, col, t)
+			a.syncDiagnosticsRow(c, col, t)
 		} else {
 			a.syncBindForm(c, col)
 		}

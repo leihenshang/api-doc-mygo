@@ -155,7 +155,7 @@ func TestGroupDeleteOnlyPropagatesWhenEmpty(t *testing.T) {
 	bindTestRoot(t, a, loaded, "https://sync.example.com")
 
 	for _, f := range loaded.Folders {
-		trash, propagated, err := a.deleteFolderForSync(loaded, f)
+		trash, propagated, err := a.deleteFolderForSync(loaded, f, false)
 		if err != nil {
 			t.Fatalf("delete %s: %v", f.Name, err)
 		}

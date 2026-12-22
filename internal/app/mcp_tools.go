@@ -515,7 +515,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(folderResult(c, rel))
 		}),
-		write("delete_folder", "把分组移入回收站（path 接受分组 uid、路径或名称）", "write", mcpSchema(map[string]any{"collection": collection, "path": mcpProp("string", "分组 uid / 路径 / 名称")}, "path"), func(args map[string]any) (string, error) {
+		write("delete_folder", "把分组移入回收站（path 接受分组 uid、路径或名称；非空分组默认只删本地，delete_remote=true 时连服务器上的子树一起加入待删）", "write", mcpSchema(map[string]any{"collection": collection, "path": mcpProp("string", "分组 uid / 路径 / 名称"), "delete_remote": mcpProp("boolean", "同时删除服务器上的接口/文档/子分组，默认 false 仅删本地")}, "path"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -527,7 +527,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			rel, propagated, err := a.deleteFolderForSync(c, f)
+			rel, propagated, err := a.deleteFolderForSync(c, f, mcpArgBool(args, "delete_remote"))
 			if err != nil {
 				return "", err
 			}

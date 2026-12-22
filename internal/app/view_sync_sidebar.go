@@ -215,6 +215,7 @@ func (a *app) syncSidebarEntry(c *ui.Context, col *collection, t *ui.Theme) {
 		if col.Dir != "" {
 			a.syncPendingDeleteList(c, col, t)
 			a.syncConflictCopies(c, col, t)
+			a.syncOverwriteUndoList(c, col, t)
 		}
 	})
 }

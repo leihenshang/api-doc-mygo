@@ -720,6 +720,19 @@ func (a *app) reloadCollectionQuiet(col *collection) {
 	// 此时用旧指针比较会找不到，拉取结果被静默丢弃。
 	if i := a.collectionIndex(col); i >= 0 {
 		nc.Binding = col.Binding
-		a.collections[i] = nc
+		nc.SortMode = col.SortMode
+		// 就地更新活跃指针，并把新树写回调用方手里的 col：拉取循环在
+		// applySyncGroup 之后仍用同一个 col 查找后续分组的 parent/group_uid，
+		// 只换 a.collections[i] 会让调用方继续查旧树，嵌套分组和接口落根。
+		live := a.collections[i]
+		if live != nil {
+			*live = *nc
+		} else {
+			a.collections[i] = nc
+			live = nc
+		}
+		if col != live {
+			*col = *live
+		}
 	}
 }

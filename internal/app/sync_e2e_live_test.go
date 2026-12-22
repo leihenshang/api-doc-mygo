@@ -389,12 +389,17 @@ func TestSyncE2ELiveServer(t *testing.T) {
 	if ex == nil {
 		t.Fatalf("[S17] local example missing")
 	}
-	if err := deleteResponseExample(col, exampleReq, ex.UID); err != nil {
+	// 界面删除响应示例走「先记待删清单、推送删除时单独一批下发」，与接口/文档
+	// 删除同一条链路；直接用 deleteResponseExample 只删本地文件，不会通知服务端。
+	if err := a.deleteResponseExampleForSync(col, exampleReq, ex.UID); err != nil {
 		t.Fatalf("[S17] delete example: %v", err)
 	}
 	exDel := syncReport{}
 	if err := a.pushExamples(col, client, &col.Binding, &exDel); err != nil || exDel.hasErrors() {
 		t.Errorf("[S17] push example delete: %v %+v", err, exDel.Errors)
+	}
+	if err := a.pushDeletes(col, client, &col.Binding, &exDel); err != nil || exDel.hasErrors() {
+		t.Errorf("[S17] push example delete op: %v %+v", err, exDel.Errors)
 	}
 	samples = admin.call("GET", fmt.Sprintf("/api/v1/item/samples?api_id=%d", apiID), nil).([]any)
 	if len(samples) != 0 {

@@ -94,26 +94,118 @@ func folderEmptyForDelete(f *folder) bool {
 	return f != nil && len(f.Requests) == 0 && len(f.Docs) == 0 && len(f.Children) == 0
 }
 
+// folderDeleteTarget is one synced item in a folder subtree that the server
+// still has to be told about when the folder goes.
+type folderDeleteTarget struct {
+	Kind string
+	UID  string
+	Name string
+}
+
+// docSyncUID is a document's sync identity: its frontmatter uid. A document
+// without one addresses itself by relative path, which the server has never
+// seen, so it has nothing to delete there.
+func docSyncUID(d *mdDoc) string {
+	if d == nil || d.ID == "" || strings.Contains(d.ID, "/") || strings.HasSuffix(d.ID, ".md") {
+		return ""
+	}
+	return d.ID
+}
+
+// folderDeleteTargets lists the synced items of a folder's subtree, children
+// first and the folder itself last, so a partially applied delete never
+// removes a parent while its children are still there. Response examples are
+// not listed: deleting an API cascades its examples on the server.
+func folderDeleteTargets(col *collection, f *folder) []folderDeleteTarget {
+	if col == nil || f == nil {
+		return nil
+	}
+	var out []folderDeleteTarget
+	var walk func(*folder)
+	walk = func(cur *folder) {
+		if cur == nil {
+			return
+		}
+		for _, ch := range cur.Children {
+			walk(ch)
+		}
+		for _, d := range cur.Docs {
+			if uid := docSyncUID(d); uid != "" {
+				out = append(out, folderDeleteTarget{Kind: syncing.TypeDoc, UID: uid, Name: conflictName(d.Name, uid)})
+			}
+		}
+		for _, r := range cur.Requests {
+			if r == nil || r.UID == "" {
+				continue
+			}
+			out = append(out, folderDeleteTarget{Kind: syncing.TypeAPI, UID: r.UID, Name: conflictName(r.Name, r.UID)})
+		}
+		if cur.UID != "" {
+			out = append(out, folderDeleteTarget{Kind: syncing.TypeGroup, UID: cur.UID, Name: cur.Name})
+		}
+	}
+	walk(f)
+	return out
+}
+
+// folderRemoteDeleteTargets is what a folder deletion would have to send to the
+// server: nothing for an empty folder (it propagates on its own) and nothing on
+// a binding that may not write.
+func folderRemoteDeleteTargets(col *collection, f *folder) []folderDeleteTarget {
+	if col == nil || f == nil || folderEmptyForDelete(f) {
+		return nil
+	}
+	if !col.Binding.IsBound() || col.Binding.IsReadOnly() {
+		return nil
+	}
+	return folderDeleteTargets(col, f)
+}
+
+// recordFolderDeletes queues one pending delete per target, in order, and rolls
+// back everything it wrote when a write fails.
+func (a *app) recordFolderDeletes(col *collection, targets []folderDeleteTarget) ([]string, error) {
+	var recorded []string
+	for _, t := range targets {
+		if err := a.recordPendingDelete(col, t.Kind, t.UID, t.Name); err != nil {
+			a.discardPendingDeletes(col, recorded)
+			return nil, err
+		}
+		recorded = append(recorded, t.UID)
+	}
+	return recorded, nil
+}
+
 // deleteFolderForSync is the shared folder deletion path: empty bound folders
-// record a pending group delete first; non-empty groups stay local-only.
-func (a *app) deleteFolderForSync(col *collection, f *folder) (trash string, propagated bool, err error) {
+// record a pending group delete first. A non-empty group reaches the server
+// only with cascade set — every request, document and nested group under it is
+// queued first, the folder last — otherwise the deletion stays local.
+func (a *app) deleteFolderForSync(col *collection, f *folder, cascade bool) (trash string, propagated bool, err error) {
 	if f == nil {
 		return "", false, nil
 	}
-	empty := folderEmptyForDelete(f)
-	if empty && f.UID != "" {
-		if err := a.recordPendingDelete(col, syncing.TypeGroup, f.UID, f.Name); err != nil {
+	var targets []folderDeleteTarget
+	if folderEmptyForDelete(f) {
+		targets = folderDeleteTargets(col, f)
+		cascade = true
+	} else if cascade {
+		targets = folderDeleteTargets(col, f)
+	}
+	if col == nil || !col.Binding.IsBound() || col.Binding.IsReadOnly() {
+		targets = nil
+	}
+	var recorded []string
+	if cascade && len(targets) > 0 {
+		recorded, err = a.recordFolderDeletes(col, targets)
+		if err != nil {
 			return "", false, err
 		}
 	}
 	trash, err = deleteFolder(col, f)
 	if err != nil {
-		if empty && f.UID != "" {
-			_ = a.dropPendingDelete(col, f.UID)
-		}
+		a.discardPendingDeletes(col, recorded)
 		return "", false, err
 	}
-	return trash, empty && f.UID != "", nil
+	return trash, len(recorded) > 0, nil
 }
 
 // deleteResponseExampleForSync removes one response example while recording the
