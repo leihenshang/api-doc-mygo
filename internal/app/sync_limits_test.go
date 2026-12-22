@@ -231,40 +231,21 @@ func TestPushSplitsLargeBatchesAndRetriesOnlyRemaining(t *testing.T) {
 	}
 }
 
-// The probe interval is editable in the sync overview, persisted in settings,
-// and rearms the timer for the next poll.
-func TestSyncPollIntervalFromPanelAndSettings(t *testing.T) {
-	a, tt, _, _ := syncPanelApp(t)
-	if got := a.syncPollPeriod(); got != 5*time.Minute {
+// The probe interval lives in each collection's sync settings (stored in that
+// collection's .sync.json), defaults to five minutes, and the bottom-bar sync
+// overview no longer shows the control.
+func TestSyncPollIntervalPerCollectionFromSyncSettings(t *testing.T) {
+	a, tt, on, off := syncPanelApp(t)
+	if tt.HasText("定时探测间隔") {
+		t.Fatalf("sync overview must not show the poll interval: %v", tt.Texts())
+	}
+	if got := a.syncPollPeriodFor(on); got != 5*time.Minute {
 		t.Fatalf("default poll period = %v, want 5m", got)
 	}
-	if !tt.HasText("定时探测间隔") {
-		t.Fatalf("sync panel missing poll interval field: %v", tt.Texts())
+	if got := a.syncPollPeriodFor(off); got != 5*time.Minute {
+		t.Fatalf("off collection default poll period = %v, want 5m", got)
 	}
-	if err := tt.Click("增加"); err != nil {
-		t.Fatalf("increment poll interval: %v", err)
-	}
-	tt.Frame()
-	if a.prefs.SyncPollMinutes != 6 {
-		t.Errorf("SyncPollMinutes = %d, want 6 after increment", a.prefs.SyncPollMinutes)
-	}
-	if a.nextAutoSync.IsZero() {
-		t.Error("changing the interval should rearm nextAutoSync")
-	}
-	if d := time.Until(a.nextAutoSync); d < 5*time.Minute || d > 7*time.Minute {
-		t.Errorf("nextAutoSync in %v, want about 6m", d)
-	}
-	a.syncInterval = 0
-	a.prefs.SyncPollMinutes = 12
-	if got := a.syncPollPeriod(); got != 12*time.Minute {
-		t.Errorf("saved poll period = %v, want 12m", got)
-	}
-}
 
-// The shared probe interval must also be reachable from the collection's sync
-// settings dialog, not only from the bottom-bar sync overview.
-func TestSyncSettingsShowsPollInterval(t *testing.T) {
-	a, tt, on, _ := syncPanelApp(t)
 	a.syncPanelOpen = false
 	a.setActiveCollection(0)
 	a.syncTargetDir = on.Dir
@@ -274,10 +255,63 @@ func TestSyncSettingsShowsPollInterval(t *testing.T) {
 		t.Fatalf("sync settings dialog missing poll interval field: %v", tt.Texts())
 	}
 	if err := tt.Click("增加"); err != nil {
-		t.Fatalf("increment poll interval in sync settings: %v", err)
+		t.Fatalf("increment poll interval: %v", err)
 	}
 	tt.Frame()
-	if a.prefs.SyncPollMinutes != 6 {
-		t.Errorf("SyncPollMinutes = %d, want 6 after increment in sync settings", a.prefs.SyncPollMinutes)
+	if on.Binding.PollMinutes != 6 {
+		t.Errorf("on.Binding.PollMinutes = %d, want 6", on.Binding.PollMinutes)
+	}
+	if off.Binding.PollMinutes != 0 {
+		t.Errorf("changing one collection must not change another: off=%d", off.Binding.PollMinutes)
+	}
+	if got := a.syncPollPeriodFor(on); got != 6*time.Minute {
+		t.Errorf("poll period for on = %v, want 6m", got)
+	}
+	if got := a.syncPollPeriodFor(off); got != 5*time.Minute {
+		t.Errorf("poll period for off = %v, want 5m", got)
+	}
+	next, ok := a.syncNextPoll[mockRootKey(on)]
+	if !ok || next.IsZero() {
+		t.Fatal("changing the interval should rearm that collection's next probe")
+	}
+	if d := time.Until(next); d < 5*time.Minute || d > 7*time.Minute {
+		t.Errorf("next probe in %v, want about 6m", d)
+	}
+	reloaded, err := loadCollection(on.Dir)
+	if err != nil {
+		t.Fatalf("reload collection: %v", err)
+	}
+	if reloaded.Binding.PollMinutes != 6 {
+		t.Errorf("persisted PollMinutes = %d, want 6", reloaded.Binding.PollMinutes)
+	}
+	if !tt.HasText("定时探测间隔已设为 6 分钟") {
+		t.Logf("status after change = %q", a.status)
+	}
+}
+
+// Each collection has its own next-probe time: a short interval on one root
+// does not make another root poll early.
+func TestSyncPollDueUsesPerCollectionInterval(t *testing.T) {
+	a, _, on, off := syncPanelApp(t)
+	on.Binding.PollMinutes = 10
+	off.Binding.PollMinutes = 20
+	now := time.Now()
+	a.syncNextPoll = map[string]time.Time{
+		mockRootKey(on):  now.Add(5 * time.Minute),
+		mockRootKey(off): now.Add(-time.Second),
+	}
+	due := a.syncPollDue([]*collection{on, off}, now)
+	if len(due) != 1 || due[0] != off {
+		t.Fatalf("due = %+v, want only off collection", due)
+	}
+	if next := a.syncNextPoll[mockRootKey(off)]; next.Before(now.Add(19 * time.Minute)) {
+		t.Errorf("off next poll = %v, want about now+20m", next)
+	}
+	if next := a.syncNextPoll[mockRootKey(on)]; next.Before(now.Add(4 * time.Minute)) {
+		t.Errorf("on next poll was moved early: %v", next)
+	}
+	due = a.syncPollDue([]*collection{on, off}, now.Add(6*time.Minute))
+	if len(due) != 1 || due[0] != on {
+		t.Fatalf("due after 6m = %+v, want only on collection", due)
 	}
 }

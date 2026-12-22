@@ -48,6 +48,9 @@ type SyncBinding struct {
 	ReadOnly     bool      `json:"readonly,omitempty"`
 	LastSync     time.Time `json:"lastSync,omitempty"`
 	BoundAt      time.Time `json:"boundAt,omitempty"`
+	// PollMinutes is this collection's update-poll interval in minutes; 0 means
+	// the default five minutes. It only affects probing, never pull or push.
+	PollMinutes int `json:"pollMinutes,omitempty"`
 	// Pushed keeps the last pushed content hash per request UID, so a sync run
 	// only sends what changed instead of the whole Collection.
 	Pushed map[string]string `json:"pushed,omitempty"`

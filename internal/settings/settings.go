@@ -103,9 +103,6 @@ type Settings struct {
 	SyncServer     string `json:"syncServer,omitempty"`
 	SyncProject    uint64 `json:"syncProject,omitempty"`
 	SyncDeviceName string `json:"syncDeviceName,omitempty"`
-	// SyncPollMinutes is how often the app asks the server whether a bound
-	// project has updates: 1..1440 minutes; 0 or absent means the default 5.
-	SyncPollMinutes int `json:"syncPollMinutes,omitempty"`
 
 	// Extra holds keys this build does not know about, so a file written by a
 	// newer build survives being opened and saved here. The project ships a
@@ -161,13 +158,6 @@ func Default() Settings {
 		MCPEnabled:  false,
 	}
 }
-
-// DefaultSyncPollMinutes is the default update-poll period in minutes.
-const DefaultSyncPollMinutes = 5
-
-// MaxSyncPollMinutes bounds the probe interval: one day is the longest a user
-// can wait between checks.
-const MaxSyncPollMinutes = 1440
 
 // MaxResponseMiBLimit is the ceiling for the response cap, in MiB.
 const MaxResponseMiBLimit = 200
@@ -274,7 +264,6 @@ func LoadFrom(path string) (Settings, bool, error) {
 	s.TimeoutSec = clampInt(s.TimeoutSec, 0, 300, Default().TimeoutSec)
 	s.AutoSaveSec = clampInt(s.AutoSaveSec, 1, 600, Default().AutoSaveSec)
 	s.UIScale = clampInt(s.UIScale, 80, 200, Default().UIScale)
-	s.SyncPollMinutes = clampInt(s.SyncPollMinutes, 0, MaxSyncPollMinutes, 0)
 	if s.MdEditorMode == "" {
 		s.MdEditorMode = Default().MdEditorMode
 	}
@@ -303,7 +292,6 @@ func SaveTo(path string, s Settings) error {
 	s.TimeoutSec = clampInt(s.TimeoutSec, 0, 300, Default().TimeoutSec)
 	s.AutoSaveSec = clampInt(s.AutoSaveSec, 1, 600, Default().AutoSaveSec)
 	s.UIScale = clampInt(s.UIScale, 80, 200, Default().UIScale)
-	s.SyncPollMinutes = clampInt(s.SyncPollMinutes, 0, MaxSyncPollMinutes, 0)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}

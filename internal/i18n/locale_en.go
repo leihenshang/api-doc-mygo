@@ -1768,6 +1768,8 @@ var enText = map[string]string{
 	"删除已标为已处理的副本文件，未处理的冲突保留":                      "Delete copy files already marked handled; unresolved conflicts are kept",
 	"%d 条冲突由拉取保留了本地，需要你选边（采用本机版本或服务端版本）":          "%d conflicts kept the local edit on pull; choose local or server version",
 	"拉取保留了本机未推送的修改，并另存了服务端版本；在下方选择采用本机或采用服务端即可消除": "The pull kept your unpushed local edit and saved the server version aside; choose local or server below to resolve",
-	"冲突副本":   "Conflict copies",
-	"所有集合共用": "Shared by all collections",
+	"冲突副本":            "Conflict copies",
+	"仅影响当前集合":         "Only affects this collection",
+	"保存同步间隔失败：":       "Failed to save the sync interval: ",
+	"定时探测间隔已设为 %d 分钟": "Update poll interval set to %d minutes",
 }

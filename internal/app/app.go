@@ -228,8 +228,8 @@ type app struct {
 	syncProjectsBusy bool
 	syncPassphrase   string // in-memory passphrase for secret variables
 	syncIndexes      map[string]*syncindex.Index
-	nextAutoSync     time.Time     // next update-poll run for bound roots
-	syncInterval     time.Duration // poll period; tests shorten it
+	syncNextPoll     map[string]time.Time // per-collection next update-poll time
+	syncInterval     time.Duration        // global poll period override; tests shorten it
 	watchCancel      context.CancelFunc
 	mcpGrants        map[string]time.Time // group -> 15-minute grant expiry
 	mcpConfirmGroup  string
@@ -326,6 +326,7 @@ func newApp(collections []*collection) *app {
 		syncLogs:               map[string][]string{},
 		lastSyncReports:        map[string]syncReport{},
 		syncRunning:            map[string]bool{},
+		syncNextPoll:           map[string]time.Time{},
 		syncSidebarFold:        map[string]bool{},
 		runnerSelected:         map[string]bool{},
 		exportSelected:         map[string]bool{},

@@ -344,49 +344,95 @@ func syncVarHash(parts ...string) string {
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
-// autoSyncInterval is the default period between update polls. Five minutes
-// is short enough to feel live and long enough not to hammer a small server.
+// autoSyncInterval is the default period between update polls for a
+// collection. Five minutes is short enough to feel live and long enough not to
+// hammer a small server.
 const autoSyncInterval = 5 * time.Minute
 
-// syncPollPeriod resolves the update-poll interval: tests may override it with
-// syncInterval; otherwise the saved preference wins, falling back to the
-// five-minute default when it is unset and clamping to one day.
-func (a *app) syncPollPeriod() time.Duration {
+// maxSyncPollMinutes bounds one collection's interval: one day is the longest
+// a user can wait between checks.
+const maxSyncPollMinutes = 1440
+
+// syncPollPeriodFor resolves the update-poll interval of one collection:
+// tests may override it with syncInterval; otherwise the collection's own
+// pollMinutes wins, falling back to five minutes when unset and clamping to
+// one day.
+func (a *app) syncPollPeriodFor(col *collection) time.Duration {
 	if a.syncInterval > 0 {
 		return a.syncInterval
 	}
-	minutes := a.prefs.SyncPollMinutes
+	minutes := 0
+	if col != nil {
+		minutes = col.Binding.PollMinutes
+	}
 	if minutes <= 0 {
 		return autoSyncInterval
 	}
-	if max := int((24 * time.Hour) / time.Minute); minutes > max {
-		minutes = max
+	if minutes > maxSyncPollMinutes {
+		minutes = maxSyncPollMinutes
 	}
 	return time.Duration(minutes) * time.Minute
 }
 
-// applySyncPollInterval rearms the probe timer with the current preference so
-// a changed interval takes effect on the next poll instead of one tick later.
-func (a *app) applySyncPollInterval() {
-	a.nextAutoSync = time.Now().Add(a.syncPollPeriod())
+// setSyncPollMinutes saves one collection's poll interval into its .sync.json
+// and rearms that collection's next probe.
+func (a *app) setSyncPollMinutes(col *collection, minutes int) error {
+	if col == nil {
+		return errors.New(T("没有集合"))
+	}
+	if minutes < 1 {
+		minutes = 1
+	}
+	if minutes > maxSyncPollMinutes {
+		minutes = maxSyncPollMinutes
+	}
+	b := col.Binding
+	b.PollMinutes = minutes
+	if err := a.setSyncBinding(col, b); err != nil {
+		return err
+	}
+	if a.syncNextPoll == nil {
+		a.syncNextPoll = map[string]time.Time{}
+	}
+	a.syncNextPoll[mockRootKey(col)] = time.Now().Add(a.syncPollPeriodFor(col))
+	return nil
 }
 
-// autoSyncTick is the timer loop. Only manual sync exists: it polls every
-// enabled, bound collection's server cursor and raises the "server has updates"
-// indicator; pulling and pushing remain explicit clicks.
+// syncPollDue returns the targets whose next probe is due and rearms them.
+// Each collection carries its own next-poll time, so a short interval on one
+// root never accelerates another root's probing.
+func (a *app) syncPollDue(targets []*collection, now time.Time) []*collection {
+	if a.syncNextPoll == nil {
+		a.syncNextPoll = map[string]time.Time{}
+	}
+	var due []*collection
+	for _, col := range targets {
+		key := mockRootKey(col)
+		if next, ok := a.syncNextPoll[key]; ok && now.Before(next) {
+			continue
+		}
+		due = append(due, col)
+		a.syncNextPoll[key] = now.Add(a.syncPollPeriodFor(col))
+	}
+	return due
+}
+
+// autoSyncTick is the timer loop. Only manual sync exists: it polls due
+// collections' server cursors and raises the "server has updates" indicator;
+// pulling and pushing remain explicit clicks.
 func (a *app) autoSyncTick() {
 	if a.win == nil || a.syncBusy {
 		return
 	}
-	now := time.Now()
-	if !a.nextAutoSync.IsZero() && now.Before(a.nextAutoSync) {
+	targets := a.manualSyncTargets()
+	if len(targets) == 0 {
 		return
 	}
-	if len(a.manualSyncTargets()) == 0 {
+	due := a.syncPollDue(targets, time.Now())
+	if len(due) == 0 {
 		return
 	}
-	a.nextAutoSync = now.Add(a.syncPollPeriod())
-	a.pollManualUpdates()
+	a.pollManualUpdateTargets(due)
 }
 
 // syncHasRemoteUpdate reports whether the last lightweight poll saw a newer
@@ -499,8 +545,13 @@ func (a *app) pollManualUpdates() {
 	if a.syncBusy {
 		return
 	}
-	targets := a.manualSyncTargets()
-	if len(targets) == 0 {
+	a.pollManualUpdateTargets(a.manualSyncTargets())
+}
+
+// pollManualUpdateTargets is the state-only probe for an explicit set of
+// collections (the due ones from the timer, or all targets in tests).
+func (a *app) pollManualUpdateTargets(targets []*collection) {
+	if a.syncBusy || len(targets) == 0 {
 		return
 	}
 	type polled struct {
