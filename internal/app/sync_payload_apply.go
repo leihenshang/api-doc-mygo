@@ -144,7 +144,7 @@ func (a *app) applySyncAPI(col *collection, it syncing.Item, rep *syncReport, b 
 			return nil
 		}
 		if requestDirty(r, b) {
-			return a.keepLocalRequest(col, r, p, b, rep)
+			return a.keepLocalRequest(col, r, p, b, rep, it.ItemRev)
 		}
 		if err := a.overwriteRequestFromPayload(col, r, p); err != nil {
 			return err
@@ -260,7 +260,7 @@ func (a *app) applySyncDoc(col *collection, it syncing.Item, rep *syncReport, b 
 			return nil
 		}
 		if a.docDirty(col, d, b) {
-			return a.keepLocalDoc(col, d, p, b, rep)
+			return a.keepLocalDoc(col, d, p, b, rep, it.ItemRev)
 		}
 		if err := a.overwriteDocFromPayload(col, d, p); err != nil {
 			return err
@@ -358,13 +358,15 @@ func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncRepor
 	if err != nil {
 		return err
 	}
+	// The server may hide a value this token has no plaintext permission for
+	// (Redacted). Never overwrite a local value with an empty placeholder.
+	if p.Redacted {
+		rep.Skipped++
+		return nil
+	}
 	if p.Scope == 3 {
 		// Global variables are a read-only mirror: they live in globals.yml and
 		// rank below environment and request variables at send time.
-		if p.Redacted {
-			rep.Skipped++ // no plaintext permission: keep the local value
-			return nil
-		}
 		value := p.Value
 		if p.Secret && syncing.IsEncrypted(value) {
 			vault := syncing.NewVault(a.syncPassphrase)
@@ -578,7 +580,7 @@ func (a *app) docDirty(c *collection, d *mdDoc, b *syncBinding) bool {
 // keepLocalRequest leaves a request this device edited but never pushed, and
 // saves the server's version beside it: a pull must not silently swallow an
 // edit, and there is no conflict report to fall back on here.
-func (a *app) keepLocalRequest(col *collection, r *Request, p syncing.Payload, b *syncBinding, rep *syncReport) error {
+func (a *app) keepLocalRequest(col *collection, r *Request, p syncing.Payload, b *syncBinding, rep *syncReport, serverRev int64) error {
 	// With a saved baseline, check whether the two sides really changed the
 	// same field differently. If every difference is on one side only, merge
 	// them and finish quietly; only a true conflict reaches the conflict list.
@@ -598,7 +600,7 @@ func (a *app) keepLocalRequest(col *collection, r *Request, p syncing.Payload, b
 		}
 	}
 	rep.Kept++
-	cf := syncConflict{Kind: syncing.TypeAPI, UID: r.UID, Name: conflictName(r.Name, r.UID), FromPull: true, Payload: p}
+	cf := syncConflict{Kind: syncing.TypeAPI, UID: r.UID, Name: conflictName(r.Name, r.UID), FromPull: true, Payload: p, ServerRev: serverRev}
 	if payload, err := syncPayloadFor(col, r); err == nil {
 		cf.Local = prettyJSON(payload)
 	}
@@ -619,7 +621,7 @@ func (a *app) keepLocalRequest(col *collection, r *Request, p syncing.Payload, b
 }
 
 // keepLocalDoc is keepLocalRequest for a document.
-func (a *app) keepLocalDoc(col *collection, d *mdDoc, p syncing.Payload, b *syncBinding, rep *syncReport) error {
+func (a *app) keepLocalDoc(col *collection, d *mdDoc, p syncing.Payload, b *syncBinding, rep *syncReport, serverRev int64) error {
 	// Merge the non-overlapping edits against the baseline first; only regions
 	// both sides changed differently remain for the conflict tab.
 	if base, ok := a.baselineFor(col, bindingSourceID(b), syncing.TypeDoc, d.ID); ok {
@@ -641,7 +643,7 @@ func (a *app) keepLocalDoc(col *collection, d *mdDoc, p syncing.Payload, b *sync
 		}
 	}
 	rep.Kept++
-	cf := syncConflict{Kind: syncing.TypeDoc, UID: d.ID, Name: conflictName(d.Name, d.ID), Local: d.Content, Server: p.Content, FromPull: true, Payload: p}
+	cf := syncConflict{Kind: syncing.TypeDoc, UID: d.ID, Name: conflictName(d.Name, d.ID), Local: d.Content, Server: p.Content, FromPull: true, Payload: p, ServerRev: serverRev}
 	path, err := saveServerDocConflict(col, d, p, bindingSourceID(b))
 	if err != nil {
 		cf.Reason = err.Error()

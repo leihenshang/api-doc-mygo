@@ -301,19 +301,25 @@ func (a *app) saveConflictAPIMerge(col *collection, ct *conflictTab) {
 		return
 	}
 	r = draft
-	// Pick up the saved request into its collection tree (SaveRequest writes
-	// disk; reload to refresh the tree).
-	a.reloadCollectionQuiet(col)
-	if live := a.collectionByDir(col.Dir); live != nil {
-		if merged := findRequestByUID(live, r.UID); merged != nil {
-			*merged = *r
-		}
+	if cur := findRequestByUID(col, draft.UID); cur != nil {
+		*cur = *draft
+	}
+	itemRev, key, hash, err := a.pushConflictLocal(col, ct.rec.toSyncConflict(), ct.rec.ServerRev)
+	if err != nil {
+		a.setStatus(T("合并结果已保存到本地，但同步到服务器失败：")+err.Error(), true)
+		return
 	}
 	b := col.Binding
 	if b.Pushed == nil {
 		b.Pushed = map[string]string{}
 	}
-	b.Pushed[r.UID] = syncRequestHash(r)
+	if b.Revs == nil {
+		b.Revs = map[string]int64{}
+	}
+	b.Pushed[key] = hash
+	if itemRev > 0 {
+		b.Revs[r.UID] = itemRev
+	}
 	if err := a.setSyncBinding(col, b); err != nil {
 		a.setStatus(T("保存绑定失败：")+err.Error(), true)
 		return
@@ -321,6 +327,12 @@ func (a *app) saveConflictAPIMerge(col *collection, ct *conflictTab) {
 	a.saveRequestBaseline(col, bindingSourceID(&col.Binding), r)
 	if err := markConflictResolved(conflictRecordDir(col, ct.rec), ct.rec.ID, "merged", ct.rec.UID); err != nil {
 		a.setStatus(T("冲突副本状态未能保存：")+err.Error(), true)
+	}
+	a.reloadCollectionQuiet(col)
+	if live := a.collectionByDir(col.Dir); live != nil {
+		if merged := findRequestByUID(live, r.UID); merged != nil {
+			*merged = *r
+		}
 	}
 	a.closeConflictTabs(ct.colDir, ct.rec.UID, ct.rec.ID)
 	a.refreshAfterSync(col)

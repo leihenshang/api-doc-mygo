@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"api-doc-mygo/internal/syncing"
@@ -41,6 +42,7 @@ type conflictRecord struct {
 	LocalFile  string          `json:"localFile,omitempty"`
 	ServerFile string          `json:"serverFile,omitempty"`
 	Payload    syncing.Payload `json:"payload,omitempty"`
+	ServerRev  int64           `json:"serverRev,omitempty"`
 
 	// dir is the record's own directory, so resolving knows where to write
 	// .resolved.json without guessing the source's short id again.
@@ -57,28 +59,33 @@ type resolvedConflict struct {
 
 func (r conflictRecord) toSyncConflict() syncConflict {
 	return syncConflict{
-		Kind:     r.Kind,
-		UID:      r.UID,
-		Name:     r.Name,
-		Reason:   r.Reason,
-		Copy:     r.LocalFile,
-		Local:    r.Local,
-		Server:   r.Server,
-		Payload:  r.Payload,
-		FromPull: r.FromPull,
-		RecordID: r.ID,
+		Kind:      r.Kind,
+		UID:       r.UID,
+		Name:      r.Name,
+		Reason:    r.Reason,
+		Copy:      r.LocalFile,
+		Local:     r.Local,
+		Server:    r.Server,
+		Payload:   r.Payload,
+		FromPull:  r.FromPull,
+		RecordID:  r.ID,
+		ServerRev: r.ServerRev,
 	}
 }
 
+var conflictRecordSeq atomic.Uint64
+
 // conflictRecordID makes a file-safe id that differs per conflict event: the
-// same item may conflict again later and must not look already resolved.
+// same item may conflict again within the same second (for example right after
+// the user resolved an earlier one) and must not look already resolved.
 func conflictRecordID(cf syncConflict) string {
 	sum := sha256.Sum256([]byte(cf.UID))
-	stamp := time.Now().Format("20060102-150405")
+	now := time.Now()
 	if cf.RecordID != "" {
 		return cf.RecordID
 	}
-	return fmt.Sprintf("%s-%s-%s", cf.Kind, hex.EncodeToString(sum[:4]), stamp)
+	seq := conflictRecordSeq.Add(1)
+	return fmt.Sprintf("%s-%s-%s-%d", cf.Kind, hex.EncodeToString(sum[:4]), now.Format("20060102-150405.000"), seq)
 }
 
 // conflictSourceDir is the source's conflict directory; an empty source id
@@ -189,6 +196,21 @@ func (a *app) markConflictResolvedByRecord(col *collection, cf syncConflict, act
 	if err := markConflictResolved(dir, cf.RecordID, action, cf.UID); err != nil {
 		a.setStatus(T("冲突副本状态未能保存：")+err.Error(), true)
 	}
+}
+
+// unresolvedConflictKeys loads the "kind:uid" keys of API and document items
+// that still have an unresolved conflict record on disk. Sync skips pushing
+// them until the user picks a side.
+func (a *app) unresolvedConflictKeys(col *collection) map[string]bool {
+	out := map[string]bool{}
+	recs, err := loadConflictRecords(col)
+	if err != nil {
+		return out
+	}
+	for _, rec := range recs {
+		out[rec.Kind+":"+rec.UID] = true
+	}
+	return out
 }
 
 // loadConflictRecords reads every unresolved conflict record under
@@ -303,6 +325,7 @@ func (a *app) persistConflictRecord(col *collection, cf *syncConflict, sourceID 
 		LocalFile:  localFile,
 		ServerFile: serverFile,
 		Payload:    cf.Payload,
+		ServerRev:  cf.ServerRev,
 	}
 	if _, err := saveConflictRecord(col, rec); err != nil {
 		return

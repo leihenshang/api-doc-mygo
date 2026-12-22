@@ -120,7 +120,35 @@ type envelope struct {
 	Data json.RawMessage `json:"data"`
 }
 
+// syncRetryDelays are the waits before the two retries of idempotent sync
+// requests: 1 s after the first failure, 3 s after the second.
+var syncRetryDelays = []time.Duration{time.Second, 3 * time.Second}
+
+type retryableError struct{ err error }
+
+func (e retryableError) Error() string { return e.err.Error() }
+func (e retryableError) Unwrap() error { return e.err }
+
 func (c *Client) do(method, path string, body any, out any) error {
+	return c.doOnce(method, path, body, out)
+}
+
+func (c *Client) doRetry(method, path string, body any, out any) error {
+	var err error
+	for attempt := 0; ; attempt++ {
+		err = c.doOnce(method, path, body, out)
+		if err == nil {
+			return nil
+		}
+		var retry retryableError
+		if !errors.As(err, &retry) || attempt >= len(syncRetryDelays) {
+			return err
+		}
+		time.Sleep(syncRetryDelays[attempt])
+	}
+}
+
+func (c *Client) doOnce(method, path string, body any, out any) error {
 	var rdr io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -143,18 +171,24 @@ func (c *Client) do(method, path string, body any, out any) error {
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return fmt.Errorf("同步请求失败: %w", err)
+		return retryableError{fmt.Errorf("同步请求失败: %w", err)}
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode >= 500 {
+		return retryableError{fmt.Errorf("同步请求失败: HTTP %d", resp.StatusCode)}
+	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	if err != nil {
-		return err
+		return retryableError{err}
 	}
 	var env envelope
 	if err := json.Unmarshal(raw, &env); err != nil {
 		return fmt.Errorf("响应解析失败: %s", truncate(string(raw), 200))
 	}
 	if env.Code != 200 {
+		if env.Code >= 500 && env.Code < 600 {
+			return retryableError{fmt.Errorf("服务端返回 %d: %s", env.Code, env.Msg)}
+		}
 		return fmt.Errorf("服务端返回 %d: %s", env.Code, env.Msg)
 	}
 	if out != nil && len(env.Data) > 0 {
@@ -188,14 +222,14 @@ func CheckProtocol(m *Meta) error {
 // State reads the project cursor.
 func (c *Client) State(projectID uint64) (*State, error) {
 	var s State
-	err := c.do(http.MethodGet, fmt.Sprintf("/api/sync/state?project_id=%d", projectID), nil, &s)
+	err := c.doRetry(http.MethodGet, fmt.Sprintf("/api/sync/state?project_id=%d", projectID), nil, &s)
 	return &s, err
 }
 
 // Changes fetches one incremental page.
 func (c *Client) Changes(projectID uint64, since int64, limit int) (*Changes, error) {
 	var ch Changes
-	err := c.do(http.MethodGet,
+	err := c.doRetry(http.MethodGet,
 		fmt.Sprintf("/api/sync/changes?project_id=%d&since=%d&limit=%d", projectID, since, limit), nil, &ch)
 	return &ch, err
 }
@@ -203,7 +237,7 @@ func (c *Client) Changes(projectID uint64, since int64, limit int) (*Changes, er
 // Snapshot fetches one full page.
 func (c *Client) Snapshot(projectID uint64, offset, limit int) (*Snapshot, error) {
 	var sn Snapshot
-	err := c.do(http.MethodGet,
+	err := c.doRetry(http.MethodGet,
 		fmt.Sprintf("/api/sync/snapshot?project_id=%d&offset=%d&limit=%d", projectID, offset, limit), nil, &sn)
 	return &sn, err
 }
@@ -217,7 +251,7 @@ func (c *Client) Push(req *PushReq) (*PushResp, error) {
 		req.DeviceName = c.DeviceName
 	}
 	var pr PushResp
-	err := c.do(http.MethodPost, "/api/sync/push", req, &pr)
+	err := c.doRetry(http.MethodPost, "/api/sync/push", req, &pr)
 	return &pr, err
 }
 

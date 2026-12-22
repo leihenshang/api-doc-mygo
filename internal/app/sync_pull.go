@@ -12,6 +12,11 @@ import (
 // pullChanges applies changes since the stored cursor, falling back to a full
 // snapshot when the server reports a gap (history trimmed) or when the local
 // cursor is ahead of the server (project recreated).
+const (
+	maxChangePages   = 200
+	maxSnapshotPages = 500
+)
+
 func (a *app) pullChanges(col *collection, cl *syncing.Client, b *syncBinding, rep *syncReport) error {
 	state, err := cl.State(b.ProjectID)
 	if err != nil {
@@ -28,7 +33,7 @@ func (a *app) pullChanges(col *collection, cl *syncing.Client, b *syncBinding, r
 	if b.Revs == nil {
 		b.Revs = map[string]int64{}
 	}
-	for page := 0; page < 200; page++ {
+	for page := 0; page < maxChangePages; page++ {
 		ch, err := cl.Changes(b.ProjectID, b.Cursor, 200)
 		if err != nil {
 			return err
@@ -37,10 +42,14 @@ func (a *app) pullChanges(col *collection, cl *syncing.Client, b *syncBinding, r
 			rep.Gap = true
 			return a.pullSnapshot(col, cl, b, rep)
 		}
+		pageFailed := false
 		for _, it := range ch.Items {
 			rep.Pulled++
 			if err := a.applySyncItem(col, it, rep, b); err != nil {
 				rep.Errors = append(rep.Errors, err.Error())
+				pageFailed = true
+				rep.pullIncomplete = true
+				continue
 			}
 			// Keep the revision the server reported: push sends it back as
 			// base_rev, and without it a single conflict would make every later
@@ -49,11 +58,21 @@ func (a *app) pullChanges(col *collection, cl *syncing.Client, b *syncBinding, r
 				b.Revs[it.UID] = it.ItemRev
 			}
 		}
+		if pageFailed {
+			// The page was not applied completely; keep the cursor at its
+			// start so the next run retries this page (already applied items
+			// are skipped as unchanged).
+			break
+		}
 		if ch.Cursor > b.Cursor {
 			b.Cursor = ch.Cursor
 		}
 		if !ch.HasMore {
 			break
+		}
+		if page == maxChangePages-1 {
+			rep.pullIncomplete = true
+			rep.Errors = append(rep.Errors, T("同步没做完：服务端改动超过 200 页，已保留当前进度"))
 		}
 	}
 	a.reloadCollectionQuiet(col)
@@ -71,26 +90,43 @@ func (a *app) pullSnapshot(col *collection, cl *syncing.Client, b *syncBinding, 
 		b.Revs = map[string]int64{}
 	}
 	offset := 0
-	for page := 0; page < 500; page++ {
+	var lastCursor int64
+	for page := 0; page < maxSnapshotPages; page++ {
 		sn, err := cl.Snapshot(b.ProjectID, offset, 200)
 		if err != nil {
 			return err
 		}
+		pageFailed := false
 		for _, it := range sn.Items {
 			rep.Pulled++
 			if err := a.applySyncItem(col, it, rep, b); err != nil {
 				rep.Errors = append(rep.Errors, err.Error())
+				pageFailed = true
+				rep.pullIncomplete = true
+				continue
 			}
 			if it.ItemRev > 0 {
 				b.Revs[it.UID] = it.ItemRev
 			}
 		}
+		if pageFailed {
+			// Do not advance the cursor on an incomplete full snapshot: the
+			// next run must rebuild it instead of believing it is up to date.
+			break
+		}
 		offset += len(sn.Items)
-		if sn.Cursor > b.Cursor {
-			b.Cursor = sn.Cursor
+		if sn.Cursor > lastCursor {
+			lastCursor = sn.Cursor
 		}
 		if !sn.HasMore || len(sn.Items) == 0 {
+			if lastCursor > b.Cursor {
+				b.Cursor = lastCursor
+			}
 			break
+		}
+		if page == maxSnapshotPages-1 {
+			rep.pullIncomplete = true
+			rep.Errors = append(rep.Errors, T("同步没做完：服务端全量数据超过 500 页，已保留当前进度"))
 		}
 	}
 	a.reloadCollectionQuiet(col)

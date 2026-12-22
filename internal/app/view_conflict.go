@@ -6,7 +6,6 @@ package app
 
 import (
 	"errors"
-	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -217,11 +216,24 @@ func (a *app) writeDocMerge(col *collection, rec conflictRecord, merged string) 
 		return err
 	}
 	*cur = d
+	// The merge must reach the server too; otherwise the local file would look
+	// "already uploaded" and a later pull could overwrite it with the server
+	// version. Push against the revision the server reported at conflict time.
+	itemRev, key, hash, err := a.pushConflictLocal(col, cf, rec.ServerRev)
+	if err != nil {
+		return errors.New(T("合并结果已保存到本地，但同步到服务器失败：") + err.Error())
+	}
 	b := col.Binding
 	if b.Pushed == nil {
 		b.Pushed = map[string]string{}
 	}
-	b.Pushed["doc:"+d.ID] = syncVarHash(d.ID, d.Content, strconv.Itoa(d.Seq), d.Name, folderUIDForPath(col, d.Folder))
+	if b.Revs == nil {
+		b.Revs = map[string]int64{}
+	}
+	b.Pushed[key] = hash
+	if itemRev > 0 {
+		b.Revs[rec.UID] = itemRev
+	}
 	if err := a.setSyncBinding(col, b); err != nil {
 		return err
 	}

@@ -38,6 +38,21 @@ type syncReport struct {
 	// pullFailed records whether a requested pull did not finish; it keeps the
 	// "server has updates" indicator until a pull actually consumes the cursor.
 	pullFailed bool
+	// pullIncomplete marks a pull that stopped early (item write failure, a
+	// network error, or the page limit). Pushing items without a known server
+	// revision in the same run could overwrite server data.
+	pullIncomplete bool
+	// skipPush holds "kind:uid" keys with an unresolved conflict record on
+	// disk. Those items wait for the user to pick a side and are not pushed.
+	skipPush map[string]bool
+}
+
+func (r *syncReport) skipConflict(kind, uid string) bool {
+	return r != nil && r.skipPush != nil && r.skipPush[kind+":"+uid]
+}
+
+func (r *syncReport) skipVersionlessPull(b *syncBinding, uid string) bool {
+	return r != nil && r.pullIncomplete && (b == nil || b.Revs[uid] <= 0)
 }
 
 func (r syncReport) hasErrors() bool { return len(r.Errors) > 0 }
@@ -252,11 +267,13 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 	if pull {
 		if err := a.pullChanges(col, cl, &b, &rep); err != nil {
 			rep.Errors = append(rep.Errors, "拉取失败："+err.Error())
+			rep.pullIncomplete = true
 		} else {
 			rep.pullFailed = false
 		}
 	}
 	if push {
+		rep.skipPush = a.unresolvedConflictKeys(col)
 		// Groups first: a request or document that names a group_uid is
 		// rejected with parent_missing if the group is not on the server yet.
 		if err := a.pushGroups(col, cl, &b, &rep); err != nil {

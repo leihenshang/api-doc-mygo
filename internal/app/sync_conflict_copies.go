@@ -245,6 +245,46 @@ func (a *app) useLocalConflictRecord(col *collection, rec conflictRecord) {
 	}
 }
 
+// pushConflictLocal pushes the current local version of a conflicted item
+// with the given base revision. Saving a merge uses the revision the server
+// reported when the conflict was recorded, so a newer server edit still wins
+// with a fresh conflict instead of being overwritten.
+func (a *app) pushConflictLocal(col *collection, cf syncConflict, baseRev int64) (itemRev int64, key, hash string, err error) {
+	op, key, hash, err := a.conflictLocalOp(col, cf)
+	if err != nil {
+		return 0, "", "", err
+	}
+	if baseRev <= 0 {
+		baseRev = col.Binding.Revs[cf.UID]
+	}
+	op.BaseRev = baseRev
+	cl, err := a.syncClientFor(col)
+	if err != nil {
+		return 0, "", "", err
+	}
+	resp, err := cl.Push(&syncing.PushReq{ProjectID: col.Binding.ProjectID, Ops: []syncing.Op{op}})
+	if err != nil {
+		return 0, "", "", err
+	}
+	for _, res := range resp.Results {
+		if res.OpID != op.OpID {
+			continue
+		}
+		switch res.Status {
+		case syncing.StatusOK:
+			if resp.Cursor > col.Binding.Cursor {
+				col.Binding.Cursor = resp.Cursor
+			}
+			return res.ItemRev, key, hash, nil
+		case syncing.StatusConflict:
+			return 0, "", "", errText(T("服务器内容又有更新，请重新同步后再合并"))
+		default:
+			return 0, "", "", errText(T("推送被拒绝：") + res.Reason)
+		}
+	}
+	return 0, "", "", errText(T("服务器没有返回推送结果"))
+}
+
 // useServerConflictRecord writes the server version for a persisted record,
 // backing up the current local file first.
 func (a *app) useServerConflictRecord(col *collection, rec conflictRecord) {
@@ -256,6 +296,12 @@ func (a *app) useServerConflictRecord(col *collection, rec conflictRecord) {
 	b := col.Binding
 	if b.Pushed == nil {
 		b.Pushed = map[string]string{}
+	}
+	if b.Revs == nil {
+		b.Revs = map[string]int64{}
+	}
+	if rec.ServerRev > 0 {
+		b.Revs[cf.UID] = rec.ServerRev
 	}
 	switch cf.Kind {
 	case syncing.TypeAPI:

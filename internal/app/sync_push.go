@@ -148,6 +148,11 @@ func (a *app) pushGroups(col *collection, cl *syncing.Client, b *syncBinding, re
 			hash := syncVarHash(f.UID, f.Name, f.Path, parent, strconv.Itoa(f.Seq))
 			hashes[key] = hash
 			if b.Pushed[key] != hash {
+				if rep.skipVersionlessPull(b, f.UID) {
+					rep.Skipped++
+					walk(f.Children, f.UID)
+					continue
+				}
 				p, _ := json.Marshal(syncing.Payload{Title: f.Name, PID: parent, Priority: f.Seq})
 				id := syncOpID("group", f.UID, hash)
 				opIDs[id] = f.UID
@@ -238,6 +243,10 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 		if b.Pushed[r.UID] == hash {
 			continue
 		}
+		if rep.skipConflict(syncing.TypeAPI, r.UID) || rep.skipVersionlessPull(b, r.UID) {
+			rep.Skipped++
+			continue
+		}
 		payload, err := syncPayloadFor(col, r)
 		if err != nil {
 			rep.Errors = append(rep.Errors, r.Name+"："+err.Error())
@@ -276,7 +285,7 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 		case syncing.StatusConflict:
 			rep.Conflicts++
 			r := byUID[uid]
-			cf := syncConflict{Kind: syncing.TypeAPI, UID: uid, Reason: res.Reason}
+			cf := syncConflict{Kind: syncing.TypeAPI, UID: uid, Reason: res.Reason, ServerRev: res.ItemRev}
 			if r != nil {
 				cf.Name = conflictName(r.Name, uid)
 				if payload, perr := syncPayloadFor(col, r); perr == nil {
@@ -336,6 +345,10 @@ func (a *app) pushExamples(col *collection, cl *syncing.Client, b *syncBinding, 
 			if b.Pushed[key] == hash {
 				continue
 			}
+			if rep.skipVersionlessPull(b, ex.UID) {
+				rep.Skipped++
+				continue
+			}
 			p, err := json.Marshal(syncing.Payload{
 				APIUID: r.UID, Name: ex.Name, Sample: ex.Body,
 				Status: ex.Status, ContentType: ex.ContentType, Seq: ex.Seq,
@@ -357,7 +370,6 @@ func (a *app) pushExamples(col *collection, cl *syncing.Client, b *syncBinding, 
 		id := syncOpID("example-del", uid, "delete")
 		opKeys[id] = key
 		ops = append(ops, syncing.Op{OpID: id, Op: syncing.OpDelete, Type: syncing.TypeExample, UID: uid})
-		delete(b.Pushed, key)
 	}
 	if len(ops) == 0 {
 		return nil
@@ -380,11 +392,16 @@ func (a *app) pushExamples(col *collection, cl *syncing.Client, b *syncBinding, 
 		switch res.Status {
 		case syncing.StatusOK:
 			rep.Pushed++
-			if hashes[key] != "" {
-				b.Pushed[key] = hashes[key]
-			}
-			if uid, cut := strings.CutPrefix(key, "example:"); cut && res.ItemRev > 0 {
-				b.Revs[uid] = res.ItemRev
+			if hash := hashes[key]; hash != "" {
+				b.Pushed[key] = hash
+				if uid, cut := strings.CutPrefix(key, "example:"); cut && res.ItemRev > 0 {
+					b.Revs[uid] = res.ItemRev
+				}
+			} else if uid, cut := strings.CutPrefix(key, "example:"); cut {
+				// A delete clears its uploaded record only after the server
+				// accepted it; a failed or rejected delete must be retried.
+				delete(b.Pushed, key)
+				delete(b.Revs, uid)
 			}
 		case syncing.StatusConflict:
 			rep.Conflicts++
@@ -433,11 +450,15 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 		envHash := syncVarHash(env.Name)
 		hashes[envKey] = envHash
 		if b.Pushed[envKey] != envHash {
-			envPayload, _ := json.Marshal(syncing.Payload{Name: env.Name})
-			id := syncOpID("env", env.UID, envHash)
-			opKeys[id] = envKey
-			ops = append(ops, syncing.Op{OpID: id, Op: syncing.OpUpsert, Type: syncing.TypeVarEnv, UID: env.UID,
-				BaseRev: b.Revs[env.UID], Payload: envPayload})
+			if !rep.skipVersionlessPull(b, env.UID) {
+				envPayload, _ := json.Marshal(syncing.Payload{Name: env.Name})
+				id := syncOpID("env", env.UID, envHash)
+				opKeys[id] = envKey
+				ops = append(ops, syncing.Op{OpID: id, Op: syncing.OpUpsert, Type: syncing.TypeVarEnv, UID: env.UID,
+					BaseRev: b.Revs[env.UID], Payload: envPayload})
+			} else {
+				rep.Skipped++
+			}
 		}
 		for _, v := range env.Vars {
 			if !v.Enabled || v.Name == "" {
@@ -463,6 +484,10 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 			varKey := "var:" + env.UID + ":" + v.Name
 			hashes[varKey] = varHash
 			if b.Pushed[varKey] == varHash {
+				continue
+			}
+			if rep.skipVersionlessPull(b, env.UID+":"+v.Name) {
+				rep.Skipped++
 				continue
 			}
 			enabled := v.Enabled
@@ -557,6 +582,10 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 		if b.Pushed[key] == hash {
 			continue
 		}
+		if rep.skipConflict(syncing.TypeDoc, d.ID) || rep.skipVersionlessPull(b, d.ID) {
+			rep.Skipped++
+			continue
+		}
 		p, err := json.Marshal(syncing.Payload{
 			Title: d.Name, Name: d.Name, Content: d.Content, DocSeq: d.Seq,
 			GroupUID: folderUID,
@@ -595,7 +624,7 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 		case syncing.StatusConflict:
 			rep.Conflicts++
 			d := byUID[uid]
-			cf := syncConflict{Kind: syncing.TypeDoc, UID: uid, Reason: res.Reason}
+			cf := syncConflict{Kind: syncing.TypeDoc, UID: uid, Reason: res.Reason, ServerRev: res.ItemRev}
 			if d != nil {
 				cf.Name = conflictName(d.Name, uid)
 				cf.Local = d.Content

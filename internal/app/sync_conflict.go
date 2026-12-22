@@ -45,6 +45,10 @@ type syncConflict struct {
 	// conflict was written to .conflicts/<source>/.
 	RecordID string
 	SourceID string
+	// ServerRev is the server's revision of this item when the conflict was
+	// recorded. Saving a merge pushes with it as the base so the merged content
+	// does not overwrite a newer edit made after the conflict.
+	ServerRev int64
 }
 
 // diffLineCount caps the diff the panel draws: a long document would otherwise

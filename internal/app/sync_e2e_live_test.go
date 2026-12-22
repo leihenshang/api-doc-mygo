@@ -218,12 +218,25 @@ func TestSyncE2ELiveServer(t *testing.T) {
 	if copies, _ := filepath.Glob(filepath.Join(dir, ".conflicts", "*", "*")); len(copies) == 0 {
 		t.Errorf("[S08] no conflict copy under .conflicts")
 	}
-	a.runSync(col, true, false)
+	// A refused push leaves the local file as the user edited it; the server
+	// keeps its own version. A plain pull must not silently overwrite the
+	// local edit (the current keep-local rule), so convergence goes through
+	// the conflict action: choose the server version.
+	if r := e2eFindRequest(reload(t, dir), "健康检查"); r == nil || r.URL != "{{host}}/e2e/local" {
+		t.Errorf("[S08] local edit was not kept after the refused push: %+v", r)
+	}
+	recs, err := loadConflictRecords(reload(t, dir))
+	if err != nil || len(recs) == 0 {
+		t.Fatalf("[S08] conflict record missing: %+v / %v", recs, err)
+	}
+	a.useServerConflictRecord(col, recs[0])
 	col = reload(t, dir)
 	if r := e2eFindRequest(col, "健康检查-服务端改"); r == nil || r.URL != "{{host}}/e2e/server" {
-		t.Errorf("[S08] local did not converge to server: %+v", r)
+		t.Errorf("[S08] local did not adopt server after resolving conflict: %+v", r)
+	} else if left, _ := loadConflictRecords(col); len(left) != 0 {
+		t.Errorf("[S08] conflict left unresolved: %+v", left)
 	} else {
-		t.Logf("[S08] PASS conflicts=%d converged", conflict.Conflicts)
+		t.Logf("[S08] PASS conflicts=%d resolved via server", conflict.Conflicts)
 	}
 
 	// S09 服务端删除文档 → 本地文件消失
@@ -247,22 +260,43 @@ func TestSyncE2ELiveServer(t *testing.T) {
 		}
 	}
 
-	// S10 本地删除不推断 tombstone（已知限制）：删文件后 push，服务端仍保留
+	// S10 界面删除接口：先记录待删清单，推送时单独一批删除服务端条目
 	victim := e2eFindRequest(col, "申请退款")
 	if victim != nil {
-		_ = os.Remove(filepath.Join(dir, filepath.FromSlash(victim.ID)))
+		victimUID := victim.UID
+		a.deleteRequest(col, victim.ID)
 		col = reload(t, dir)
-		if err := a.setSyncBinding(col, col.Binding); err != nil {
-			t.Fatalf("[S10] rebind: %v", err)
+		if list, err := loadSyncDeletes(col.Dir); err != nil || len(list.Pending) == 0 {
+			t.Errorf("[S10] pending delete was not recorded: %+v / %v", list, err)
 		}
+		a = newApp([]*collection{col})
+		a.syncPassphrase = "e2e-passphrase"
+		if rep := a.runSync(col, false, true); rep.hasErrors() {
+			t.Errorf("[S10] push delete: %v", rep.Errors)
+		}
+		items = admin.list("/api/v1/item?project_id=%d&page_num=1&page_size=200", pid)
+		if findByName(items, "api_name", "申请退款") != nil {
+			t.Errorf("[S10] server still keeps %s after deleting it in the app", victimUID)
+		} else if list, err := loadSyncDeletes(col.Dir); err != nil || len(list.Pending) != 0 {
+			t.Errorf("[S10] pending delete not cleared: %+v / %v", list, err)
+		} else {
+			t.Logf("[S10] PASS UI delete propagated to server")
+		}
+	}
+
+	// S10b 直接删文件不推断删除（同旧 S10 的边界）：服务端仍保留
+	direct := e2eFindRequest(col, "健康检查-服务端改")
+	if direct != nil {
+		_ = os.Remove(filepath.Join(dir, filepath.FromSlash(direct.ID)))
+		col = reload(t, dir)
 		a = newApp([]*collection{col})
 		a.syncPassphrase = "e2e-passphrase"
 		a.runSync(col, false, true)
 		items = admin.list("/api/v1/item?project_id=%d&page_num=1&page_size=200", pid)
-		if findByName(items, "api_name", "申请退款") == nil {
-			t.Errorf("[S10] server lost a locally deleted request; if tombstones were added, update the case")
+		if findByName(items, "api_name", "健康检查-服务端改") == nil {
+			t.Errorf("[S10b] a directly removed file must not delete the server item")
 		} else {
-			t.Logf("[S10] PASS (known limitation: server keeps it)")
+			t.Logf("[S10b] PASS direct file removal is not sent as delete")
 		}
 	}
 
@@ -380,6 +414,140 @@ func TestSyncE2ELiveServer(t *testing.T) {
 		t.Errorf("[S17] pulled example = %+v", pulled)
 	}
 	t.Logf("[S17] PASS examples push/delete/pull")
+
+	// S18 文档冲突：服务端先改、本地再改，推送冲突后打开冲突页签合并并保存；
+	// 合并结果必须推回服务器，随后拉取不能再被服务端旧版本覆盖。
+	col = reload(t, dir)
+	a = newApp([]*collection{col})
+	a.syncPassphrase = "e2e-passphrase"
+	doc := e2eFindDoc(col, "快速开始")
+	if doc == nil || doc.UID == "" {
+		t.Fatalf("[S18] demo document 快速开始 missing or has no uid: %+v", doc)
+	}
+	docs = admin.list("/api/v1/doc?project_id=%d&page_num=1&page_size=200", pid)
+	var srvDocID uint64
+	for _, d := range docs {
+		if fmt.Sprint(d["title"]) == "快速开始" {
+			srvDocID = uint64(d["id"].(float64))
+		}
+	}
+	if srvDocID == 0 {
+		t.Fatalf("[S18] server doc 快速开始 missing")
+	}
+	detail := admin.call("GET", fmt.Sprintf("/api/v1/doc/detail?id=%d", srvDocID), nil).(map[string]any)
+	var groupID uint64
+	if f, ok := detail["group_id"].(float64); ok {
+		groupID = uint64(f)
+	}
+	admin.call("PUT", "/api/v1/doc", map[string]any{
+		"id": srvDocID, "title": "快速开始", "group_id": groupID,
+		"content": "# 快速开始\n\n服务端改过的内容\n",
+	})
+	doc.Content = "# 快速开始\n\n本地改过的内容\n"
+	if err := saveDoc(col, doc); err != nil {
+		t.Fatalf("[S18] save local doc: %v", err)
+	}
+	docConflict := a.runSync(col, false, true)
+	if docConflict.Conflicts == 0 {
+		t.Errorf("[S18] expected a document conflict, got %+v", docConflict)
+	}
+	if d := e2eFindDoc(reload(t, dir), "快速开始"); d == nil || !strings.Contains(d.Content, "本地改过") {
+		t.Errorf("[S18] local document edit was not kept after conflict: %+v", d)
+	}
+	recs, lerr := loadConflictRecords(reload(t, dir))
+	if lerr != nil || len(recs) == 0 {
+		t.Fatalf("[S18] document conflict record missing: %+v / %v", recs, lerr)
+	}
+	var docRec conflictRecord
+	for _, r := range recs {
+		if r.Kind == "doc" && r.UID == doc.UID {
+			docRec = r
+		}
+	}
+	if docRec.ID == "" {
+		t.Fatalf("[S18] no conflict record for doc %s: %+v", doc.UID, recs)
+	}
+	a.openConflictRecord(col, docRec)
+	tb := a.activeTab()
+	if tb == nil || tb.Conflict == nil || !tb.Conflict.editable() {
+		t.Fatalf("[S18] document conflict tab not editable")
+	}
+	const mergedDoc = "# 快速开始\n\n合并后的内容\n"
+	tb.Conflict.new.Set(mergedDoc)
+	a.saveConflictMerge(col, tb.Conflict)
+	col = reload(t, dir)
+	if d := e2eFindDoc(col, "快速开始"); d == nil || !strings.Contains(d.Content, "合并后的内容") {
+		t.Errorf("[S18] merged document not written locally: %+v", d)
+	}
+	if left, err := loadConflictRecords(col); err != nil || len(left) != 0 {
+		t.Errorf("[S18] document conflict not resolved: %+v / %v", left, err)
+	}
+	detail = admin.call("GET", fmt.Sprintf("/api/v1/doc/detail?id=%d", srvDocID), nil).(map[string]any)
+	if got := fmt.Sprint(detail["content"]); !strings.Contains(got, "合并后的内容") {
+		t.Errorf("[S18] merged document was not pushed to server: %q", got)
+	} else if rep := a.runSync(col, true, false); rep.hasErrors() || rep.Kept != 0 {
+		t.Errorf("[S18] pull after merged push: errors=%v kept=%d", rep.Errors, rep.Kept)
+	} else if d := e2eFindDoc(reload(t, dir), "快速开始"); d == nil || !strings.Contains(d.Content, "合并后的内容") {
+		t.Errorf("[S18] pull overwrote merged document: %+v", d)
+	} else {
+		t.Logf("[S18] PASS document conflict merge pushed and survived pull")
+	}
+
+	// S19 文档拉取保留本地：同一轮拉+推里，被保留本地的文档不能自动推回
+	// 服务器；等用户选边后（用服务端）本地才更新。
+	col = reload(t, dir)
+	a = newApp([]*collection{col})
+	a.syncPassphrase = "e2e-passphrase"
+	doc = e2eFindDoc(col, "快速开始")
+	if doc == nil {
+		t.Fatalf("[S19] demo document 快速开始 missing")
+	}
+	detail = admin.call("GET", fmt.Sprintf("/api/v1/doc/detail?id=%d", srvDocID), nil).(map[string]any)
+	groupID = 0
+	if f, ok := detail["group_id"].(float64); ok {
+		groupID = uint64(f)
+	}
+	admin.call("PUT", "/api/v1/doc", map[string]any{
+		"id": srvDocID, "title": "快速开始", "group_id": groupID,
+		"content": "# 快速开始\n\n服务端再次修改\n",
+	})
+	doc.Content = "# 快速开始\n\n本地再次修改\n"
+	if err := saveDoc(col, doc); err != nil {
+		t.Fatalf("[S19] save local doc: %v", err)
+	}
+	kept := a.runSync(col, true, true)
+	if kept.Kept != 1 || kept.Pushed != 0 {
+		t.Errorf("[S19] kept document should not be pushed in the same run: Kept=%d Pushed=%d errors=%v", kept.Kept, kept.Pushed, kept.Errors)
+	}
+	if d := e2eFindDoc(reload(t, dir), "快速开始"); d == nil || !strings.Contains(d.Content, "本地再次修改") {
+		t.Errorf("[S19] local document edit was not kept: %+v", d)
+	}
+	detail = admin.call("GET", fmt.Sprintf("/api/v1/doc/detail?id=%d", srvDocID), nil).(map[string]any)
+	if got := fmt.Sprint(detail["content"]); !strings.Contains(got, "服务端再次修改") {
+		t.Errorf("[S19] kept local document was pushed over server: %q", got)
+	}
+	recs, lerr = loadConflictRecords(reload(t, dir))
+	if lerr != nil || len(recs) == 0 {
+		t.Fatalf("[S19] kept document conflict record missing: %+v / %v", recs, lerr)
+	}
+	var keptRec conflictRecord
+	for _, r := range recs {
+		if r.Kind == "doc" && r.UID == doc.UID {
+			keptRec = r
+		}
+	}
+	if keptRec.ID == "" {
+		t.Fatalf("[S19] no kept conflict record for doc %s: %+v", doc.UID, recs)
+	}
+	a.useServerConflictRecord(col, keptRec)
+	col = reload(t, dir)
+	if d := e2eFindDoc(col, "快速开始"); d == nil || !strings.Contains(d.Content, "服务端再次修改") {
+		t.Errorf("[S19] choosing server did not adopt server doc: %+v", d)
+	} else if left, _ := loadConflictRecords(col); len(left) != 0 {
+		t.Errorf("[S19] conflict left after choosing server: %+v", left)
+	} else {
+		t.Logf("[S19] PASS kept document not pushed in same run; server choice converged")
+	}
 
 	t.Logf("[SUMMARY] project=%d title=%s local=%s", pid, title, dir)
 }

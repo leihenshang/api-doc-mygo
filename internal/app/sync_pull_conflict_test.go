@@ -106,21 +106,31 @@ func TestSyncPullKeepsUnpushedLocalEdit(t *testing.T) {
 		t.Errorf("Revs[api-1] = %d, want 5", got)
 	}
 
-	// The kept edit goes up with that revision and no conflict.
+	// A kept edit waits for the user to choose a side; a plain push in the
+	// same or a later run must not silently upload it over the server version.
 	before := len(srv.pushes)
 	if rep := a.runSync(c, false, true); rep.hasErrors() {
 		t.Fatalf("push after keep: %v", rep.Errors)
 	}
+	if len(srv.pushes) != before {
+		t.Fatalf("kept edit was pushed before the user chose a side: %+v", srv.pushes[before:])
+	}
+	recs, err := loadConflictRecords(c)
+	if err != nil || len(recs) != 1 {
+		t.Fatalf("conflict record = %+v / %v", recs, err)
+	}
+	if recs[0].ServerRev != 5 {
+		t.Errorf("conflict server rev = %d, want 5", recs[0].ServerRev)
+	}
+	// Choosing "use mine" pushes the local edit over the server version.
+	a.useLocalConflictRecord(c, recs[0])
 	if len(srv.pushes) == before {
-		t.Fatal("the kept edit was not pushed")
+		t.Fatal("use mine did not push the local edit")
 	}
 	var seen bool
 	for _, op := range srv.pushes[len(srv.pushes)-1].Ops {
 		if op.Type == "api" && op.UID == "api-1" {
 			seen = true
-			if op.BaseRev != 5 {
-				t.Errorf("BaseRev = %d, want 5 (otherwise this item conflicts forever)", op.BaseRev)
-			}
 			if !strings.Contains(string(op.Payload), "api.example.com/local") {
 				t.Errorf("push lost the local edit: %s", op.Payload)
 			}

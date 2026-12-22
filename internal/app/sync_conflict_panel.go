@@ -377,6 +377,12 @@ func (a *app) useServerConflictLive(col *collection, i int, cf syncConflict) {
 	if b.Pushed == nil {
 		b.Pushed = map[string]string{}
 	}
+	if b.Revs == nil {
+		b.Revs = map[string]int64{}
+	}
+	if cf.ServerRev > 0 {
+		b.Revs[cf.UID] = cf.ServerRev
+	}
 	switch cf.Kind {
 	case syncing.TypeAPI:
 		r := findRequestByUID(col, cf.UID)
