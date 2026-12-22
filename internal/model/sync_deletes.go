@@ -9,9 +9,9 @@ import (
 // local runtime state and never syncs or exports.
 const SyncDeletesFile = ".sync-deletes.json"
 
-// PendingDelete is one locally deleted api/doc whose deletion has not been
-// confirmed by the server yet. Type is "api" or "doc"; Name and DeletedAt are
-// display-only and never sent to the server.
+// PendingDelete is one locally deleted synced entity whose deletion has not
+// been confirmed by the server yet. Type is one of api, doc, group,
+// variable_env, variable; Name and DeletedAt are display-only and never sent.
 type PendingDelete struct {
 	UID       string    `json:"uid"`
 	Type      string    `json:"type"`

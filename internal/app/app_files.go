@@ -429,7 +429,7 @@ func (a *app) deleteFolderAt(c *collection, path string) {
 		a.setStatus(T("分组已不存在"), true)
 		return
 	}
-	trash, err := deleteFolder(c, f)
+	trash, propagated, err := a.deleteFolderForSync(c, f)
 	if err != nil {
 		a.setStatus(err.Error(), true)
 		return
@@ -440,7 +440,11 @@ func (a *app) deleteFolderAt(c *collection, path string) {
 	})
 	a.selected = ""
 	a.reloadCollection(c)
-	a.setStatus(T("已移动分组到回收站 ")+trash, false)
+	msg := T("已移动分组到回收站 ") + trash
+	if !propagated && c.Binding.IsBound() && !c.Binding.IsReadOnly() {
+		msg += " · " + T("非空分组仅在本机删除，不会从服务器删除")
+	}
+	a.setStatus(msg, false)
 }
 
 // newFolderAt creates a real folder (with folder.yml) under parent, then

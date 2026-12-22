@@ -40,7 +40,11 @@ func (a *app) pullChanges(col *collection, cl *syncing.Client, b *syncBinding, r
 		}
 		if ch.Gap || b.Cursor == 0 && ch.HasMore && len(ch.Items) == 0 {
 			rep.Gap = true
-			return a.pullSnapshot(col, cl, b, rep)
+			if err := a.pullSnapshot(col, cl, b, rep); err != nil {
+				return err
+			}
+			b.GlobalCursor = state.GlobalCursor
+			return nil
 		}
 		pageFailed := false
 		for _, it := range ch.Items {
@@ -54,7 +58,7 @@ func (a *app) pullChanges(col *collection, cl *syncing.Client, b *syncBinding, r
 			// Keep the revision the server reported: push sends it back as
 			// base_rev, and without it a single conflict would make every later
 			// push of this item conflict again for good.
-			if it.ItemRev > 0 {
+			if it.ItemRev > 0 && it.Op != syncing.OpDelete && !it.Deleted {
 				b.Revs[it.UID] = it.ItemRev
 			}
 		}
@@ -74,6 +78,9 @@ func (a *app) pullChanges(col *collection, cl *syncing.Client, b *syncBinding, r
 			rep.pullIncomplete = true
 			rep.Errors = append(rep.Errors, T("同步没做完：服务端改动超过 200 页，已保留当前进度"))
 		}
+	}
+	if !rep.pullIncomplete {
+		b.GlobalCursor = state.GlobalCursor
 	}
 	a.reloadCollectionQuiet(col)
 	// A pulled document may reference pictures this machine never saw; fetching
@@ -105,7 +112,7 @@ func (a *app) pullSnapshot(col *collection, cl *syncing.Client, b *syncBinding, 
 				rep.pullIncomplete = true
 				continue
 			}
-			if it.ItemRev > 0 {
+			if it.ItemRev > 0 && it.Op != syncing.OpDelete && !it.Deleted {
 				b.Revs[it.UID] = it.ItemRev
 			}
 		}

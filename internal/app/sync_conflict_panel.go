@@ -243,6 +243,8 @@ func syncConflictKind(kind string) string {
 		return T("接口")
 	case syncing.TypeDoc:
 		return T("文档")
+	case syncing.TypeGroup:
+		return T("分组")
 	case syncing.TypeExample:
 		return T("示例")
 	case syncing.TypeVariable:

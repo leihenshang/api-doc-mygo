@@ -42,7 +42,9 @@ func (a *app) pushDeletes(col *collection, cl *syncing.Client, b *syncBinding, r
 	byOp := map[string]pendingDelete{}
 	unknown := map[string]pendingDelete{}
 	for _, p := range list.Pending {
-		if p.Type != syncing.TypeAPI && p.Type != syncing.TypeDoc {
+		switch p.Type {
+		case syncing.TypeAPI, syncing.TypeDoc, syncing.TypeGroup, syncing.TypeVarEnv, syncing.TypeVariable:
+		default:
 			continue
 		}
 		rev := b.Revs[p.UID]
@@ -81,9 +83,7 @@ func (a *app) pushDeletes(col *collection, cl *syncing.Client, b *syncBinding, r
 				rep.Pushed++
 				_ = a.dropPendingDelete(col, p.UID)
 				a.resolveDeleteConflictRecords(col, p.UID, "server")
-				delete(b.Pushed, p.UID)
-				delete(b.Pushed, "doc:"+p.UID)
-				delete(b.Revs, p.UID)
+				a.clearDeletedRecord(b, p.Type, p.UID)
 			case syncing.StatusConflict:
 				rep.Conflicts++
 				rep.Errors = append(rep.Errors, Tf("删除冲突：%s 在删除前被改过", conflictName(p.Name, p.UID)))
@@ -102,6 +102,28 @@ func (a *app) pushDeletes(col *collection, cl *syncing.Client, b *syncBinding, r
 			b.Cursor = resp.Cursor
 		}
 	})
+}
+
+// clearDeletedRecord drops the pushed hashes and revision of an item the
+// server confirmed deleted, per entity type's bookkeeping keys.
+func (a *app) clearDeletedRecord(b *syncBinding, typ, uid string) {
+	if b == nil {
+		return
+	}
+	switch typ {
+	case syncing.TypeAPI:
+		delete(b.Pushed, uid)
+	case syncing.TypeDoc:
+		delete(b.Pushed, "doc:"+uid)
+	case syncing.TypeGroup:
+		delete(b.Pushed, "group:"+uid)
+	case syncing.TypeVarEnv:
+		delete(b.Pushed, "env:"+uid)
+	case syncing.TypeVariable:
+		delete(b.Pushed, "var:"+uid)
+		delete(b.Pushed, "global:"+uid)
+	}
+	delete(b.Revs, uid)
 }
 
 // syncOpID is the idempotency key of one op. The server keys sync_op by op_id

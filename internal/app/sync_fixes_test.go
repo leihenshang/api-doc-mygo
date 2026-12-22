@@ -325,7 +325,7 @@ func TestRedactedNormalVariableKeepsLocal(t *testing.T) {
 		EnvUID: "env-1", Name: "token", Value: "", Secret: true, Redacted: true, Scope: 2,
 	})
 	var rep syncReport
-	if err := a.applySyncVariable(c, syncing.Item{Type: "variable", UID: "env-1:token", Payload: payload}, &rep); err != nil {
+	if err := a.applySyncVariable(c, syncing.Item{Type: "variable", UID: "env-1:token", Payload: payload}, &rep, nil); err != nil {
 		t.Fatal(err)
 	}
 	if env.Secrets["token"] != "local-secret" {

@@ -1782,5 +1782,7 @@ var enText = map[string]string{
 	"测试同步连接":  "Test the sync connection",
 	"正在测试连接…": "Testing connection…",
 	"连接失败：":   "Connection failed: ",
-	"连接成功：协议 %d，可读取 %d 个项目": "Connected: protocol %d, %d projects readable",
+	"连接成功：协议 %d，可读取 %d 个项目":       "Connected: protocol %d, %d projects readable",
+	"非空分组仅在本机删除，不会从服务器删除":         "A non-empty folder is removed locally only and is not deleted from the server",
+	"分组 %s 在服务器已删除但本地仍非空，已保留本地内容": "Folder %s was deleted on the server but is still non-empty locally; local contents were kept",
 }

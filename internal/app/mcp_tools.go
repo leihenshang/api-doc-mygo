@@ -526,12 +526,12 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			rel, err := deleteFolder(c, f)
+			rel, propagated, err := a.deleteFolderForSync(c, f)
 			if err != nil {
 				return "", err
 			}
 			a.mcpReload(c)
-			return mcpJSON(map[string]any{"trashed": rel, "path": rel})
+			return mcpJSON(map[string]any{"trashed": rel, "path": rel, "propagated": propagated})
 		}),
 		write("create_doc", "创建 Markdown 文档（name 不带 .md 扩展名，会自动补）", "write", mcpSchema(map[string]any{
 			"collection": collection,
@@ -708,7 +708,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			if err := deleteEnvironment(c, mcpArgString(args, "name")); err != nil {
+			if err := a.deleteEnvironmentForSync(c, mcpArgString(args, "name")); err != nil {
 				return "", err
 			}
 			a.mcpReload(c)

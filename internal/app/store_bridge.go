@@ -35,6 +35,7 @@ var (
 	emptyTrash                   = store.EmptyTrash
 	ensureFolder                 = store.EnsureFolder
 	envPaths                     = store.EnvPaths
+	envVarNamesOnDisk            = store.EnvironmentVarNamesOnDisk
 	escapeMD                     = store.EscapeMD
 	exampleResult                = store.ExampleResult
 	examplesDir                  = store.ExamplesDir

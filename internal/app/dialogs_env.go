@@ -433,9 +433,19 @@ func (a *app) envSave(col *collection) {
 		a.envOpen = false
 		return
 	}
+	oldNames, _ := envVarNamesOnDisk(col, key)
+	recorded, err := a.recordEnvironmentVarDeletes(col, env, oldNames)
+	if err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
+	fail := func(err error) {
+		a.discardPendingDeletes(col, recorded)
+		a.setStatus(err.Error(), true)
+	}
 	if env.Name != key {
 		if err := renameEnvironment(col, key, env.Name); err != nil {
-			a.setStatus(err.Error(), true)
+			fail(err)
 			return
 		}
 		a.envNames[envKey(col)] = env.Name
@@ -447,11 +457,11 @@ func (a *app) envSave(col *collection) {
 			if undoErr := renameEnvironment(col, env.Name, key); undoErr == nil {
 				a.envNames[envKey(col)] = key
 			}
-			a.setStatus(err.Error(), true)
+			fail(err)
 			return
 		}
 	} else if err := saveEnvironment(col, env); err != nil {
-		a.setStatus(err.Error(), true)
+		fail(err)
 		return
 	}
 	a.envNewOpen = false
@@ -482,7 +492,7 @@ func (a *app) envDelete(col *collection, name string) {
 		a.setStatus(T("至少保留一个环境"), true)
 		return
 	}
-	if err := deleteEnvironment(col, name); err != nil {
+	if err := a.deleteEnvironmentForSync(col, name); err != nil {
 		a.setStatus(err.Error(), true)
 		return
 	}

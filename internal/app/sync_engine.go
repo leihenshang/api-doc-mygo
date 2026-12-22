@@ -283,6 +283,9 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 	// A restored or re-imported item cancels its own deletion before anything
 	// is sent: the user changed their mind, so the file must win.
 	a.reconcilePendingDeletes(col)
+	if push && !b.IsReadOnly() {
+		a.recordMissingGlobalDeletes(col, &b)
+	}
 	if pull {
 		if err := a.pullChanges(col, cl, &b, &rep); err != nil {
 			rep.Errors = append(rep.Errors, "拉取失败："+err.Error())

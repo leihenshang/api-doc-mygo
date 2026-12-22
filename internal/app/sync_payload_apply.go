@@ -24,7 +24,10 @@ func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport, b
 	switch it.Type {
 	case syncing.TypeGroup:
 		if it.Op == syncing.OpDelete || it.Deleted {
-			rep.Skipped++ // deleting a folder would drop its requests; leave it to the user
+			return a.applySyncGroupDelete(col, it, rep)
+		}
+		if _, pending := a.pendingDeleteOf(col, it.UID); pending {
+			rep.Skipped++
 			return nil
 		}
 		return a.applySyncGroup(col, it)
@@ -49,9 +52,9 @@ func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport, b
 		}
 		return a.applySyncDoc(col, it, rep, b)
 	case syncing.TypeVarEnv:
-		return a.applySyncEnv(col, it)
+		return a.applySyncEnv(col, it, rep, b)
 	case syncing.TypeVariable:
-		return a.applySyncVariable(col, it, rep)
+		return a.applySyncVariable(col, it, rep, b)
 	case syncing.TypeDefaults:
 		dp, err := payloadOf(it)
 		if err != nil {
@@ -121,6 +124,31 @@ func (a *app) applySyncGroup(col *collection, it syncing.Item) error {
 		ff.Meta.UID = it.UID
 		_ = explorer.WriteFolder(path, ff)
 	}
+	a.reloadCollectionQuiet(col)
+	return nil
+}
+
+// applySyncGroupDelete removes an empty folder the server deleted. A folder
+// that still holds requests, docs or child folders is kept with an error: only
+// empty-folder deletions are propagated, and silently wiping local content
+// from a pull would be worse than staying visibly out of sync.
+func (a *app) applySyncGroupDelete(col *collection, it syncing.Item, rep *syncReport) error {
+	f := findFolderByUID(col, it.UID)
+	if f == nil {
+		_ = a.dropPendingDelete(col, it.UID)
+		rep.Skipped++
+		return nil
+	}
+	if len(f.Requests) > 0 || len(f.Docs) > 0 || len(f.Children) > 0 {
+		rep.Skipped++
+		rep.Errors = append(rep.Errors, Tf("分组 %s 在服务器已删除但本地仍非空，已保留本地内容", f.Name))
+		return nil
+	}
+	_ = a.dropPendingDelete(col, it.UID)
+	if _, err := deleteFolder(col, f); err != nil {
+		return err
+	}
+	rep.Deleted++
 	a.reloadCollectionQuiet(col)
 	return nil
 }
@@ -318,13 +346,17 @@ func (a *app) applySyncDocDelete(col *collection, it syncing.Item, rep *syncRepo
 	return nil
 }
 
-// applySyncEnv creates or renames an environment.
-func (a *app) applySyncEnv(col *collection, it syncing.Item) error {
+// applySyncEnv creates, renames or deletes an environment.
+func (a *app) applySyncEnv(col *collection, it syncing.Item, rep *syncReport, b *syncBinding) error {
 	p, err := payloadOf(it)
 	if err != nil {
 		return err
 	}
 	if it.Op == syncing.OpDelete || it.Deleted {
+		return a.applySyncEnvDelete(col, it, rep, b)
+	}
+	if _, pending := a.pendingDeleteOf(col, it.UID); pending {
+		rep.Skipped++
 		return nil
 	}
 	name := strings.TrimSpace(p.Name)
@@ -350,13 +382,60 @@ func (a *app) applySyncEnv(col *collection, it syncing.Item) error {
 	return saveEnvironment(col, env)
 }
 
+// applySyncEnvDelete deletes an environment the server deleted, clearing the
+// pending intent and per-variable bookkeeping of everything it contained.
+func (a *app) applySyncEnvDelete(col *collection, it syncing.Item, rep *syncReport, b *syncBinding) error {
+	var env *environment
+	for _, e := range col.Envs {
+		if e.UID == it.UID {
+			env = e
+			break
+		}
+	}
+	if env == nil {
+		_ = a.dropPendingDelete(col, it.UID)
+		a.clearDeletedRecord(b, syncing.TypeVarEnv, it.UID)
+		rep.Skipped++
+		return nil
+	}
+	for _, v := range env.Vars {
+		if v.Name == "" {
+			continue
+		}
+		uid := env.UID + ":" + v.Name
+		_ = a.dropPendingDelete(col, uid)
+		a.clearDeletedRecord(b, syncing.TypeVariable, uid)
+	}
+	_ = a.dropPendingDelete(col, it.UID)
+	a.clearDeletedRecord(b, syncing.TypeVarEnv, it.UID)
+	if err := deleteEnvironment(col, env.Name); err != nil {
+		return err
+	}
+	if a.envNames[envKey(col)] == env.Name {
+		a.envNames[envKey(col)] = ""
+		if len(col.EnvOrder) > 0 {
+			a.envNames[envKey(col)] = col.EnvOrder[0]
+		}
+	}
+	rep.Deleted++
+	a.reloadCollectionQuiet(col)
+	return nil
+}
+
 // applySyncVariable upserts one variable into its environment. Secret values
 // arrive as ciphertext and are decrypted with the sync passphrase; without a
 // passphrase the value is kept as a placeholder rather than stored as garbage.
-func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncReport) error {
+func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncReport, b *syncBinding) error {
 	p, err := payloadOf(it)
 	if err != nil {
 		return err
+	}
+	if it.Op == syncing.OpDelete || it.Deleted {
+		return a.applySyncVariableDelete(col, it, p, rep, b)
+	}
+	if _, pending := a.pendingDeleteOf(col, it.UID); pending {
+		rep.Skipped++
+		return nil
 	}
 	// The server may hide a value this token has no plaintext permission for
 	// (Redacted). Never overwrite a local value with an empty placeholder.
@@ -380,6 +459,14 @@ func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncRepor
 		enabled := p.Enabled == nil || *p.Enabled
 		if err := upsertGlobal(col, KV{UID: it.UID, Name: p.Name, Value: value, Enabled: enabled, Secret: p.Secret}); err != nil {
 			return err
+		}
+		if b != nil {
+			if b.Pushed == nil {
+				b.Pushed = map[string]string{}
+			}
+			// Track the mirrored global so a local removal from globals.yml can
+			// be detected and propagated as a pending delete.
+			b.Pushed["global:"+it.UID] = p.Name
 		}
 		rep.Applied++
 		return nil
@@ -432,6 +519,101 @@ func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncRepor
 	env.Vars = append(env.Vars, row)
 	rep.Applied++
 	return saveEnvironment(col, env)
+}
+
+// applySyncVariableDelete removes a variable the server deleted: an environment
+// variable by the <envUID>:<name> UID, or a global variable from globals.yml.
+func (a *app) applySyncVariableDelete(col *collection, it syncing.Item, p syncing.Payload, rep *syncReport, b *syncBinding) error {
+	uid := it.UID
+	global := p.Scope == int(3) || !strings.Contains(uid, ":")
+	if !global {
+		for _, g := range col.Globals {
+			if g.UID == uid && uid != "" {
+				global = true
+				break
+			}
+		}
+	}
+	if global {
+		name := p.Name
+		vars := make([]KV, 0, len(col.Globals))
+		found := false
+		for _, g := range col.Globals {
+			match := false
+			if g.UID != "" || uid != "" {
+				match = uid != "" && g.UID == uid
+			}
+			if !match && name != "" && g.UID == "" && g.Name == name {
+				match = true
+			}
+			if match {
+				found = true
+				continue
+			}
+			vars = append(vars, g)
+		}
+		_ = a.dropPendingDelete(col, uid)
+		a.clearDeletedRecord(b, syncing.TypeVariable, uid)
+		if !found {
+			rep.Skipped++
+			return nil
+		}
+		if err := saveGlobals(col, vars); err != nil {
+			return err
+		}
+		rep.Deleted++
+		return nil
+	}
+	envUID, varName := "", ""
+	if p.EnvUID != "" {
+		envUID = p.EnvUID
+	}
+	if i := strings.IndexByte(uid, ':'); i >= 0 {
+		if envUID == "" {
+			envUID = uid[:i]
+		}
+		varName = uid[i+1:]
+	}
+	if p.Name != "" {
+		varName = p.Name
+	}
+	_ = a.dropPendingDelete(col, uid)
+	a.clearDeletedRecord(b, syncing.TypeVariable, uid)
+	if envUID == "" || varName == "" {
+		rep.Skipped++
+		return nil
+	}
+	var env *environment
+	for _, e := range col.Envs {
+		if e.UID == envUID {
+			env = e
+			break
+		}
+	}
+	if env == nil {
+		rep.Skipped++
+		return nil
+	}
+	vars := make([]KV, 0, len(env.Vars))
+	found := false
+	for _, v := range env.Vars {
+		if v.Name == varName {
+			found = true
+			continue
+		}
+		vars = append(vars, v)
+	}
+	delete(env.Secrets, varName)
+	if !found {
+		rep.Skipped++
+		return nil
+	}
+	env.Vars = vars
+	if err := saveEnvironment(col, env); err != nil {
+		return err
+	}
+	rep.Deleted++
+	return nil
 }
 
 // applySyncDefaults mirrors the project's shared request defaults. The server

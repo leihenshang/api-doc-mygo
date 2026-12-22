@@ -99,6 +99,34 @@ func SaveEnvironment(c *collection, env *environment) error {
 	return explorer.WriteSecrets(secretPath, &explorer.SecretsFile{Secrets: secrets})
 }
 
+// EnvironmentVarNamesOnDisk reads the saved variable names of one
+// environment (main rows plus secret keys), used to detect deletions before a
+// save turns them into pending deletes.
+func EnvironmentVarNamesOnDisk(c *collection, name string) (map[string]bool, error) {
+	names := map[string]bool{}
+	if c == nil || c.Dir == "" || name == "" {
+		return names, nil
+	}
+	mainPath, secretPath := EnvPaths(c, name)
+	if ef, err := explorer.ReadEnv(mainPath); err == nil {
+		for _, v := range ef.Vars {
+			if v.Name != "" {
+				names[v.Name] = true
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		return nil, err
+	}
+	if sf, err := explorer.ReadSecrets(secretPath); err == nil {
+		for k := range sf.Secrets {
+			if k != "" {
+				names[k] = true
+			}
+		}
+	}
+	return names, nil
+}
+
 func CreateEnvironment(c *collection, name string) (*environment, error) {
 	if c == nil || c.Dir == "" {
 		return nil, errors.New(i18n.T("临时集合不能新建环境"))
