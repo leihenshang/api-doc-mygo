@@ -16,6 +16,7 @@ import (
 	"api-doc-mygo/internal/syncing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -31,6 +32,7 @@ type errToast struct {
 	At   time.Time
 }
 
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // app holds all state the window draws. It is read and changed on the main
 // thread; send results come back through Window.Update.
 type app struct {
@@ -39,10 +41,10 @@ type app struct {
 	activeCol    int // index into collections shown by the top bar
 	tabs         []*tab
 	active       int
-	overview     bool           // overview tab selected instead of activeTab
-	tabScrollSeq int            // tab to reveal in the strip on the next build
-	tabScroll    ui.ScrollState // horizontal offset of the tab strip (wheel-mapped)
-	tabAction    func()         // close/reorder requested while the strip is built
+	overview     bool            // overview tab selected instead of activeTab
+	tabScrollSeq int             // tab to reveal in the strip on the next build
+	tabScroll    *ui.ScrollState // horizontal offset of the tab strip (wheel-mapped)
+	tabAction    func()          // close/reorder requested while the strip is built
 	seq          int
 	selected     string                 // ID of the request selected in the tree
 	selectedIDs  map[string]bool        // multi-select keys: req|id / doc|path
@@ -364,6 +366,7 @@ func newApp(collections []*collection) *app {
 		jobs:                   jobs.New(2),
 		syncJobs:               jobs.New(8),
 		randomTool:             randomDefaults(),
+		tabScroll:              ui.NewScrollState(),
 	}
 	a.client, _ = newHTTPClient(clientOptions(a.prefs))
 	setMaxResponseMiB(a.prefs.MaxResponseMB())
@@ -557,85 +560,96 @@ func (a *app) toggleTheme() {
 	a.remember()
 }
 
-func (a *app) view(c *ui.Context) {
+func (a *app) view() {
 	// Content zoom: mygo lays the view out at 1/z the size and draws it z
 	// times larger, so text and icons stay sharp instead of being upscaled.
+	c := ui.Current()
+	_ = c
 	c.SetZoom(a.zoom)
-	applyUIFont(c)
+	applyUIFont()
 	a.trackUndo(a.activeRequestTab())
 	// Send is Ctrl/Cmd+Enter, as in the desktop client.
-	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyEnter) {
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyEnter, func() {
 		a.send()
-	}
-	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyZ) {
+	})
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyZ, func() {
 		a.redoActive()
-	} else if c.Shortcut(ui.Cmd, ui.KeyZ) {
+	})
+	ui.Shortcut(ui.Cmd, ui.KeyZ, func() {
 		a.undoActive()
-	}
+	})
 	a.autoSaveTick()
 	a.autoSyncTick()
-	if c.Shortcut(ui.Cmd, ui.KeyS) {
+	ui.Shortcut(ui.Cmd, ui.KeyS, func() {
 		a.saveActive()
-	}
-	if !a.paletteOpen && c.Shortcut(ui.Cmd, ui.KeyK) {
-		a.openPalette()
-	}
-	if c.Shortcut(ui.Cmd, ui.KeyN) {
+	})
+	ui.Shortcut(ui.Cmd, ui.KeyK, func() {
+		if !a.paletteOpen {
+			a.openPalette()
+		}
+	})
+	ui.Shortcut(ui.Cmd, ui.KeyN, func() {
 		a.newScratch()
-	}
-	if c.Shortcut(ui.Cmd, ui.KeyW) {
+	})
+	ui.Shortcut(ui.Cmd, ui.KeyW, func() {
 		a.requestCloseTab(a.active)
-	}
-	if c.Shortcut(ui.Cmd, ui.KeyComma) {
+	})
+	ui.Shortcut(ui.Cmd, ui.KeyComma, func() {
 		a.openSettings()
-	}
-	if c.Shortcut(ui.Cmd, ui.KeyF) {
+	})
+	// TODO(mygo 1.0): this handler changes a.findOpen, a.findFocus, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	ui.Shortcut(ui.Cmd, ui.KeyF, func() {
 		if tb := a.activeRequestTab(); tb != nil && tb.Res != nil {
 			a.findOpen, a.findFocus = true, true
 		}
-	}
-	ui.Column(c).Fill().Children(func() {
-		a.toolbar(c)
-		ui.Row(c).Fill().MinHeight(0).Children(func() {
-			a.activityBar(c).Width(appActivityWidth).HeightPercent(100).Shrink(0)
-			split := ui.Split(c, &a.sidebarWidth, func() {
+	})
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		a.toolbar()
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Children(func() {
+			a.activityBar().Style(style.Width(appActivityWidth), style.Height(style.Percent(100)), style.NoShrink(true))
+			// TODO(mygo 1.0): ui.Split takes a signal in 1.0, not a pointer: keep a.sidebarWidth in a *ui.Signal and pass it
+			// TODO(mygo 1.0): SplitReset is a split's .Reset in 1.0, called before Style
+			// TODO(mygo 1.0): SplitLimits is a split's .Limits in 1.0, called before Style
+			split := ui.Split(splitSignal(&a.sidebarWidth), func() {
 				switch a.activity {
 				case activityTools:
-					a.toolsSidebar(c).Fill().MinWidth(0).HeightPercent(100)
+					a.toolsSidebar().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
 				case activitySync:
-					a.syncSidebar(c).Fill().MinWidth(0).HeightPercent(100)
+					a.syncSidebar().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
 				default:
-					a.tree(c).Fill().MinWidth(0).HeightPercent(100)
+					a.tree().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
 				}
 			}, func() {
 				// Fill the pane's height: without this the column centers its
 				// children vertically, leaving a blank band above the tab bar.
-				ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0)).Children(func() {
 					if a.activity == activityTools {
-						a.toolWorkspace(c)
+						a.toolWorkspace()
 						return
 					}
-					a.tabBar(c)
-					a.workspace(c)
+					a.tabBar()
+					a.workspace()
 				})
-			}).Fill().MinHeight(0).SplitLimits(ui.SplitLimits{
+			}).Limits(ui.SplitLimits{
 				FirstMin: appSidebarMin, FirstMax: appSidebarMax, SecondMin: 360,
-			}).SplitReset(appSidebarWidth).Label(T("调整集合侧栏宽度"))
-			if split.Changed() {
+			}).Reset(appSidebarWidth).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Label(T("调整集合侧栏宽度"))
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			split.OnChange(func() {
 				a.prefs.SidebarWidth = a.sidebarWidth
 				a.sidebarSaveAt = time.Now().Add(600 * time.Millisecond)
-			}
+
+			})
 			if !a.sidebarSaveAt.IsZero() && time.Now().After(a.sidebarSaveAt) {
 				a.sidebarSaveAt = time.Time{}
 				a.saveSettings()
 			}
 		})
-		a.statusBar(c)
+		a.statusBar()
 	})
-	a.dialogs(c)
+	a.dialogs()
 	// After the dialogs so a floating error stays visible over a modal that is
 	// still open behind it.
-	a.errToastStack(c)
+	a.errToastStack()
 }
 
 // Top bar: the brand block is fixed to the sidebar's width, then the
@@ -655,36 +669,38 @@ const (
 	appNarrowWidth = 860
 )
 
-func (a *app) workspace(c *ui.Context) {
+func (a *app) workspace() {
+	c := ui.Current()
+	_ = c
 	if len(a.collections) == 0 {
-		a.welcomePane(c)
+		a.welcomePane()
 		return
 	}
 	if a.share != nil && (a.share.Sel != nil || a.share.SelD != nil) {
-		a.sharePane(c)
+		a.sharePane()
 		return
 	}
 	tb := a.activeTab()
 	// The overview is a normal tab now; dispatch on the active tab itself so a
 	// stale a.overview flag cannot route a nil-Req tab into requestPane.
 	if tb != nil && tb.isOverview() {
-		a.overviewPane(c)
+		a.overviewPane()
 		return
 	}
 	if tb == nil {
 		if a.overview {
-			a.overviewPane(c)
+			a.overviewPane()
 			return
 		}
-		emptyState(c, T("还没有打开的内容"), T("从左侧集合树点一条请求或文档，或点「新建请求 / 新建文档」。"))
+		emptyState(T("还没有打开的内容"), T("从左侧集合树点一条请求或文档，或点「新建请求 / 新建文档」。"))
 		return
 	}
 	if tb.Scope != nil {
-		a.scopeSettingsPane(c, tb.Scope)
+		a.scopeSettingsPane(tb.Scope)
 		return
 	}
 	if tb.Conflict != nil {
-		a.conflictView(c, tb.Conflict)
+		a.conflictView(tb.Conflict)
 		return
 	}
 	// Tabs off screen give up their derived response views: tokens, spans and
@@ -702,12 +718,14 @@ func (a *app) workspace(c *ui.Context) {
 				tb.Md.setImageLoader(docImageLoader(col, tb.Doc.Path))
 			}
 		}
-		a.docTabBody(c, tb)
+		a.docTabBody(tb)
 		return
 	}
 	// Each request tab remembers its own direction and ratio. The toolbar
 	// toggles both the current tab and the default for newly opened tabs.
-	width, _ := c.Size()
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
+	sz := c.Size().Get()
+	width, _ := sz.Width, sz.Height
 	narrow := width > 0 && width < appNarrowWidth
 	// A narrow window stacks the panes; padding and gaps shrink so the segment
 	// row, which takes two lines there, does not clip a short pane.
@@ -716,7 +734,7 @@ func (a *app) workspace(c *ui.Context) {
 		pad, gap = 8, 6
 	}
 	if isHTTPRequest(tb) {
-		a.httpWorkspace(c, tb, pad, gap, narrow)
+		a.httpWorkspace(tb, pad, gap, narrow)
 		return
 	}
 	pct := tb.panePercent
@@ -728,15 +746,16 @@ func (a *app) workspace(c *ui.Context) {
 		verticalPct = a.paneVertical
 	}
 	request := func() {
-		ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Padding(pad, 14).Gap(gap).Children(func() {
-			a.requestPane(c, tb)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0), style.Padding(pad, 14), style.Gap(gap)).Children(func() {
+			a.requestPane(tb)
 		})
 	}
 	response := func() {
-		ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Padding(12, 14).Children(func() {
-			a.responsePane(c, tb)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0), style.Padding(12, 14)).Children(func() {
+			a.responsePane(tb)
 		})
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if tb.splitVertical || narrow {
 		v := tb.paneVertical
 		if v <= 0 {
@@ -749,20 +768,23 @@ func (a *app) workspace(c *ui.Context) {
 			v = 45
 		}
 		tb.paneVertical = v
-		ui.SplitVerticalPercent(c, &tb.paneVertical, request, response).
-			Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 120, SecondMin: 160})
+		// TODO(mygo 1.0): ui.SplitVerticalPercent takes a signal in 1.0, not a pointer: keep tb.paneVertical in a *ui.Signal and pass it
+		// TODO(mygo 1.0): SplitLimits is a split's .Limits in 1.0, called before Style
+		ui.SplitVerticalPercent(splitSignal(&tb.paneVertical), request, response).
+			Limits(ui.SplitLimits{FirstMin: 120, SecondMin: 160}).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0))
 		return
 	}
 	tb.panePercent = pct
-	ui.SplitPercent(c, &tb.panePercent, request, response).
-		Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 260, SecondMin: 240})
+	// TODO(mygo 1.0): ui.SplitPercent takes a signal in 1.0, not a pointer: keep tb.panePercent in a *ui.Signal and pass it
+	ui.SplitPercent(splitSignal(&tb.panePercent), request, response).
+		Limits(ui.SplitLimits{FirstMin: 260, SecondMin: 240}).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0))
 }
 
 // httpWorkspace keeps the HTTP request's title, URL, variables and section
 // tabs full width, then splits only the section content against the response.
 // In the side-by-side layout the response therefore starts below the tabs
 // instead of occupying a full-height right column beside the URL row.
-func (a *app) httpWorkspace(c *ui.Context, tb *tab, pad, gap float32, narrow bool) {
+func (a *app) httpWorkspace(tb *tab, pad, gap float32, narrow bool) {
 	pct := tb.panePercent
 	if !tb.splitSet || pct <= 0 {
 		pct = a.panePercent
@@ -775,31 +797,35 @@ func (a *app) httpWorkspace(c *ui.Context, tb *tab, pad, gap float32, narrow boo
 		v = a.paneVertical
 	}
 	request := func() {
-		ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Padding(8, 14).Children(func() {
-			a.httpRequestSection(c, tb)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0), style.Padding(8, 14)).Children(func() {
+			a.httpRequestSection(tb)
 		})
 	}
 	response := func() {
-		ui.Column(c).Fill().MinWidth(0).HeightPercent(100).Padding(12, 14).Children(func() {
-			a.responsePane(c, tb)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0), style.Padding(12, 14)).Children(func() {
+			a.responsePane(tb)
 		})
 	}
-	ui.Column(c).Fill().MinHeight(0).Children(func() {
-		ui.Column(c).Padding(pad, 14, 8, 14).Gap(gap).Children(func() {
-			a.httpRequestHead(c, tb)
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Children(func() {
+		ui.Column().Style(style.Padding(pad, 14, 8, 14), style.Gap(gap)).Children(func() {
+			a.httpRequestHead(tb)
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if tb.splitVertical || narrow {
 			if narrow && v == 50 {
 				v = 45
 			}
 			tb.paneVertical = v
-			ui.SplitVerticalPercent(c, &tb.paneVertical, request, response).
-				Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 100, SecondMin: 120})
+			// TODO(mygo 1.0): ui.SplitVerticalPercent takes a signal in 1.0, not a pointer: keep tb.paneVertical in a *ui.Signal and pass it
+			// TODO(mygo 1.0): SplitLimits is a split's .Limits in 1.0, called before Style
+			ui.SplitVerticalPercent(splitSignal(&tb.paneVertical), request, response).
+				Limits(ui.SplitLimits{FirstMin: 100, SecondMin: 120}).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0))
 			return
 		}
 		tb.panePercent = pct
-		ui.SplitPercent(c, &tb.panePercent, request, response).
-			Fill().MinHeight(0).SplitLimits(ui.SplitLimits{FirstMin: 260, SecondMin: 240})
+		// TODO(mygo 1.0): ui.SplitPercent takes a signal in 1.0, not a pointer: keep tb.panePercent in a *ui.Signal and pass it
+		ui.SplitPercent(splitSignal(&tb.panePercent), request, response).
+			Limits(ui.SplitLimits{FirstMin: 260, SecondMin: 240}).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0))
 	})
 }
 

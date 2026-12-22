@@ -6,45 +6,51 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *app) mockPanel(c *ui.Context) {
-	appModalAt(c, &a.mockPanelOpen, appDialogWide, T("本地 Mock"), func() {
+func (a *app) mockPanel() {
+	c := ui.Current()
+	_ = c
+	appModalAt(&a.mockPanelOpen, appDialogWide, T("本地 Mock"), func() {
 		t := c.Theme()
-		ui.Text(c, T("按集合启用；只有启用的集合会生成路由。")).FontSize(11).TextColor(t.TextMuted)
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("监听地址")).FontSize(12)
-			singleLineInput(c, &a.prefs.MockAddr).Width(220).Label(T("Mock 监听地址"))
+		ui.Text(T("按集合启用；只有启用的集合会生成路由。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Text(T("监听地址")).Style(style.FontSize(12))
+			singleLineInput(&a.prefs.MockAddr).Style(style.Width(220)).Label(T("Mock 监听地址"))
 			state := T("启动")
 			if a.mockOn {
 				state = T("停止")
 			}
-			if controlPrimaryButton(c, state, state+T(" Mock 服务")).Clicked() {
+			controlPrimaryButton(state, state+T(" Mock 服务")).OnClick(func() {
 				a.toggleMock()
-			}
+			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.mockOn {
-				ui.Badge(c, T("运行中")).TextColor(t.Success)
+				ui.Badge(T("运行中")).Style(style.TextColor(style.Palette.Success))
 			} else {
-				ui.Badge(c, T("已停止")).TextColor(t.TextMuted)
+				ui.Badge(T("已停止")).Style(style.TextColor(style.Palette.TextMuted))
 			}
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.mockErr != "" {
-			ui.Text(c, T("启动错误：")+a.mockErr).FontSize(11).TextColor(t.Danger)
+			ui.Text(T("启动错误：")+a.mockErr).Style(style.FontSize(11), style.TextColor(style.Palette.Danger))
 		}
 		// 总览：所有集合都列出来，分「已启用 / 未启用」两组，每行只有开关与请求数。
 		// 规则、延迟、响应体属于集合本身，放在概览页的「Mock 设置」里。
 		on, off := a.mockRootsByState()
-		a.mockPanelGroup(c, t, T("已启用"), on)
-		a.mockPanelGroup(c, t, T("未启用"), off)
+		a.mockPanelGroup(t, T("已启用"), on)
+		a.mockPanelGroup(t, T("未启用"), off)
 		// 这个面板只做「哪个集合开着」；规则、延迟、响应体都在集合概览的
 		// 「Mock 设置」里，因为那些设置属于那个集合。
-		ui.Text(c, T("每个集合的规则与路由在概览页的「Mock 设置」里编辑。")).FontSize(11).TextColor(t.TextMuted)
-		ui.Text(c, fmt.Sprintf(T("当前启用 %d 个集合，共 %d 条动态路由"), len(a.mockEnabledCollections()), len(mockRoutesFromCollections(a.mockEnabledCollections())))).FontSize(11).TextColor(t.TextMuted)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if controlButton(c, T("完成"), T("关闭 Mock 面板")).Clicked() {
+		ui.Text(T("每个集合的规则与路由在概览页的「Mock 设置」里编辑。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+		ui.Textf(T("当前启用 %d 个集合，共 %d 条动态路由"), len(a.mockEnabledCollections()), len(mockRoutesFromCollections(a.mockEnabledCollections()))).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.mockPanelOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			controlButton(T("完成"), T("关闭 Mock 面板")).OnClick(func() {
 				a.mockPanelOpen = false
-			}
+			})
 		})
 	})
 }
@@ -80,57 +86,67 @@ func mockRouteSource(r mockRoute) string {
 //
 // 底栏的 Mock 面板只负责「哪个集合开着」这个开关；细节（规则、延迟、响应体、
 // 从哪来的响应）都放在这里，因为它属于这个集合，而不是全局服务。
-func (a *app) mockCollectionDialog(c *ui.Context) {
+func (a *app) mockCollectionDialog() {
+	c := ui.Current()
+	_ = c
 	if !a.mockColOpen || a.mockCol == nil {
 		return
 	}
 	col := a.mockCol
-	appModalAt(c, &a.mockColOpen, appDialogWide, T("Mock · ")+col.Name, func() {
+	appModalAt(&a.mockColOpen, appDialogWide, T("Mock · ")+col.Name, func() {
 		t := c.Theme()
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			on := a.mockRootEnabled(col)
-			if ui.Checkbox(c, &on, T("为这个集合启用 Mock")).Label(T("集合 Mock 开关")).Changed() {
+			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			checkboxField(&on, T("为这个集合启用 Mock")).Label(T("集合 Mock 开关")).OnChange(func() {
 				a.mockRoots[mockRootKey(col)] = on
 				a.syncMockRoutes()
-			}
-			ui.Text(c, T("关掉后这个集合的请求不会生成任何路由；别的集合不受影响。")).FontSize(11).TextColor(t.TextMuted)
-			ui.Spacer(c).Grow(1)
+
+			})
+			ui.Text(T("关掉后这个集合的请求不会生成任何路由；别的集合不受影响。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+			ui.Spacer().Style(style.Grow(1))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.mockOn {
-				ui.Badge(c, T("服务运行中")).TextColor(t.Success)
+				ui.Badge(T("服务运行中")).Style(style.TextColor(style.Palette.Success))
 			} else {
-				ui.Badge(c, T("服务已停止")).TextColor(t.TextMuted)
+				ui.Badge(T("服务已停止")).Style(style.TextColor(style.Palette.TextMuted))
 			}
 		})
 
 		routes := mockRoutesFromCollections([]*collection{col})
-		ui.Text(c, fmt.Sprintf(T("路由预览（%d 条）"), len(routes))).Bold().FontSize(12)
-		ui.Text(c, T("响应来源优先级：请求 YAML 的 mock 规则 → 响应示例 → 字段表 → 默认 200。")).FontSize(11).TextColor(t.TextMuted)
+		ui.Textf(T("路由预览（%d 条）"), len(routes)).Style(style.FontWeight(style.Bold), style.FontSize(12))
+		ui.Text(T("响应来源优先级：请求 YAML 的 mock 规则 → 响应示例 → 字段表 → 默认 200。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(routes) == 0 {
-			ui.Text(c, T("这个集合还没有可用的路由：请求地址需要是绝对路径，且不能含 {{变量}}。")).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(T("这个集合还没有可用的路由：请求地址需要是绝对路径，且不能含 {{变量}}。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		} else {
-			ui.Column(c).Border(1, t.Border).Radius(appControlRadius).Children(func() {
-				ui.Row(c).Height(28).FillWidth().Padding(0, 10).Gap(10).AlignItems(ui.Center).
-					Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-					ui.Text(c, T("方法")).Width(60).FontSize(11).TextColor(t.TextMuted)
-					ui.Text(c, T("路径")).Grow(1).MinWidth(0).FontSize(11).TextColor(t.TextMuted)
-					ui.Text(c, T("来源")).Width(96).FontSize(11).TextColor(t.TextMuted)
-					ui.Text(c, T("状态 / 延迟")).Width(110).FontSize(11).TextColor(t.TextMuted)
+			ui.Column().Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(appControlRadius)).Children(func() {
+				ui.Row().Style(style.Height(28), style.Width(style.Fill), style.Padding(0, 10), style.Gap(10), style.Align(style.Center), style.Background(style.Palette.
+					Surface), style.BorderColor(style.Palette.
+					Border), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+					ui.Text(T("方法")).Style(style.Width(60), style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+					ui.Text(T("路径")).Style(style.Grow(1), style.MinWidth(0), style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+					ui.Text(T("来源")).Style(style.Width(96), style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+					ui.Text(T("状态 / 延迟")).Style(style.Width(110), style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 				})
-				ui.Scroll(c).MinHeight(120).MaxHeight(220).Children(func() {
+				ui.ScrollView().Style(style.MinHeight(120), style.MaxHeight(220)).Children(func() {
 					for _, r := range routes {
 						r := r
-						row := ui.ButtonBase(c).Label(T("Mock 路由 ")+r.Method+" "+r.Path).
-							FillWidth().Height(28).Padding(0, 10).Radius(0)
+						row := ui.ButtonBase().Label(T("Mock 路由 ")+r.Method+" "+r.Path).
+							Style(style.Width(style.Fill), style.Height(28), style.Padding(0, 10), style.Radius(0))
 						selected := a.mockSelID == mockSelKey(r.Path, r.Method)
 						if selected {
-							row = row.Background(t.Accent.Alpha(0.14))
+							// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+							row = row.Style(style.Background(style.Palette.Accent.Alpha(0.14)))
 						}
 						row.Children(func() {
-							ui.Row(c).FillWidth().Height(28).Gap(10).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, r.Method).Width(60).Font("monospace").FontSize(11.5).Bold().TextColor(t.Text)
-								ui.Text(c, r.Path).Grow(1).MinWidth(0).Font("monospace").FontSize(11.5).
-									TextColor(t.Text).SingleLine().Tooltip(r.Path)
-								ui.Text(c, mockRouteSource(r)).Width(96).FontSize(11).TextColor(t.TextMuted).SingleLine()
+							ui.Row().Style(style.Width(style.Fill), style.Height(28), style.Gap(10), style.Align(style.Center)).Children(func() {
+								ui.Text(r.Method).Style(style.Width(60), style.Font("monospace"), style.FontSize(11.5), style.FontWeight(style.Bold), style.TextColor(style.Palette.Text))
+								ui.Text(r.Path).Style(style.Grow(1), style.MinWidth(0), style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
+									Text), style.SingleLine(true)).Tooltip(r.Path)
+								ui.Text(mockRouteSource(r)).Style(style.Width(96), style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 								detail := T("默认")
 								if r.Rule != nil {
 									detail = fmt.Sprintf("%d", r.Rule.Status)
@@ -138,27 +154,28 @@ func (a *app) mockCollectionDialog(c *ui.Context) {
 										detail += fmt.Sprintf(" · %d ms", r.Rule.DelayMs)
 									}
 								}
-								ui.Text(c, detail).Width(110).Font("monospace").FontSize(11).TextColor(t.TextMuted).SingleLine()
+								ui.Text(detail).Style(style.Width(110), style.Font("monospace"), style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 							})
 						})
-						if row.Clicked() {
+						row.OnClick(func() {
 							a.selectMockRoute(col, r)
-						}
+						})
 					}
 				})
 			})
 		}
 
-		a.mockRuleEditor(c, t, col, routes)
-		ui.Text(c, T("服务本身（监听地址、启停、固定端点）在底栏的 Mock 面板。")).FontSize(11).TextColor(t.TextMuted)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if controlButton(c, T("打开服务面板"), T("打开 Mock 服务面板")).Clicked() {
+		a.mockRuleEditor(t, col, routes)
+		ui.Text(T("服务本身（监听地址、启停、固定端点）在底栏的 Mock 面板。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.mockColOpen, a.mockPanelOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			controlButton(T("打开服务面板"), T("打开 Mock 服务面板")).OnClick(func() {
 				a.mockColOpen = false
 				a.mockPanelOpen = true
-			}
-			if controlButton(c, T("关闭"), T("关闭集合 Mock 设置")).Clicked() {
+			})
+			controlButton(T("关闭"), T("关闭集合 Mock 设置")).OnClick(func() {
 				a.mockColOpen = false
-			}
+			})
 		})
 	})
 }
@@ -190,7 +207,7 @@ func (a *app) selectMockRoute(col *collection, r mockRoute) {
 
 // mockRuleEditor edits the selected route's mock rule and writes it back to the
 // request YAML, then refreshes the served routes.
-func (a *app) mockRuleEditor(c *ui.Context, t *ui.Theme, col *collection, routes []mockRoute) {
+func (a *app) mockRuleEditor(t *ui.Theme, col *collection, routes []mockRoute) {
 	if a.mockSelID == "" {
 		return
 	}
@@ -207,15 +224,18 @@ func (a *app) mockRuleEditor(c *ui.Context, t *ui.Theme, col *collection, routes
 	if req == nil {
 		return
 	}
-	ui.Column(c).Gap(8).FillWidth().Children(func() {
-		ui.Text(c, T("Mock 规则 · ")+req.Name).Bold().FontSize(12)
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("状态码")).FontSize(11.5).TextColor(t.TextMuted)
-			singleLineInput(c, &a.mockEditCode).Width(80).Label(T("Mock 状态码")).Placeholder("200")
-			ui.Text(c, T("延迟（毫秒）")).FontSize(11.5).TextColor(t.TextMuted)
-			singleLineInput(c, &a.mockEditDelay).Width(90).Label(T("Mock 延迟")).Placeholder("0")
-			ui.Spacer(c).Grow(1)
-			if controlButton(c, T("清除规则"), T("清除 Mock 规则")).Clicked() {
+	ui.Column().Style(style.Gap(8), style.Width(style.Fill)).Children(func() {
+		ui.Text(T("Mock 规则 · ")+req.Name).Style(style.FontWeight(style.Bold), style.FontSize(12))
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("状态码")).Style(style.FontSize(11.5), style.TextColor(t.TextMuted))
+			singleLineInput(&a.mockEditCode).Style(style.Width(80)).Label(T("Mock 状态码")).Placeholder("200")
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("延迟（毫秒）")).Style(style.FontSize(11.5), style.TextColor(t.TextMuted))
+			singleLineInput(&a.mockEditDelay).Style(style.Width(90)).Label(T("Mock 延迟")).Placeholder("0")
+			ui.Spacer().Style(style.Grow(1))
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
+			controlButton(T("清除规则"), T("清除 Mock 规则")).OnClick(func() {
 				req.Mock = nil
 				if err := saveRequest(col, req); err != nil {
 					a.setStatus(err.Error(), true)
@@ -224,13 +244,16 @@ func (a *app) mockRuleEditor(c *ui.Context, t *ui.Theme, col *collection, routes
 				a.syncMockRoutes()
 				a.selectMockRoute(col, mockRoute{Method: strings.ToUpper(req.Method), Path: mockPath(req.URL)})
 				a.setStatus(T("已清除该请求的 Mock 规则"), false)
-			}
-			if controlPrimaryButton(c, T("保存规则"), T("保存 Mock 规则")).Clicked() {
+
+			})
+			controlPrimaryButton(T("保存规则"), T("保存 Mock 规则")).OnClick(func() {
 				a.applyMockRule(col, req)
-			}
+			})
 		})
-		ui.TextArea(c, &a.mockEditBody).Height(90).Font("monospace").
-			Label(T("Mock 响应体")).Placeholder(T("留空则用响应示例或字段表；支持静态 JSON"))
+		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.mockEditBody in a *ui.Signal and pass it
+		textAreaField(&a.mockEditBody).
+			Placeholder(T("留空则用响应示例或字段表；支持静态 JSON")).Style(style.Height(90), style.Font("monospace")).
+			Label(T("Mock 响应体"))
 	})
 }
 
@@ -302,32 +325,43 @@ func (a *app) mockPanelLabel(col *collection) string {
 	return col.Name + " · " + filepath.Base(col.Dir)
 }
 
-func (a *app) mockPanelGroup(c *ui.Context, t *ui.Theme, title string, cols []*collection) {
+func (a *app) mockPanelGroup(t *ui.Theme, title string, cols []*collection) {
 	if len(cols) == 0 {
 		return
 	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).PaddingY(4).Children(func() {
-		ui.Text(c, title).Bold().FontSize(12)
-		ui.Textf(c, "%d", len(cols)).FontSize(11).TextColor(t.TextMuted)
+	ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Padding(4, 0, 4, 0)).Children(func() {
+		ui.Text(title).Style(style.FontWeight(style.Bold), style.FontSize(12))
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Textf("%d", len(cols)).Style(style.FontSize(11), style.TextColor(t.TextMuted))
 	})
-	ui.Column(c).Border(1, t.Border).Radius(appControlRadius).Children(func() {
+	// TODO(mygo 1.0): .Border(t.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(style.BorderWidth(1), style.BorderColor(t.Border), style.Radius(appControlRadius)).Children(func() {
 		for i, col := range cols {
 			col := col
-			row := ui.Row(c).Height(32).FillWidth().Padding(0, 10).Gap(8).AlignItems(ui.Center)
+			row := ui.Row().Style(style.Height(32), style.Width(style.Fill), style.Padding(0, 10), style.Gap(8), style.Align(style.Center))
 			if i < len(cols)-1 {
-				row = row.BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
+				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
+				row = row.Style(style.BorderWidth(0, 0, 1, 0)).Style(style.BorderColor(t.Border))
 			}
-			if row.Hovered() {
-				row.Background(t.Surface)
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+			if false {
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				row.Style(style.Background(t.Surface))
 			}
 			row.Children(func() {
 				on := a.mockRootEnabled(col)
-				if ui.Checkbox(c, &on, "").Label(T("Mock 启用 ") + a.mockPanelLabel(col)).Changed() {
+				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+				checkboxField(&on, "").Label(T("Mock 启用 ") + a.mockPanelLabel(col)).OnChange(func() {
 					a.mockRoots[mockRootKey(col)] = on
 					a.syncMockRoutes()
-				}
-				ui.Text(c, a.mockPanelLabel(col)).Grow(1).MinWidth(0).FontSize(12).SingleLine().Tooltip(col.Dir)
-				ui.Textf(c, T("%d 个请求"), len(allRequests(col))).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+
+				})
+				ui.Text(a.mockPanelLabel(col)).Style(style.Grow(1), style.MinWidth(0), style.FontSize(12), style.SingleLine(true)).Tooltip(col.Dir)
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Textf(T("%d 个请求"), len(allRequests(col))).Style(style.FontSize(11), style.TextColor(t.TextMuted), style.NoShrink(true))
 			})
 		}
 	})

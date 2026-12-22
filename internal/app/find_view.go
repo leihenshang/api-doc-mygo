@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -13,6 +14,12 @@ import (
 type findViewLine struct {
 	text  string
 	spans []ui.Span
+}
+
+// findViewRow wraps a line with its index, which ui.List keys rows by.
+type findViewRow struct {
+	idx  int
+	line findViewLine
 }
 
 // findViewCache is the line-split projection of a flat body while the find
@@ -80,7 +87,8 @@ func (t *tab) findViewFor(text string, dark bool, spans []ui.Span) *findViewCach
 	}
 	lines, starts := buildFindViewLines(text, spans)
 	t.findView = &findViewCache{src: text, dark: dark, styled: styled, lines: lines, starts: starts}
-	t.findList = ui.ListState{}
+	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+	t.findList = nil
 	t.findScrollKey = ""
 	return t.findView
 }
@@ -101,8 +109,7 @@ func lineForOffset(starts []int, off int) int {
 // find bar is open. The current match is marked on its own line and the list
 // scrolls to it, so 上一处/下一处 visibly move through the body. Styled lines
 // (JSON/XML) keep their syntax colors; plain bodies are highlighted per range.
-func (a *app) findVirtualView(c *ui.Context, tab *tab, text string, dark bool, spans []ui.Span, matches [][2]int, current int, styled bool) {
-	t := c.Theme()
+func (a *app) findVirtualView(tab *tab, text string, dark bool, spans []ui.Span, matches [][2]int, current int, styled bool) {
 	cache := tab.findViewFor(text, dark, spans)
 	lines := cache.lines
 	if len(lines) == 0 {
@@ -125,11 +132,18 @@ func (a *app) findVirtualView(c *ui.Context, tab *tab, text string, dark bool, s
 		key := findScrollKey(a.findText, current)
 		if tab.findScrollKey != key {
 			tab.findScrollKey = key
-			tab.findList.ScrollTo(lineOfMatch[current], ui.Center)
+			if tab.findList != nil {
+				tab.findList.ScrollTo(lineOfMatch[current], s.Center)
+			}
 		}
 	}
-	ui.List(c, &tab.findList, len(lines), func(i int) {
-		line := lines[i]
+	rows := make([]findViewRow, len(lines))
+	for i := range lines {
+		rows[i] = findViewRow{idx: i, line: lines[i]}
+	}
+	list := ui.List(rows, func(r findViewRow) int { return r.idx }, func(r findViewRow, _ ui.ListRow) {
+		i := r.idx
+		line := r.line
 		idxs := byLine[i]
 		curLocal := -1
 		local := make([][2]int, 0, len(idxs))
@@ -140,19 +154,22 @@ func (a *app) findVirtualView(c *ui.Context, tab *tab, text string, dark bool, s
 			}
 		}
 		if styled {
-			ui.Row(c).FillWidth().Children(func() {
-				ui.RichText(c, markSpanRanges(line.spans, local, curLocal, t.Accent)...).
-					Font("monospace").FontSize(12).Selectable()
+			ui.Row().Style(s.Width(s.Fill)).Children(func() {
+				ui.Spans(markSpanRanges(line.spans, local, curLocal, s.Palette.Accent)).
+					Style(s.Font("monospace"), s.FontSize(12)).Selectable()
 			})
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(local) > 0 {
-			ui.RichText(c, highlightRanges(line.text, local, curLocal, t.Accent, t.Text)...).
-				Font("monospace").FontSize(12).Selectable()
+			ui.Spans(highlightRanges(line.text, local, curLocal, s.Palette.Accent, s.Palette.Text)).
+				Style(s.Font("monospace"), s.FontSize(12)).Selectable()
 			return
 		}
-		ui.Text(c, line.text).Font("monospace").FontSize(12).Selectable()
-	}).Grow(1).Fill().Padding(10).Background(t.Background).Radius(8)
+		ui.Text(line.text).Style(s.Font("monospace"), s.FontSize(12)).Selectable()
+	})
+	list.Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(10), s.Background(s.Palette.Background), s.Radius(8))
+	tab.findList = list
 }
 
 // findScrollKey identifies the hit the list last scrolled to: a new query or
@@ -164,7 +181,7 @@ func findScrollKey(query string, index int) string {
 // markSpanRanges paints the matched ranges over styled spans, splitting a
 // span where a range starts or ends. The current match gets the stronger
 // highlight; the others a faint one, as the plain-text path draws them.
-func markSpanRanges(spans []ui.Span, ranges [][2]int, current int, accent ui.Color) []ui.Span {
+func markSpanRanges(spans []ui.Span, ranges [][2]int, current int, accent s.Color) []ui.Span {
 	if len(ranges) == 0 || len(spans) == 0 {
 		return spans
 	}
@@ -179,21 +196,24 @@ func markSpanRanges(spans []ui.Span, ranges [][2]int, current int, accent ui.Col
 			}
 			if ri >= len(ranges) {
 				c := sp
-				c.Text, c.Background = text, ui.Transparent
+				c.Text = text
+				c.Style = s.Of(c.Style, s.Background(s.Transparent))
 				out = append(out, c)
 				break
 			}
 			r := ranges[ri]
 			if r[0] >= off {
 				c := sp
-				c.Text, c.Background = text, ui.Transparent
+				c.Text = text
+				c.Style = s.Of(c.Style, s.Background(s.Transparent))
 				out = append(out, c)
 				break
 			}
 			start, end := max(r[0], pos), min(r[1], off)
 			if start > pos {
 				c := sp
-				c.Text, c.Background = text[:start-pos], ui.Transparent
+				c.Text = text[:start-pos]
+				c.Style = s.Of(c.Style, s.Background(s.Transparent))
 				out = append(out, c)
 			}
 			bg := accent.Alpha(0.22)
@@ -201,7 +221,8 @@ func markSpanRanges(spans []ui.Span, ranges [][2]int, current int, accent ui.Col
 				bg = accent.Alpha(0.42)
 			}
 			c := sp
-			c.Text, c.Background = text[start-pos:end-pos], bg
+			c.Text = text[start-pos : end-pos]
+			c.Style = s.Of(c.Style, s.Background(bg))
 			out = append(out, c)
 			text, pos = text[end-pos:], end
 			if end >= r[1] {

@@ -165,7 +165,7 @@ func collectSettingsVisualDiffs(tt *ui.Tester, w, h int) []string {
 	// 避免写出"改对了仍然红"的死断言。
 	for _, ctl := range []struct {
 		name string
-		role ui.Role
+		role ui.AccessRole
 	}{
 		{"界面缩放", ui.RolePopUpButton},
 	} {

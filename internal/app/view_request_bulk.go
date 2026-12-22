@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -67,7 +68,7 @@ func textToKV(text string) []KV {
 
 // bulkEditDialog is the batch editor: a text area of one row per line, applied
 // to the table it was opened from.
-func (a *app) bulkEditDialog(c *ui.Context) {
+func (a *app) bulkEditDialog() {
 	if !a.bulkOpen {
 		return
 	}
@@ -75,19 +76,21 @@ func (a *app) bulkEditDialog(c *ui.Context) {
 	if title == "" {
 		title = T("批量编辑")
 	}
-	appModalAt(c, &a.bulkOpen, appDialogWide, title, func() {
-		t := c.Theme()
-		ui.Text(c, T("每行一条：名称: 值；以 # 开头的行不启用。应用后整表替换。")).
-			FontSize(11).TextColor(t.TextMuted)
-		ui.TextArea(c, &a.bulkText).Fill().MinHeight(260).Font("monospace").
-			Placeholder(T("token: {{token}}  ·  以 # 开头的行不启用")).Label(T("批量编辑内容"))
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if controlButton(c, T("取消"), T("取消批量编辑")).Clicked() {
+	appModalAt(&a.bulkOpen, appDialogWide, title, func() {
+		ui.Text(T("每行一条：名称: 值；以 # 开头的行不启用。应用后整表替换。")).
+			Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.bulkText in a *ui.Signal and pass it
+		textAreaField(&a.bulkText).
+			Placeholder(T("token: {{token}}  ·  以 # 开头的行不启用")).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(260), s.Font("monospace")).
+			Label(T("批量编辑内容"))
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.bulkOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			controlButton(T("取消"), T("取消批量编辑")).OnClick(func() {
 				a.bulkOpen = false
-			}
-			if controlPrimaryButton(c, T("应用"), T("应用批量编辑")).Clicked() {
+			})
+			controlPrimaryButton(T("应用"), T("应用批量编辑")).OnClick(func() {
 				a.applyBulkEdit()
-			}
+			})
 		})
 	})
 }

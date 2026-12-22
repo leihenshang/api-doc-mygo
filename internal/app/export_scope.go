@@ -1,10 +1,10 @@
 package app
 
 import (
-	"fmt"
 	"sort"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -65,7 +65,9 @@ func exportGroupLabel(group string) string {
 	return group
 }
 
-func (a *app) exportGuides(c *ui.Context, depth int, open, hasChildren bool, height float32) {
+func (a *app) exportGuides(depth int, open, hasChildren bool, height float32) {
+	c := ui.Current()
+	_ = c
 	if depth <= 0 && !(open && hasChildren) {
 		return
 	}
@@ -73,16 +75,23 @@ func (a *app) exportGuides(c *ui.Context, depth int, open, hasChildren bool, hei
 	line := t.Border.Mix(t.TextMuted, 0.32)
 	for i := 0; i < depth-1; i++ {
 		x := 8 + exportIndent*float32(i)
-		ui.Box(c).Width(1).HeightPercent(100).Background(line).Absolute().Left(x).Top(0)
+		// TODO(mygo 1.0): .Background(line) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Left(x) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(1), s.Height(s.Percent(100)), s.Background(line), s.Position(s.Absolute), s.Left(x), s.Top(0))
 	}
 	if depth > 0 {
 		x := 8 + exportIndent*float32(depth-1)
-		ui.Box(c).Width(1).HeightPercent(50).Background(line).Absolute().Left(x).Top(0)
-		ui.Box(c).Width(exportIndent).Height(1).Background(line).Absolute().Left(x).Top(height/2 - 0.5)
+		// TODO(mygo 1.0): .Background(line) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Left(x) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(1), s.Height(s.Percent(50)), s.Background(line), s.Position(s.Absolute), s.Left(x), s.Top(0))
+		// TODO(mygo 1.0): .Background(line) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Left(x) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(exportIndent), s.Height(1), s.Background(line), s.Position(s.Absolute), s.Left(x), s.Top(height/2-0.5))
 	}
 	if open && hasChildren {
 		x := 8 + exportIndent*float32(depth)
-		ui.Box(c).Width(1).HeightPercent(50).Background(line).Absolute().Left(x).TopPercent(50)
+		// TODO(mygo 1.0): .Background(line) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(1), s.Height(s.Percent(50)), s.Background(line), s.Position(s.Absolute), s.Left(x), s.Top(s.Percent(50)))
 	}
 }
 
@@ -241,20 +250,26 @@ func exportGroupNames(c *collection) []string {
 	return out
 }
 
-func (a *app) exportScopeTree(c *ui.Context, col *collection) {
+func (a *app) exportScopeTree(col *collection) {
+	c := ui.Current()
+	_ = c
 	t := c.Theme()
 	reqs, docs := a.selectedExport(col)
 	allReq, allDoc := len(allRequests(col)), len(allDocs(col))
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		total := allReq + allDoc
 		state := exportCheckState(len(reqs)+len(docs), total)
-		cb := ui.CheckboxState(c, &state, T("全选")).Label(T("导出全选勾选")).FontSize(11.5)
-		if cb.Changed() {
+		// TODO(mygo 1.0): ui.CheckboxState takes a signal in 1.0, not a pointer: keep state in a *ui.Signal and pass it
+		cb := checkboxStateField(&state, T("全选")).Label(T("导出全选勾选")).Style(s.FontSize(11.5))
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		cb.OnChange(func() {
 			a.setAllExportSelected(col, state == ui.CheckOn)
-		}
-		ui.Textf(c, T("已选 %d/%d 个请求 · %d/%d 个文档"), len(reqs), allReq, len(docs), allDoc).FontSize(11).TextColor(t.TextMuted).Grow(1)
+
+		})
+		ui.Textf(T("已选 %d/%d 个请求 · %d/%d 个文档"), len(reqs), allReq, len(docs), allDoc).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 	})
-	ui.Scroll(c).Grow(1).MinHeight(160).Border(1, t.Border).Radius(t.Radius).Padding(6).Children(func() {
+	ui.ScrollView().Style(s.Grow(1), s.MinHeight(160), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius), s.Padding(6)).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, group := range exportGroupNames(col) {
 			group := group
 			if !a.exportGroupVisible(group) {
@@ -265,12 +280,14 @@ func (a *app) exportScopeTree(c *ui.Context, col *collection) {
 			selectedInGroup, totalInGroup := a.exportGroupCounts(col, group)
 			state := exportCheckState(selectedInGroup, totalInGroup)
 			hasChildren := totalInGroup > 0
-			ui.Row(c).Height(26).Gap(5).PaddingStart(8 + exportIndent*float32(depth)).AlignItems(ui.Center).Children(func() {
-				a.exportGuides(c, depth, open, hasChildren, 26)
+			// TODO(mygo 1.0): .PaddingStart(8 + exportIndent*float32(depth)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.PaddingStart(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Row().Style(s.Height(26), s.Gap(5), s.PaddingStart(8+exportIndent*float32(depth)), s.Align(s.Center)).Children(func() {
+				a.exportGuides(depth, open, hasChildren, 26)
 				if hasChildren {
-					arrow := ui.Icon(c, iconChevron).FontSize(10).TextColor(t.TextMuted).Shrink(0)
+					arrow := ui.Icon(iconChevron).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 					if open {
-						arrow.Rotate(90)
+						// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+						arrow.Style(s.Rotate(90))
 					}
 					toggleLabel := T("折叠导出分组 ") + group
 					if !open {
@@ -278,25 +295,30 @@ func (a *app) exportScopeTree(c *ui.Context, col *collection) {
 					}
 					arrow.Label(toggleLabel)
 					arrow.Tooltip(toggleLabel)
-					if arrow.Clicked() {
+					// TODO(mygo 1.0): this handler changes a.exportOpen, a.exportOpen[group], which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					arrow.OnClick(func() {
 						if a.exportOpen == nil {
 							a.exportOpen = map[string]bool{}
 						}
 						a.exportOpen[group] = !open
-					}
+					})
 				} else {
-					ui.Box(c).Width(10)
+					ui.Box().Style(s.Width(10))
 				}
 				label := T("集合根")
 				if group != "" {
 					label = exportGroupLabel(group)
 				}
-				cb := ui.CheckboxState(c, &state, label).Label(T("导出分组 ") + group).FontSize(11.5)
-				cb.Bold()
-				if cb.Changed() {
+				// TODO(mygo 1.0): ui.CheckboxState takes a signal in 1.0, not a pointer: keep state in a *ui.Signal and pass it
+				cb := checkboxStateField(&state, label).Label(T("导出分组 ") + group).Style(s.FontSize(11.5))
+				// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
+				cb.Style(s.FontWeight(s.Bold))
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				cb.OnChange(func() {
 					a.setExportGroupSelected(col, group, state == ui.CheckOn)
-				}
-				ui.Textf(c, "%d/%d", selectedInGroup, totalInGroup).FontSize(10.5).TextColor(t.TextMuted)
+
+				})
+				ui.Textf("%d/%d", selectedInGroup, totalInGroup).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 			})
 			if !open {
 				continue
@@ -307,12 +329,16 @@ func (a *app) exportScopeTree(c *ui.Context, col *collection) {
 				}
 				key := exportRequestKey(r)
 				on := a.exportSelected[key]
-				ui.Row(c).Height(24).Gap(5).PaddingStart(8 + exportIndent*float32(depth+1)).AlignItems(ui.Center).Children(func() {
-					a.exportGuides(c, depth+1, false, false, 24)
-					if ui.Checkbox(c, &on, "").Label(T("导出请求 ") + r.Name).Changed() {
+				// TODO(mygo 1.0): .PaddingStart(8 + exportIndent*float32(depth+1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.PaddingStart(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Row().Style(s.Height(24), s.Gap(5), s.PaddingStart(8+exportIndent*float32(depth+1)), s.Align(s.Center)).Children(func() {
+					a.exportGuides(depth+1, false, false, 24)
+					// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
+					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+					checkboxField(&on, "").Label(T("导出请求 ") + r.Name).OnChange(func() {
 						a.exportSelected[key] = on
-					}
-					ui.Text(c, fmt.Sprintf("%s %s", r.Method, r.Name)).FontSize(11).Grow(1).SingleLine()
+
+					})
+					ui.Textf("%s %s", r.Method, r.Name).Style(s.FontSize(11), s.Grow(1), s.SingleLine(true))
 				})
 			}
 			for _, d := range allDocs(col) {
@@ -321,12 +347,16 @@ func (a *app) exportScopeTree(c *ui.Context, col *collection) {
 				}
 				key := exportDocKey(d)
 				on := a.exportSelected[key]
-				ui.Row(c).Height(24).Gap(5).PaddingStart(8 + exportIndent*float32(depth+1)).AlignItems(ui.Center).Children(func() {
-					a.exportGuides(c, depth+1, false, false, 24)
-					if ui.Checkbox(c, &on, "").Label(T("导出文档 ") + d.Name).Changed() {
+				// TODO(mygo 1.0): .PaddingStart(8 + exportIndent*float32(depth+1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.PaddingStart(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Row().Style(s.Height(24), s.Gap(5), s.PaddingStart(8+exportIndent*float32(depth+1)), s.Align(s.Center)).Children(func() {
+					a.exportGuides(depth+1, false, false, 24)
+					// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
+					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+					checkboxField(&on, "").Label(T("导出文档 ") + d.Name).OnChange(func() {
 						a.exportSelected[key] = on
-					}
-					ui.Text(c, T("文档 ")+d.Name).FontSize(11).Grow(1).SingleLine()
+
+					})
+					ui.Text(T("文档 ")+d.Name).Style(s.FontSize(11), s.Grow(1), s.SingleLine(true))
 				})
 			}
 		}

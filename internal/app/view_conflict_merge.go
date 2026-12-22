@@ -11,6 +11,7 @@ import (
 
 	"api-doc-mygo/internal/syncing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -72,18 +73,19 @@ func clampLine(n, max int) int {
 }
 
 // conflictHunkActions renders the three per-hunk choices on the active change.
-func (a *app) conflictHunkActions(ct *conflictTab) func(c *ui.Context, bar ui.Element, h *editor.DiffHunkActions) {
-	return func(c *ui.Context, bar ui.Element, h *editor.DiffHunkActions) {
-		bar.Gap(4).Children(func() {
-			if controlButton(c, T("用本地"), T("这个变更用本地版本")).Clicked() {
+func (a *app) conflictHunkActions(ct *conflictTab) func(bar ui.Element, h *editor.DiffHunkActions) {
+	return func(bar ui.Element, h *editor.DiffHunkActions) {
+		// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+		bar.Style(style.Gap(4)).Children(func() {
+			controlButton(T("用本地"), T("这个变更用本地版本")).OnClick(func() {
 				ct.mergeConflictHunk(h.Index, "local")
-			}
-			if controlButton(c, T("用服务端"), T("这个变更用服务端版本")).Clicked() {
+			})
+			controlButton(T("用服务端"), T("这个变更用服务端版本")).OnClick(func() {
 				ct.mergeConflictHunk(h.Index, "server")
-			}
-			if controlButton(c, T("两边都要"), T("这个变更两边都保留")).Clicked() {
+			})
+			controlButton(T("两边都要"), T("这个变更两边都保留")).OnClick(func() {
 				ct.mergeConflictHunk(h.Index, "both")
-			}
+			})
 		})
 	}
 }
@@ -195,40 +197,41 @@ func (ct *conflictTab) toggleAPIField(key string) {
 
 // conflictAPIFieldsView renders the API conflict's field blocks with a toggle
 // per field between local and server.
-func (a *app) conflictAPIFieldsView(c *ui.Context, col *collection, ct *conflictTab) {
-	t := c.Theme()
+func (a *app) conflictAPIFieldsView(col *collection, ct *conflictTab) {
 	var r *Request
 	if col != nil {
 		r = findRequestByUID(col, ct.rec.UID)
 	}
 	if r == nil {
-		ui.Text(c, T("本地已找不到这条请求，请重新拉取")).FontSize(11).TextColor(t.Danger)
+		ui.Text(T("本地已找不到这条请求，请重新拉取")).Style(style.FontSize(11), style.TextColor(style.Palette.Danger))
 		return
 	}
 	fields := apiConflictFields(r, ct.rec.Payload)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(fields) == 0 {
-		ui.Text(c, T("两版字段内容相同。")).FontSize(11).TextColor(t.TextMuted)
+		ui.Text(T("两版字段内容相同。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		return
 	}
-	ui.Scroll(c).MaxHeight(220).Border(1, t.Border).Radius(appControlRadius).Children(func() {
-		ui.Column(c).Gap(0).Children(func() {
+	ui.ScrollView().Style(style.MaxHeight(220), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(appControlRadius)).Children(func() {
+		ui.Column().Style(style.Gap(0)).Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, f := range fields {
 				f := f
-				row := ui.Row(c).Gap(8).AlignItems(ui.Center).Height(28).Padding(0, 8).
-					BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-					ui.Text(c, f.Label).Width(72).FontSize(11).TextColor(t.TextMuted).Shrink(0).SingleLine()
+				row := ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Height(28), style.Padding(0, 8), style.BorderColor(style.Palette.
+					Border), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+					ui.Text(f.Label).Style(style.Width(72), style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.NoShrink(true), style.SingleLine(true))
 					take := ct.apiFieldChoice(f.Key)
 					side := T("本机")
 					val := f.Local
 					if take {
 						side, val = T("服务端"), f.Server
 					}
-					b := controlButton(c, side, Tf("%s 切换版本", f.Label))
-					if b.Clicked() {
+					b := controlButton(side, Tf("%s 切换版本", f.Label))
+					b.OnClick(func() {
 						ct.toggleAPIField(f.Key)
-					}
-					ui.Text(c, val).Grow(1).MinWidth(0).Font("monospace").FontSize(10.5).
-						TextColor(t.Text).SingleLine().Tooltip(val)
+					})
+					ui.Text(val).Style(style.Grow(1), style.MinWidth(0), style.Font("monospace"), style.FontSize(10.5), style.TextColor(style.Palette.
+						Text), style.SingleLine(true)).Tooltip(val)
 				})
 				_ = row
 			}

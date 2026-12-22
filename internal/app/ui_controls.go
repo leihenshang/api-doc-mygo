@@ -1,6 +1,7 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -16,10 +17,10 @@ import (
 // Multi-line editors (ui.TextArea) and the compact rows inside the request table
 // (Height(26) + Padding(2, 8), FontSize 11.5) are deliberately NOT routed here:
 // they have their own vertical rhythm.
-func singleLineInput(c *ui.Context, value *string) ui.Element {
-	return ui.TextInput(c, value).
-		Padding(appControlPadY, appControlPadX).
-		FontSize(12)
+func singleLineInput(value *string) *appInput {
+	el := textInputField(value)
+	el.Style(s.Padding(appControlPadY, appControlPadX), s.FontSize(12))
+	return el
 }
 
 // controlButton and controlPrimaryButton are the two button flavours at the
@@ -31,12 +32,12 @@ func singleLineInput(c *ui.Context, value *string) ui.Element {
 // lower than the cancel beside it. Routing the footers and the response toolbar
 // through these two keeps them on appControlFrame and stops a new dialog from
 // silently taking the framework default.
-func controlButton(c *ui.Context, label, a11y string) ui.Element {
-	return ui.Button(c, label).Label(a11y).Height(appControlHeight)
+func controlButton(label, a11y string) ui.Element {
+	return ui.Button(label).Label(a11y).Style(s.Height(appControlHeight))
 }
 
-func controlPrimaryButton(c *ui.Context, label, a11y string) ui.Element {
-	return ui.PrimaryButton(c, label).Label(a11y).Height(appControlHeight)
+func controlPrimaryButton(label, a11y string) ui.Element {
+	return ui.PrimaryButton(label).Label(a11y).Style(s.Height(appControlHeight))
 }
 
 // compactSegmented is the shared two-to-three way selector: it sizes to its
@@ -47,11 +48,14 @@ func controlPrimaryButton(c *ui.Context, label, a11y string) ui.Element {
 //
 // The width is measured, not guessed: 中文 / English and 跟随系统 / 浅色 / 深色
 // have very different text widths, and the English table swaps every label.
-func compactSegmented(c *ui.Context, selected *int, labels ...string) ui.Element {
+func compactSegmented(selected *int, labels ...string) ui.Element {
+	c := ui.Current()
+	_ = c
 	const labelPad, breathing = 14, 8 // per side, plus room so a chip is not tight
 	var textW float32
 	for _, label := range labels {
-		w, _ := c.MeasureText(0, ui.Span{Text: label, Size: 12, Weight: 600})
+		// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
+		w := c.ShapeText(label, s.Of(s.FontSize(12), s.FontWeight(600)), 0).Width
 		if w > textW {
 			textW = w
 		}
@@ -60,17 +64,17 @@ func compactSegmented(c *ui.Context, selected *int, labels ...string) ui.Element
 	// Track: 2 DIP padding each side, 1 DIP border each side, 2 DIP between
 	// segments. MeasureText runs a little narrow, so keep 6% back.
 	width := (n*(textW+2*labelPad+breathing) + 2*(n-1) + 6) * 1.06
-	return ui.Segmented(c, selected, labels...).FontSize(12).Height(appControlHeight).
-		FillEqually().Width(width).AlignSelf(ui.Start)
+	// TODO(mygo 1.0): .Width(width) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	return segmentedField(selected, labels...).
+		FillEqually().Style(s.FontSize(12), s.Height(appControlHeight), s.Width(width), s.AlignSelf(s.Start))
 }
 
 // dialogField stacks a label over its control. Label on top (11 muted) rather
 // than a left column: at 440 a left label eats the field's width, and the
 // design asks every control to span the same column (ui设计/01 §2.4).
-func dialogField(c *ui.Context, label string, control func()) {
-	t := c.Theme()
-	ui.Column(c).Gap(6).Children(func() {
-		ui.Text(c, label).FontSize(11).TextColor(t.TextMuted).SingleLine()
+func dialogField(label string, control func()) {
+	ui.Column().Style(s.Gap(6)).Children(func() {
+		ui.Text(label).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		control()
 	})
 }
@@ -85,33 +89,21 @@ func dialogField(c *ui.Context, label string, control func()) {
 // override erased its hover/pressed feedback and the cross felt dead under the
 // pointer. Hover tints the square and darkens the glyph; press goes one step
 // darker, which is the click feedback the design asks for.
-func dialogCloseButton(c *ui.Context, a11y string) bool {
-	return dialogCloseButtonSized(c, a11y, 24)
+func dialogCloseButton(a11y string, onClose func()) {
+	dialogCloseButtonSized(a11y, 24, onClose)
 }
 
-func dialogCloseButtonSized(c *ui.Context, a11y string, size float32) bool {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Label(a11y).Width(size).Height(size).Padding(3).Radius(appControlRadius)
-	pressed, hovered := b.Pressed(), b.Hovered()
-	glyph := t.TextMuted
-	switch {
-	case pressed:
-		// A tinted press, not just one shade darker: at 24 square a 4%
-		// grey step is almost invisible, so the click read as "nothing
-		// happened". Accent at 16% is the acknowledgement, then the dialog
-		// closes on release.
-		b = b.Background(t.Accent.Alpha(0.16))
-		glyph = t.Accent
-	case hovered:
-		b = b.Background(t.SurfaceHover)
-		glyph = t.Text
-	default:
-		b = b.Background(ui.Transparent)
-	}
+func dialogCloseButtonSized(a11y string, size float32, onClose func()) {
+	b := ui.ButtonBase().Label(a11y).Style(s.Width(size), s.Height(size), s.Padding(3), s.Radius(appControlRadius),
+		s.Background(s.Transparent),
+		s.Pressed(s.Background(s.Palette.Accent.Alpha(0.16))),
+		s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
-		ui.Icon(c, iconClose).FontSize(12).TextColor(glyph)
+		ui.Icon(iconClose).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)), s.Pressed(s.TextColor(s.Palette.Accent)))
 	})
-	return b.Clicked()
+	if onClose != nil {
+		b.OnClick(onClose)
+	}
 }
 
 // sectionTab draws one underline tab, the shape both the request page's ten
@@ -144,32 +136,38 @@ type sectionTabOpts struct {
 	onPick   func()
 }
 
-func sectionTab(c *ui.Context, o sectionTabOpts) {
-	t := c.Theme()
+func sectionTab(o sectionTabOpts) {
 	// 6 DIP of side padding keeps ten segments on one line at 1440, where the
 	// pane is about 605 DIP wide.
-	b := ui.ButtonBase(c).Label(o.a11y).Height(appTabHeight).Padding(0, 6).Gap(4).Shrink(0).
+	b := ui.ButtonBase().Label(o.a11y).Style(s.Height(appTabHeight), s.Padding(0, 6), s.Gap(4), s.NoShrink(true)).
 		Role(ui.RoleTab)
 	if o.selected {
-		b = b.BorderWidth(0, 0, 2, 0).BorderColor(t.Accent)
+		// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
+		b = b.Style(s.BorderWidth(0, 0, 2, 0)).Style(s.BorderColor(s.Palette.Accent))
 	}
 	b.Children(func() {
 		if o.dotted {
-			ui.Box(c).Width(5).Height(5).Radius(2.5).Background(t.Accent.Alpha(0.85))
+			// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.85)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(s.Width(5), s.Height(5), s.Radius(2.5), s.Background(s.Palette.Accent.Alpha(0.85)))
 		}
-		col := t.TextMuted
+		col := s.Palette.TextMuted
 		if o.selected {
-			col = t.Accent
+			col = s.Palette.Accent
 		}
-		txt := ui.Text(c, o.label).FontSize(12).TextColor(col)
+		txt := ui.Text(o.label).Style(s.FontSize(12), s.TextColor(col))
 		if o.selected {
-			txt.Bold()
+			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
+			txt.Style(s.FontWeight(s.Bold))
 		}
 		if o.count != "" {
-			ui.Text(c, o.count).FontSize(10).TextColor(t.TextMuted).Shrink(0)
+			ui.Text(o.count).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		}
 	})
-	if b.Clicked() && o.onPick != nil {
-		o.onPick()
-	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+	b.OnClick(func() {
+		if o.onPick != nil {
+			o.onPick()
+		}
+	})
 }

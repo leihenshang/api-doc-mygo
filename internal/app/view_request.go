@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -32,15 +33,13 @@ var iconSaveDisk = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" 
 // border and no background at rest, a hairline on hover, the accent on focus.
 // Only the summary row uses it — a table cell has to show that it can be
 // edited, so kvField draws its outline at rest.
-func softField(c *ui.Context, value *string, label, placeholder string, size, grow float32) ui.Element {
-	in := ui.TextInput(c, value).Label(label).Placeholder(placeholder).
-		FontSize(size).Height(26).Padding(2, 8).
-		Background(ui.Transparent).Border(1, ui.Transparent).
-		MinWidth(0)
+func softField(value *string, label, placeholder string, size, grow float32) ui.Element {
+	in := textInputField(value).Placeholder(placeholder).Label(label).
+		Style(s.FontSize(size), s.Height(26), s.Padding(2, 8), s.Background(s.Transparent), s.BorderWidth(1), s.BorderColor(s.Transparent), s.MinWidth(0))
 	if grow > 0 {
-		in = in.Grow(grow)
+		in.Style(s.Grow(grow))
 	}
-	return in
+	return in.Element
 }
 
 const savedAtWidth float32 = 84 // 右端「已保存 15:04」的固定占位，避免文字出现时概述宽度跳动
@@ -49,37 +48,45 @@ const savedAtWidth float32 = 84 // 右端「已保存 15:04」的固定占位，
 // sit side by side, the summary filling the rest, and the last save time holds
 // a fixed slot on the right. The request's file path is not shown here — the
 // tree already shows where the request lives.
-func (a *app) requestTitle(c *ui.Context, tab *tab) {
+func (a *app) requestTitle(tab *tab) {
+	c := ui.Current()
+	_ = c
 	if tab.Req == nil {
 		return
 	}
-	t := c.Theme()
-	rowW := a.requestPaneWidth(c, tab)
+
+	rowW := a.requestPaneWidth(tab)
 	// 宽度沿用原字号 16.25 / 加粗的测量值，使标题框宽与概述间距保持不变（只改
 	// 标题的渲染字号 14.625、取消加粗，属于纯样式调整）。最宽不超过可用宽度 1/3；
 	// 概述字号不变、用弱色压暗，占满剩余空间，间距约为标题宽度的 10%。
-	nameW, _ := c.MeasureText(0, ui.Span{Text: tab.Req.Name, Size: 16.25, Weight: 700})
+	// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
+	nameW := c.ShapeText(tab.Req.Name, s.Of(s.FontSize(16.25), s.FontWeight(700)), 0).Width
 	avail := rowW - savedAtWidth - 8
 	nameW = min(nameW+16, max(avail/3, 24)) // 16 = 输入框左右 padding；至少 24，至多可用宽度 1/3
 	gap := min(max(nameW*0.10, 6), 24)
-	ui.Row(c).Gap(gap).Padding(0, 2).AlignItems(ui.Center).Children(func() {
+	// TODO(mygo 1.0): .Gap(gap) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Gap(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Row().Style(s.Gap(gap), s.Padding(0, 2), s.Align(s.Center)).Children(func() {
 		// 两者都是可编辑输入框，过长时框内裁剪；不再挂 Tooltip 显示全文。
-		name := softField(c, &tab.Req.Name, T("请求名称"), T("请求名称"), 14.625, 0).
-			Width(nameW)
-		if name.Changed() {
+		// TODO(mygo 1.0): .Width(nameW) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		name := softField(&tab.Req.Name, T("请求名称"), T("请求名称"), 14.625, 0).
+			Style(s.Width(nameW))
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		name.OnChange(func() {
 			tab.Dirty = true
-		}
-		summary := softField(c, &tab.Req.Summary, T("请求概述"), T("添加概要…"), 11, 1).TextColor(t.TextMuted)
-		if summary.Changed() {
+
+		})
+		summary := softField(&tab.Req.Summary, T("请求概述"), T("添加概要…"), 11, 1).Style(s.TextColor(s.Palette.TextMuted))
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		summary.OnChange(func() {
 			tab.Dirty = true
-		}
+
+		})
 		// 空串也占位：保存时间从无到有时概述宽度不变。
 		saved := ""
 		if !a.lastSaved.IsZero() {
 			saved = T("已保存 ") + a.lastSaved.Format("15:04")
 		}
-		ui.Text(c, saved).FontSize(11).Font("monospace").TextColor(t.TextMuted).
-			Width(savedAtWidth).Shrink(0).SingleLine().Tooltip(saved)
+		ui.Text(saved).Style(s.FontSize(11), s.Font("monospace"), s.TextColor(s.Palette.TextMuted), s.Width(savedAtWidth), s.NoShrink(true), s.SingleLine(true)).Tooltip(saved)
 	})
 }
 
@@ -115,22 +122,24 @@ func requestSectionHasContent(tab *tab, i int) bool {
 // is measured as one line and its second line is drawn outside the height the
 // parent reserved — the 800x520 screenshot showed the last two segments cut in
 // half. Measuring the labels here keeps the height honest at every pane width.
-func requestSectionTabs(c *ui.Context, tab *tab, paneW float32) {
-	t := c.Theme()
-	rows := requestSectionRows(c, tab, paneW)
+func requestSectionTabs(tab *tab, paneW float32) {
+	rows := requestSectionRows(tab, paneW)
 	// Shrink(0): when the pane is short the scroll below must give up its room
 	// first, not the tab row — a squeezed tab row cuts its second line in half,
 	// which is what 800x520 showed. The rule under the segments belongs to the
 	// last row, as it did to the single row before.
-	ui.Column(c).Shrink(0).Children(func() {
+	ui.Column().Style(s.NoShrink(true)).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for ri, row := range rows {
-			r := ui.Row(c).Gap(2).Padding(0, 12).Height(appTabHeight)
+			r := ui.Row().Style(s.Gap(2), s.Padding(0, 12), s.Height(appTabHeight))
 			if ri == len(rows)-1 {
-				r = r.BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
+				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
+				r = r.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
 			}
 			r.Children(func() {
 				for _, i := range row {
-					requestSectionTab(c, tab, i)
+					requestSectionTab(tab, i)
 				}
 			})
 		}
@@ -138,9 +147,9 @@ func requestSectionTabs(c *ui.Context, tab *tab, paneW float32) {
 }
 
 // requestSectionTab draws one segment of the tab row.
-func requestSectionTab(c *ui.Context, tab *tab, i int) {
+func requestSectionTab(tab *tab, i int) {
 	label := requestSectionLabels()[i]
-	sectionTab(c, sectionTabOpts{
+	sectionTab(sectionTabOpts{
 		label: label, a11y: T("请求分段：") + label,
 		selected: tab.Section == i, dotted: requestSectionHasContent(tab, i),
 		onPick: func() { tab.Section = i },
@@ -150,7 +159,7 @@ func requestSectionTab(c *ui.Context, tab *tab, i int) {
 // requestSectionRows packs the segments into as many rows as the pane holds.
 // A pane width of 0 means "not known yet" (the first frame, or a test without a
 // window): everything goes on one row, which is what the old Wrap did.
-func requestSectionRows(c *ui.Context, tab *tab, paneW float32) [][]int {
+func requestSectionRows(tab *tab, paneW float32) [][]int {
 	labels := requestSectionLabels()
 	all := make([]int, len(labels))
 	for i := range labels {
@@ -168,7 +177,7 @@ func requestSectionRows(c *ui.Context, tab *tab, paneW float32) [][]int {
 	var cur []int
 	used := float32(0)
 	for _, i := range all {
-		w := requestSectionTabWidth(c, tab, i)
+		w := requestSectionTabWidth(tab, i)
 		if len(cur) > 0 && used+w > avail {
 			rows = append(rows, cur)
 			cur, used = nil, 0
@@ -183,8 +192,11 @@ func requestSectionRows(c *ui.Context, tab *tab, paneW float32) [][]int {
 // bold face the chosen one uses (the wider of the two), the 5 DIP dot with its
 // 4 DIP gap when the segment has one, 6 DIP of padding a side, and the 2 DIP
 // gap to the next.
-func requestSectionTabWidth(c *ui.Context, tab *tab, i int) float32 {
-	w, _ := c.MeasureText(0, ui.Span{Text: requestSectionLabels()[i], Size: 12, Weight: 700})
+func requestSectionTabWidth(tab *tab, i int) float32 {
+	c := ui.Current()
+	_ = c
+	// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
+	w := c.ShapeText(requestSectionLabels()[i], s.Of(s.FontSize(12), s.FontWeight(700)), 0).Width
 	w += 12 + 2
 	if requestSectionHasContent(tab, i) {
 		w += 5 + 4
@@ -209,8 +221,12 @@ func isHTTPRequest(tb *tab) bool {
 	return tb.Req.Kind != "grpc" && tb.Req.Kind != "sse" && tb.Req.Kind != "websocket"
 }
 
-func (a *app) requestPaneWidth(c *ui.Context, tb *tab) float32 {
-	winW, _ := c.Size()
+func (a *app) requestPaneWidth(tb *tab) float32 {
+	c := ui.Current()
+	_ = c
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
+	sz := c.Size().Get()
+	winW, _ := sz.Width, sz.Height
 	if winW <= 0 {
 		return 0
 	}
@@ -318,122 +334,129 @@ func paramsSignature(rows []KV) string {
 	return b.String()
 }
 
-func (a *app) requestPane(c *ui.Context, tab *tab) {
+func (a *app) requestPane(tab *tab) {
 	a.syncURLAndParams(tab)
 	if tab.serverDeleted {
-		a.serverDeletedBanner(c, tab)
+		a.serverDeletedBanner(tab)
 	}
-	a.requestTitle(c, tab)
+	a.requestTitle(tab)
 	if tab.Req.Kind == "grpc" {
-		a.grpcRequestPane(c, tab)
+		a.grpcRequestPane(tab)
 		return
 	}
 	if tab.Req.Kind == "sse" || tab.Req.Kind == "websocket" {
-		a.streamRequestPane(c, tab)
+		a.streamRequestPane(tab)
 		return
 	}
-	a.httpRequestHead(c, tab)
-	a.httpRequestSection(c, tab)
+	a.httpRequestHead(tab)
+	a.httpRequestSection(tab)
 }
 
 // httpRequestHead is the full-width half of an HTTP tab: title, URL, variable
 // chips and section tabs. The request/response split starts below it, so the
 // URL and tabs stay readable across the whole workspace in both layouts.
-func (a *app) httpRequestHead(c *ui.Context, tab *tab) {
+func (a *app) httpRequestHead(tab *tab) {
+	c := ui.Current()
+	_ = c
 	t := c.Theme()
 	a.syncURLAndParams(tab)
 	if tab.serverDeleted {
-		a.serverDeletedBanner(c, tab)
+		a.serverDeletedBanner(tab)
 	}
-	a.requestTitle(c, tab)
+	a.requestTitle(tab)
 	// The URL shrinks and the buttons keep their size, as the design has it: a
 	// wrapping row would let flexbox squeeze the URL down to its first token.
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(0, 2).Children(func() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(0, 2)).Children(func() {
 		method := tab.Req.Method
-		ui.Select(c, &method, methods).Height(appControlHeight).Width(88).Label(T("请求方法"))
+		// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep method in a *ui.Signal and pass it
+		selectField(&method, methods).Style(s.Height(appControlHeight), s.Width(88)).Label(T("请求方法"))
 		if method != tab.Req.Method {
 			tab.Req.Method = method
 			tab.Dirty = true
 		}
-		a.urlInput(c, tab)
+		a.urlInput(tab)
 		// 保存 → ⋯ → 发送, as the design orders them: the disk is an icon so
 		// the row keeps its width for the URL.
 		dirty := tab.Dirty
-		saveColor, saveBg, saveBorder := t.TextMuted, t.Surface, t.Border
+		saveColor, saveBg, saveBorder := s.Palette.TextMuted, s.Palette.Surface, s.Palette.Border
 		if dirty {
-			saveColor, saveBg, saveBorder = t.AccentText, t.Accent, t.Accent
+			saveColor, saveBg, saveBorder = s.Palette.AccentText, s.Palette.Accent, s.Palette.Accent
 		}
-		save := ui.ButtonBase(c).Label(T("保存")).Tooltip(T("保存")).Width(appControlHeight).Height(appControlHeight).
-			Padding(4).Radius(t.Radius).Background(saveBg).Border(1, saveBorder).Shrink(0)
-		if !dirty && save.Hovered() {
-			save.Background(t.SurfaceHover)
+		save := ui.ButtonBase().Label(T("保存")).Tooltip(T("保存")).Style(s.Width(appControlHeight), s.Height(appControlHeight), s.Padding(4), s.Radius(t.Radius), s.Background(saveBg), s.BorderWidth(1), s.BorderColor(saveBorder), s.NoShrink(true))
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		if !dirty && false {
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			save.Style(s.Background(s.Palette.SurfaceHover))
 		}
 		save.Children(func() {
-			ui.Icon(c, iconSaveDisk).FontSize(13).TextColor(saveColor)
+			ui.Icon(iconSaveDisk).Style(s.FontSize(13), s.TextColor(saveColor))
 		})
-		if save.Clicked() {
+		save.OnClick(func() {
 			a.saveActive()
-		}
-		more := ui.ButtonBase(c).Label(T("请求更多")).Width(30).Height(30).Radius(appControlRadius).
-			Justify(ui.Center).AlignItems(ui.Center).Border(1, t.Border).Shrink(0)
+		})
+		more := ui.ButtonBase().Label(T("请求更多")).Style(s.Width(30), s.Height(30), s.Radius(appControlRadius), s.Justify(s.Center), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Palette.
+			Border), s.NoShrink(true))
 		more.Children(func() {
-			col := t.TextMuted
-			if more.Hovered() {
-				col = t.Text
+			col := s.Palette.TextMuted
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+			if false {
+				col = s.Palette.Text
 			}
-			ui.Icon(c, iconMore).FontSize(13).TextColor(col)
+			ui.Icon(iconMore).Style(s.FontSize(13), s.TextColor(col))
 		})
 		more.PopoverMenuButton(func(m *ui.Menu) {
-			if m.Item(T("导入 CURL")).Chosen() {
+			// TODO(mygo 1.0): this handler changes a.curlOpen, a.curlText, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			m.Item(T("导入 CURL")).OnClick(func() {
 				a.curlOpen, a.curlText = true, ""
-			}
-			if m.Item(T("导出 CURL")).Chosen() {
+			})
+			m.Item(T("导出 CURL")).OnClick(func() {
 				a.openCodeGen(tab)
-			}
-			if m.Item(T("代码生成")).Chosen() {
+			})
+			m.Item(T("代码生成")).OnClick(func() {
 				a.openCodeGen(tab)
-			}
-			if m.Item(T("格式化 URL")).Chosen() {
+			})
+			m.Item(T("格式化 URL")).OnClick(func() {
 				a.formatRequestURL(tab)
-			}
+			})
 		})
 		sendLabel := T("发送")
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if tab.Sending {
 			sendLabel = T("发送中…")
-			ui.Spinner(c).Width(16)
+			ui.Spinner().Style(s.Width(16))
 		}
-		if ui.PrimaryButton(c, sendLabel).Height(appControlHeight).Label(T("发送")).Disabled(tab.Sending).Clicked() {
+		ui.PrimaryButton(sendLabel).Style(s.Height(appControlHeight)).Label(T("发送")).Disabled(tab.Sending).OnClick(func() {
 			a.send()
-		}
+		})
 	})
-	requestSectionTabs(c, tab, a.requestPaneWidth(c, tab))
+	requestSectionTabs(tab, a.requestPaneWidth(tab))
 }
 
 // httpRequestSection is the selected request section (params, body, headers…)
 // without any of the header chrome above it.
-func (a *app) httpRequestSection(c *ui.Context, tab *tab) {
-	ui.Scroll(c).Grow(1).MinHeight(0).Padding(8, 2).Children(func() {
+func (a *app) httpRequestSection(tab *tab) {
+	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Padding(8, 2)).Children(func() {
 		switch tab.Section {
 		case 0:
-			a.paramsPane(c, tab)
+			a.paramsPane(tab)
 		case 1:
-			a.bodyEditor(c, tab)
+			a.bodyEditor(tab)
 		case 2:
-			a.headersPane(c, tab)
+			a.headersPane(tab)
 		case 3:
-			a.authEditor(c, tab)
+			a.authEditor(tab)
 		case 4:
-			a.responseFieldsPane(c, tab)
+			a.responseFieldsPane(tab)
 		case 5:
-			a.varsPane(c, tab)
+			a.varsPane(tab)
 		case 6:
-			a.scriptPane(c, tab)
+			a.scriptPane(tab)
 		case 7:
-			a.assertEditor(c, tab)
+			a.assertEditor(tab)
 		case 8:
-			a.requestDocs(c, tab)
+			a.requestDocs(tab)
 		case 9:
-			a.requestSettingsPane(c, tab)
+			a.requestSettingsPane(tab)
 		}
 	})
 }
@@ -441,16 +464,16 @@ func (a *app) httpRequestSection(c *ui.Context, tab *tab) {
 // urlInput is the experimental URL field. With highlighting on it uses a
 // small code editor so {{var}} stays colored while the text remains fully
 // editable; the toggle falls back to the original plain text input.
-func (a *app) urlInput(c *ui.Context, tab *tab) {
+func (a *app) urlInput(tab *tab) {
 	if !a.urlHighlight {
-		in := singleLineInput(c, &tab.Req.URL).Placeholder("https://api.example.com/users").Grow(1).Shrink(0).MinWidth(200).
-			Font("monospace").FontSize(12).Label(T("请求地址"))
-		if in.Changed() || in.Submitted() {
+		in := singleLineInput(&tab.Req.URL).Placeholder("https://api.example.com/users").Style(s.Grow(1), s.NoShrink(true), s.MinWidth(200), s.Font("monospace"), s.FontSize(12)).Label(T("请求地址"))
+		in.OnChange(func() {
 			tab.Dirty = true
-			if in.Submitted() {
-				a.send()
-			}
-		}
+		})
+		in.OnSubmit(func() {
+			tab.Dirty = true
+			a.send()
+		})
 		return
 	}
 	if tab.URLHL == nil {
@@ -464,8 +487,8 @@ func (a *app) urlInput(c *ui.Context, tab *tab) {
 	}
 	h.sync(tab)
 	h.applyLanguage(a, tab)
-	h.state.OnInput = func(ev ui.InputEvent) bool {
-		if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEnter && ev.Mods == 0 {
+	h.state.OnInput = func(ev editor.InputEvent) bool {
+		if ev.Kind == editor.InputKeyDown && ev.Key == ui.KeyEnter && ev.Mods == 0 {
 			h.sync(tab)
 			a.send()
 			return true
@@ -474,12 +497,12 @@ func (a *app) urlInput(c *ui.Context, tab *tab) {
 	}
 	h.state.OnHover = func(r editor.HoverRequest) { h.showVarHover(a, tab, r) }
 	h.state.OnCompletion = func(r editor.CompletionRequest) { h.showCompletions(a, tab, r) }
-	h.applyTheme(c, a, tab)
-	t := c.Theme()
+	h.applyTheme(a, tab)
+
 	// 高度靠对称 padding 撑出（与 singleLineInput 同法）：给 Box 写死 Height 会让
 	// 内嵌 editor 的文字贴顶，墨迹实测偏 -5.6 DIP。
-	ui.Box(c).Grow(1).MinWidth(0).Padding(appControlPadY, appControlPadX).Background(t.Surface).Radius(appControlRadius).Label(T("请求地址行")).Children(func() {
-		editor.View(c, h.state).Grow(1).FillWidth()
+	ui.Box().Style(s.Grow(1), s.MinWidth(0), s.Padding(appControlPadY, appControlPadX), s.Background(s.Palette.Surface), s.Radius(appControlRadius)).Label(T("请求地址行")).Children(func() {
+		editor.View(h.state).Style(s.Grow(1), s.Width(s.Fill))
 	})
 }
 
@@ -657,7 +680,9 @@ var pickUploadFile = func() ([]string, error) {
 // pickUploadPath opens the file chooser and writes the chosen path back into
 // the row. The dialog is modal, so running it inside the click handler is the
 // same behaviour the user gets from any native file picker.
-func pickUploadPath(c *ui.Context, value *string, tab *tab) {
+func pickUploadPath(value *string, tab *tab) {
+	c := ui.Current()
+	_ = c
 	paths, err := pickUploadFile()
 	if err != nil || len(paths) == 0 {
 		return
@@ -665,6 +690,6 @@ func pickUploadPath(c *ui.Context, value *string, tab *tab) {
 	*value = paths[0]
 	tab.Dirty = true
 	if c != nil {
-		c.Invalidate()
+		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 	}
 }

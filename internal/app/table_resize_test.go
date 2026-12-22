@@ -181,9 +181,10 @@ func TestColumnRuleShowsOnlyOnHover(t *testing.T) {
 	tb.Section, tb.BodyMode = 1, 1
 
 	var theme *ui.Theme
-	view := func(c *ui.Context) {
+	view := func() {
+		c := ui.Current()
 		theme = c.Theme()
-		a.view(c)
+		a.view()
 	}
 	tt := ui.NewTesterWith(view, 1120, 760, ui.TesterOptions{})
 	tt.Frame()

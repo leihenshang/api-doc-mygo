@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -250,7 +251,7 @@ func spans(tokens []Token, dark bool) []ui.Span {
 	for _, tok := range tokens {
 		span := ui.Span{Text: tok.Text}
 		if tok.Kind != Plain {
-			span.Color = tint(tok.Kind, dark)
+			span.Style = style.TextColor(tint(tok.Kind, dark))
 		}
 		out = append(out, span)
 	}
@@ -260,36 +261,36 @@ func spans(tokens []Token, dark bool) []ui.Span {
 // Color returns the draw color of a token kind for the given theme, so a
 // caller that builds its own rows (a collapsible tree) stays in step with the
 // flat renderer.
-func Color(kind Kind, dark bool) ui.Color { return tint(kind, dark) }
+func Color(kind Kind, dark bool) style.Color { return tint(kind, dark) }
 
 // tint maps a token kind to its color, paired for light and dark themes.
-func tint(kind Kind, dark bool) ui.Color {
+func tint(kind Kind, dark bool) style.Color {
 	if dark {
 		switch kind {
 		case Key:
-			return ui.RGB(0x36, 0xad, 0x6a)
+			return style.RGB(0x36, 0xad, 0x6a)
 		case String:
-			return ui.RGB(0xf2, 0xc9, 0x7d)
+			return style.RGB(0xf2, 0xc9, 0x7d)
 		case Number:
-			return ui.RGB(0x8e, 0xc5, 0xff)
+			return style.RGB(0x8e, 0xc5, 0xff)
 		case Literal:
-			return ui.RGB(0xf2, 0xc9, 0x7d)
+			return style.RGB(0xf2, 0xc9, 0x7d)
 		case Punct:
-			return ui.RGB(0x9a, 0xa0, 0xa6)
+			return style.RGB(0x9a, 0xa0, 0xa6)
 		}
-		return ui.Color{}
+		return style.Color{}
 	}
 	switch kind {
 	case Key:
-		return ui.RGB(0x18, 0xa0, 0x58)
+		return style.RGB(0x18, 0xa0, 0x58)
 	case String:
-		return ui.RGB(0xd4, 0x6b, 0x08)
+		return style.RGB(0xd4, 0x6b, 0x08)
 	case Number:
-		return ui.RGB(0x05, 0x50, 0xae)
+		return style.RGB(0x05, 0x50, 0xae)
 	case Literal:
-		return ui.RGB(0xb2, 0x6a, 0x00)
+		return style.RGB(0xb2, 0x6a, 0x00)
 	case Punct:
-		return ui.RGB(0x8a, 0x91, 0x99)
+		return style.RGB(0x8a, 0x91, 0x99)
 	}
-	return ui.Color{}
+	return style.Color{}
 }

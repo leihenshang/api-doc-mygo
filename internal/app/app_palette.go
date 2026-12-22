@@ -159,7 +159,7 @@ func (a *app) paletteActions() []command {
 			a.newFolderName = ""
 			a.newFolderParent = ""
 		}},
-		{T("打开集合…"), T("选择含 opencollection.yml 的目录"), cmdKindAction, func() { a.chooseCollectionDir(nil) }},
+		{T("打开集合…"), T("选择含 opencollection.yml 的目录"), cmdKindAction, func() { a.chooseCollectionDir() }},
 		{T("导入 / 导出…"), "Postman / OpenAPI / Markdown", cmdKindAction, func() { a.openTransfer(transferImport) }},
 		{T("打开分享链接…"), T("只读浏览服务端分享的项目"), cmdKindAction, func() { a.shareOpen = true; a.shareErr = "" }},
 		{"Runner…", T("批量顺序执行与 JUnit"), cmdKindAction, func() { a.runnerOpen = true; a.initRunnerSelection() }},

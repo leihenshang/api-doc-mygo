@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -112,13 +113,14 @@ func mergeCodeHeaders(inherited, own []KV) []KV {
 	return out
 }
 
-func (a *app) codeDialog(c *ui.Context) {
-	appModalAt(c, &a.codeOpen, appDialogWide, T("代码生成"), func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("语言")).FontSize(12)
+func (a *app) codeDialog() {
+	appModalAt(&a.codeOpen, appDialogWide, T("代码生成"), func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Text(T("语言")).Style(style.FontSize(12))
 			langs := []string{"curl", "fetch", "axios", "go", "python"}
 			lang := a.codeLang
-			ui.Select(c, &lang, langs).Height(appControlHeight).Width(130).Label(T("代码语言"))
+			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep lang in a *ui.Signal and pass it
+			selectField(&lang, langs).Style(style.Height(appControlHeight), style.Width(130)).Label(T("代码语言"))
 			if lang != a.codeLang {
 				a.codeLang = lang
 				if tb := a.activeTab(); tb != nil && tb.Req != nil {
@@ -126,29 +128,33 @@ func (a *app) codeDialog(c *ui.Context) {
 				}
 			}
 		})
-		ui.TextArea(c, &a.codeText).Fill().MinHeight(220).Font("monospace").Label(T("生成代码"))
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if controlButton(c, T("复制"), T("复制生成代码")).Clicked() {
+		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.codeText in a *ui.Signal and pass it
+		textAreaField(&a.codeText).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(220), style.Font("monospace")).Label(T("生成代码"))
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			controlButton(T("复制"), T("复制生成代码")).OnClick(func() {
 				mygo.Clipboard.WriteText(a.codeText)
 				a.setStatus(T("已复制生成代码"), false)
-			}
-			if controlPrimaryButton(c, T("完成"), T("关闭代码生成")).Clicked() {
+			})
+			// TODO(mygo 1.0): this handler changes a.codeOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			controlPrimaryButton(T("完成"), T("关闭代码生成")).OnClick(func() {
 				a.codeOpen = false
-			}
+			})
 		})
 	})
 }
 
-func (a *app) curlImportDialog(c *ui.Context) {
-	appModalAt(c, &a.curlOpen, appDialogWide, T("从 cURL 导入"), func() {
-		t := c.Theme()
-		ui.Text(c, T("支持 -X、-H、-d/--data、--data-raw、-u 与 URL；导入到当前请求草稿。")).FontSize(11).TextColor(t.TextMuted)
-		ui.TextArea(c, &a.curlText).Fill().MinHeight(160).Font("monospace").Label(T("cURL 命令"))
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if controlButton(c, T("取消"), T("取消 cURL 导入")).Clicked() {
+func (a *app) curlImportDialog() {
+	appModalAt(&a.curlOpen, appDialogWide, T("从 cURL 导入"), func() {
+		ui.Text(T("支持 -X、-H、-d/--data、--data-raw、-u 与 URL；导入到当前请求草稿。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.curlText in a *ui.Signal and pass it
+		textAreaField(&a.curlText).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(160), style.Font("monospace")).Label(T("cURL 命令"))
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.curlOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			controlButton(T("取消"), T("取消 cURL 导入")).OnClick(func() {
 				a.curlOpen = false
-			}
-			if controlPrimaryButton(c, T("导入"), T("确认 cURL 导入")).Clicked() {
+			})
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
+			controlPrimaryButton(T("导入"), T("确认 cURL 导入")).OnClick(func() {
 				r, err := parseCurlImport(strings.TrimSpace(a.curlText))
 				if err != nil {
 					a.setStatus(err.Error(), true)
@@ -164,7 +170,8 @@ func (a *app) curlImportDialog(c *ui.Context) {
 				tb.Dirty = true
 				a.curlOpen = false
 				a.setStatus(T("已从 cURL 导入"), false)
-			}
+
+			})
 		})
 	})
 }

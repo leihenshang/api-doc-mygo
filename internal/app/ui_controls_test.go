@@ -37,7 +37,7 @@ const (
 
 type ctrlBox struct {
 	name string
-	role ui.Role
+	role ui.AccessRole
 	y, h float32
 }
 

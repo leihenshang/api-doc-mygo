@@ -45,7 +45,9 @@ func registerUIFont() bool {
 // root text family: every widget that does not set its own family inherits it,
 // while code editors and monospace spans keep their own. SetTheme copies the
 // theme because the frame's instance belongs to the runtime.
-func applyUIFont(c *ui.Context) {
+func applyUIFont() {
+	c := ui.Current()
+	_ = c
 	if !uiFontOK {
 		return
 	}

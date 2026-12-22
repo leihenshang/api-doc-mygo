@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -251,7 +252,7 @@ func (a *app) cleanupResolvedConflictCopiesBefore(col *collection, cutoff time.T
 // syncConflictCleanupButton draws the manual cleanup action next to the
 // conflict section header. It only appears when at least one handled record is
 // waiting to be pruned.
-func (a *app) syncConflictCleanupButton(c *ui.Context, col *collection, scope string, t *ui.Theme) {
+func (a *app) syncConflictCleanupButton(col *collection, scope string, t *ui.Theme) {
 	if a.cleanableConflictCount(col) <= 0 {
 		return
 	}
@@ -259,14 +260,16 @@ func (a *app) syncConflictCleanupButton(c *ui.Context, col *collection, scope st
 	if scope == "panel" {
 		label = T("清理已处理副本")
 	}
-	b := ui.Button(c, T("清理已处理")).Label(label).Height(22).Padding(0, 6).Shrink(0).
+	b := ui.Button(T("清理已处理")).Label(label).Style(s.Height(22), s.Padding(0, 6), s.NoShrink(true)).
 		Tooltip(T("删除已标为已处理的副本文件，未处理的冲突保留"))
-	if b.Clicked() {
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
+	b.OnClick(func() {
 		removed, err := a.cleanupResolvedConflictCopies(col)
 		if err != nil {
 			a.setStatus(T("清理冲突副本失败：")+err.Error(), true)
 			return
 		}
 		a.setStatus(Tf("已清理 %d 个已处理冲突副本", removed), false)
-	}
+
+	})
 }

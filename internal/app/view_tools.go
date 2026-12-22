@@ -8,6 +8,7 @@ import (
 	"api-doc-mygo/internal/iconbutton"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,91 +39,101 @@ func toolIcon(id string) *ui.SVG {
 // activityBar is the fixed rail left of the tree: the view actions stay at the
 // top, and the settings gear now lives in the top bar with the other app
 // actions. The dialog itself is unchanged.
-func (a *app) activityBar(c *ui.Context) ui.Element {
-	t := c.Theme()
-	return ui.Column(c).Background(t.Background).
-		BorderWidth(0, 1, 0, 0).BorderColor(t.Border).
-		AlignItems(ui.Center).Padding(6, 0).Gap(4).Children(func() {
-		a.activityAction(c, iconbutton.Folder, T("集合"), a.activity == activityCollection, func() {
+func (a *app) activityBar() ui.Element {
+	return ui.Column().Style(s.Background(s.Palette.Background), s.BorderColor(s.Palette.
+		Border), s.Align(s.Center), s.Padding(6, 0), s.Gap(4), s.BorderWidth(0, 1, 0, 0)).Children(func() {
+		a.activityAction(iconbutton.Folder, T("集合"), a.activity == activityCollection, func() {
 			a.activity = activityCollection
 		})
-		a.activityAction(c, iconbutton.Code, T("工具"), a.activity == activityTools, func() {
+		a.activityAction(iconbutton.Code, T("工具"), a.activity == activityTools, func() {
 			a.activity = activityTools
 			if a.activeTool == "" {
 				a.activeTool = toolJSON
 			}
 		})
-		a.activityActionBadge(c, iconbutton.Layers, T("同步管理"), a.activity == activitySync, a.syncPendingRemoteCount(), func() {
+		a.activityActionBadge(iconbutton.Layers, T("同步管理"), a.activity == activitySync, a.syncPendingRemoteCount(), func() {
 			a.activity = activitySync
 		})
 	})
 }
 
-func (a *app) activityAction(c *ui.Context, icon *ui.SVG, label string, active bool, run func()) {
-	a.activityActionBadge(c, icon, label, active, 0, run)
+func (a *app) activityAction(icon *ui.SVG, label string, active bool, run func()) {
+	a.activityActionBadge(icon, label, active, 0, run)
 }
 
-func (a *app) activityActionBadge(c *ui.Context, icon *ui.SVG, label string, active bool, badge int, run func()) {
-	t := c.Theme()
-	color := t.TextMuted
-	b := ui.ButtonBase(c).Label(label).Tooltip(label).Width(34).Height(32).Padding(0).Radius(6).Shrink(0)
+func (a *app) activityActionBadge(icon *ui.SVG, label string, active bool, badge int, run func()) {
+	color := s.Palette.TextMuted
+	b := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Width(34), s.Height(32), s.Padding(0), s.Radius(6), s.NoShrink(true))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case active:
-		color = t.Accent
-		b.Background(t.SurfacePressed).BorderWidth(0, 0, 0, 2).BorderColor(t.Accent)
-	case b.Hovered():
-		b.Background(t.SurfaceHover)
+		color = s.Palette.Accent
+		// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		b.Style(s.Background(s.Palette.SurfacePressed)).Style(s.BorderWidth(0, 0, 0, 2)).Style(s.BorderColor(s.Palette.Accent))
+	case false:
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		b.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	b.Children(func() {
-		ui.Icon(c, icon).FontSize(18).TextColor(color)
+		ui.Icon(icon).Style(s.FontSize(18), s.TextColor(color))
 		if badge > 0 {
 			text := strconv.Itoa(badge)
 			if badge > 99 {
 				text = "99+"
 			}
-			ui.Row(c).Absolute().Right(1).Top(1).Height(14).Padding(0, 4).Radius(7).
-				Background(t.Danger).Border(1, t.Background).Label(T("更新 ") + text).
-				Tooltip(Tf("服务器有 %d 项更新", badge)).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, text).FontSize(9).FontWeight(600).TextColor(t.AccentText).SingleLine()
+			ui.Row().Style(s.Position(s.Absolute), s.Right(1), s.Top(1), s.Height(14), s.Padding(0, 4), s.Radius(7), s.Background(s.Palette.
+				Danger), s.BorderWidth(1), s.BorderColor(s.Palette.
+				Background), s.Align(s.Center)).Label(T("更新 ") + text).
+				Tooltip(Tf("服务器有 %d 项更新", badge)).Children(func() {
+				ui.Text(text).Style(s.FontSize(9), s.FontWeight(600), s.TextColor(s.Palette.AccentText), s.SingleLine(true))
 			})
 		}
 	})
-	if b.Clicked() && run != nil {
-		run()
-	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+	b.OnClick(func() {
+		if run != nil {
+			run()
+		}
+	})
 }
 
 // toolsSidebar lists the local utilities. It owns the same resizable column as
 // the tree; tools are selected here, rendered in the main pane.
-func (a *app) toolsSidebar(c *ui.Context) ui.Element {
-	t := c.Theme()
-	return ui.Column(c).Background(t.Background).Children(func() {
-		ui.Row(c).Height(30).Padding(0, 9).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("工具")).FontSize(11).FontWeight(500).TextColor(t.Text)
+func (a *app) toolsSidebar() ui.Element {
+	return ui.Column().Style(s.Background(s.Palette.Background)).Children(func() {
+		ui.Row().Style(s.Height(30), s.Padding(0, 9), s.Align(s.Center)).Children(func() {
+			ui.Text(T("工具")).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(s.Palette.Text))
 		})
-		ui.Scroll(c).Grow(1).Padding(4, 4, 10, 4).Children(func() {
+		ui.ScrollView().Style(s.Grow(1), s.Padding(4, 4, 10, 4)).Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, id := range toolIDs() {
 				active := id == a.activeTool
-				b := ui.ButtonBase(c).Label(toolLabel(id)).FillWidth().Height(28).Padding(0, 6).Radius(5).Gap(6).Justify(ui.Start)
+				b := ui.ButtonBase().Label(toolLabel(id)).Style(s.Width(s.Fill), s.Height(28), s.Padding(0, 6), s.Radius(5), s.Gap(6), s.Justify(s.Start))
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				if active {
-					b.Background(t.SurfacePressed)
-				} else if b.Hovered() {
-					b.Background(t.SurfaceHover)
+					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+					b.Style(s.Background(s.Palette.SurfacePressed))
+				} else if false {
+					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+					b.Style(s.Background(s.Palette.SurfaceHover))
 				}
 				b.Children(func() {
-					col := t.TextMuted
+					col := s.Palette.TextMuted
 					if active {
-						col = t.Accent
+						col = s.Palette.Accent
 					}
-					ui.Icon(c, toolIcon(id)).FontSize(14).TextColor(col).Shrink(0)
-					ui.Text(c, toolLabel(id)).FontSize(11).TextColor(t.Text).SingleLine()
+					ui.Icon(toolIcon(id)).Style(s.FontSize(14), s.TextColor(col), s.NoShrink(true))
+					ui.Text(toolLabel(id)).Style(s.FontSize(11), s.TextColor(s.Palette.Text), s.SingleLine(true))
 				})
-				if b.Clicked() {
+				// TODO(mygo 1.0): this handler changes a.activeTool, a.toolInput, a.toolOutput, a.toolMsg, a.toolErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				b.OnClick(func() {
 					if a.activeTool != id {
 						a.activeTool = id
 						a.toolInput, a.toolOutput, a.toolMsg, a.toolErr = "", "", "", false
 					}
-				}
+				})
 			}
 		})
 	})
@@ -130,45 +141,49 @@ func (a *app) toolsSidebar(c *ui.Context) ui.Element {
 
 // toolWorkspace renders the selected utility: a title, its actions, then input
 // and output side by side.
-func (a *app) toolWorkspace(c *ui.Context) {
-	t := c.Theme()
+func (a *app) toolWorkspace() {
 	id := a.activeTool
 	if id == "" {
 		id = toolJSON
 		a.activeTool = id
 	}
-	ui.Column(c).Fill().MinHeight(0).Padding(16, 18).Gap(10).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Icon(c, toolIcon(id)).FontSize(18).TextColor(t.Accent).Shrink(0)
-			ui.Text(c, toolLabel(id)).FontSize(16).FontWeight(500).TextColor(t.Text)
-			ui.Box(c).Height(18).Width(1).Background(t.Border)
-			ui.Text(c, T("工具")).FontSize(10).TextColor(t.TextMuted)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Padding(16, 18), s.Gap(10)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Icon(toolIcon(id)).Style(s.FontSize(18), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+			ui.Text(toolLabel(id)).Style(s.FontSize(16), s.FontWeight(500), s.TextColor(s.Palette.Text))
+			ui.Box().Style(s.Height(18), s.Width(1), s.Background(s.Palette.Border))
+			ui.Text(T("工具")).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
 		})
-		ui.Text(c, toolHint(id)).FontSize(11).TextColor(t.TextMuted)
+		ui.Text(toolHint(id)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		if id == toolRandom {
-			a.randomToolOptions(c)
+			a.randomToolOptions()
 		}
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			a.toolActions(c, id)
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			a.toolActions(id)
 		})
-		ui.Row(c).Fill().Grow(1).MinHeight(0).Gap(10).Children(func() {
-			ui.Column(c).Fill().MinWidth(0).Gap(5).Children(func() {
-				ui.Text(c, T("输入")).FontSize(10.5).TextColor(t.TextMuted)
-				ui.TextArea(c, &a.toolInput).Fill().MinHeight(0).Font("monospace").
-					Placeholder(a.toolPlaceholder(id)).Label(T("工具输入"))
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(10)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
+				ui.Text(T("输入")).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.toolInput in a *ui.Signal and pass it
+				textAreaField(&a.toolInput).
+					Placeholder(a.toolPlaceholder(id)).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Font("monospace")).
+					Label(T("工具输入"))
 			})
-			ui.Column(c).Fill().MinWidth(0).Gap(5).Children(func() {
-				ui.Text(c, T("结果")).FontSize(10.5).TextColor(t.TextMuted)
-				ui.TextArea(c, &a.toolOutput).Fill().MinHeight(0).Font("monospace").
-					ReadOnly(true).Placeholder(T("结果会显示在这里")).Label(T("工具结果"))
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
+				ui.Text(T("结果")).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.toolOutput in a *ui.Signal and pass it
+				textAreaField(&a.toolOutput).
+					ReadOnly(true).Placeholder(T("结果会显示在这里")).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Font("monospace")).
+					Label(T("工具结果"))
 			})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.toolMsg != "" {
-			col := t.TextMuted
+			col := s.Palette.TextMuted
 			if a.toolErr {
-				col = t.Danger
+				col = s.Palette.Danger
 			}
-			ui.Text(c, a.toolMsg).FontSize(11).TextColor(col).SingleLine().Tooltip(a.toolMsg)
+			ui.Text(a.toolMsg).Style(s.FontSize(11), s.TextColor(col), s.SingleLine(true)).Tooltip(a.toolMsg)
 		}
 	})
 }
@@ -194,61 +209,63 @@ func (a *app) toolPlaceholder(id string) string {
 	}
 }
 
-func (a *app) toolActions(c *ui.Context, id string) {
+func (a *app) toolActions(id string) {
 	switch id {
 	case toolJSON:
-		if controlPrimaryButton(c, T("格式化"), T("格式化 JSON")).Clicked() {
+		controlPrimaryButton(T("格式化"), T("格式化 JSON")).OnClick(func() {
 			a.formatToolJSON()
-		}
-		if controlButton(c, T("压缩"), T("压缩 JSON")).Clicked() {
+		})
+		controlButton(T("压缩"), T("压缩 JSON")).OnClick(func() {
 			a.minifyToolJSON()
-		}
-		if controlButton(c, T("校验"), T("校验 JSON")).Clicked() {
+		})
+		controlButton(T("校验"), T("校验 JSON")).OnClick(func() {
 			a.validateToolJSON()
-		}
-		if controlButton(c, T("粘贴示例"), T("粘贴 JSON 示例")).Clicked() {
+		})
+		controlButton(T("粘贴示例"), T("粘贴 JSON 示例")).OnClick(func() {
 			a.toolInput = `{"name":"api-doc","version":"v1","items":[1,2,3]}`
 			a.toolOutput, a.toolMsg, a.toolErr = "", "", false
-		}
+		})
 	case toolURL, toolBase64:
-		if controlPrimaryButton(c, T("编码"), T("编码")).Clicked() {
+		controlPrimaryButton(T("编码"), T("编码")).OnClick(func() {
 			a.encodeTool()
-		}
-		if controlButton(c, T("解码"), T("解码")).Clicked() {
+		})
+		controlButton(T("解码"), T("解码")).OnClick(func() {
 			a.decodeTool()
-		}
+		})
 	case toolTimestamp:
-		if controlPrimaryButton(c, T("转换"), T("转换时间戳")).Clicked() {
+		controlPrimaryButton(T("转换"), T("转换时间戳")).OnClick(func() {
 			a.convertToolTimestamp()
-		}
-		if controlButton(c, T("当前时间"), T("填入当前时间")).Clicked() {
+		})
+		controlButton(T("当前时间"), T("填入当前时间")).OnClick(func() {
 			a.toolInput = time.Now().Format(time.RFC3339)
 			a.convertToolTimestamp()
-		}
+		})
 	case toolUUID:
-		if controlPrimaryButton(c, T("生成"), T("生成 UUID")).Clicked() {
+		controlPrimaryButton(T("生成"), T("生成 UUID")).OnClick(func() {
 			a.generateToolUUID()
-		}
+		})
 	case toolHash:
-		if controlPrimaryButton(c, T("计算"), T("计算 SHA-256")).Clicked() {
+		controlPrimaryButton(T("计算"), T("计算 SHA-256")).OnClick(func() {
 			a.hashToolInput()
-		}
+		})
 	case toolRandom:
-		if controlPrimaryButton(c, T("生成"), T("生成随机值")).Clicked() {
+		controlPrimaryButton(T("生成"), T("生成随机值")).OnClick(func() {
 			a.generateToolRandom()
-		}
+		})
 	}
-	if controlButton(c, T("复制结果"), T("复制工具结果")).Clicked() {
+	// TODO(mygo 1.0): this handler changes a.toolMsg, a.toolErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	controlButton(T("复制结果"), T("复制工具结果")).OnClick(func() {
 		if strings.TrimSpace(a.toolOutput) == "" {
 			a.toolMsg, a.toolErr = T("没有可复制的结果"), true
 		} else {
 			mygo.Clipboard.WriteText(a.toolOutput)
 			a.toolMsg, a.toolErr = T("已复制结果"), false
 		}
-	}
-	if controlButton(c, T("清空"), T("清空工具")).Clicked() {
+	})
+	// TODO(mygo 1.0): this handler changes a.toolInput, a.toolOutput, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	controlButton(T("清空"), T("清空工具")).OnClick(func() {
 		a.toolInput, a.toolOutput, a.toolMsg, a.toolErr = "", "", "", false
-	}
+	})
 }
 
 func (a *app) formatToolJSON() {

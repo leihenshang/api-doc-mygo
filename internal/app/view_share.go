@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,28 +19,29 @@ func shareSectionLabels() []string {
 
 // shareDialog asks for the link. The input keeps what was typed so a failed
 // fetch can be corrected instead of retyped.
-func (a *app) shareDialog(c *ui.Context) {
+func (a *app) shareDialog() {
 	if !a.shareOpen {
 		return
 	}
-	appModalAt(c, &a.shareOpen, appDialogMedium, T("打开只读分享"), func() {
-		t := c.Theme()
-		ui.Text(c, T("粘贴服务端生成的分享链接（/api/share/<token> 或 /#/share/<token>）。分享内容只在内存里浏览：不落盘、不入同步、发送不写历史。")).
-			FontSize(11).TextColor(t.TextMuted)
-		in := singleLineInput(c, &a.shareInput).Placeholder("https://api.example.com/#/share/…").FillWidth().AutoFocus().Label(T("分享链接"))
-		if in.Submitted() {
+	appModalAt(&a.shareOpen, appDialogMedium, T("打开只读分享"), func() {
+		ui.Text(T("粘贴服务端生成的分享链接（/api/share/<token> 或 /#/share/<token>）。分享内容只在内存里浏览：不落盘、不入同步、发送不写历史。")).
+			Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+		in := singleLineInput(&a.shareInput).Placeholder("https://api.example.com/#/share/…").Style(style.Width(style.Fill)).AutoFocus().Label(T("分享链接"))
+		in.OnSubmit(func() {
 			a.openShare()
-		}
+		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.shareErr != "" {
-			ui.Text(c, a.shareErr).FontSize(11).TextColor(t.Danger).Selectable()
+			ui.Text(a.shareErr).Style(style.FontSize(11), style.TextColor(style.Palette.Danger)).Selectable()
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if controlButton(c, T("取消"), T("关闭分享链接")).Clicked() {
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.shareOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			controlButton(T("取消"), T("关闭分享链接")).OnClick(func() {
 				a.shareOpen = false
-			}
-			if controlPrimaryButton(c, T("打开"), T("打开分享")).Clicked() {
+			})
+			controlPrimaryButton(T("打开"), T("打开分享")).OnClick(func() {
 				a.openShare()
-			}
+			})
 		})
 	})
 }
@@ -154,123 +156,132 @@ func (a *app) closeShare() {
 
 // sharePane draws the selected shared request. It reads like the request pane
 // but every field is static text, so nothing can be edited by accident.
-func (a *app) sharePane(c *ui.Context) {
-	t := c.Theme()
+func (a *app) sharePane() {
 	sess := a.share
 	r := sess.Sel
 	if sess.SelD != nil {
-		a.shareDocPane(c, sess)
+		a.shareDocPane(sess)
 		return
 	}
-	ui.Column(c).Fill().MinHeight(0).Padding(12, 14).Gap(10).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Badge(c, T("只读分享")).TextColor(t.Accent)
-			ui.Text(c, sess.Col.Name).Bold().FontSize(15)
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0), style.Padding(12, 14), style.Gap(10)).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+			ui.Badge(T("只读分享")).Style(style.TextColor(style.Palette.Accent))
+			ui.Text(sess.Col.Name).Style(style.FontWeight(style.Bold), style.FontSize(15))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if v := strings.TrimSpace(sess.View.Project.Version); v != "" {
-				ui.Text(c, v).FontSize(11).TextColor(t.TextMuted)
+				ui.Text(v).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 			}
-			ui.Spacer(c).Grow(1)
-			if controlButton(c, T("刷新"), T("刷新分享内容")).Clicked() {
+			ui.Spacer().Style(style.Grow(1))
+			controlButton(T("刷新"), T("刷新分享内容")).OnClick(func() {
 				a.refreshShare()
-			}
-			if controlButton(c, T("关闭分享"), T("关闭分享")).Clicked() {
+			})
+			controlButton(T("关闭分享"), T("关闭分享")).OnClick(func() {
 				a.closeShare()
-			}
+			})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if d := strings.TrimSpace(sess.View.Project.Description); d != "" {
-			ui.Text(c, d).FontSize(11).TextColor(t.TextMuted).Selectable()
+			ui.Text(d).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted)).Selectable()
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if sess.View.ExpireTime != nil {
-			ui.Textf(c, T("链接有效期至 %s"), sess.View.ExpireTime.Local().Format("2006-01-02 15:04")).
-				FontSize(11).TextColor(t.Warning)
+			ui.Textf(T("链接有效期至 %s"), sess.View.ExpireTime.Local().Format("2006-01-02 15:04")).
+				Style(style.FontSize(11), style.TextColor(style.Palette.Warning))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if r == nil {
-			ui.Text(c, T("这个分享里没有接口，可在左侧浏览文档。")).TextColor(t.TextMuted)
+			ui.Text(T("这个分享里没有接口，可在左侧浏览文档。")).Style(style.TextColor(style.Palette.TextMuted))
 			return
 		}
-		a.shareHeader(c, r)
-		a.shareSectionsBar(c, r)
-		ui.Scroll(c).Grow(1).Fill().Background(t.Surface).Radius(8).Padding(10).Children(func() {
-			a.shareBody(c, r)
+		a.shareHeader(r)
+		a.shareSectionsBar(r)
+		ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Surface), style.Radius(8), style.Padding(10)).Children(func() {
+			a.shareBody(r)
 		})
 	})
 }
 
-func (a *app) shareHeader(c *ui.Context, r *Request) {
+func (a *app) shareHeader(r *Request) {
+	c := ui.Current()
+	_ = c
 	t := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Badge(c, r.Method).TextColor(methodColor(r.Method, t.Dark))
-		ui.Text(c, r.Name).Bold().FontSize(14).SingleLine()
-		ui.Spacer(c).Grow(1)
-		if controlButton(c, T("复制 cURL"), T("复制分享接口的 cURL")).Clicked() {
+	ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(methodColor(r.Method, t.Dark)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Badge(r.Method).Style(style.TextColor(methodColor(r.Method, t.Dark)))
+		ui.Text(r.Name).Style(style.FontWeight(style.Bold), style.FontSize(14), style.SingleLine(true))
+		ui.Spacer().Style(style.Grow(1))
+		controlButton(T("复制 cURL"), T("复制分享接口的 cURL")).OnClick(func() {
 			mygo.Clipboard.WriteText(cURLCommand(a.codeRequestFor(r)))
 			a.setStatus(T("已复制 cURL"), false)
-		}
-		if controlButton(c, T("复制 URL"), T("复制分享接口的 URL")).Clicked() {
+		})
+		controlButton(T("复制 URL"), T("复制分享接口的 URL")).OnClick(func() {
 			mygo.Clipboard.WriteText(r.URL)
 			a.setStatus(T("已复制 URL"), false)
-		}
-		if controlPrimaryButton(c, T("发送"), T("发送分享接口")).Clicked() {
+		})
+		controlPrimaryButton(T("发送"), T("发送分享接口")).OnClick(func() {
 			a.sendShared(r)
-		}
+		})
 	})
-	ui.Text(c, r.URL).Font("monospace").FontSize(12).TextColor(t.TextMuted).Selectable().SingleLine()
+	ui.Text(r.URL).Style(style.Font("monospace"), style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).Selectable()
 }
 
-func (a *app) shareSectionsBar(c *ui.Context, r *Request) {
-	ui.Row(c).Gap(4).Children(func() {
+func (a *app) shareSectionsBar(r *Request) {
+	ui.Row().Style(style.Gap(4)).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, label := range shareSectionLabels() {
 			i, label := i, label
-			b := ui.ButtonBase(c).Label(T("分享分段：")+label).Height(appControlHeight).Padding(0, 10).Radius(appControlRadius)
+			b := ui.ButtonBase().Label(T("分享分段：")+label).Style(style.Height(appControlHeight), style.Padding(0, 10), style.Radius(appControlRadius))
 			if a.shareSection == i {
-				b.Background(c.Theme().SurfaceHover)
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				b.Style(style.Background(style.Palette.SurfaceHover))
 			}
-			b.Children(func() { ui.Text(c, label).FontSize(12) })
-			if b.Clicked() {
+			b.Children(func() { ui.Text(label).Style(style.FontSize(12)) })
+			// TODO(mygo 1.0): this handler changes a.shareSection, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			b.OnClick(func() {
 				a.shareSection = i
-			}
+			})
 		}
 	})
 }
 
-func (a *app) shareBody(c *ui.Context, r *Request) {
-	t := c.Theme()
+func (a *app) shareBody(r *Request) {
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch a.shareSection {
 	case 1:
-		shareKVTable(c, r.Params)
+		shareKVTable(r.Params)
 	case 2:
-		shareKVTable(c, r.Headers)
+		shareKVTable(r.Headers)
 	case 3:
 		if r.BodyType == "none" || strings.TrimSpace(r.BodyRaw) == "" && len(r.BodyForm) == 0 {
-			ui.Text(c, T("无请求体（空字符串与 none 同义）")).TextColor(t.TextMuted)
+			ui.Text(T("无请求体（空字符串与 none 同义）")).Style(style.TextColor(style.Palette.TextMuted))
 			return
 		}
 		if len(r.BodyForm) > 0 {
-			shareKVTable(c, r.BodyForm)
+			shareKVTable(r.BodyForm)
 			return
 		}
-		ui.Text(c, r.BodyRaw).Font("monospace").FontSize(12).Selectable()
+		ui.Text(r.BodyRaw).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
 	case 4:
-		a.shareResponse(c, r)
+		a.shareResponse(r)
 	case 5:
 		text := strings.TrimSpace(r.Docs)
 		if text == "" {
-			ui.Text(c, T("这个接口没有说明文档。")).TextColor(t.TextMuted)
+			ui.Text(T("这个接口没有说明文档。")).Style(style.TextColor(style.Palette.TextMuted))
 			return
 		}
-		ui.Text(c, text).FontSize(12).Selectable()
+		ui.Text(text).Style(style.FontSize(12)).Selectable()
 	default:
 		if s := strings.TrimSpace(r.Summary); s != "" {
-			ui.Text(c, s).FontSize(13)
+			ui.Text(s).Style(style.FontSize(13))
 		}
 		if d := strings.TrimSpace(r.Docs); d != "" {
-			ui.Text(c, d).FontSize(12).TextColor(t.TextMuted).Selectable()
+			ui.Text(d).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted)).Selectable()
 		}
-		ui.Spacer(c).Height(8)
-		ui.Textf(c, T("参数 %d · 请求头 %d · 请求体 %s"), len(r.Params), len(r.Headers), r.BodyType).
-			FontSize(11).TextColor(t.TextMuted)
+		ui.Spacer().Style(style.Height(8))
+		ui.Textf(T("参数 %d · 请求头 %d · 请求体 %s"), len(r.Params), len(r.Headers), r.BodyType).
+			Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		if a.share == nil || a.share.Sent == nil {
-			ui.Text(c, T("点「发送」可以直接调用这个接口；结果只在这里显示，不写历史。")).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(T("点「发送」可以直接调用这个接口；结果只在这里显示，不写历史。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		}
 	}
 }
@@ -278,25 +289,27 @@ func (a *app) shareBody(c *ui.Context, r *Request) {
 // shareResponse shows the sample that came with the share, then the live result
 // once the user sends. The sample is what a reader usually wants, so it stays
 // visible until a send replaces it.
-func (a *app) shareResponse(c *ui.Context, r *Request) {
-	t := c.Theme()
+func (a *app) shareResponse(r *Request) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if sess := a.share; sess != nil && sess.Sent != nil {
 		res := sess.Sent
 		if res.Err != nil {
-			ui.Text(c, res.Err.Error()).TextColor(t.Danger).Selectable()
+			ui.Text(res.Err.Error()).Style(style.TextColor(style.Palette.Danger)).Selectable()
 			return
 		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Badge(c, fmt.Sprintf("%d %s", res.Status, res.StatusText)).TextColor(statusColor(res.Status, false, t.Danger, t.Success, t.Text))
-			ui.Text(c, res.Timing()).FontSize(11).TextColor(t.TextMuted)
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(statusColor(res.Status, false, style.Palette.Danger, style.Palette.Success, style.Palette.Text)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Badge(fmt.Sprintf("%d %s", res.Status, res.StatusText)).Style(style.TextColor(statusColor(res.Status, false, style.Palette.Danger, style.Palette.Success, style.Palette.Text)))
+			ui.Text(res.Timing()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		})
-		ui.Text(c, res.Body).Font("monospace").FontSize(12).Selectable()
+		ui.Text(res.Body).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if sess := a.share; sess != nil && sess.Busy {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, T("请求中…")).TextColor(t.TextMuted)
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Spinner()
+			ui.Text(T("请求中…")).Style(style.TextColor(style.Palette.TextMuted))
 		})
 		return
 	}
@@ -310,25 +323,24 @@ func (a *app) shareResponse(c *ui.Context, r *Request) {
 		}
 	}
 	if strings.TrimSpace(sample) == "" {
-		ui.Text(c, T("这个接口没有存响应样例；点「发送」获取实时响应。")).TextColor(t.TextMuted)
+		ui.Text(T("这个接口没有存响应样例；点「发送」获取实时响应。")).Style(style.TextColor(style.Palette.TextMuted))
 		return
 	}
-	ui.Text(c, T("已存样例")).FontSize(11).TextColor(t.TextMuted)
-	ui.Text(c, sample).Font("monospace").FontSize(12).Selectable()
+	ui.Text(T("已存样例")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+	ui.Text(sample).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
 }
 
-func shareKVTable(c *ui.Context, rows []KV) {
-	t := c.Theme()
+func shareKVTable(rows []KV) {
 	if len(rows) == 0 {
-		ui.Text(c, T("（空）")).TextColor(t.TextMuted)
+		ui.Text(T("（空）")).Style(style.TextColor(style.Palette.TextMuted))
 		return
 	}
 	for _, kv := range rows {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, kv.Name).Font("monospace").FontSize(12).Width(180).SingleLine()
-			ui.Text(c, kv.Value).Font("monospace").FontSize(12).TextColor(t.TextMuted).Selectable().Grow(1)
+		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+			ui.Text(kv.Name).Style(style.Font("monospace"), style.FontSize(12), style.Width(180), style.SingleLine(true))
+			ui.Text(kv.Value).Style(style.Font("monospace"), style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.Grow(1)).Selectable()
 			if kv.Description != "" {
-				ui.Text(c, kv.Description).FontSize(11).TextColor(t.TextMuted).Width(200).SingleLine()
+				ui.Text(kv.Description).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.Width(200), style.SingleLine(true))
 			}
 		})
 	}
@@ -444,28 +456,27 @@ func findShareRequestIn(f *folder, id string) *Request {
 // shareDocPane shows a shared document as read-only text. The MD editor is
 // deliberately not reused: it would offer save and formatting actions on a
 // document that has no file behind it.
-func (a *app) shareDocPane(c *ui.Context, sess *shareSession) {
-	t := c.Theme()
+func (a *app) shareDocPane(sess *shareSession) {
 	doc := sess.SelD
-	ui.Column(c).Fill().MinHeight(0).Padding(12, 14).Gap(10).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Badge(c, T("只读分享")).TextColor(t.Accent)
-			ui.Text(c, sess.Col.Name).Bold().FontSize(15)
-			ui.Spacer(c).Grow(1)
-			if controlButton(c, T("复制 Markdown"), T("复制分享文档")).Clicked() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0), style.Padding(12, 14), style.Gap(10)).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+			ui.Badge(T("只读分享")).Style(style.TextColor(style.Palette.Accent))
+			ui.Text(sess.Col.Name).Style(style.FontWeight(style.Bold), style.FontSize(15))
+			ui.Spacer().Style(style.Grow(1))
+			controlButton(T("复制 Markdown"), T("复制分享文档")).OnClick(func() {
 				mygo.Clipboard.WriteText(doc.Content)
 				a.setStatus(T("已复制 Markdown 到剪贴板"), false)
-			}
-			if controlButton(c, T("刷新"), T("刷新分享内容")).Clicked() {
+			})
+			controlButton(T("刷新"), T("刷新分享内容")).OnClick(func() {
 				a.refreshShare()
-			}
-			if controlButton(c, T("关闭分享"), T("关闭分享")).Clicked() {
+			})
+			controlButton(T("关闭分享"), T("关闭分享")).OnClick(func() {
 				a.closeShare()
-			}
+			})
 		})
-		ui.Text(c, doc.Name).Bold().FontSize(14)
-		ui.Scroll(c).Grow(1).Fill().Background(t.Surface).Radius(8).Padding(10).Children(func() {
-			ui.Text(c, doc.Content).FontSize(12).Selectable()
+		ui.Text(doc.Name).Style(style.FontWeight(style.Bold), style.FontSize(14))
+		ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Surface), style.Radius(8), style.Padding(10)).Children(func() {
+			ui.Text(doc.Content).Style(style.FontSize(12)).Selectable()
 		})
 	})
 }

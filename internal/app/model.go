@@ -4,9 +4,11 @@ import (
 	"context"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // tab is one open item: a request (Req), a markdown document (Doc), or the
 // collection overview (Overview). Req is nil for document and overview tabs;
 // the MD editor state lives in Md.
@@ -17,21 +19,21 @@ type tab struct {
 	Req              *Request
 	Doc              *mdDoc
 	Md               *mdEditor
-	URLHL            *urlHighlight  // experimental inline URL variable editor
-	BodyHL           *jsonHighlight // editable request body with response-colored JSON
-	RespSampleHL     *jsonHighlight // editable response sample with response-colored JSON
-	bodyEditHeight   float32        // dragged height of the request body editor, 0 = default
-	sampleEditHeight float32        // dragged height of the response sample editor, 0 = default
-	jsonDoc          *jsonDoc       // formatted body; its tokens and spans are built on demand
-	jsonTree         jsonTree       // response JSON tree view (parsed tree + fold + list state)
-	bodyTree         jsonTree       // request body JSON tree view
-	respSampleTree   jsonTree       // response sample JSON tree view
-	BodyTreeOn       bool           // request body shows the JSON tree instead of the source editor
-	RespSampleTreeOn bool           // response sample shows the JSON tree instead of the source editor
-	xmlDoc           *xmlDoc        // colored XML response body
-	findView         *findViewCache // line projection of the flat response while find is open
-	findList         ui.ListState   // scroll position of the virtualized find view
-	findScrollKey    string         // last match key scrolled to in findList
+	URLHL            *urlHighlight                     // experimental inline URL variable editor
+	BodyHL           *jsonHighlight                    // editable request body with response-colored JSON
+	RespSampleHL     *jsonHighlight                    // editable response sample with response-colored JSON
+	bodyEditHeight   float32                           // dragged height of the request body editor, 0 = default
+	sampleEditHeight float32                           // dragged height of the response sample editor, 0 = default
+	jsonDoc          *jsonDoc                          // formatted body; its tokens and spans are built on demand
+	jsonTree         jsonTree                          // response JSON tree view (parsed tree + fold + list state)
+	bodyTree         jsonTree                          // request body JSON tree view
+	respSampleTree   jsonTree                          // response sample JSON tree view
+	BodyTreeOn       bool                              // request body shows the JSON tree instead of the source editor
+	RespSampleTreeOn bool                              // response sample shows the JSON tree instead of the source editor
+	xmlDoc           *xmlDoc                           // colored XML response body
+	findView         *findViewCache                    // line projection of the flat response while find is open
+	findList         *ui.ListElement[findViewRow, int] // scroll position of the virtualized find view
+	findScrollKey    string                            // last match key scrolled to in findList
 	Res              *result
 	exampleName      string
 	exampleUID       string
@@ -101,7 +103,7 @@ func (t *tab) title() string {
 	return ""
 }
 
-func statusColor(status int, failed bool, danger, success, text ui.Color) ui.Color {
+func statusColor(status int, failed bool, danger, success, text s.Color) s.Color {
 	if failed || status >= 400 {
 		return danger
 	}

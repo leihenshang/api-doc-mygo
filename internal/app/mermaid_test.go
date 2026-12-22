@@ -10,7 +10,7 @@ import (
 func TestMDDemoMermaidRenders(t *testing.T) {
 	e := newMDEditor(mdDemoSource)
 	e.mode, e.lastMode = modePreview, modePreview
-	tt := ui.NewTester(func(c *ui.Context) { e.body(c, true) }, 1000, 1000)
+	tt := ui.NewTester(func() { e.body(true) }, 1000, 1000)
 	tt.Frame()
 	if !tt.HasText("Mermaid 流程图") || !tt.HasText("Mermaid 时序图") {
 		t.Fatalf("demo diagrams missing: %q", tt.Texts())
@@ -78,8 +78,8 @@ func TestRequestDocsPreviewMermaid(t *testing.T) {
 func TestMermaidPreviewFallbackAndA11y(t *testing.T) {
 	e := newMDEditor("```mermaid\nflowchart TD\n A[开始] --> B[结束]\n```\n")
 	e.mode, e.lastMode = modePreview, modePreview
-	tt := ui.NewTester(func(c *ui.Context) {
-		e.body(c, false)
+	tt := ui.NewTester(func() {
+		e.body(false)
 	}, 900, 700)
 	tt.Frame()
 	if !tt.HasText("Mermaid 流程图（2 个节点，1 条边）") {
@@ -88,7 +88,7 @@ func TestMermaidPreviewFallbackAndA11y(t *testing.T) {
 
 	e2 := newMDEditor("```mermaid\ngantt\n title A\n```\n")
 	e2.mode, e2.lastMode = modePreview, modePreview
-	tt2 := ui.NewTester(func(c *ui.Context) { e2.body(c, false) }, 900, 700)
+	tt2 := ui.NewTester(func() { e2.body(false) }, 900, 700)
 	tt2.Frame()
 	text := strings.Join(tt2.Texts(), "\n")
 	if !strings.Contains(text, "Mermaid 渲染失败") || !strings.Contains(text, "gantt") {
@@ -99,7 +99,7 @@ func TestMermaidPreviewFallbackAndA11y(t *testing.T) {
 func TestMermaidPiePreview(t *testing.T) {
 	e := newMDEditor("```mermaid\npie\n \"a\": 1\n```\n")
 	e.mode, e.lastMode = modePreview, modePreview
-	tt := ui.NewTester(func(c *ui.Context) { e.body(c, false) }, 900, 700)
+	tt := ui.NewTester(func() { e.body(false) }, 900, 700)
 	tt.Frame()
 	if !tt.HasText("Mermaid 饼图（1 项）") {
 		t.Fatalf("pie label missing: %q", tt.Texts())

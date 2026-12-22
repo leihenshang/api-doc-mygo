@@ -5,6 +5,7 @@ import (
 
 	"api-doc-mygo/internal/jsonview"
 
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -104,37 +105,40 @@ const (
 // view draws the editor and a grip on its bottom edge. The height is kept by
 // the caller per tab: dragging the grip changes the value in place, and the
 // next frame gives the editor that height without disturbing its text.
-func (h *jsonHighlight) view(c *ui.Context, height *float32) {
-	t := c.Theme()
+func (h *jsonHighlight) view(height *float32) {
 	if *height <= 0 {
 		*height = jsonEditorDefaultHeight
 	}
-	ui.Column(c).FillWidth().Shrink(0).Children(func() {
+	ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.NoShrink(true)).Children(func() {
 		// The 1 DIP padding keeps the editor's own background off the border,
 		// so the rounded corners close instead of being painted over.
-		ui.Box(c).FillWidth().Height(*height).Padding(1).Border(1, t.Border).Radius(appControlRadius).Children(func() {
-			editor.View(c, h.state).Grow(1).FillWidth()
+		// TODO(mygo 1.0): .Height(*height) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(*height), mygostyle.Padding(1), mygostyle.BorderWidth(1), mygostyle.BorderColor(mygostyle.Palette.Border), mygostyle.Radius(appControlRadius)).Children(func() {
+			editor.View(h.state).Style(mygostyle.Grow(1), mygostyle.Width(mygostyle.Fill))
 		})
 		// A standard bottom divider with a centered grip, like mygo's split
 		// handles, rather than a short line pinned to one side.
-		grip := ui.Row(c).FillWidth().Height(jsonEditorGripHeight).Cursor(ui.CursorResizeNS).
-			Justify(ui.Center).Role(ui.RoleSplitter).
+		grip := ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(jsonEditorGripHeight), mygostyle.Cursor(mygostyle.CursorResizeNS), mygostyle.Justify(mygostyle.Center)).Role(ui.RoleSplitter).
 			Label(T("拖动调整编辑器高度")).Tooltip(T("拖动调整编辑器高度"))
-		if _, dy, ok := grip.Dragged(); ok && dy != 0 {
-			next := *height + dy
-			*height = min(max(next, jsonEditorMinHeight), jsonEditorMaxHeight)
-		}
-		active := grip.Hovered() || grip.Pressed()
+		// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
+		grip.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerMove && ev.Button == 0 {
+				_ = ev
+			}
+		})
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
+		active := false || false
 		grip.Children(func() {
-			col := t.Border
+			col := mygostyle.Palette.Border
 			if active {
-				col = t.Accent
+				col = mygostyle.Palette.Accent
 			}
 			w := float32(24)
 			if active {
 				w = 36
 			}
-			ui.Box(c).Width(w).Height(3).Radius(2).Background(col)
+			ui.Box().Style(mygostyle.Width(w), mygostyle.Height(3), mygostyle.Radius(2), mygostyle.Background(col))
 		})
 	})
 }

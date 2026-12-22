@@ -17,6 +17,7 @@ import (
 	"api-doc-mygo/internal/mermaid"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
@@ -80,6 +81,7 @@ const mdDemoSource = "# MyGo MD 编辑器 · 可行性实验\n\n" +
 	"  M-->>U: 预览\n" +
 	"```\n"
 
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // mdEditor 是 MD 编辑器的状态。source 是唯一真相源，其余视图都是它的投影。
 // 它既用于独立实验窗口，也内嵌在集合的文档页签里。
 type mdEditor struct {
@@ -110,7 +112,7 @@ type mdEditor struct {
 	// previewScroll is what the preview shows from: the scroll container writes
 	// it as the user scrolls, and splitSync follows the source through an
 	// anchor rather than by writing it.
-	previewScroll ui.ScrollState
+	previewScroll *ui.ScrollState
 	// anchor is the block the source's top line falls in, as "#L<line>": the
 	// view scrolls that block to the top when it changes, which is what keeps
 	// the two panes together where block heights differ.
@@ -151,7 +153,7 @@ func mdModeFromName(name string) int {
 }
 
 func newMDEditor(src string) *mdEditor {
-	e := &mdEditor{source: src, lastMode: mdDefaultMode, status: T("就绪"), showHints: true, splitPercent: 50, syncScroll: true}
+	e := &mdEditor{source: src, lastMode: mdDefaultMode, status: T("就绪"), showHints: true, splitPercent: 50, syncScroll: true, previewScroll: ui.NewScrollState()}
 	// Mermaid fences render with native mygo painting; unsupported syntax
 	// falls back to the highlighted code block with an explanation. The same
 	// options serve the request-docs preview in view_request.go.
@@ -218,7 +220,9 @@ func (e *mdEditor) reload(src string) {
 	e.mode, e.lastMode = mdDefaultMode, mdDefaultMode
 	// A new document starts at its top: drop the offset the last one left in
 	// the preview, and make the next split frame align the two again.
-	e.previewScroll.Y = 0
+	if e.previewScroll != nil {
+		e.previewScroll.ScrollTo(e.previewScroll.X(), 0)
+	}
 	e.anchor, e.anchorLine, e.synced = "", 0, false
 	e.blocks, e.blocksOf = nil, ""
 }
@@ -241,18 +245,18 @@ func (e *mdEditor) markEdited() {
 }
 
 // view 是实验窗口的根视图。
-func (e *mdEditor) view(c *ui.Context) {
-	e.body(c, true)
+func (e *mdEditor) view() {
+	e.body(true)
 }
 
 // embeddedView 是文档页签里的紧凑视图：没有实验标题和提示行，底部有保存按钮。
-func (e *mdEditor) embeddedView(c *ui.Context) {
-	e.body(c, false)
+func (e *mdEditor) embeddedView() {
+	e.body(false)
 }
 
 // body 渲染编辑器。standalone 决定是实验窗口还是文档页签的紧凑布局。
 // 模式选择器放在最前，点击后同帧即可完成同步。
-func (e *mdEditor) body(c *ui.Context, standalone bool) {
+func (e *mdEditor) body(standalone bool) {
 	if e.mode != e.lastMode {
 		e.switchMode(e.lastMode, e.mode)
 		e.lastMode = e.mode
@@ -268,8 +272,9 @@ func (e *mdEditor) body(c *ui.Context, standalone bool) {
 	if standalone {
 		pad = []float32{8, 14, 8, 14}
 	}
-	ui.Column(c).Fill().Gap(6).Padding(pad...).Children(func() {
-		e.modeSelector(c)
+	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Style(s.Padding(pad[0], pad[1], pad[2], pad[3])).Children(func() {
+		e.modeSelector()
 		if standalone {
 			// One compact heading line instead of three stacked paragraphs: the old
 			// title + two description lines left a wide empty band above the editor.
@@ -277,36 +282,36 @@ func (e *mdEditor) body(c *ui.Context, standalone bool) {
 			if e.showHints {
 				line += T("（改左边，右边同帧重排）")
 			}
-			ui.Text(c, line).Bold().FontSize(14).SingleLine()
+			ui.Text(line).Style(s.FontWeight(s.Bold), s.FontSize(14), s.SingleLine(true))
 		}
 
 		if e.mode == modeSource || e.mode == modeSplit {
-			e.sourceToolbar(c)
+			e.sourceToolbar()
 		}
 
 		switch e.mode {
 		case modeSource:
-			e.sourceView(c)
+			e.sourceView()
 		case modePreview:
-			e.previewView(c)
+			e.previewView()
 		case modeSplit:
-			e.splitView(c)
+			e.splitView()
 		}
 
 		if standalone {
-			e.statusBar(c)
+			e.statusBar()
 		} else {
-			e.docStatusBar(c)
+			e.docStatusBar()
 		}
 	})
 }
 
 // modeSelector 渲染三模式切换。
-func (e *mdEditor) modeSelector(c *ui.Context) {
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, T("视图")).FontSize(12).TextColor(c.Theme().TextMuted)
-		compactSegmented(c, &e.mode, modeLabels()...).Label(T("编辑模式"))
-		ui.Spacer(c).Grow(1)
+func (e *mdEditor) modeSelector() {
+	ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Text(T("视图")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		compactSegmented(&e.mode, modeLabels()...).Label(T("编辑模式"))
+		ui.Spacer().Style(s.Grow(1))
 	})
 }
 
@@ -332,16 +337,15 @@ func (e *mdEditor) switchMode(from, to int) {
 
 // sourceToolbar inserts Markdown around the source selection. Every command
 // is one buffer edit, so one undo reverts the whole insertion.
-func (e *mdEditor) sourceToolbar(c *ui.Context) {
-	t := c.Theme()
+func (e *mdEditor) sourceToolbar() {
 	button := func(text, label, tip string, run func()) {
 		// Deliberately compact: the markdown toolbar is a strip of icon-sized
 		// buttons inside a 30 DIP band, not a form row.
-		if ui.Button(c, text).Padding(4, 9).MinWidth(30).Label(label).Tooltip(tip).Clicked() {
+		ui.Button(text).Style(s.Padding(4, 9), s.MinWidth(30)).Label(label).Tooltip(tip).OnClick(func() {
 			run()
-		}
+		})
 	}
-	ui.Row(c).Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Gap(4), s.Wrap(true), s.Align(s.Center)).Children(func() {
 		button("B", T("源码加粗"), T("加粗选中文本"), func() { e.wrapSource("**", "**", T("粗体")) })
 		button("I", T("源码斜体"), T("斜体选中文本"), func() { e.wrapSource("*", "*", T("斜体")) })
 		button("</>", T("源码行内代码"), T("行内代码"), func() { e.wrapSource("`", "`", T("代码")) })
@@ -350,8 +354,8 @@ func (e *mdEditor) sourceToolbar(c *ui.Context) {
 		button("❝", T("源码引用"), T("引用当前行"), func() { e.prefixSourceLines("> ") })
 		button("•", T("源码列表"), T("无序列表"), func() { e.prefixSourceLines("- ") })
 		button(T("表格"), T("源码表格"), T("插入表格"), func() { e.insertSource(T("| 列 1 | 列 2 |\n| --- | --- |\n|  |  |\n")) })
-		ui.Spacer(c).Grow(1)
-		ui.Text(c, T("源码工具栏")).FontSize(11).TextColor(t.TextMuted)
+		ui.Spacer().Style(s.Grow(1))
+		ui.Text(T("源码工具栏")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
 }
 
@@ -435,10 +439,12 @@ func (e *mdEditor) syncFromBuffer() {
 }
 
 // sourceView 是带 Markdown 语法高亮的源码编辑区，编辑后回写 source。
-func (e *mdEditor) sourceView(c *ui.Context) {
+func (e *mdEditor) sourceView() {
+	c := ui.Current()
+	_ = c
 	t := c.Theme()
-	ui.Column(c).Grow(1).MinHeight(0).Border(1, t.Border).Radius(t.Radius).Children(func() {
-		editor.View(c, e.code).Grow(1).FillWidth()
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius)).Children(func() {
+		editor.View(e.code).Style(s.Grow(1), s.Width(s.Fill))
 	})
 	before := e.syncedVersion
 	e.syncFromBuffer()
@@ -449,7 +455,9 @@ func (e *mdEditor) sourceView(c *ui.Context) {
 
 // splitView is the document page's left-source/right-preview mode. Editing
 // the source updates the preview source on the same frame.
-func (e *mdEditor) splitView(c *ui.Context) {
+func (e *mdEditor) splitView() {
+	c := ui.Current()
+	_ = c
 	t := c.Theme()
 	// Before either pane is built: the preview's scroll container adopts the
 	// offset written here while it builds, so both panes move in the same
@@ -459,24 +467,26 @@ func (e *mdEditor) splitView(c *ui.Context) {
 	// The anchor is the alignment: the view scrolls the block it names into
 	// view when it changes, and leaving it empty keeps the preview where the
 	// user put it (the switch off, or a mode without a source pane).
-	e.mdOpts.Anchor = e.anchor
+	e.mdOpts.Anchor = func() string { return e.anchor }
 	left := func() {
-		ui.Column(c).Fill().MinWidth(0).Border(1, t.Border).Radius(t.Radius).Children(func() {
-			editor.View(c, e.code).Grow(1).FillWidth()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius)).Children(func() {
+			editor.View(e.code).Style(s.Grow(1), s.Width(s.Fill))
 			e.syncFromBuffer()
 		})
 	}
 	right := func() {
-		ui.Scroll(c).Fill().MinWidth(0).Border(1, t.Border).Radius(t.Radius).Background(t.Background).
-			TrackScroll(&e.previewScroll).Children(func() {
-			ui.Column(c).Fill().Padding(10, 14).Children(func() {
-				markdown.View(c, e.code.Buffer.String(), &e.mdOpts)
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius), s.Background(s.Palette.Background)).
+			TrackScroll(e.previewScroll).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10, 14)).Children(func() {
+				markdown.View(e.code.Buffer.String(), &e.mdOpts)
 			})
 		})
 	}
 	before := e.splitPercent
-	ui.SplitPercent(c, &e.splitPercent, left, right).Fill().MinHeight(0).
-		SplitLimits(ui.SplitLimits{FirstMin: 120, SecondMin: 120})
+	// TODO(mygo 1.0): ui.SplitPercent takes a signal in 1.0, not a pointer: keep e.splitPercent in a *ui.Signal and pass it
+	// TODO(mygo 1.0): SplitLimits is a split's .Limits in 1.0, called before Style
+	ui.SplitPercent(splitSignal(&e.splitPercent), left, right).
+		Limits(ui.SplitLimits{FirstMin: 120, SecondMin: 120}).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0))
 	if e.splitPercent != before && e.onLayout != nil {
 		e.onLayout(e.mode, e.splitPercent)
 	}
@@ -604,69 +614,89 @@ func (e *mdEditor) lineCount() int {
 }
 
 // previewView 是只读的 Markdown 渲染视图。
-func (e *mdEditor) previewView(c *ui.Context) {
+func (e *mdEditor) previewView() {
+	c := ui.Current()
+	_ = c
 	t := c.Theme()
-	ui.Scroll(c).Grow(1).Border(1, t.Border).Radius(t.Radius).Background(t.Background).Children(func() {
-		ui.Column(c).Fill().Padding(12, 16).Children(func() {
-			markdown.View(c, e.source, &e.mdOpts)
+	ui.ScrollView().Style(s.Grow(1), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius), s.Background(s.Palette.Background)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12, 16)).Children(func() {
+			markdown.View(e.source, &e.mdOpts)
 		})
 	})
 }
 
 // statusBar 展示实时统计与全局操作。统计基于 source，保证与当前模式无关。
-func (e *mdEditor) statusBar(c *ui.Context) {
-	t := c.Theme()
+func (e *mdEditor) statusBar() {
+	c := ui.Current()
+	_ = c
 	plain := richtext.ParseMarkdown(e.source).PlainText()
 	words := len(strings.FieldsFunc(plain, unicode.IsSpace))
 	chars := len([]rune(plain))
 
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Textf(c, T("%s · %d 字 · %d 字符 · Markdown %d 字符 · %s"), modeLabels()[e.mode], words, chars, len([]rune(e.source)), e.status).FontSize(12).TextColor(t.TextMuted).Grow(1)
-		ui.Checkbox(c, &e.showHints, T("显示提示")).Label(T("显示提示"))
-		if controlButton(c, T("载入示例"), T("载入示例")).Clicked() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Textf(T("%s · %d 字 · %d 字符 · Markdown %d 字符 · %s"), modeLabels()[e.mode], words, chars, len([]rune(e.source)), e.status).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Grow(1))
+		// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep e.showHints in a *ui.Signal and pass it
+		checkboxField(&e.showHints, T("显示提示")).Label(T("显示提示"))
+		controlButton(T("载入示例"), T("载入示例")).OnClick(func() {
 			e.reset()
-		}
-		if controlButton(c, T("复制 Markdown"), T("复制 Markdown")).Clicked() {
-			c.Services().WriteClipboard(e.source)
+		})
+		// TODO(mygo 1.0): this handler changes e.status, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		controlButton(T("复制 Markdown"), T("复制 Markdown")).OnClick(func() {
+			// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
+			c.Clipboard().SetText(e.source)
 			e.status = T("已复制 Markdown 到剪贴板")
-		}
+		})
 	})
 }
 
 // docStatusBar is the compact footer for a document tab: stats plus a save
 // button wired to the tab's save callback.
-func (e *mdEditor) docStatusBar(c *ui.Context) {
-	t := c.Theme()
+func (e *mdEditor) docStatusBar() {
+	c := ui.Current()
+	_ = c
 	plain := richtext.ParseMarkdown(e.currentSource()).PlainText()
 	words := len(strings.FieldsFunc(plain, unicode.IsSpace))
 
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		mark := ""
 		if e.dirty {
 			mark = T(" · 未保存")
 		}
 		lines := len(strings.Split(e.currentSource(), "\n"))
-		ui.Textf(c, T("%d 行 · %d 字%s · %s"), lines, words, mark, modeLabels()[e.mode]).FontSize(11).TextColor(t.TextMuted).Grow(1)
+		ui.Textf(T("%d 行 · %d 字%s · %s"), lines, words, mark, modeLabels()[e.mode]).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 		// Only the split view has two panes to sync; the others show nothing
 		// this switch could do.
-		if e.mode == modeSplit && ui.Checkbox(c, &e.syncScroll, T("同步滚动")).Label(T("同步滚动")).Changed() {
-			// Re-align at once when it is turned back on, rather than waiting
-			// for the source to scroll again.
-			e.synced = false
-			if e.onSync != nil {
-				e.onSync(e.syncScroll)
+		// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep e.syncScroll in a *ui.Signal and pass it
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		checkboxField(&e.syncScroll, T("同步滚动")).Label(T("同步滚动")).OnChange(func() {
+			if e.mode == modeSplit {
+				// Re-align at once when it is turned back on, rather than waiting
+				// for the source to scroll again.
+				e.synced = false
+				if e.onSync != nil {
+					e.onSync(e.syncScroll)
+				}
 			}
-		}
-		if controlButton(c, T("复制预览"), T("复制预览文本")).Clicked() {
-			c.Services().WriteClipboard(richtext.ParseMarkdown(e.currentSource()).PlainText())
+		})
+		// TODO(mygo 1.0): this handler changes e.status, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		controlButton(T("复制预览"), T("复制预览文本")).OnClick(func() {
+			// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
+			c.Clipboard().SetText(richtext.ParseMarkdown(e.currentSource()).PlainText())
 			e.status = T("已复制预览文本")
-		}
-		if e.onExport != nil && controlButton(c, T("导出"), T("导出文档")).Clicked() {
-			e.onExport()
-		}
-		if e.onSave != nil && controlPrimaryButton(c, T("保存文档"), T("保存文档")).Clicked() {
-			e.onSave()
-		}
+		})
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+		controlButton(T("导出"), T("导出文档")).OnClick(func() {
+			if e.onExport != nil {
+				e.onExport()
+			}
+		})
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+		controlPrimaryButton(T("保存文档"), T("保存文档")).OnClick(func() {
+			if e.onSave != nil {
+				e.onSave()
+			}
+		})
 	})
 }
 

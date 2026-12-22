@@ -1,21 +1,19 @@
 // Package iconbutton builds compact buttons with SVG icons.
 package iconbutton
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	// Button builds a themed, compact button showing an SVG icon. The label names
+	// it for assistive technology and for tests.
+)
 
-// Button builds a themed, compact button showing an SVG icon. The label names
-// it for assistive technology and for tests.
-func Button(c *ui.Context, icon *ui.SVG, label string) ui.Element {
+func Button(icon *ui.SVG, label string) ui.Element {
+	c := ui.Current()
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(label).Width(26).Padding(4).Radius(t.Radius).Background(t.Surface).Border(1, t.Border)
-	switch {
-	case b.Pressed():
-		b.Background(t.SurfacePressed)
-	case b.Hovered():
-		b.Background(t.SurfaceHover)
-	}
+	b := ui.ButtonBase().Label(label).Style(s.Width(26), s.Padding(4), s.Radius(t.Radius), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Pressed(s.Background(s.Palette.SurfacePressed)), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
-		ui.Icon(c, icon).FontSize(13).TextColor(t.Text)
+		ui.Icon(icon).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
 	})
 	return b
 }

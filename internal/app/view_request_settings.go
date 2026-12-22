@@ -1,30 +1,32 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	// requestSettingsPane is the 设置 segment: what the ⋯ menu used to open in a
+	// dialog, now a page of the request itself, so a setting is read and changed
+	// next to the request it belongs to.
+	//
+	// Every control writes a field Request already has; nothing here is stored
+	// twice. nil means "follow the global setting", which is what the three-state
+	// selects spell out.
+)
 
-// requestSettingsPane is the 设置 segment: what the ⋯ menu used to open in a
-// dialog, now a page of the request itself, so a setting is read and changed
-// next to the request it belongs to.
-//
-// Every control writes a field Request already has; nothing here is stored
-// twice. nil means "follow the global setting", which is what the three-state
-// selects spell out.
-func (a *app) requestSettingsPane(c *ui.Context, tab *tab) {
-	t := c.Theme()
+func (a *app) requestSettingsPane(tab *tab) {
 	r := tab.Req
-	ui.Column(c).Gap(0).Children(func() {
-		ui.Text(c, T("未显式设置时跟随全局设置；保存后写入请求文件")).
-			FontSize(11).TextColor(t.TextMuted).Padding(0, 2, 10, 2)
-		ui.Column(c).Gap(11).Children(func() {
-			formRow(c, T("超时"), func() {
+	ui.Column().Style(s.Gap(0)).Children(func() {
+		ui.Text(T("未显式设置时跟随全局设置；保存后写入请求文件")).
+			Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(0, 2, 10, 2))
+		ui.Column().Style(s.Gap(11)).Children(func() {
+			formRow(T("超时"), func() {
 				timeout := float64(r.TimeoutSec)
-				a.numberStepper(c, "req-settings-timeout", &timeout, 0, 300, 1, func() {
+				a.numberStepper("req-settings-timeout", &timeout, 0, 300, 1, func() {
 					r.TimeoutSec = int(timeout)
 					tab.Dirty = true
 				})
-				ui.Text(c, T("秒（0 = 跟随全局）")).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+				ui.Text(T("秒（0 = 跟随全局）")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			})
-			formRow(c, T("跟随重定向"), func() {
+			formRow(T("跟随重定向"), func() {
 				follow := T("跟随全局")
 				if r.FollowRedirects != nil {
 					if *r.FollowRedirects {
@@ -33,7 +35,7 @@ func (a *app) requestSettingsPane(c *ui.Context, tab *tab) {
 						follow = T("不跟随")
 					}
 				}
-				follow, changed := selectString(c, follow, []string{T("跟随全局"), T("跟随"), T("不跟随")}, T("跟随重定向"))
+				follow, changed := selectString(follow, []string{T("跟随全局"), T("跟随"), T("不跟随")}, T("跟随重定向"))
 				if changed {
 					switch follow {
 					case T("跟随"):
@@ -48,14 +50,14 @@ func (a *app) requestSettingsPane(c *ui.Context, tab *tab) {
 					tab.Dirty = true
 				}
 			})
-			formRow(c, T("最大重定向次数"), func() {
+			formRow(T("最大重定向次数"), func() {
 				maxR := float64(r.MaxRedirects)
-				a.numberStepper(c, "req-settings-maxredirect", &maxR, 0, 50, 1, func() {
+				a.numberStepper("req-settings-maxredirect", &maxR, 0, 50, 1, func() {
 					r.MaxRedirects = int(maxR)
 					tab.Dirty = true
 				})
 			})
-			formRow(c, T("URL 编码"), func() {
+			formRow(T("URL 编码"), func() {
 				enc := T("跟随全局")
 				if r.EncodeURL != nil {
 					if *r.EncodeURL {
@@ -65,7 +67,7 @@ func (a *app) requestSettingsPane(c *ui.Context, tab *tab) {
 					}
 				}
 				var changed bool
-				enc, changed = selectString(c, enc, []string{T("跟随全局"), T("编码"), T("不编码")}, T("URL 编码"))
+				enc, changed = selectString(enc, []string{T("跟随全局"), T("编码"), T("不编码")}, T("URL 编码"))
 				if changed {
 					switch enc {
 					case T("编码"):
@@ -80,13 +82,13 @@ func (a *app) requestSettingsPane(c *ui.Context, tab *tab) {
 					tab.Dirty = true
 				}
 			})
-			formRow(c, T("证书校验"), func() {
+			formRow(T("证书校验"), func() {
 				mode := T("跟随全局")
 				if r.InsecureSSL != nil && *r.InsecureSSL {
 					mode = T("忽略校验")
 				}
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					if picked, changed := selectString(c, mode, []string{T("跟随全局"), T("忽略校验")}, T("证书校验")); changed {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					if picked, changed := selectString(mode, []string{T("跟随全局"), T("忽略校验")}, T("证书校验")); changed {
 						if picked == T("忽略校验") {
 							v := true
 							r.InsecureSSL = &v
@@ -99,7 +101,7 @@ func (a *app) requestSettingsPane(c *ui.Context, tab *tab) {
 					if a.prefs.InsecureSSL {
 						global = T("忽略校验")
 					}
-					ui.Text(c, T("全局：")+global).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(T("全局：")+global).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				})
 			})
 		})
@@ -108,9 +110,10 @@ func (a *app) requestSettingsPane(c *ui.Context, tab *tab) {
 
 // selectString renders a label + select and returns the selected value. The
 // caller applies the returned value, so this stays a pure widget helper.
-func selectString(c *ui.Context, value string, options []string, label string) (string, bool) {
+func selectString(value string, options []string, label string) (string, bool) {
 	// 与步进器 / 输入框同高：MyGo 的 Select 走 Button 样式（上下 padding Space(1.5)
 	// 加下拉箭头），默认比单行 TextInput 高约 6 DIP，不显式设高就会高低不齐。
-	sel := ui.Select(c, &value, options).Width(160).Height(appControlHeight).Label(label)
-	return value, sel.Changed()
+	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep value in a *ui.Signal and pass it
+	selectField(&value, options).Style(s.Width(160), s.Height(appControlHeight)).Label(label)
+	return value, false
 }

@@ -53,79 +53,83 @@ func (a *app) activateFor(col *collection) {
 // handler, so clicking behaves exactly as before.
 func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 	// 视图与设置
-	if m.Item(T("概览")).Chosen() {
+	m.Item(T("概览")).OnClick(func() {
 		a.activateFor(col)
 		a.openOverview()
-	}
-	if m.Item(T("集合设置")).Chosen() {
+	})
+	m.Item(T("集合设置")).OnClick(func() {
 		a.activateFor(col)
 		a.openCollectionScope()
-	}
+	})
 	// 复制提示信息：内置示例集合没有清单，也就没有 uid，菜单项灰显而不是
 	// 复制一句 id 为空的提示。
-	if m.Item(T("复制提示信息")).Disabled(col.UID == "").Chosen() {
+	m.Item(T("复制提示信息")).Disabled(col.UID == "").OnClick(func() {
 		a.copyPromptTo(col, col.UID, T("集合"), col.Name)
-	}
+	})
 	m.Separator()
 	// 新建
-	if m.Item(T("新建请求")).Chosen() {
+	m.Item(T("新建请求")).OnClick(func() {
 		a.activateFor(col)
 		a.newScratch()
-	}
-	if m.Item(T("新建 gRPC 请求")).Chosen() {
+	})
+	m.Item(T("新建 gRPC 请求")).OnClick(func() {
 		a.activateFor(col)
 		a.newScratchKind("grpc")
-	}
-	if m.Item(T("新建 WebSocket 请求")).Chosen() {
+	})
+	m.Item(T("新建 WebSocket 请求")).OnClick(func() {
 		a.activateFor(col)
 		a.newScratchKind("websocket")
-	}
-	if m.Item(T("新建 SSE 请求")).Chosen() {
+	})
+	m.Item(T("新建 SSE 请求")).OnClick(func() {
 		a.activateFor(col)
 		a.newScratchKind("sse")
-	}
-	if m.Item(T("新建 MD 文档")).Chosen() {
+	})
+	m.Item(T("新建 MD 文档")).OnClick(func() {
 		a.activateFor(col)
 		a.openNewDoc("")
-	}
-	if m.Item(T("新建分组")).Chosen() {
+	})
+	// TODO(mygo 1.0): this handler changes a.newFolderOpen, a.newFolderName, a.newFolderParent, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	m.Item(T("新建分组")).OnClick(func() {
 		a.activateFor(col)
 		a.newFolderOpen = true
 		a.newFolderName = ""
 		a.newFolderParent = ""
-	}
+	})
 	m.Separator()
 	// 导入 / 导出
-	if m.Item(T("导入集合…")).Chosen() {
+	m.Item(T("导入集合…")).OnClick(func() {
 		a.activateFor(col)
 		a.openTransfer(transferImport)
-	}
-	if m.Item(T("导出集合…")).Chosen() {
+	})
+	m.Item(T("导出集合…")).OnClick(func() {
 		a.activateFor(col)
 		a.openTransfer(transferExport)
-	}
+	})
 	m.Separator()
 	// 树的展开与文件位置
-	if m.Item(T("刷新集合")).Chosen() {
+	m.Item(T("刷新集合")).OnClick(func() {
 		// 手动刷新必须反映磁盘真相，不能被短路当成「没变」。
 		a.forceReloadCollection(col)
-	}
-	if m.Item(T("展开全部")).Chosen() {
+	})
+	m.Item(T("展开全部")).OnClick(func() {
 		a.expandAll()
-	}
-	if m.Item(T("折叠全部")).Chosen() {
+	})
+	m.Item(T("折叠全部")).OnClick(func() {
 		a.collapseAll()
-	}
-	if m.Item(T("在文件管理器中打开")).Chosen() && col.Dir != "" {
+	})
+	m.Item(T("在文件管理器中打开")).OnClick(func() {
+		if col.Dir == "" {
+			return
+		}
 		if err := openPath(col.Dir); err != nil {
 			a.setStatus(err.Error(), true)
 		}
-	}
+	})
 	m.Separator()
 	// 关闭
-	if m.Item(T("关闭集合")).Disabled(len(a.collections) <= 1).Chosen() {
+	m.Item(T("关闭集合")).Disabled(len(a.collections) <= 1).OnClick(func() {
 		a.askCloseCollection(col)
-	}
+	})
 }
 
 // folderMenu mirrors collectionMenu's grouping: settings · create · open in
@@ -134,64 +138,68 @@ func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 // longer sits inside the create block where it did not belong.
 func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
 	// 设置
-	if m.Item(T("分组设置")).Chosen() {
+	m.Item(T("分组设置")).OnClick(func() {
 		a.openFolderScope(f)
-	}
+	})
 	// 老分组可能没有 folder.yml，也就没有 uid：退到集合内路径，它同样是
 	// MCP 能解析的 id。
-	if m.Item(T("复制提示信息")).Chosen() {
+	m.Item(T("复制提示信息")).OnClick(func() {
 		id := f.UID
 		if id == "" {
 			id = f.Path
 		}
 		a.copyPromptTo(col, id, T("分组"), f.Name)
-	}
+	})
 	m.Separator()
 	// 新建
-	if m.Item(T("新建子分组")).Chosen() {
+	// TODO(mygo 1.0): this handler changes a.newFolderOpen, a.newFolderName, a.newFolderParent, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	m.Item(T("新建子分组")).OnClick(func() {
 		a.newFolderOpen = true
 		a.newFolderName = ""
 		a.newFolderParent = f.Path
-	}
-	if m.Item(T("在此新建请求")).Chosen() {
+	})
+	m.Item(T("在此新建请求")).OnClick(func() {
 		a.newRequestInFolder(f.Path)
-	}
-	if m.Item(T("在此新建 gRPC 请求")).Chosen() {
+	})
+	m.Item(T("在此新建 gRPC 请求")).OnClick(func() {
 		a.newRequestInFolderKind(f.Path, "grpc")
-	}
-	if m.Item(T("在此新建 WebSocket 请求")).Chosen() {
+	})
+	m.Item(T("在此新建 WebSocket 请求")).OnClick(func() {
 		a.newRequestInFolderKind(f.Path, "websocket")
-	}
-	if m.Item(T("在此新建 SSE 请求")).Chosen() {
+	})
+	m.Item(T("在此新建 SSE 请求")).OnClick(func() {
 		a.newRequestInFolderKind(f.Path, "sse")
-	}
-	if m.Item(T("在此新建 MD 文档")).Chosen() {
+	})
+	m.Item(T("在此新建 MD 文档")).OnClick(func() {
 		a.openNewDoc(f.Path)
-	}
+	})
 	m.Separator()
 	// 文件位置
-	if m.Item(T("在文件管理器中打开")).Chosen() && col.Dir != "" {
+	m.Item(T("在文件管理器中打开")).OnClick(func() {
+		if col.Dir == "" {
+			return
+		}
 		if err := openPath(col.Dir + "/" + f.Path); err != nil {
 			a.setStatus(err.Error(), true)
 		}
-	}
+	})
 	m.Separator()
 	// 管理：克隆 / 重命名 / 删除
-	if m.Item(T("克隆分组")).Chosen() {
+	m.Item(T("克隆分组")).OnClick(func() {
 		a.cloneFolderAt(f)
-	}
-	if m.Item(T("重命名分组…")).Chosen() {
+	})
+	m.Item(T("重命名分组…")).OnClick(func() {
 		a.openRenameFolder(col, f)
-	}
-	if m.Item(T("删除分组…")).Chosen() {
+	})
+	m.Item(T("删除分组…")).OnClick(func() {
 		a.confirmDeleteFolder(col, f)
-	}
+	})
 	m.Separator()
 	// 刷新
-	if m.Item(T("刷新集合")).Chosen() {
+	m.Item(T("刷新集合")).OnClick(func() {
 		// 手动刷新必须反映磁盘真相，不能被短路当成「没变」。
 		a.forceReloadCollection(col)
-	}
+	})
 }
 
 // requestMenu groups by what the action does to the request: open/copy/path ·
@@ -200,64 +208,68 @@ func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
 // delete that followed them.
 func (a *app) requestMenu(m *ui.Menu, col *collection, r *Request) {
 	// 打开与复制
-	if m.Item(T("打开")).Chosen() {
+	m.Item(T("打开")).OnClick(func() {
 		a.openRequest(r)
-	}
-	if m.Item(T("复制 URL")).Chosen() {
+	})
+	m.Item(T("复制 URL")).OnClick(func() {
 		mygo.Clipboard.WriteText(r.URL)
 		a.setStatus(T("已复制 URL"), false)
-	}
+	})
 	// 老请求没有 meta.uid：灰显，而不是拿相对路径冒充唯一 id。
-	if m.Item(T("复制提示信息")).Disabled(r.UID == "").Chosen() {
+	m.Item(T("复制提示信息")).Disabled(r.UID == "").OnClick(func() {
 		a.copyPromptTo(col, r.UID, T("请求"), r.Name)
-	}
-	if r.ID != "" && m.Item(T("在文件管理器中打开")).Chosen() {
-		a.openContainingDir(r.ID)
-	}
+	})
+	m.Item(T("在文件管理器中打开")).OnClick(func() {
+		if r.ID != "" {
+			a.openContainingDir(r.ID)
+		}
+	})
 	m.Separator()
 	// 管理：重命名 / 另存为
-	if m.Item(T("重命名…")).Chosen() {
+	m.Item(T("重命名…")).OnClick(func() {
 		a.openRenameRequest(col, r)
-	}
+	})
 	// Save As used to sit in the request's URL row; the design keeps only the
 	// save icon there, so the copy-with-another-name lives here, where a
 	// request is managed.
-	if m.Item(T("另存为…")).Chosen() {
+	m.Item(T("另存为…")).OnClick(func() {
 		if tb := a.activeTab(); tb == nil || tb.Req != r {
 			a.openRequest(r)
 		}
 		a.openSaveAs(a.activeTab())
-	}
+	})
 	m.Separator()
 	// 删除
-	if m.Item(T("删除…")).Chosen() {
+	m.Item(T("删除…")).OnClick(func() {
 		a.confirmDeleteRequest(col, r)
-	}
+	})
 }
 
 func (a *app) docMenu(m *ui.Menu, col *collection, d *mdDoc) {
-	if m.Item(T("打开")).Chosen() {
+	m.Item(T("打开")).OnClick(func() {
 		a.openDoc(d)
-	}
-	if m.Item(T("复制路径")).Chosen() {
+	})
+	m.Item(T("复制路径")).OnClick(func() {
 		mygo.Clipboard.WriteText(d.Path)
 		a.setStatus(T("已复制文档路径 ")+d.Path, false)
-	}
+	})
 	// 文档的 ID 在有 frontmatter 时就是 uid；老文档退化成相对路径，get_doc
 	// 同样认，所以这里不灰显。
-	if m.Item(T("复制提示信息")).Chosen() {
+	m.Item(T("复制提示信息")).OnClick(func() {
 		a.copyPromptTo(col, d.ID, T("文档"), d.Name)
-	}
-	if d.Path != "" && m.Item(T("在文件管理器中打开")).Chosen() {
-		a.openContainingDir(d.Path)
-	}
+	})
+	m.Item(T("在文件管理器中打开")).OnClick(func() {
+		if d.Path != "" {
+			a.openContainingDir(d.Path)
+		}
+	})
 	m.Separator()
-	if m.Item(T("重命名…")).Chosen() {
+	m.Item(T("重命名…")).OnClick(func() {
 		a.openRenameDoc(col, d)
-	}
-	if m.Item(T("删除…")).Chosen() {
+	})
+	m.Item(T("删除…")).OnClick(func() {
 		a.confirmDeleteDoc(col, d)
-	}
+	})
 }
 
 func (a *app) expandAll() {
@@ -567,7 +579,9 @@ func (a *app) openContainingDir(rel string) {
 
 // chooseCollectionDir opens the system's directory picker. Dialogs block, so
 // it runs on its own goroutine; Context.Invalidate may be called from any.
-func (a *app) chooseCollectionDir(c *ui.Context) {
+func (a *app) chooseCollectionDir() {
+	c := ui.Current()
+	_ = c
 	choose := func() {
 		paths, err := pickDirectory(a.win, T("选择集合目录"))
 		if err != nil {
@@ -579,7 +593,7 @@ func (a *app) chooseCollectionDir(c *ui.Context) {
 		}
 		a.addCollection(paths[0])
 		if c != nil {
-			c.Invalidate()
+			// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 		}
 	}
 	// Without a window (headless tests) there is no dialog to block, and

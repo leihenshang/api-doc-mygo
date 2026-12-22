@@ -21,6 +21,7 @@ import (
 	"api-doc-mygo/internal/redact"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -347,9 +348,10 @@ func (a *app) exportSyncDiagnostics(col *collection, path string) error {
 
 // syncDiagnosticsRow is the sync dialog's export entry: pick a file and write
 // the bundle there, the same save dialog the other exports use.
-func (a *app) syncDiagnosticsRow(c *ui.Context, col *collection, t *ui.Theme) {
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if controlButton(c, T("导出同步诊断包…"), T("导出同步诊断包")).Clicked() {
+func (a *app) syncDiagnosticsRow(col *collection, t *ui.Theme) {
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
+		controlButton(T("导出同步诊断包…"), T("导出同步诊断包")).OnClick(func() {
 			name := "sync-diagnostics-" + time.Now().Format("20060102-150405") + ".zip"
 			path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{DefaultPath: name})
 			if err != nil {
@@ -362,8 +364,10 @@ func (a *app) syncDiagnosticsRow(c *ui.Context, col *collection, t *ui.Theme) {
 			if err := a.exportSyncDiagnostics(col, path); err != nil {
 				a.setStatus(T("导出同步诊断包失败：")+err.Error(), true)
 			}
-		}
-		ui.Text(c, T("含脱敏后的同步绑定、待删清单、冲突副本与同步日志，不含令牌与密钥")).
-			FontSize(10.5).TextColor(t.TextMuted)
+
+		})
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(T("含脱敏后的同步绑定、待删清单、冲突副本与同步日志，不含令牌与密钥")).
+			Style(style.FontSize(10.5), style.TextColor(t.TextMuted))
 	})
 }

@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -130,26 +131,27 @@ func (h *urlHighlight) sync(tab *tab) bool {
 
 // applyTheme paints {{var}} tokens with the accent color and gives defined
 // variables a soft accent background, undefined ones a soft danger one.
-func (h *urlHighlight) applyTheme(c *ui.Context, a *app, tab *tab) {
+func (h *urlHighlight) applyTheme(a *app, tab *tab) {
+	c := ui.Current()
+	_ = c
 	t := c.Theme()
 	th := editor.DefaultTheme(t)
-	th.Background = t.Surface
-	th.ActiveLine = ui.Transparent
-	th.Tokens[editor.TokenVariable] = editor.TokenStyle{Color: t.Accent, Bold: true}
-	th.Tokens[editor.TokenInvalid] = editor.TokenStyle{Color: t.Danger, Bold: true}
+	th.Background = s.Palette.Surface
+	th.ActiveLine = s.Transparent
+	th.Tokens[editor.TokenVariable] = editor.TokenStyle{Color: s.Palette.Accent, Bold: true}
+	th.Tokens[editor.TokenInvalid] = editor.TokenStyle{Color: s.Palette.Danger, Bold: true}
 	h.state.Theme = th
-	h.state.TextBackgrounds = urlVarBackgrounds(c, a, tab, h.state.Buffer.String())
+	h.state.TextBackgrounds = urlVarBackgrounds(a, tab, h.state.Buffer.String())
 }
 
-func urlVarBackgrounds(c *ui.Context, a *app, tab *tab, src string) []editor.TextBackground {
-	t := c.Theme()
+func urlVarBackgrounds(a *app, tab *tab, src string) []editor.TextBackground {
 	var out []editor.TextBackground
 	for _, m := range varPattern.FindAllStringSubmatchIndex(src, -1) {
 		name, _, _ := parseVarExpression(strings.TrimSpace(src[m[2]:m[3]]))
 		_, ok := a.varValue(tab, name)
-		color := t.Danger.Alpha(0.18)
+		color := s.Palette.Danger.Alpha(0.18)
 		if ok {
-			color = t.Accent.Alpha(0.18)
+			color = s.Palette.Accent.Alpha(0.18)
 		}
 		out = append(out, editor.TextBackground{Start: m[0], End: m[1], Color: color})
 	}

@@ -6,6 +6,7 @@ import (
 
 	"api-doc-mygo/internal/syncing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -48,10 +49,12 @@ func (a *app) conflictCopyEntries(col *collection) ([]conflictCopyEntry, error) 
 // sync sidebar: first the disk records, then the run-only conflicts. Both use
 // the same roomy row with a danger badge so a conflict stays visible instead
 // of reading as small muted text.
-func (a *app) syncConflictCopies(c *ui.Context, col *collection, t *ui.Theme) {
+func (a *app) syncConflictCopies(col *collection, t *ui.Theme) {
 	entries, err := a.conflictCopyEntries(col)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if err != nil {
-		ui.Text(c, T("冲突副本读取失败")).FontSize(11).TextColor(t.Danger).SingleLine().
+		// TODO(mygo 1.0): .TextColor(t.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(T("冲突副本读取失败")).Style(s.FontSize(11), s.TextColor(t.Danger), s.SingleLine(true)).
 			Tooltip(err.Error())
 		return
 	}
@@ -61,23 +64,27 @@ func (a *app) syncConflictCopies(c *ui.Context, col *collection, t *ui.Theme) {
 	if n == 0 && cleanable == 0 {
 		return
 	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if n > 0 {
-			ui.Text(c, T("冲突")).FontSize(11).FontWeight(600).TextColor(t.Danger).Shrink(0)
-			a.syncIssueBadge(c, n, t)
+			// TODO(mygo 1.0): .TextColor(t.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("冲突")).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(t.Danger), s.NoShrink(true))
+			a.syncIssueBadge(n, t)
 		} else {
-			ui.Text(c, T("可清理已处理副本")).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("可清理已处理副本")).Style(s.FontSize(10.5), s.TextColor(t.TextMuted), s.SingleLine(true))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if cleanable > 0 {
-			ui.Spacer(c).Grow(1)
-			a.syncConflictCleanupButton(c, col, "sidebar", t)
+			ui.Spacer().Style(s.Grow(1))
+			a.syncConflictCleanupButton(col, "sidebar", t)
 		}
 	})
 	for _, e := range entries {
-		a.syncConflictCopyRow(c, col, e.rec, t)
+		a.syncConflictCopyRow(col, e.rec, t)
 	}
 	for i, cf := range live {
-		a.syncLiveConflictRow(c, col, i, cf, t)
+		a.syncLiveConflictRow(col, i, cf, t)
 	}
 }
 
@@ -89,7 +96,7 @@ func conflictRecordsOf(entries []conflictCopyEntry) []conflictRecord {
 	return out
 }
 
-func (a *app) syncConflictCopyRow(c *ui.Context, col *collection, rec conflictRecord, t *ui.Theme) {
+func (a *app) syncConflictCopyRow(col *collection, rec conflictRecord, t *ui.Theme) {
 	// Clicking a sidebar conflict row opens the detail tab on the right; the
 	// sidebar itself never expands into an inline diff. Kept-local conflicts use
 	// warning colors so a pending choice stands apart from a push conflict.
@@ -97,27 +104,33 @@ func (a *app) syncConflictCopyRow(c *ui.Context, col *collection, rec conflictRe
 	if rec.FromPull || rec.Delete {
 		accent = t.Warning
 	}
-	row := ui.ButtonBase(c).Label(T("冲突副本 ")+rec.Name).
-		FillWidth().Height(34).Padding(0, 6).Radius(5).Gap(6).Justify(ui.Start).
-		Border(1, accent.Alpha(0.45))
-	if row.Hovered() {
-		row.Background(accent.Alpha(0.12))
+	// TODO(mygo 1.0): .Border(accent.Alpha(0.45)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	row := ui.ButtonBase().Label(T("冲突副本 ")+rec.Name).
+		Style(s.Width(s.Fill), s.Height(34), s.Padding(0, 6), s.Radius(5), s.Gap(6), s.Justify(s.Start), s.BorderWidth(1), s.BorderColor(accent.Alpha(0.45)))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	if false {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row.Style(s.Background(accent.Alpha(0.12)))
 	} else {
-		row.Background(accent.Alpha(0.06))
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row.Style(s.Background(accent.Alpha(0.06)))
 	}
 	row.Children(func() {
 		if rec.FromPull {
-			a.syncPendingDeleteBadge(c, 1, t)
+			a.syncPendingDeleteBadge(1, t)
 		} else {
-			a.syncIssueBadge(c, 1, t)
+			a.syncIssueBadge(1, t)
 		}
-		ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, rec.Name).FontSize(11.5).FontWeight(500).TextColor(t.Text).SingleLine().
+		ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.Text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(rec.Name).Style(s.FontSize(11.5), s.FontWeight(500), s.TextColor(t.Text), s.SingleLine(true)).
 				Tooltip(rec.Reason)
-			ui.Text(c, conflictSubtitle(rec)).FontSize(10).TextColor(t.TextMuted).SingleLine()
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(conflictSubtitle(rec)).Style(s.FontSize(10), s.TextColor(t.TextMuted), s.SingleLine(true))
 		})
 	})
-	if row.Clicked() {
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
+	row.OnClick(func() {
 		if rec.Delete || (rec.Kind != syncing.TypeAPI && rec.Kind != syncing.TypeDoc) {
 			// Delete and non-file conflicts have no diff tab; open the sync
 			// settings where their reason and actions live.
@@ -125,7 +138,8 @@ func (a *app) syncConflictCopyRow(c *ui.Context, col *collection, rec conflictRe
 			return
 		}
 		a.openConflictRecord(col, rec)
-	}
+
+	})
 }
 
 // conflictCopySide names where the conflict came from.
@@ -139,62 +153,82 @@ func conflictCopySide(rec conflictRecord) string {
 // syncConflictCopyDetail shows the diff and actions for one record. Delete
 // conflicts resolve to force-delete / revoke / cancel intent; types this build
 // cannot rewrite item by item only explain where to reconcile them.
-func (a *app) syncConflictCopyDetail(c *ui.Context, col *collection, rec conflictRecord, t *ui.Theme) {
+func (a *app) syncConflictCopyDetail(col *collection, rec conflictRecord, t *ui.Theme) {
 	cf := rec.toSyncConflict()
 	canWrite := col.Binding.IsBound() && !col.Binding.IsReadOnly() && !a.syncIsRunning(col)
-	ui.Column(c).Gap(4).Padding(4, 6).Background(t.Surface).Radius(t.Radius).Children(func() {
+	// TODO(mygo 1.0): .Background(t.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Radius(t.Radius) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.Gap(4), s.Padding(4, 6), s.Background(t.Surface), s.Radius(t.Radius)).Children(func() {
 		if rec.Delete {
 			if rec.Reason != "" {
-				ui.Text(c, rec.Reason).FontSize(10).TextColor(t.TextMuted).SingleLine().Tooltip(rec.Reason)
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(rec.Reason).Style(s.FontSize(10), s.TextColor(t.TextMuted), s.SingleLine(true)).Tooltip(rec.Reason)
 			}
-			ui.Text(c, T("删除冲突：本机已删除，服务器上的条目在删除前已变化；用我的强制删除，用服务端撤销删除并取回服务器版本。")).
-				FontSize(10).TextColor(t.Warning)
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				if controlButton(c, T("用我的"), Tf("%s 用我的", rec.Name)).Disabled(!canWrite).Clicked() && canWrite {
-					a.confirmPendingDelete(col, cf)
-				}
-				if controlButton(c, T("用服务端"), Tf("%s 用服务端", rec.Name)).Disabled(!canWrite).Clicked() && canWrite {
-					a.revokePendingDelete(col, cf)
-				}
-				if p, ok := a.pendingDeleteOf(col, rec.UID); ok {
-					if controlButton(c, T("取消待删"), Tf("取消待删：%s", rec.Name)).Clicked() {
-						a.cancelPendingDelete(col, p)
+			// TODO(mygo 1.0): .TextColor(t.Warning) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("删除冲突：本机已删除，服务器上的条目在删除前已变化；用我的强制删除，用服务端撤销删除并取回服务器版本。")).
+				Style(s.FontSize(10), s.TextColor(t.Warning))
+			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+				controlButton(T("用我的"), Tf("%s 用我的", rec.Name)).Disabled(!canWrite).OnClick(func() {
+					if canWrite {
+						a.confirmPendingDelete(col, cf)
 					}
+				})
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+				controlButton(T("用服务端"), Tf("%s 用服务端", rec.Name)).Disabled(!canWrite).OnClick(func() {
+					if canWrite {
+						a.revokePendingDelete(col, cf)
+					}
+				})
+				if p, ok := a.pendingDeleteOf(col, rec.UID); ok {
+					controlButton(T("取消待删"), Tf("取消待删：%s", rec.Name)).OnClick(func() {
+						a.cancelPendingDelete(col, p)
+					})
 				}
 			})
 			return
 		}
 		if rec.Kind != syncing.TypeAPI && rec.Kind != syncing.TypeDoc {
 			if rec.Reason != "" {
-				ui.Text(c, rec.Reason).FontSize(10).TextColor(t.TextMuted).SingleLine().Tooltip(rec.Reason)
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(rec.Reason).Style(s.FontSize(10), s.TextColor(t.TextMuted), s.SingleLine(true)).Tooltip(rec.Reason)
 			}
-			ui.Text(c, T("该类型冲突不能逐条写回，请在对应面板核对后重新同步。")).
-				FontSize(10).TextColor(t.TextMuted)
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("该类型冲突不能逐条写回，请在对应面板核对后重新同步。")).
+				Style(s.FontSize(10), s.TextColor(t.TextMuted))
 		} else {
-			a.syncConflictDiff(c, cf, t)
+			a.syncConflictDiff(cf, t)
 			if rec.Reason != "" {
-				ui.Text(c, rec.Reason).FontSize(10).TextColor(t.TextMuted).SingleLine().Tooltip(rec.Reason)
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(rec.Reason).Style(s.FontSize(10), s.TextColor(t.TextMuted), s.SingleLine(true)).Tooltip(rec.Reason)
 			}
 			if rec.FromPull {
-				ui.Text(c, T("拉取保留了本机版本；请选择「用我的」或「用服务端」完成选边")).
-					FontSize(10).TextColor(t.Warning).SingleLine()
+				// TODO(mygo 1.0): .TextColor(t.Warning) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(T("拉取保留了本机版本；请选择「用我的」或「用服务端」完成选边")).
+					Style(s.FontSize(10), s.TextColor(t.Warning), s.SingleLine(true))
 			}
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				if controlButton(c, T("查看差异"), Tf("%s 查看差异", rec.Name)).Clicked() {
+			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+				controlButton(T("查看差异"), Tf("%s 查看差异", rec.Name)).OnClick(func() {
 					a.openConflictRecord(col, rec)
-				}
-				if controlButton(c, T("用我的"), Tf("%s 用我的", rec.Name)).Disabled(!canWrite).Clicked() && canWrite {
-					a.useLocalConflictRecord(col, rec)
-				}
-				if controlButton(c, T("用服务端"), Tf("%s 用服务端", rec.Name)).Disabled(!canWrite).Clicked() && canWrite {
-					a.useServerConflictRecord(col, rec)
-				}
+				})
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+				controlButton(T("用我的"), Tf("%s 用我的", rec.Name)).Disabled(!canWrite).OnClick(func() {
+					if canWrite {
+						a.useLocalConflictRecord(col, rec)
+					}
+				})
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+				controlButton(T("用服务端"), Tf("%s 用服务端", rec.Name)).Disabled(!canWrite).OnClick(func() {
+					if canWrite {
+						a.useServerConflictRecord(col, rec)
+					}
+				})
 			})
 		}
-		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-			if controlButton(c, T("标为已处理"), Tf("%s 标为已处理", rec.Name)).Clicked() {
+		ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+			controlButton(T("标为已处理"), Tf("%s 标为已处理", rec.Name)).OnClick(func() {
 				a.markConflictCopyHandled(col, rec)
-			}
+			})
 		})
 	})
 }

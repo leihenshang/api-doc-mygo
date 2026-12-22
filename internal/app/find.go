@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -107,7 +108,7 @@ func (a *app) findStep(delta, count int) {
 
 // highlightRanges turns plain text into spans, marking every match and the
 // current one more strongly. It is used only for non-JSON/XML bodies.
-func highlightRanges(text string, ranges [][2]int, current int, accent, base ui.Color) []ui.Span {
+func highlightRanges(text string, ranges [][2]int, current int, accent, base s.Color) []ui.Span {
 	if len(ranges) == 0 {
 		return []ui.Span{{Text: text}}
 	}
@@ -124,7 +125,7 @@ func highlightRanges(text string, ranges [][2]int, current int, accent, base ui.
 		if i == current {
 			color = accent.Alpha(0.42)
 		}
-		out = append(out, ui.Span{Text: text[r[0]:r[1]], Background: color, Color: base})
+		out = append(out, ui.Span{Text: text[r[0]:r[1]], Style: s.Of(s.Background(color), s.TextColor(base))})
 		pos = r[1]
 	}
 	if pos < len(text) {
@@ -153,7 +154,7 @@ func lineRangeAt(text string, off int) (int, int) {
 // splitting spans at the line's edges. The response body renders as syntax
 // spans, so a match's line had no mark of its own — only the glyphs could be
 // highlighted, and in syntax mode they were not.
-func tintLine(spans []ui.Span, start, end int, bg ui.Color) []ui.Span {
+func tintLine(spans []ui.Span, start, end int, bg s.Color) []ui.Span {
 	if start >= end {
 		return spans
 	}
@@ -174,12 +175,12 @@ func tintLine(spans []ui.Span, start, end int, bg ui.Color) []ui.Span {
 		a, b := max(s0, start), min(s1, end)
 		mid := sp
 		mid.Text = sp.Text[a-s0 : b-s0]
-		mid.Background = bg
+		mid.Style = s.Of(mid.Style, s.Background(bg))
 		out = append(out, mid)
 		if b < s1 {
 			tail := sp
 			tail.Text = sp.Text[b-s0:]
-			tail.Background = ui.Transparent
+			tail.Style = s.Of(tail.Style, s.Background(s.Transparent))
 			out = append(out, tail)
 		}
 	}

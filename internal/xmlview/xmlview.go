@@ -6,6 +6,7 @@ package xmlview
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -166,37 +167,37 @@ func spans(tokens []Token, dark bool) []ui.Span {
 	for _, t := range tokens {
 		span := ui.Span{Text: t.Text}
 		if t.Kind != Text {
-			span.Color = tint(t.Kind, dark)
+			span.Style = s.TextColor(tint(t.Kind, dark))
 		}
 		out = append(out, span)
 	}
 	return out
 }
 
-func tint(kind Kind, dark bool) ui.Color {
+func tint(kind Kind, dark bool) s.Color {
 	if dark {
 		switch kind {
 		case Tag:
-			return ui.RGB(0x7e, 0xc7, 0xff)
+			return s.RGB(0x7e, 0xc7, 0xff)
 		case Attr:
-			return ui.RGB(0xc4, 0xa7, 0xff)
+			return s.RGB(0xc4, 0xa7, 0xff)
 		case Value:
-			return ui.RGB(0xf2, 0xc9, 0x7d)
+			return s.RGB(0xf2, 0xc9, 0x7d)
 		case Punct:
-			return ui.RGB(0x9a, 0xa0, 0xa6)
+			return s.RGB(0x9a, 0xa0, 0xa6)
 		}
 	}
 	switch kind {
 	case Tag:
-		return ui.RGB(0x05, 0x50, 0xae)
+		return s.RGB(0x05, 0x50, 0xae)
 	case Attr:
-		return ui.RGB(0x82, 0x50, 0xdf)
+		return s.RGB(0x82, 0x50, 0xdf)
 	case Value:
-		return ui.RGB(0xd4, 0x6b, 0x08)
+		return s.RGB(0xd4, 0x6b, 0x08)
 	case Punct:
-		return ui.RGB(0x8a, 0x91, 0x99)
+		return s.RGB(0x8a, 0x91, 0x99)
 	}
-	return ui.Color{}
+	return s.Color{}
 }
 
 func collapseXML(src string, max int) (string, bool) {

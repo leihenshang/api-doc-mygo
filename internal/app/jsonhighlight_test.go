@@ -5,6 +5,7 @@ import (
 
 	"api-doc-mygo/internal/jsonview"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -18,8 +19,8 @@ func TestJSONHighlightUsesResponsePalette(t *testing.T) {
 		}
 		for _, c := range []struct {
 			name string
-			got  ui.Color
-			want ui.Color
+			got  s.Color
+			want s.Color
 		}{
 			{"key", h.state.Theme.Tokens[editor.TokenProperty].Color, jsonview.Color(jsonview.Key, dark)},
 			{"string", h.state.Theme.Tokens[editor.TokenString].Color, jsonview.Color(jsonview.String, dark)},

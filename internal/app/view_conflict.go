@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -104,37 +105,37 @@ func (a *app) closeConflictTabs(colDir, uid, recordID string) {
 // conflictView renders the difference tab: title, actions, then the side-by-side
 // diff viewer. The document side's right column is editable; the API side is
 // read-only so field-level writes stay under the two explicit actions.
-func (a *app) conflictView(c *ui.Context, ct *conflictTab) {
-	t := c.Theme()
+func (a *app) conflictView(ct *conflictTab) {
 	col := a.collectionByDir(ct.colDir)
 	rec := ct.rec
-	ui.Column(c).Fill().MinHeight(0).Padding(12, 12).Gap(8).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, syncConflictKind(rec.Kind)).FontSize(11).TextColor(t.TextMuted).Shrink(0)
-			ui.Text(c, rec.Name).FontSize(14).FontWeight(500).TextColor(t.Text).SingleLine().
-				Grow(1).MinWidth(0).Tooltip(rec.Name)
-			ui.Text(c, conflictCopySide(rec)).FontSize(10.5).TextColor(t.TextMuted).Shrink(0)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Padding(12, 12), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(syncConflictKind(rec.Kind)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+			ui.Text(rec.Name).Style(s.FontSize(14), s.FontWeight(500), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(rec.Name)
+			ui.Text(conflictCopySide(rec)).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if strings.TrimSpace(rec.Reason) != "" {
-			ui.Text(c, rec.Reason).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(rec.Reason)
+			ui.Text(rec.Reason).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(rec.Reason)
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if ct.autoMergeNote != "" {
-			ui.Text(c, ct.autoMergeNote).FontSize(10.5).TextColor(t.Success)
+			ui.Text(ct.autoMergeNote).Style(s.FontSize(10.5), s.TextColor(s.Palette.Success))
 		}
-		ui.Text(c, conflictViewHint(ct)).FontSize(11).TextColor(t.TextMuted)
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			a.conflictViewActions(c, col, ct)
+		ui.Text(conflictViewHint(ct)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			a.conflictViewActions(col, ct)
 		})
-		ui.Row(c).Height(appControlHeight).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("本机版")).FontSize(11).TextColor(t.Danger).Shrink(0)
-			ui.Text(c, T("← →")).FontSize(11).TextColor(t.TextMuted).Shrink(0)
-			ui.Text(c, T("服务端版")).FontSize(11).TextColor(t.Success).Shrink(0)
+		ui.Row().Style(s.Height(appControlHeight), s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Text(T("本机版")).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.NoShrink(true))
+			ui.Text(T("← →")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+			ui.Text(T("服务端版")).Style(s.FontSize(11), s.TextColor(s.Palette.Success), s.NoShrink(true))
 		})
 		if !ct.editable() && col != nil {
-			a.conflictAPIFieldsView(c, col, ct)
+			a.conflictAPIFieldsView(col, ct)
 		}
-		ui.Column(c).Fill().MinHeight(0).Border(1, t.Border).Radius(appControlRadius).Children(func() {
-			editor.DiffView(c, ct.state).Fill()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(appControlRadius)).Children(func() {
+			editor.DiffView(ct.state).Style(s.Width(s.Fill), s.Height(s.Fill))
 		})
 	})
 }
@@ -146,25 +147,32 @@ func conflictViewHint(ct *conflictTab) string {
 	return T("接口冲突：按字段选择用本机或服务端，再点「保存合并结果」。")
 }
 
-func (a *app) conflictViewActions(c *ui.Context, col *collection, ct *conflictTab) {
+func (a *app) conflictViewActions(col *collection, ct *conflictTab) {
 	rec := ct.rec
 	canWrite := col != nil && col.Binding.IsBound() && !col.Binding.IsReadOnly() && !a.syncIsRunning(col)
 	if canWrite {
-		if controlPrimaryButton(c, T("保存合并结果"), Tf("%s 保存合并结果", rec.Name)).Clicked() {
+		controlPrimaryButton(T("保存合并结果"), Tf("%s 保存合并结果", rec.Name)).OnClick(func() {
 			a.saveConflictMerge(col, ct)
+		})
+	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+	controlButton(T("用我的"), Tf("%s 用我的", rec.Name)).Disabled(!canWrite).OnClick(func() {
+		if canWrite {
+			a.useLocalConflictRecord(col, rec)
 		}
-	}
-	if controlButton(c, T("用我的"), Tf("%s 用我的", rec.Name)).Disabled(!canWrite).Clicked() && canWrite {
-		a.useLocalConflictRecord(col, rec)
-	}
-	if controlButton(c, T("用服务端"), Tf("%s 用服务端", rec.Name)).Disabled(!canWrite).Clicked() && canWrite {
-		a.useServerConflictRecord(col, rec)
-	}
-	if controlButton(c, T("标为已处理"), Tf("%s 标为已处理", rec.Name)).Clicked() {
+	})
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+	controlButton(T("用服务端"), Tf("%s 用服务端", rec.Name)).Disabled(!canWrite).OnClick(func() {
+		if canWrite {
+			a.useServerConflictRecord(col, rec)
+		}
+	})
+	controlButton(T("标为已处理"), Tf("%s 标为已处理", rec.Name)).OnClick(func() {
 		a.markConflictCopyHandled(col, rec)
-	}
+	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if col != nil && col.Binding.IsBound() && col.Binding.IsReadOnly() {
-		ui.Text(c, T("只读模式：可查看与标为已处理，不能写回。")).FontSize(10.5).TextColor(c.Theme().TextMuted)
+		ui.Text(T("只读模式：可查看与标为已处理，不能写回。")).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 	}
 }
 

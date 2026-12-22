@@ -1,6 +1,7 @@
 package mermaid
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -51,10 +52,11 @@ type seqLayout struct {
 	HeaderTop float32
 }
 
-func layoutSequence(c *ui.Context, s *sequenceDiagram) *seqLayout {
+func layoutSequence(s *sequenceDiagram) *seqLayout {
+	c := ui.Current()
 	widths := make([]float32, len(s.Participants))
 	for i, p := range s.Participants {
-		w, _ := measureLines(c, p.Label, 12.5)
+		w, _ := measureLines(p.Label, 12.5)
 		widths[i] = w + 28
 		if widths[i] < 86 {
 			widths[i] = 86
@@ -106,7 +108,8 @@ func layoutSequence(c *ui.Context, s *sequenceDiagram) *seqLayout {
 			y += 12
 		case seqNote:
 			el.Note = noteRect(ev, cols, colByID, y)
-			el.TextW, el.TextH = c.MeasureText(el.Note.W-16, ui.Span{Text: ev.Text, Size: seqNoteFont})
+			l := c.ShapeText(ev.Text, style.FontSize(seqNoteFont), el.Note.W-16)
+			el.TextW, el.TextH = l.Width, l.Height
 			h := el.TextH + 16
 			if h < 30 {
 				h = 30
@@ -124,7 +127,7 @@ func layoutSequence(c *ui.Context, s *sequenceDiagram) *seqLayout {
 		default:
 			el.X1 = cols[colByID[ev.From]].Center
 			el.X2 = cols[colByID[ev.To]].Center
-			el.TextW, el.TextH = measureLines(c, ev.Text, 11.5)
+			el.TextW, el.TextH = measureLines(ev.Text, 11.5)
 			if ev.From == ev.To {
 				el.TextW += 12
 			}

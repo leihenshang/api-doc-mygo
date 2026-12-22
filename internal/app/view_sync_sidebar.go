@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -11,25 +12,27 @@ import (
 // collection. Unbound roots have nothing to sync and are left out, so the
 // sidebar only lists roots that can actually pull or push. The header has a
 // right-aligned menu with sync actions for the active collection.
-func (a *app) syncSidebar(c *ui.Context) ui.Element {
+func (a *app) syncSidebar() ui.Element {
+	c := ui.Current()
+	_ = c
 	t := c.Theme()
-	return ui.Column(c).Background(t.Background).Children(func() {
-		ui.Row(c).Height(30).Padding(0, 9).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("同步")).FontSize(11).FontWeight(500).TextColor(t.Text).Grow(1).SingleLine()
-			a.syncSidebarHeaderMenu(c)
+	return ui.Column().Style(s.Background(s.Palette.Background)).Children(func() {
+		ui.Row().Style(s.Height(30), s.Padding(0, 9), s.Align(s.Center)).Children(func() {
+			ui.Text(T("同步")).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(s.Palette.Text), s.Grow(1), s.SingleLine(true))
+			a.syncSidebarHeaderMenu()
 		})
-		ui.Scroll(c).Grow(1).Padding(4, 6, 10, 6).Children(func() {
-			ui.Column(c).Gap(8).Children(func() {
+		ui.ScrollView().Style(s.Grow(1), s.Padding(4, 6, 10, 6)).Children(func() {
+			ui.Column().Style(s.Gap(8)).Children(func() {
 				shown := 0
 				for _, col := range a.collections {
 					if col == nil || !col.Binding.IsBound() {
 						continue
 					}
 					shown++
-					a.syncSidebarEntry(c, col, t)
+					a.syncSidebarEntry(col, t)
 				}
 				if shown == 0 {
-					ui.Text(c, T("没有已绑定同步的集合")).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(T("没有已绑定同步的集合")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				}
 			})
 		})
@@ -62,13 +65,13 @@ func (a *app) syncRemoteUpdateLabel(col *collection) string {
 // syncSidebarHeaderMenu is the title-row "···" menu: it acts on the current
 // collection and mirrors the same pull / push / settings actions as its row,
 // so the sync controls live in one menu instead of loose text buttons.
-func (a *app) syncSidebarHeaderMenu(c *ui.Context) {
+func (a *app) syncSidebarHeaderMenu() {
 	col := a.currentCollection()
 	bound := col != nil && col.Binding.IsBound()
-	b := ui.ButtonBase(c).Label(T("同步菜单")).Width(22).Height(22).Padding(2).Radius(appControlRadius).Shrink(0).
+	b := ui.ButtonBase().Label(T("同步菜单")).Style(s.Width(22), s.Height(22), s.Padding(2), s.Radius(appControlRadius), s.NoShrink(true)).
 		Tooltip(T("同步操作"))
 	b.Children(func() {
-		ui.Icon(c, iconMore).FontSize(11).TextColor(c.Theme().TextMuted)
+		ui.Icon(iconMore).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
 	b.PopoverMenuButton(func(m *ui.Menu) {
 		if !bound {
@@ -76,7 +79,7 @@ func (a *app) syncSidebarHeaderMenu(c *ui.Context) {
 			return
 		}
 		a.syncMenuItems(m, col)
-	}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
+	}, ui.PopoverMenuButtonOptions{Placement: ui.Placement{Side: ui.SideBottom, Align: s.End}})
 }
 
 // syncMenuItems fills the sync actions for one bound collection. Both the
@@ -84,22 +87,22 @@ func (a *app) syncSidebarHeaderMenu(c *ui.Context) {
 func (a *app) syncMenuItems(m *ui.Menu, col *collection) {
 	paused := !a.syncRootEnabled(col)
 	canRun := col.Dir != "" && !a.syncIsRunning(col)
-	if m.Item(T("拉取")).Icon(syncMenuIcon(iconPull)).Disabled(!canRun || paused).Chosen() {
+	m.Item(T("拉取")).Icon(syncMenuIcon(iconPull)).Disabled(!canRun || paused).OnClick(func() {
 		a.startSync(col, true, false)
-	}
-	if m.Item(T("推送")).Icon(syncMenuIcon(iconPush)).Disabled(!canRun || paused || col.Binding.IsReadOnly()).Chosen() {
+	})
+	m.Item(T("推送")).Icon(syncMenuIcon(iconPush)).Disabled(!canRun || paused || col.Binding.IsReadOnly()).OnClick(func() {
 		a.pushOnly(col)
-	}
-	if m.Item(T("双向同步")).Icon(syncMenuIcon(iconShuffle)).Disabled(!canRun || paused).Chosen() {
+	})
+	m.Item(T("双向同步")).Icon(syncMenuIcon(iconShuffle)).Disabled(!canRun || paused).OnClick(func() {
 		a.startSync(col, true, !col.Binding.IsReadOnly())
-	}
+	})
 	m.Separator()
-	if m.Item(T("同步设置…")).Icon(syncMenuIcon(iconGear)).Chosen() {
+	m.Item(T("同步设置…")).Icon(syncMenuIcon(iconGear)).OnClick(func() {
 		a.openSyncDialog(col.Dir)
-	}
-	if m.Item(T("解绑…")).Icon(syncMenuIcon(iconClose)).Chosen() {
+	})
+	m.Item(T("解绑…")).Icon(syncMenuIcon(iconClose)).OnClick(func() {
 		a.openSyncDialog(col.Dir)
-	}
+	})
 }
 
 var syncMenuIconCache = map[*ui.SVG]ui.MenuIcon{}
@@ -124,7 +127,7 @@ func syncMenuIcon(svg *ui.SVG) ui.MenuIcon {
 // syncSidebarEntry draws one bound collection block. Its header carries the
 // collection name, a status badge and a menu button with the sync actions;
 // clicking the header collapses the block when it contains conflict rows.
-func (a *app) syncSidebarEntry(c *ui.Context, col *collection, t *ui.Theme) {
+func (a *app) syncSidebarEntry(col *collection, t *ui.Theme) {
 	if col == nil || !col.Binding.IsBound() {
 		return
 	}
@@ -134,49 +137,61 @@ func (a *app) syncSidebarEntry(c *ui.Context, col *collection, t *ui.Theme) {
 	nConflicts := a.conflictBadgeCount(col)
 	issues := a.syncIssueCount(col)
 
-	ui.Column(c).Gap(4).Padding(6, 6).Border(1, t.Border).Radius(appControlRadius).Children(func() {
-		header := ui.Row(c).FillWidth().Height(26).Gap(4).AlignItems(ui.Center)
+	// TODO(mygo 1.0): .Border(t.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.Gap(4), s.Padding(6, 6), s.BorderWidth(1), s.BorderColor(t.Border), s.Radius(appControlRadius)).Children(func() {
+		header := ui.Row().Style(s.Width(s.Fill), s.Height(26), s.Gap(4), s.Align(s.Center))
 		header.Children(func() {
 			foldable := nConflicts+issues > 0
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if foldable {
-				fold := ui.ButtonBase(c).Label(T("折叠 ") + name).Width(18).Height(22).Padding(2).
-					Radius(appControlRadius).Shrink(0).Tooltip(T("折叠或展开"))
+				fold := ui.ButtonBase().Label(T("折叠 ")+name).Style(s.Width(18), s.Height(22), s.Padding(2), s.Radius(appControlRadius), s.NoShrink(true)).Tooltip(T("折叠或展开"))
 				fold.Children(func() {
-					ic := ui.Icon(c, iconChevron).FontSize(10).TextColor(t.TextMuted)
+					// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ic := ui.Icon(iconChevron).Style(s.FontSize(10), s.TextColor(t.TextMuted))
 					if !a.syncSidebarCollapsed(col) {
-						ic.Rotate(90)
+						// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+						ic.Style(s.Rotate(90))
 					}
 				})
-				if fold.Clicked() {
+				fold.OnClick(func() {
 					a.toggleSyncSidebarCollapsed(col)
-				}
+				})
 			}
-			ui.Text(c, name).FontSize(14.4).FontWeight(500).TextColor(t.Text).SingleLine().
-				Grow(1).MinWidth(0).Tooltip(col.Dir)
+			// TODO(mygo 1.0): .TextColor(t.Text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(name).Style(s.FontSize(14.4), s.FontWeight(500), s.TextColor(t.Text), s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(col.Dir)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if running {
-				ui.Spinner(c)
+				ui.Spinner()
 			} else if a.syncHasRemoteUpdate(col) {
-				ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0).Tooltip(a.syncRemoteUpdateLabel(col))
+				// TODO(mygo 1.0): .Background(t.Accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(t.Accent), s.NoShrink(true)).Tooltip(a.syncRemoteUpdateLabel(col))
 			}
 			if nConflicts+issues > 0 {
-				a.syncIssueBadge(c, nConflicts+issues, t)
+				a.syncIssueBadge(nConflicts+issues, t)
 			}
-			a.syncQuickPullPushButtons(c, col, t)
-			a.syncCollectionMenuButton(c, col)
+			a.syncQuickPullPushButtons(col, t)
+			a.syncCollectionMenuButton(col)
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if paused {
-			ui.Text(c, T("同步已暂停")).FontSize(10.5).TextColor(t.Warning).SingleLine()
+			// TODO(mygo 1.0): .TextColor(t.Warning) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("同步已暂停")).Style(s.FontSize(10.5), s.TextColor(t.Warning), s.SingleLine(true))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if running {
-			ui.Text(c, T("同步中…")).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("同步中…")).Style(s.FontSize(10.5), s.TextColor(t.TextMuted), s.SingleLine(true))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if kept := a.keptLocalConflictCount(col); kept > 0 {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(4, 6).Radius(4).
-				Border(1, t.Warning.Alpha(0.5)).Background(t.Warning.Alpha(0.12)).
+			// TODO(mygo 1.0): .Border(t.Warning.Alpha(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Background(t.Warning.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Padding(4, 6), s.Radius(4), s.BorderWidth(1), s.BorderColor(t.Warning.Alpha(0.5)), s.Background(t.Warning.Alpha(0.12))).
 				Label(Tf("保留本地待选边 %d", kept)).Children(func() {
-				ui.Box(c).Size(6, 6).Radius(3).Background(t.Warning).Shrink(0)
-				ui.Text(c, Tf("%d 条保留本地，等待选边", kept)).FontSize(10.5).FontWeight(500).TextColor(t.Warning).
-					Grow(1).MinWidth(0).SingleLine().
+				// TODO(mygo 1.0): .Background(t.Warning) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(t.Warning), s.NoShrink(true))
+				// TODO(mygo 1.0): .TextColor(t.Warning) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(Tf("%d 条保留本地，等待选边", kept)).Style(s.FontSize(10.5), s.FontWeight(500), s.TextColor(t.Warning), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).
 					Tooltip(T("拉取保留了本机未推送的修改，并另存了服务端版本；请在冲突列表点开，选择「用我的」或「用服务端」"))
 			})
 		}
@@ -184,62 +199,72 @@ func (a *app) syncSidebarEntry(c *ui.Context, col *collection, t *ui.Theme) {
 		if a.syncSidebarCollapsed(col) && nConflicts+issues > 0 {
 			return
 		}
-		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
 			line := T("同步") + " " + formatSyncTimeShort(col.Binding.LastSync)
 			if a.syncHasRemoteUpdate(col) {
 				line += " · " + a.syncRemoteUpdateLabel(col)
 			}
-			ui.Text(c, line).FontSize(10).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(line).Style(s.FontSize(10), s.TextColor(t.TextMuted), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).
 				Tooltip(line)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if col.Binding.IsReadOnly() {
-				ui.Text(c, T("只读")).FontSize(10).TextColor(t.TextMuted).Shrink(0)
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(T("只读")).Style(s.FontSize(10), s.TextColor(t.TextMuted), s.NoShrink(true))
 			}
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if nConflicts > 0 || issues > 0 {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				if nConflicts > 0 {
-					a.syncIssueBadge(c, nConflicts, t)
-					ui.Text(c, T("冲突副本与未处理的冲突共用一份列表；处理完会从两处一起消失。")).FontSize(10.5).TextColor(t.Danger).SingleLine().
+					a.syncIssueBadge(nConflicts, t)
+					// TODO(mygo 1.0): .TextColor(t.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(T("冲突副本与未处理的冲突共用一份列表；处理完会从两处一起消失。")).Style(s.FontSize(10.5), s.TextColor(t.Danger), s.SingleLine(true)).
 						Tooltip(T("冲突副本与未处理的冲突共用一份列表；处理完会从两处一起消失。"))
 				}
 				if issues > 0 {
-					a.syncIssueBadge(c, issues, t)
-					ui.Text(c, T("上次同步有错误")).FontSize(10.5).TextColor(t.Danger).SingleLine().
+					a.syncIssueBadge(issues, t)
+					// TODO(mygo 1.0): .TextColor(t.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(T("上次同步有错误")).Style(s.FontSize(10.5), s.TextColor(t.Danger), s.SingleLine(true)).
 						Tooltip(a.syncIssueSummary(col))
 				}
 			})
 		} else if rep, ok := a.collectionSyncReport(col); ok && rep.hasErrors() {
-			a.syncIssueBadge(c, 1, t)
-			ui.Text(c, T("上次同步有错误")).FontSize(10.5).TextColor(t.Danger).SingleLine().Tooltip(rep.summary())
+			a.syncIssueBadge(1, t)
+			// TODO(mygo 1.0): .TextColor(t.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("上次同步有错误")).Style(s.FontSize(10.5), s.TextColor(t.Danger), s.SingleLine(true)).Tooltip(rep.summary())
 		}
 		if col.Dir != "" {
-			a.syncPendingDeleteList(c, col, t)
-			a.syncConflictCopies(c, col, t)
-			a.syncOverwriteUndoList(c, col, t)
+			a.syncPendingDeleteList(col, t)
+			a.syncConflictCopies(col, t)
+			a.syncOverwriteUndoList(col, t)
 		}
 	})
 }
 
 // syncIssueBadge is the compact numeric pill on a sidebar header and on
 // conflict rows that need the user's attention.
-func (a *app) syncIssueBadge(c *ui.Context, n int, t *ui.Theme) {
+func (a *app) syncIssueBadge(n int, t *ui.Theme) {
 	if n <= 0 {
 		return
 	}
 	text := strconv.Itoa(n)
-	b := ui.ButtonBase(c).Label(T("异常 ")+text).Shrink(0).Height(18).Padding(0, 6).Radius(9).
-		Border(1, t.Danger).Background(t.Danger).Tooltip(Tf("有 %d 项需要处理", n))
+	// TODO(mygo 1.0): .Border(t.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Background(t.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	b := ui.ButtonBase().Label(T("异常 ")+text).Style(s.NoShrink(true), s.Height(18), s.Padding(0, 6), s.Radius(9), s.BorderWidth(1), s.BorderColor(t.Danger), s.Background(t.Danger)).Tooltip(Tf("有 %d 项需要处理", n))
 	b.Children(func() {
-		ui.Text(c, text).FontSize(10.5).FontWeight(600).TextColor(t.AccentText).SingleLine()
+		// TODO(mygo 1.0): .TextColor(t.AccentText) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(text).Style(s.FontSize(10.5), s.FontWeight(600), s.TextColor(t.AccentText), s.SingleLine(true))
 	})
 }
 
 // syncQuickPullPushButtons are the two compact shortcuts left of the menu
 // button: pull and push for this collection without opening the menu.
-func (a *app) syncQuickPullPushButtons(c *ui.Context, col *collection, t *ui.Theme) {
+func (a *app) syncQuickPullPushButtons(col *collection, t *ui.Theme) {
 	paused := !a.syncRootEnabled(col)
 	canRun := col.Dir != "" && !a.syncIsRunning(col)
 	name := a.mockPanelLabel(col)
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, quick := range []struct {
 		icon    *ui.SVG
 		label   string
@@ -251,32 +276,36 @@ func (a *app) syncQuickPullPushButtons(c *ui.Context, col *collection, t *ui.The
 		{iconPush, T("推送"), Tf("推送 %s", name), func() { a.pushOnly(col) }, !canRun || paused || col.Binding.IsReadOnly()},
 	} {
 		q := quick
-		b := ui.ButtonBase(c).Label(q.a11y).Width(22).Height(22).Padding(3).Radius(appControlRadius).
-			Shrink(0).Tooltip(q.label).Disabled(q.disable)
-		if !q.disable && b.Hovered() {
-			b.Background(t.SurfaceHover)
+		b := ui.ButtonBase().Label(q.a11y).Style(s.Width(22), s.Height(22), s.Padding(3), s.Radius(appControlRadius), s.NoShrink(true)).Tooltip(q.label).Disabled(q.disable)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		if !q.disable && false {
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			b.Style(s.Background(t.SurfaceHover))
 		}
 		b.Children(func() {
-			ui.Icon(c, q.icon).FontSize(16).TextColor(t.TextMuted)
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(q.icon).Style(s.FontSize(16), s.TextColor(t.TextMuted))
 		})
-		if b.Clicked() && !q.disable {
-			q.run()
-		}
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+		b.OnClick(func() {
+			if !q.disable {
+				q.run()
+			}
+		})
 	}
 }
 
 // syncCollectionMenuButton opens the active collection's sync actions without
 // changing the work area's collection.
-func (a *app) syncCollectionMenuButton(c *ui.Context, col *collection) {
-	b := ui.ButtonBase(c).Label(Tf("同步操作 %s", a.mockPanelLabel(col))).Width(22).Height(22).Padding(2).
-		Radius(appControlRadius).Shrink(0).Tooltip(T("同步操作"))
+func (a *app) syncCollectionMenuButton(col *collection) {
+	b := ui.ButtonBase().Label(Tf("同步操作 %s", a.mockPanelLabel(col))).Style(s.Width(22), s.Height(22), s.Padding(2), s.Radius(appControlRadius), s.NoShrink(true)).Tooltip(T("同步操作"))
 	b.Children(func() {
-		ui.Icon(c, iconMore).FontSize(11).TextColor(c.Theme().TextMuted)
+		ui.Icon(iconMore).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
 	b.PopoverMenuButton(func(m *ui.Menu) {
 		a.syncMenuItems(m, col)
 	}, ui.PopoverMenuButtonOptions{
-		At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd,
+		Placement: ui.Placement{Side: ui.SideBottom, Align: s.End},
 	})
 }
 
@@ -341,53 +370,60 @@ func (a *app) syncSidebarCollapsed(col *collection) bool {
 // still has to delete from the server on the next sync. It mirrors the conflict
 // copy rows: each item is marked as pending and carries its own cancel button
 // so the user can drop the intent without touching the server.
-func (a *app) syncPendingDeleteList(c *ui.Context, col *collection, t *ui.Theme) {
+func (a *app) syncPendingDeleteList(col *collection, t *ui.Theme) {
 	list := a.pendingDeletes(col)
 	if len(list) == 0 {
 		return
 	}
-	ui.Column(c).Gap(4).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("待删除")).FontSize(11).FontWeight(600).TextColor(t.Warning).Shrink(0)
-			a.syncPendingDeleteBadge(c, len(list), t)
+	ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.Warning) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("待删除")).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(t.Warning), s.NoShrink(true))
+			a.syncPendingDeleteBadge(len(list), t)
 		})
 		for _, p := range list {
-			a.syncPendingDeleteRow(c, col, p, t)
+			a.syncPendingDeleteRow(col, p, t)
 		}
 	})
 }
 
 // syncPendingDeleteBadge is the warning-coloured count pill beside the
 // pending-deletion heading, matching the conflict badge but in warning tones.
-func (a *app) syncPendingDeleteBadge(c *ui.Context, n int, t *ui.Theme) {
+func (a *app) syncPendingDeleteBadge(n int, t *ui.Theme) {
 	if n <= 0 {
 		return
 	}
 	text := strconv.Itoa(n)
-	b := ui.ButtonBase(c).Label(T("待删除 ")+text).Shrink(0).Height(18).Padding(0, 6).Radius(9).
-		Border(1, t.Warning).Background(t.Warning).Tooltip(Tf("有 %d 项待删除", n))
+	// TODO(mygo 1.0): .Border(t.Warning) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Background(t.Warning) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	b := ui.ButtonBase().Label(T("待删除 ")+text).Style(s.NoShrink(true), s.Height(18), s.Padding(0, 6), s.Radius(9), s.BorderWidth(1), s.BorderColor(t.Warning), s.Background(t.Warning)).Tooltip(Tf("有 %d 项待删除", n))
 	b.Children(func() {
-		ui.Text(c, text).FontSize(10.5).FontWeight(600).TextColor(t.Background).SingleLine()
+		// TODO(mygo 1.0): .TextColor(t.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(text).Style(s.FontSize(10.5), s.FontWeight(600), s.TextColor(t.Background), s.SingleLine(true))
 	})
 }
 
-func (a *app) syncPendingDeleteRow(c *ui.Context, col *collection, p pendingDelete, t *ui.Theme) {
-	row := ui.Row(c).FillWidth().Height(40).Padding(0, 6).Radius(5).Gap(6).AlignItems(ui.Center).
-		Border(1, t.Warning.Alpha(0.35)).Background(t.Warning.Alpha(0.06)).
+func (a *app) syncPendingDeleteRow(col *collection, p pendingDelete, t *ui.Theme) {
+	// TODO(mygo 1.0): .Border(t.Warning.Alpha(0.35)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Background(t.Warning.Alpha(0.06)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	row := ui.Row().Style(s.Width(s.Fill), s.Height(40), s.Padding(0, 6), s.Radius(5), s.Gap(6), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(t.Warning.Alpha(0.35)), s.Background(t.Warning.Alpha(0.06))).
 		Label(T("待删除条目 ") + p.Name)
 	row.Children(func() {
 		// A warning dot + the section heading mark the row; the name keeps the
 		// room next to the cancel button so short names are not truncated.
-		ui.Box(c).Size(6, 6).Radius(3).Background(t.Warning).Shrink(0).Tooltip(T("待删除"))
-		ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, p.Name).FontSize(11.5).FontWeight(500).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine().
+		// TODO(mygo 1.0): .Background(t.Warning) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(t.Warning), s.NoShrink(true)).Tooltip(T("待删除"))
+		ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(t.Text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(p.Name).Style(s.FontSize(11.5), s.FontWeight(500), s.TextColor(t.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).
 					Tooltip(p.Name)
-				if ui.Button(c, T("取消待删")).Label(Tf("取消待删 %s", p.Name)).Height(22).Padding(0, 6).Shrink(0).Clicked() {
+				ui.Button(T("取消待删")).Label(Tf("取消待删 %s", p.Name)).Style(s.Height(22), s.Padding(0, 6), s.NoShrink(true)).OnClick(func() {
 					a.cancelPendingDelete(col, p)
-				}
+				})
 			})
-			ui.Text(c, syncConflictKind(p.Type)+" · "+T("下次同步删除")).FontSize(10).TextColor(t.TextMuted).SingleLine().
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(syncConflictKind(p.Type)+" · "+T("下次同步删除")).Style(s.FontSize(10), s.TextColor(t.TextMuted), s.SingleLine(true)).
 				Tooltip(T("下次同步从服务器删除"))
 		})
 	})

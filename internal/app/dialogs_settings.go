@@ -3,6 +3,7 @@ package app
 // 设置弹窗：外壳、分区导航与通用布局 helper。
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -45,56 +46,71 @@ var settingsNavIcons = []*ui.SVG{
 // one), a body of a flat navigation column whose chosen item is the accent, a
 // hairline, and the scrolling section, then a footer of just the two actions.
 // The cross only closes; 完成 stays the primary exit.
-func (a *app) settingsDialog(c *ui.Context) {
+func (a *app) settingsDialog() {
 	// The design measures this window's frame in the window's own DIPs. mygo
 	// scales everything in the view by the app's content zoom, so the frame is
 	// asked for in layout units — design size over the zoom — and lands on the
 	// design's 960x760, 148 navigation and 16/20 padding at any zoom. The
 	// section content is left unscaled, so the zoom still enlarges what the
 	// reader reads.
+	c := ui.Current()
+	_ = c
 	frame := func(v float32) float32 {
 		if a.zoom <= 0 {
 			return v
 		}
 		return v / a.zoom
 	}
-	ui.Modal(c, &a.settingsOpen, func() {
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.settingsOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): .Width(frame(960)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Height(frame(760)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Dialog(dialogSignal(&a.settingsOpen), func(panel ui.Element) {
+		panel.Style(style.Width(frame(960)), style.Height(frame(760)), style.Padding(0, 20), style.Gap(0))
 		t := c.Theme()
 		// Title band with the "设置" heading centred across it.
-		ui.Row(c).Height(frame(appSettingsTitleBar)).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("设置")).Bold().FontSize(appSettingsTitleSize).Grow(1)
-			if dialogCloseButton(c, T("关闭设置窗口")) {
+		// TODO(mygo 1.0): .Height(frame(appSettingsTitleBar)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(style.Height(frame(appSettingsTitleBar)), style.Align(style.Center)).Children(func() {
+			ui.Text(T("设置")).Style(style.FontWeight(style.Bold), style.FontSize(appSettingsTitleSize), style.Grow(1))
+			dialogCloseButton(T("关闭设置窗口"), func() {
 				a.closeSettings()
-			}
+			})
 		})
-		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+		ui.Row().Style(style.Grow(1), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
 			// 148 DIP navigation: no background of its own, the chosen item is a
 			// solid accent chip, and a hairline separates it from the content.
-			ui.Column(c).Width(frame(148)).Padding(0, frame(8)).Gap(2).Children(func() {
+			// TODO(mygo 1.0): .Width(frame(148)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Padding(frame(8)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Column().Style(style.Width(frame(148)), style.Padding(0, frame(8)), style.Gap(2)).Children(func() {
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for i, label := range settingsSectionLabels {
 					i, label := i, label
 					// Left aligned, not the base's centered text: a menu reads
 					// as a list.
-					b := ui.ButtonBase(c).Label(T("设置分区：")+T(label)).Height(appControlHeight).
-						Padding(0, frame(8)).Radius(appControlRadius).Gap(8).Justify(ui.Start)
+					// TODO(mygo 1.0): .Padding(frame(8)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					b := ui.ButtonBase().Label(T("设置分区：")+T(label)).Style(style.Height(appControlHeight), style.Padding(0, frame(8)), style.Radius(appControlRadius), style.Gap(8), style.Justify(style.Start))
 					sel := a.settingsSection == i
 					if sel {
-						b.Background(t.Accent)
+						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+						b.Style(style.Background(style.Palette.Accent))
 					}
 					b.Children(func() {
-						col := t.Text
+						col := style.Palette.Text
 						if sel {
-							col = t.AccentText
+							col = style.Palette.AccentText
 						}
-						ui.Icon(c, settingsNavIcons[i]).Size(frame(15), frame(15)).TextColor(col).Shrink(0)
-						ui.Text(c, T(label)).FontSize(12.5).TextColor(col)
+						// TODO(mygo 1.0): .Size(frame(15)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Icon(settingsNavIcons[i]).Style(style.Width(frame(15)), style.Height(frame(15)), style.TextColor(col), style.NoShrink(true))
+						ui.Text(T(label)).Style(style.FontSize(12.5), style.TextColor(col))
 					})
-					if b.Clicked() {
+					// TODO(mygo 1.0): this handler changes a.settingsSection, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					b.OnClick(func() {
 						a.settingsSection = i
-					}
+					})
 				}
 			})
-			ui.Box(c).Width(frame(1)).Background(t.Border)
+			// TODO(mygo 1.0): .Width(frame(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Width(frame(1)), style.Background(style.Palette.Border))
 			// The content is padded 16/20 and takes whatever the title band and
 			// the footer leave — the panel now has no vertical padding and no
 			// gaps, so those two bands are all it gives up. It is bounded rather
@@ -102,30 +118,37 @@ func (a *app) settingsDialog(c *ui.Context) {
 			// than the window, while a height would stand a short section at the
 			// top of a box sized by a formula.
 			panelH := frame(760)
-			if _, winH := c.Size(); winH > 0 {
+			// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
+			if sz := c.Size().Get(); sz.Height > 0 {
+				winH := sz.Height
 				panelH = min(panelH, winH-t.Space(10))
 			}
 			bodyH := panelH - frame(appSettingsTitleBar) - frame(appSettingsFooter)
-			scroll := ui.Scroll(c).Grow(1).MinWidth(0).MinHeight(0).Padding(frame(16), frame(20))
+			// TODO(mygo 1.0): .Padding(frame(16)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			scroll := ui.ScrollView().Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Padding(frame(16), frame(20)))
 			if bodyH > 0 {
-				scroll = scroll.MaxHeight(bodyH)
+				// TODO(mygo 1.0): .MaxHeight is an attribute now: put s.MaxHeight(…) in the element's Style, given a signal or a function of the state
+				scroll = scroll.Style(style.MaxHeight(bodyH))
 			}
 			scroll.Children(func() {
 				switch a.settingsSection {
 				case 0:
-					a.settingsAppearance(c)
+					a.settingsAppearance()
 				case 1:
-					a.settingsNetwork(c)
+					a.settingsNetwork()
 				case 2:
-					a.settingsLocal(c)
+					a.settingsLocal()
 				case 3:
-					a.settingsAbout(c)
+					a.settingsAbout()
 				}
 			})
 		})
 		// 54 DIP footer: no rule, no status line, just the two actions.
-		ui.Row(c).Height(frame(appSettingsFooter)).AlignItems(ui.Center).Justify(ui.End).Padding(0, frame(14)).Gap(8).Children(func() {
-			if controlButton(c, T("保存"), T("保存设置")).Clicked() {
+		// TODO(mygo 1.0): .Height(frame(appSettingsFooter)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Padding(frame(14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(style.Height(frame(appSettingsFooter)), style.Align(style.Center), style.Justify(style.End), style.Padding(0, frame(14)), style.Gap(8)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.client, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			controlButton(T("保存"), T("保存设置")).OnClick(func() {
 				a.saveSettings()
 				if client, err := newHTTPClient(clientOptions(a.prefs)); err == nil {
 					a.client = client
@@ -139,35 +162,28 @@ func (a *app) settingsDialog(c *ui.Context) {
 				// does not roll it back.
 				a.confirmSettingsSave()
 				a.setStatus(T("设置已保存"), false)
-			}
-			if controlPrimaryButton(c, T("完成"), T("关闭设置")).Clicked() {
+			})
+			controlPrimaryButton(T("完成"), T("关闭设置")).OnClick(func() {
 				a.closeSettings()
-			}
+			})
 		})
-	}).Width(frame(960)).Height(frame(760)).
-		// The three bands are flush in the design: the title band, the body and
-		// the footer each run edge to edge, with no gutter above or below and no
-		// gap between them. mygo's modal pads 20 all round and spaces its
-		// children 12; the horizontal 20 stays, because the content column is
-		// measured from it, and the rest goes back to the bands.
-		Padding(0, 20).Gap(0)
+	})
 }
 
 // settingsStack is a section's column: the page head and its groups, spaced the
 // 14 DIP the design gives between them.
-func settingsStack(c *ui.Context, body func()) {
+func settingsStack(body func()) {
 	// 10 rather than 14: the title and footer bands grew, and the section has to
 	// keep one screen at 1120x760. The tighter stack pays back ~12 DIP of that.
-	ui.Column(c).Gap(10).Children(body)
+	ui.Column().Style(style.Gap(10)).Children(body)
 }
 
 // settingsPage is the section's head: a 16 DIP title over an 11.5 DIP muted
 // subtitle, which is what tells the six areas apart at a glance.
-func settingsPage(c *ui.Context, title, subtitle string) {
-	t := c.Theme()
-	ui.Column(c).Gap(2).Children(func() {
-		ui.Text(c, title).FontSize(16).Bold()
-		ui.Text(c, subtitle).FontSize(11.5).TextColor(t.TextMuted)
+func settingsPage(title, subtitle string) {
+	ui.Column().Style(style.Gap(2)).Children(func() {
+		ui.Text(title).Style(style.FontSize(16), style.FontWeight(style.Bold))
+		ui.Text(subtitle).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
 	})
 }
 
@@ -176,23 +192,25 @@ func settingsPage(c *ui.Context, title, subtitle string) {
 // reads as a level rather than as a bright patch on a dark page. mygo has no
 // token for it, which is why it is a function of the theme rather than a
 // constant.
-func settingsGroupBg(t *ui.Theme) ui.Color {
+func settingsGroupBg(t *ui.Theme) style.Color {
 	if t.Dark {
-		return ui.Hex("#242b3a")
+		return style.Hex("#242b3a")
 	}
-	return ui.Hex("#eef2f8")
+	return style.Hex("#eef2f8")
 }
 
 // settingsGroup is one titled group: a pale band holding a 3x14 accent bar and
 // a 14 DIP bold title, then the body 12 DIP below. The band is the level
 // signal — a bare title with only the bar was rejected in the first round.
-func settingsGroup(c *ui.Context, title string, body func()) {
+func settingsGroup(title string, body func()) {
+	c := ui.Current()
+	_ = c
 	t := c.Theme()
-	ui.Column(c).Gap(10).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(5, 10).Radius(appControlRadius).
-			Background(settingsGroupBg(t)).Children(func() {
-			ui.Box(c).Width(3).Height(14).Radius(2).Background(t.Accent)
-			ui.Text(c, title).FontSize(14).Bold()
+	ui.Column().Style(style.Gap(10)).Children(func() {
+		// TODO(mygo 1.0): .Background(settingsGroupBg(t)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Padding(5, 10), style.Radius(appControlRadius), style.Background(settingsGroupBg(t))).Children(func() {
+			ui.Box().Style(style.Width(3), style.Height(14), style.Radius(2), style.Background(style.Palette.Accent))
+			ui.Text(title).Style(style.FontSize(14), style.FontWeight(style.Bold))
 		})
 		body()
 	})
@@ -200,19 +218,18 @@ func settingsGroup(c *ui.Context, title string, body func()) {
 
 // settingsGrid lays two field columns side by side: mygo has no CSS grid, so two
 // growing columns with MinWidth(0) stand in for it.
-func settingsGrid(c *ui.Context, left, right func()) {
-	ui.Row(c).Gap(18).AlignItems(ui.Start).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Gap(10).Children(left)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(10).Children(right)
+func settingsGrid(left, right func()) {
+	ui.Row().Style(style.Gap(18), style.Align(style.Start)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(10)).Children(left)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(10)).Children(right)
 	})
 }
 
 // settingsField is one label and the control under it, 4 DIP apart. The label is
 // small and muted so the values, not the labels, carry the page.
-func settingsField(c *ui.Context, label string, ctl func()) {
-	t := c.Theme()
-	ui.Column(c).Gap(3).Children(func() {
-		ui.Text(c, label).FontSize(11).TextColor(t.TextMuted)
+func settingsField(label string, ctl func()) {
+	ui.Column().Style(style.Gap(3)).Children(func() {
+		ui.Text(label).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		ctl()
 	})
 }
@@ -220,33 +237,32 @@ func settingsField(c *ui.Context, label string, ctl func()) {
 // settingsCheckRow puts check boxes side by side in one row: the design lists
 // them two across, which is also what keeps the appearance section on one
 // screen.
-func settingsCheckRow(c *ui.Context, boxes ...func()) {
-	ui.Row(c).Gap(10).Children(func() {
+func settingsCheckRow(boxes ...func()) {
+	ui.Row().Style(style.Gap(10)).Children(func() {
 		for _, box := range boxes {
-			ui.Column(c).Grow(1).MinWidth(0).Children(box)
+			ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(box)
 		}
 	})
 }
 
 // settingsNote is a muted help line under a group.
-func settingsNote(c *ui.Context, s string) {
-	ui.Text(c, s).FontSize(11).TextColor(c.Theme().TextMuted)
+func settingsNote(s string) {
+	ui.Text(s).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 }
 
 // settingsUnits puts a field's unit beside its stepper, as "20 秒" reads.
-func settingsUnits(c *ui.Context, unit string) {
+func settingsUnits(unit string) {
 	if unit == "" {
 		return
 	}
-	ui.Text(c, unit).FontSize(11).TextColor(c.Theme().TextMuted)
+	ui.Text(unit).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 }
 
 // settingsInfoRow is one key/value line of the about page: a 64 DIP muted key
 // and whatever the value draws.
-func settingsInfoRow(c *ui.Context, key string, value func()) {
-	t := c.Theme()
-	ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
-		ui.Text(c, key).Width(64).Shrink(0).FontSize(11).TextColor(t.TextMuted)
-		ui.Column(c).Grow(1).MinWidth(0).Children(value)
+func settingsInfoRow(key string, value func()) {
+	ui.Row().Style(style.Gap(12), style.Align(style.Start)).Children(func() {
+		ui.Text(key).Style(style.Width(64), style.NoShrink(true), style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+		ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(value)
 	})
 }

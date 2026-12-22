@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -16,21 +17,23 @@ import (
 // "whatever happens to be the current collection" failed outright when that
 // collection was the built-in demo (no directory) and was invisible when it
 // went to another collection's root.
-func (a *app) saveAsDialog(c *ui.Context) {
-	appModalAt(c, &a.saveAsOpen, appDialogNarrow, T("另存为请求"), func() {
+func (a *app) saveAsDialog() {
+	appModalAt(&a.saveAsOpen, appDialogNarrow, T("另存为请求"), func() {
 		a.saveAsTab = nil
-		t := c.Theme()
+
 		cols := a.diskCollections()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(cols) == 0 {
-			ui.Text(c, T("当前没有可写入的磁盘集合。先打开一个集合目录，再另存为。")).FontSize(11).TextColor(t.TextMuted)
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if controlButton(c, T("取消"), T("取消另存为")).Clicked() {
+			ui.Text(T("当前没有可写入的磁盘集合。先打开一个集合目录，再另存为。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+				// TODO(mygo 1.0): this handler changes a.saveAsOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				controlButton(T("取消"), T("取消另存为")).OnClick(func() {
 					a.saveAsOpen = false
-				}
-				if controlPrimaryButton(c, T("打开集合目录"), T("打开集合目录后再另存为")).Clicked() {
+				})
+				controlPrimaryButton(T("打开集合目录"), T("打开集合目录后再另存为")).OnClick(func() {
 					a.saveAsOpen = false
-					a.chooseCollectionDir(c)
-				}
+					a.chooseCollectionDir()
+				})
 			})
 			return
 		}
@@ -47,8 +50,9 @@ func (a *app) saveAsDialog(c *ui.Context) {
 		if i := indexOf(colDirs, curCol); i >= 0 {
 			colLabel = colNames[i]
 		}
-		dialogField(c, T("集合"), func() {
-			ui.Select(c, &colLabel, colNames).Height(appControlHeight).FillWidth().Label(T("目标集合"))
+		dialogField(T("集合"), func() {
+			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep colLabel in a *ui.Signal and pass it
+			selectField(&colLabel, colNames).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("目标集合"))
 		})
 		if i := indexOf(colNames, colLabel); i >= 0 && colDirs[i] != curCol {
 			a.saveAsCol = colDirs[i]
@@ -69,30 +73,32 @@ func (a *app) saveAsDialog(c *ui.Context) {
 			a.saveAsFolder = ""
 			curFolder = locLabel("")
 		}
-		dialogField(c, T("分组"), func() {
-			ui.Select(c, &curFolder, folderLabels).Height(appControlHeight).FillWidth().Label(T("目标分组"))
+		dialogField(T("分组"), func() {
+			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep curFolder in a *ui.Signal and pass it
+			selectField(&curFolder, folderLabels).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("目标分组"))
 		})
 		if i := indexOf(folderLabels, curFolder); i >= 0 {
 			a.saveAsFolder = folderPaths[i]
 		}
 
-		dialogField(c, T("名称"), func() {
-			in := singleLineInput(c, &a.saveAsName).Placeholder(T("请求名")).FillWidth().AutoFocus().Label(T("另存为名称"))
-			if in.Submitted() {
+		dialogField(T("名称"), func() {
+			in := singleLineInput(&a.saveAsName).Placeholder(T("请求名")).Style(s.Width(s.Fill)).AutoFocus().Label(T("另存为名称"))
+			in.OnSubmit(func() {
 				a.saveAs(a.saveAsName)
-			}
+			})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.saveAsErr != "" {
-			ui.Text(c, a.saveAsErr).FontSize(11).TextColor(t.Danger)
+			ui.Text(a.saveAsErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
 		}
-		ui.Text(c, T("保存为集合内的 .yml 文件；同名会自动加序号。")).FontSize(11).TextColor(t.TextMuted)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if controlButton(c, T("取消"), T("取消另存为")).Clicked() {
+		ui.Text(T("保存为集合内的 .yml 文件；同名会自动加序号。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			controlButton(T("取消"), T("取消另存为")).OnClick(func() {
 				a.saveAsOpen = false
-			}
-			if controlPrimaryButton(c, T("保存"), T("确认另存为")).Clicked() {
+			})
+			controlPrimaryButton(T("保存"), T("确认另存为")).OnClick(func() {
 				a.saveAs(a.saveAsName)
-			}
+			})
 		})
 	})
 }
@@ -100,21 +106,21 @@ func (a *app) saveAsDialog(c *ui.Context) {
 // newDocDialog creates a markdown document and opens it in the editor. It is
 // reached both from the toolbar and from the "+" on a tree node; the folder
 // is pre-filled from the node that was clicked.
-func (a *app) newDocDialog(c *ui.Context) {
-	appModalAt(c, &a.newDocOpen, appDialogNarrow, T("新建 MD 文档"), func() {
-		t := c.Theme()
-		ui.Text(c, T("文档保存为集合内的 .md 文件，含 uid/name/seq frontmatter。")).FontSize(11).TextColor(t.TextMuted)
+func (a *app) newDocDialog() {
+	appModalAt(&a.newDocOpen, appDialogNarrow, T("新建 MD 文档"), func() {
+		ui.Text(T("文档保存为集合内的 .md 文件，含 uid/name/seq frontmatter。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		locs, folders := docLocations(a.currentCollection())
 		if a.newDocLoc == "" {
 			a.newDocLoc = locLabel(a.newDocFolder)
 		}
-		dialogField(c, T("保存位置"), func() {
-			ui.Select(c, &a.newDocLoc, locs).Height(appControlHeight).FillWidth().Label(T("文档位置"))
+		dialogField(T("保存位置"), func() {
+			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep a.newDocLoc in a *ui.Signal and pass it
+			selectField(&a.newDocLoc, locs).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("文档位置"))
 		})
 
-		var in ui.Element
-		dialogField(c, T("文档名"), func() {
-			in = singleLineInput(c, &a.newDocName).Placeholder(T("文档名")).FillWidth().AutoFocus().Label(T("文档名称"))
+		var in *appInput
+		dialogField(T("文档名"), func() {
+			in = singleLineInput(&a.newDocName).Placeholder(T("文档名")).Style(s.Width(s.Fill)).AutoFocus().Label(T("文档名称"))
 		})
 		submit := func() {
 			// The dialog carries a folder path, but the Select shows labels.
@@ -127,16 +133,17 @@ func (a *app) newDocDialog(c *ui.Context) {
 			}
 			a.newDocAt(folder, a.newDocName)
 		}
-		if in.Submitted() {
+		in.OnSubmit(func() {
 			submit()
-		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if controlButton(c, T("取消"), T("取消新建文档")).Clicked() {
+		})
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.newDocOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			controlButton(T("取消"), T("取消新建文档")).OnClick(func() {
 				a.newDocOpen = false
-			}
-			if controlPrimaryButton(c, T("创建并打开"), T("确认新建文档")).Clicked() {
+			})
+			controlPrimaryButton(T("创建并打开"), T("确认新建文档")).OnClick(func() {
 				submit()
-			}
+			})
 		})
 	})
 }
@@ -144,18 +151,18 @@ func (a *app) newDocDialog(c *ui.Context) {
 // responseExampleDialog names a new saved response, or edits the name/note of
 // one already stored. The body of the dialog is shared, so a rename cannot
 // accidentally create a second copy.
-func (a *app) responseExampleDialog(c *ui.Context) {
+func (a *app) responseExampleDialog() {
 	title := T("存为响应示例")
 	if a.exampleUID != "" {
 		title = T("重命名响应示例")
 	}
-	appModalAt(c, &a.exampleOpen, appDialogNarrow, title, func() {
-		t := c.Theme()
-		ui.Text(c, T("示例保存在本集合的 examples 目录；名称在同一请求内唯一。")).FontSize(11).TextColor(t.TextMuted)
-		in := singleLineInput(c, &a.exampleNameDraft).Placeholder(T("示例名称")).FillWidth().AutoFocus().Label(T("示例名称"))
-		singleLineInput(c, &a.exampleNoteDraft).Placeholder(T("备注（可选）")).FillWidth().Label(T("示例备注"))
+	appModalAt(&a.exampleOpen, appDialogNarrow, title, func() {
+		ui.Text(T("示例保存在本集合的 examples 目录；名称在同一请求内唯一。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		in := singleLineInput(&a.exampleNameDraft).Placeholder(T("示例名称")).Style(s.Width(s.Fill)).AutoFocus().Label(T("示例名称"))
+		singleLineInput(&a.exampleNoteDraft).Placeholder(T("备注（可选）")).Style(s.Width(s.Fill)).Label(T("示例备注"))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.exampleErr != "" {
-			ui.Text(c, a.exampleErr).FontSize(11).TextColor(t.Danger)
+			ui.Text(a.exampleErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
 		}
 		submit := func() {
 			tab := a.activeRequestTab()
@@ -192,16 +199,17 @@ func (a *app) responseExampleDialog(c *ui.Context) {
 			a.exampleOpen = false
 			a.setStatus(T("已保存响应示例 ")+strings.TrimSpace(a.exampleNameDraft), false)
 		}
-		if in.Submitted() {
+		in.OnSubmit(func() {
 			submit()
-		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if controlButton(c, T("取消"), T("取消响应示例")).Clicked() {
+		})
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.exampleOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			controlButton(T("取消"), T("取消响应示例")).OnClick(func() {
 				a.exampleOpen = false
-			}
-			if controlPrimaryButton(c, T("保存"), T("保存响应示例")).Clicked() {
+			})
+			controlPrimaryButton(T("保存"), T("保存响应示例")).OnClick(func() {
 				submit()
-			}
+			})
 		})
 	})
 }
@@ -229,47 +237,49 @@ func (a *app) openExampleDialog(uid string) {
 	a.exampleOpen = true
 }
 
-func (a *app) aboutDialog(c *ui.Context) {
-	appModalAt(c, &a.aboutOpen, appDialogMedium, T("关于"), func() {
-		t := c.Theme()
-		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, appBrand+" "+appVersion).Bold().FontSize(18)
-			ui.Text(c, T("基于 mygo 原生 UI（github.com/egoist/mygo）的 api-doc-go client 验证版。")).FontSize(12)
-			ui.Text(c, T("覆盖：集合树 / 多根 / 过滤排序 / 请求九分段 / 变量替换 / 真实发送 / 断言 / 响应查看 / 历史 / 本地 Mock。")).FontSize(12)
+func (a *app) aboutDialog() {
+	appModalAt(&a.aboutOpen, appDialogMedium, T("关于"), func() {
+		ui.Column().Style(s.Gap(6)).Children(func() {
+			ui.Text(appBrand+" "+appVersion).Style(s.FontWeight(s.Bold), s.FontSize(18))
+			ui.Text(T("基于 mygo 原生 UI（github.com/egoist/mygo）的 api-doc-go client 验证版。")).Style(s.FontSize(12))
+			ui.Text(T("覆盖：集合树 / 多根 / 过滤排序 / 请求九分段 / 变量替换 / 真实发送 / 断言 / 响应查看 / 历史 / 本地 Mock。")).Style(s.FontSize(12))
 			repo := a.prefs.UpdateRepo
 			if repo == "" {
 				repo = T("未配置（设置 → 同步）")
 			}
-			ui.Text(c, T("仓库：")+repo).FontSize(11).TextColor(t.TextMuted).Selectable()
-			ui.Text(c, T("许可：THIRD_PARTY_NOTICES.md")).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(T("仓库：")+repo).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted)).Selectable()
+			ui.Text(T("许可：THIRD_PARTY_NOTICES.md")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.aboutStatus != "" {
-				ui.Text(c, a.aboutStatus).FontSize(11).TextColor(t.TextMuted)
+				ui.Text(a.aboutStatus).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			}
-			ui.Row(c).Gap(8).Children(func() {
-				if controlButton(c, T("检查更新"), T("检查更新")).Clicked() {
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				controlButton(T("检查更新"), T("检查更新")).OnClick(func() {
 					a.checkUpdates()
-				}
-				if controlButton(c, T("复制仓库"), T("复制仓库地址")).Clicked() {
+				})
+				controlButton(T("复制仓库"), T("复制仓库地址")).OnClick(func() {
 					mygo.Clipboard.WriteText(a.prefs.UpdateRepo)
 					a.setStatus(T("已复制仓库地址"), false)
-				}
-				if controlButton(c, T("复制许可路径"), T("复制许可路径")).Clicked() {
+				})
+				controlButton(T("复制许可路径"), T("复制许可路径")).OnClick(func() {
 					mygo.Clipboard.WriteText("THIRD_PARTY_NOTICES.md")
 					a.setStatus(T("已复制许可路径"), false)
-				}
+				})
 				// 关闭 shares the row with the actions instead of taking a line of
 				// its own: the same "actions left, exit right" shape as 查找.
-				ui.Spacer(c).Grow(1)
-				if controlButton(c, T("关闭"), T("关闭关于")).Clicked() {
+				ui.Spacer().Style(s.Grow(1))
+				// TODO(mygo 1.0): this handler changes a.aboutOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				controlButton(T("关闭"), T("关闭关于")).OnClick(func() {
 					a.aboutOpen = false
-				}
+				})
 			})
 		})
 	})
 }
 
-func (a *app) shortcutsDialog(c *ui.Context) {
-	appModalAt(c, &a.shortcutsOpen, appDialogMedium, T("快捷键"), func() {
+func (a *app) shortcutsDialog() {
+	appModalAt(&a.shortcutsOpen, appDialogMedium, T("快捷键"), func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, line := range []string{
 			T("Ctrl/Cmd+Shift+Enter — 发送请求"),
 			T("Ctrl/Cmd+S — 保存当前请求或文档"),
@@ -277,15 +287,16 @@ func (a *app) shortcutsDialog(c *ui.Context) {
 			T("Ctrl/Cmd+F — 查找响应正文（按钮入口）"),
 			T("Esc — 关闭弹窗"),
 		} {
-			ui.Text(c, line).FontSize(12)
+			ui.Text(line).Style(s.FontSize(12))
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if controlButton(c, T("关于"), T("关于")).Clicked() {
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.shortcutsOpen, a.aboutOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			controlButton(T("关于"), T("关于")).OnClick(func() {
 				a.shortcutsOpen, a.aboutOpen = false, true
-			}
-			if controlButton(c, T("关闭"), T("关闭快捷键")).Clicked() {
+			})
+			controlButton(T("关闭"), T("关闭快捷键")).OnClick(func() {
 				a.shortcutsOpen = false
-			}
+			})
 		})
 	})
 }

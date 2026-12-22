@@ -9,61 +9,67 @@ import (
 	"api-doc-mygo/internal/redact"
 	"api-doc-mygo/internal/syncing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // syncDialog is the sync surface: binding form, run buttons, report card, log
 // and the secret passphrase. It is the only place that starts a run, so the
 // manual sync rules live here and in runSync, not spread over the app.
-func (a *app) syncDialog(c *ui.Context) {
+func (a *app) syncDialog() {
+	c := ui.Current()
+	_ = c
 	if !a.syncOpen {
 		return
 	}
-	appModalAtClose(c, &a.syncOpen, appDialogMedium, T("同步"), func() {
+	appModalAtClose(&a.syncOpen, appDialogMedium, T("同步"), func() {
 		a.syncTargetDir = ""
 	}, func() {
 		t := c.Theme()
 		col := a.syncDialogCollection()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if col == nil {
-			ui.Text(c, T("未打开集合。")).TextColor(t.TextMuted)
+			ui.Text(T("未打开集合。")).Style(s.TextColor(s.Palette.TextMuted))
 		}
 		a.initSyncFormFor(col)
-		ui.Text(c, T("绑定一个服务端项目后，集合目录即成为该项目的本地副本；绑定信息写在该目录的 .sync.json。")).FontSize(11).TextColor(t.TextMuted)
+		ui.Text(T("绑定一个服务端项目后，集合目录即成为该项目的本地副本；绑定信息写在该目录的 .sync.json。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		// The footer is drawn even when the body has nothing to show: the panel
 		// used to return early on a collection without a directory, and the user
 		// was left with no button to close it.
 		closeRow := func() {
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if controlButton(c, T("关闭"), T("关闭同步面板")).Clicked() {
+			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+				// TODO(mygo 1.0): this handler changes a.syncOpen, a.syncTargetDir, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				controlButton(T("关闭"), T("关闭同步面板")).OnClick(func() {
 					a.syncOpen = false
 					a.syncTargetDir = ""
-				}
+				})
 			})
 		}
 		if col == nil {
 			closeRow()
 			return
 		}
-		ui.Textf(c, T("当前集合：%s"), col.Name).FontSize(12)
+		ui.Textf(T("当前集合：%s"), col.Name).Style(s.FontSize(12))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if col.Dir == "" {
-			ui.Text(c, T("内置示例集合没有目录，无法同步。")).FontSize(11).TextColor(t.Warning)
+			ui.Text(T("内置示例集合没有目录，无法同步。")).Style(s.FontSize(11), s.TextColor(s.Palette.Warning))
 			closeRow()
 			return
 		}
 
 		b := col.Binding
 		if b.IsBound() {
-			a.syncBoundPanel(c, col, b)
-			a.syncPollIntervalRow(c, col, t)
-			a.syncConflictCleanupRow(c, col, t)
-			a.syncDiagnosticsRow(c, col, t)
+			a.syncBoundPanel(col, b)
+			a.syncPollIntervalRow(col, t)
+			a.syncConflictCleanupRow(col, t)
+			a.syncDiagnosticsRow(col, t)
 		} else {
-			a.syncBindForm(c, col)
+			a.syncBindForm(col)
 		}
-		a.syncPassphraseForm(c)
-		a.syncReportCard(c, col)
-		a.syncConflictCard(c, col)
-		a.syncLogView(c, col)
+		a.syncPassphraseForm()
+		a.syncReportCard(col)
+		a.syncConflictCard(col)
+		a.syncLogView(col)
 
 		closeRow()
 	})
@@ -108,54 +114,60 @@ func (a *app) initSyncFormFor(col *collection) {
 // syncBoundPanel is the state after binding: what is bound, run buttons and
 // the unbind action. Pull-only is explicit so a mirror user is never surprised
 // by a push.
-func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
-	t := c.Theme()
-	ui.Row(c).Gap(16).PaddingY(4).Children(func() {
-		ui.Text(c, T("已绑定")).FontSize(12).Bold().TextColor(t.Success)
-		ui.Textf(c, T("项目 %d"), b.ProjectID).FontSize(12)
-		ui.Text(c, b.ServerURL).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(b.ServerURL)
+func (a *app) syncBoundPanel(col *collection, b syncBinding) {
+	ui.Row().Style(s.Gap(16), s.Padding(4, 0, 4, 0)).Children(func() {
+		ui.Text(T("已绑定")).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Palette.Success))
+		ui.Textf(T("项目 %d"), b.ProjectID).Style(s.FontSize(12))
+		ui.Text(b.ServerURL).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(b.ServerURL)
 	})
 	if syncing.UsesPlainHTTP(b.ServerURL) {
-		ui.Text(c, T("当前服务器地址使用 http（明文传输），访问令牌会以明文在网络中传输；非本机服务建议改用 https。")).
-			FontSize(10.5).TextColor(t.Warning)
+		ui.Text(T("当前服务器地址使用 http（明文传输），访问令牌会以明文在网络中传输；非本机服务建议改用 https。")).
+			Style(s.FontSize(10.5), s.TextColor(s.Palette.Warning))
 	}
-	ui.Textf(c, T("游标 %d · 上次同步 %s"), b.Cursor, formatSyncTime(b.LastSync)).FontSize(11).TextColor(t.TextMuted)
+	ui.Textf(T("游标 %d · 上次同步 %s"), b.Cursor, formatSyncTime(b.LastSync)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.syncHasRemoteUpdate(col) {
-		ui.Text(c, T("服务器有更新，点「立即同步」或「仅拉取」获取。")).FontSize(11).TextColor(t.Warning)
+		ui.Text(T("服务器有更新，点「立即同步」或「仅拉取」获取。")).Style(s.FontSize(11), s.TextColor(s.Palette.Warning))
 	}
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
 	case b.TokenEnc == "":
-		ui.Text(c, T("访问令牌未保存，请重新绑定。")).FontSize(11).TextColor(t.Warning)
+		ui.Text(T("访问令牌未保存，请重新绑定。")).Style(s.FontSize(11), s.TextColor(s.Palette.Warning))
 	case tokenLocked(b):
-		ui.Text(c, T("令牌已锁定：本机密钥与绑定不匹配（多半是从别的机器拷来的集合），请重新填写令牌。")).FontSize(11).TextColor(t.Warning)
+		ui.Text(T("令牌已锁定：本机密钥与绑定不匹配（多半是从别的机器拷来的集合），请重新填写令牌。")).Style(s.FontSize(11), s.TextColor(s.Palette.Warning))
 	default:
-		ui.Text(c, T("令牌已加密保存在 .sync.json（pat:v1:），界面不回显。")).FontSize(11).TextColor(t.TextMuted)
+		ui.Text(T("令牌已加密保存在 .sync.json（pat:v1:），界面不回显。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	}
 	paused := !a.syncRootEnabled(col)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if paused {
-		ui.Text(c, T("这个集合的同步已暂停（在底栏「同步」总览里重新开启后才能执行）。")).
-			FontSize(11).TextColor(t.Warning)
+		ui.Text(T("这个集合的同步已暂停（在底栏「同步」总览里重新开启后才能执行）。")).
+			Style(s.FontSize(11), s.TextColor(s.Palette.Warning))
 	}
-	ui.Row(c).Gap(8).Children(func() {
+	ui.Row().Style(s.Gap(8)).Children(func() {
 		running := a.syncIsRunning(col)
 		busy := running
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if running {
-			ui.Spinner(c)
-			ui.Text(c, T("同步中…")).FontSize(11).TextColor(t.TextMuted)
+			ui.Spinner()
+			ui.Text(T("同步中…")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		}
-		if controlPrimaryButton(c, T("同步"), T("立即同步")).Disabled(busy || paused).Clicked() {
+		controlPrimaryButton(T("同步"), T("立即同步")).Disabled(busy || paused).OnClick(func() {
 			a.startSync(col, true, !b.IsReadOnly())
-		}
-		if controlButton(c, T("仅拉取"), T("仅拉取")).Disabled(busy || paused).Clicked() {
+		})
+		controlButton(T("仅拉取"), T("仅拉取")).Disabled(busy || paused).OnClick(func() {
 			a.startSync(col, true, false)
-		}
-		if !b.IsReadOnly() && controlButton(c, T("仅推送"), T("仅推送")).Disabled(busy || paused).Clicked() {
-			a.pushOnly(col)
-		}
-		if controlButton(c, T("重建索引"), T("重建索引")).Clicked() {
+		})
+		controlButton(T("仅推送"), T("仅推送")).Disabled(busy || paused).OnClick(func() {
+			if !b.IsReadOnly() {
+				a.pushOnly(col)
+			}
+		})
+		controlButton(T("重建索引"), T("重建索引")).OnClick(func() {
 			a.rebuildIndex(col)
-		}
-		if controlButton(c, T("解绑…"), T("解除同步绑定")).Clicked() {
+		})
+		// TODO(mygo 1.0): this handler changes a.confirmTitle, a.confirmText, a.confirmOK, a.confirmRun, a.confirmOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		controlButton(T("解绑…"), T("解除同步绑定")).OnClick(func() {
 			a.confirmTitle = T("解除同步绑定")
 			a.confirmText = T("只删除本目录的 .sync.json，不会删除本地文件，也不会动服务端数据。")
 			a.confirmOK = T("解绑")
@@ -173,7 +185,7 @@ func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
 				a.setStatus(T("已解除同步绑定"), false)
 			}
 			a.confirmOpen = true
-		}
+		})
 	})
 }
 
@@ -184,33 +196,39 @@ func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
 // The project is picked from the server's project list (fetched once the
 // server + token are valid) instead of typing an ID; a free-text fallback is
 // kept for servers that do not answer the project list.
-func (a *app) syncBindForm(c *ui.Context, col *collection) {
+func (a *app) syncBindForm(col *collection) {
+	c := ui.Current()
+	_ = c
 	t := c.Theme()
-	ui.Text(c, T("绑定项目")).Bold().FontSize(12)
-	singleLineInput(c, &a.syncServerDraft).Placeholder("https://api-doc.example.com").Width(420).Label(T("同步服务器"))
+	ui.Text(T("绑定项目")).Style(s.FontWeight(s.Bold), s.FontSize(12))
+	singleLineInput(&a.syncServerDraft).Placeholder("https://api-doc.example.com").Style(s.Width(420)).Label(T("同步服务器"))
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if syncing.UsesPlainHTTP(a.syncServerDraft) {
-		ui.Text(c, T("当前服务器地址使用 http（明文传输），访问令牌会以明文在网络中传输；非本机服务建议改用 https。")).
-			FontSize(10.5).TextColor(t.Warning)
+		ui.Text(T("当前服务器地址使用 http（明文传输），访问令牌会以明文在网络中传输；非本机服务建议改用 https。")).
+			Style(s.FontSize(10.5), s.TextColor(s.Palette.Warning))
 	}
-	singleLineInput(c, &a.syncTokenDraft).Password().Placeholder(T("PAT 或个人访问令牌")).Width(420).Label(T("同步令牌"))
-	a.syncProjectPicker(c, t)
-	ui.Text(c, T("绑定后定时只检查服务器是否有更新；拉取和推送都在这里点击执行。")).FontSize(10.5).TextColor(t.TextMuted)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if controlPrimaryButton(c, T("绑定"), T("绑定同步")).Clicked() {
+	singleLineInput(&a.syncTokenDraft).Password(true).Placeholder(T("PAT 或个人访问令牌")).Style(s.Width(420)).Label(T("同步令牌"))
+	a.syncProjectPicker(t)
+	ui.Text(T("绑定后定时只检查服务器是否有更新；拉取和推送都在这里点击执行。")).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		controlPrimaryButton(T("绑定"), T("绑定同步")).OnClick(func() {
 			a.bindSync(col)
-		}
-		if controlButton(c, T("测试连接"), T("测试同步连接")).Disabled(a.syncTestBusy).Clicked() {
+		})
+		controlButton(T("测试连接"), T("测试同步连接")).Disabled(a.syncTestBusy).OnClick(func() {
 			a.testSyncConnection()
-		}
+		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.syncTestBusy {
-			ui.Spinner(c)
-			ui.Text(c, T("正在测试连接…")).FontSize(11).TextColor(t.TextMuted)
+			ui.Spinner()
+			ui.Text(T("正在测试连接…")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.syncTestMsg != "" {
-			ui.Text(c, a.syncTestMsg).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(a.syncTestMsg)
+			ui.Text(a.syncTestMsg).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(a.syncTestMsg)
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.syncBindMsg != "" {
-			ui.Text(c, a.syncBindMsg).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(a.syncBindMsg)
+			ui.Text(a.syncBindMsg).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(a.syncBindMsg)
 		}
 	})
 }
@@ -270,7 +288,7 @@ func (a *app) testSyncConnection() {
 // syncProjectPicker draws the project row: a dropdown of the server's projects
 // when they were loaded, otherwise a "加载项目列表" button plus the manual ID
 // field. Changing server/token drops the cached list so the next open refetches.
-func (a *app) syncProjectPicker(c *ui.Context, t *ui.Theme) {
+func (a *app) syncProjectPicker(t *ui.Theme) {
 	base, baseErr := syncing.ValidateServerURL(a.syncServerDraft)
 	token := strings.TrimSpace(a.syncTokenDraft)
 	key := base + "|" + token
@@ -288,11 +306,13 @@ func (a *app) syncProjectPicker(c *ui.Context, t *ui.Theme) {
 	}
 
 	label := T("同步项目")
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
 	case a.syncProjectsBusy:
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, T("正在加载项目列表…")).FontSize(11).TextColor(t.TextMuted)
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Spinner()
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("正在加载项目列表…")).Style(s.FontSize(11), s.TextColor(t.TextMuted))
 		})
 		return
 	case len(a.syncProjects) > 0:
@@ -309,21 +329,26 @@ func (a *app) syncProjectPicker(c *ui.Context, t *ui.Theme) {
 				}
 			}
 		}
-		ui.Select(c, &cur, names).Height(appControlHeight).Width(420).Label(label)
+		// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep cur in a *ui.Signal and pass it
+		selectField(&cur, names).Style(s.Height(appControlHeight), s.Width(420)).Label(label)
 		if i := indexOf(names, cur); i >= 0 {
 			a.syncProjectDraft = strconv.FormatUint(a.syncProjects[i].ID, 10)
 		}
 		return
 	case a.syncProjectsErr != "":
-		ui.Text(c, T("读取项目列表失败：")+a.syncProjectsErr).FontSize(11).TextColor(t.Warning).Selectable()
+		// TODO(mygo 1.0): .TextColor(t.Warning) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(T("读取项目列表失败：")+a.syncProjectsErr).Style(s.FontSize(11), s.TextColor(t.Warning)).Selectable()
 	}
 
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		singleLineInput(c, &a.syncProjectDraft).Placeholder(T("项目 ID")).Width(200).Label(label)
-		if key != "" && controlButton(c, T("加载项目列表"), T("加载同步项目列表")).Clicked() {
-			a.syncProjectsErr = ""
-			a.fetchSyncProjects(key)
-		}
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		singleLineInput(&a.syncProjectDraft).Placeholder(T("项目 ID")).Style(s.Width(200)).Label(label)
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+		controlButton(T("加载项目列表"), T("加载同步项目列表")).OnClick(func() {
+			if key != "" {
+				a.syncProjectsErr = ""
+				a.fetchSyncProjects(key)
+			}
+		})
 	})
 }
 
@@ -373,9 +398,8 @@ func (a *app) fetchSyncProjects(key string) {
 
 // syncPassphraseForm sets the passphrase used to encrypt secret variable
 // values in transit. Without it, secret values are not pushed at all.
-func (a *app) syncPassphraseForm(c *ui.Context) {
-	t := c.Theme()
-	ui.Text(c, T("敏感值口令")).Bold().FontSize(12)
+func (a *app) syncPassphraseForm() {
+	ui.Text(T("敏感值口令")).Style(s.FontWeight(s.Bold), s.FontSize(12))
 	path, _ := syncing.PassphrasePath()
 	_, saved, _ := syncing.LoadPassphrase(path)
 	status := T("未设置：secret 变量不会推送")
@@ -384,10 +408,11 @@ func (a *app) syncPassphraseForm(c *ui.Context) {
 		// home layout, and a window is not where it needs showing.
 		status = T("已设置（") + redact.Path(path) + "，0600）"
 	}
-	ui.Text(c, status).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
-	singleLineInput(c, &a.syncPassphrase).Password().Placeholder(T("同步口令（至少 8 位）")).Width(300).Label(T("同步口令"))
-	ui.Row(c).Gap(8).Children(func() {
-		if controlButton(c, T("保存口令"), T("保存同步口令")).Clicked() {
+	ui.Text(status).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+	singleLineInput(&a.syncPassphrase).Password(true).Placeholder(T("同步口令（至少 8 位）")).Style(s.Width(300)).Label(T("同步口令"))
+	ui.Row().Style(s.Gap(8)).Children(func() {
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
+		controlButton(T("保存口令"), T("保存同步口令")).OnClick(func() {
 			if len(strings.TrimSpace(a.syncPassphrase)) < 8 {
 				a.setStatus(T("同步口令至少 8 位"), true)
 				return
@@ -397,47 +422,52 @@ func (a *app) syncPassphraseForm(c *ui.Context) {
 				return
 			}
 			a.setStatus(T("同步口令已保存（0600）"), false)
-		}
-		if controlButton(c, T("清除口令"), T("清除同步口令")).Disabled(!saved).Clicked() {
+
+		})
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
+		controlButton(T("清除口令"), T("清除同步口令")).Disabled(!saved).OnClick(func() {
 			if err := syncing.ClearPassphrase(path); err != nil {
 				a.setStatus(err.Error(), true)
 				return
 			}
 			a.syncPassphrase = ""
 			a.setStatus(T("已清除同步口令"), false)
-		}
+
+		})
 	})
 }
 
 // syncReportCard shows the last run's counts and errors.
-func (a *app) syncReportCard(c *ui.Context, col *collection) {
+func (a *app) syncReportCard(col *collection) {
 	rep, ok := a.collectionSyncReport(col)
 	if !ok {
 		return
 	}
-	t := c.Theme()
-	ui.Text(c, T("上次同步")).Bold().FontSize(12)
-	color := t.TextMuted
+
+	ui.Text(T("上次同步")).Style(s.FontWeight(s.Bold), s.FontSize(12))
+	color := s.Palette.TextMuted
 	if rep.hasErrors() {
-		color = t.Danger
+		color = s.Palette.Danger
 	}
-	ui.Textf(c, T("%s · 用时 %d ms"), rep.summary(), rep.Duration.Milliseconds()).FontSize(11).TextColor(color)
+	ui.Textf(T("%s · 用时 %d ms"), rep.summary(), rep.Duration.Milliseconds()).Style(s.FontSize(11), s.TextColor(color))
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, e := range rep.Errors {
-		ui.Text(c, "· "+e).FontSize(10.5).TextColor(t.Danger).SingleLine().Tooltip(e).Selectable()
+		ui.Text("· "+e).Style(s.FontSize(10.5), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(e).Selectable()
 	}
 }
 
 // syncLogView lists the collection's recent runs, newest first.
-func (a *app) syncLogView(c *ui.Context, col *collection) {
+func (a *app) syncLogView(col *collection) {
 	lines := a.collectionSyncLog(col)
 	if len(lines) == 0 {
 		return
 	}
-	t := c.Theme()
-	ui.Text(c, T("同步日志")).Bold().FontSize(12)
-	ui.Scroll(c).MaxHeight(120).Border(1, t.Border).Padding(6).Children(func() {
+
+	ui.Text(T("同步日志")).Style(s.FontWeight(s.Bold), s.FontSize(12))
+	ui.ScrollView().Style(s.MaxHeight(120), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Padding(6)).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, line := range lines {
-			ui.Text(c, line).Font("monospace").FontSize(10.5).SingleLine().TextColor(t.TextMuted).Selectable()
+			ui.Text(line).Style(s.Font("monospace"), s.FontSize(10.5), s.SingleLine(true), s.TextColor(s.Palette.TextMuted)).Selectable()
 		}
 	})
 }
@@ -600,20 +630,23 @@ func formatSyncTime(t time.Time) string {
 // syncPanel is the bottom-bar overview: every open collection with just its
 // sync switch and binding state. Detailed settings (server, project, mode,
 // passphrase, run buttons) live in the collection's own 同步设置 dialog.
-func (a *app) syncPanel(c *ui.Context) {
+func (a *app) syncPanel() {
+	c := ui.Current()
+	_ = c
 	if !a.syncPanelOpen {
 		return
 	}
-	appModalAt(c, &a.syncPanelOpen, appDialogWide, T("同步总览"), func() {
+	appModalAt(&a.syncPanelOpen, appDialogWide, T("同步总览"), func() {
 		t := c.Theme()
-		ui.Text(c, T("这里只管每个集合是否参与同步；服务器、项目与令牌在集合概览的「同步设置」里。")).FontSize(11).TextColor(t.TextMuted)
+		ui.Text(T("这里只管每个集合是否参与同步；服务器、项目与令牌在集合概览的「同步设置」里。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(a.collections) == 0 {
-			ui.Text(c, T("还没有打开的集合。")).FontSize(12).TextColor(t.TextMuted)
+			ui.Text(T("还没有打开的集合。")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		} else {
 			on, off := a.syncRootsByState()
-			a.syncPanelGroup(c, t, T("已启用"), on)
-			a.syncPanelGroup(c, t, T("未启用"), off)
+			a.syncPanelGroup(t, T("已启用"), on)
+			a.syncPanelGroup(t, T("未启用"), off)
 		}
 
 		bound := 0
@@ -622,12 +655,13 @@ func (a *app) syncPanel(c *ui.Context) {
 				bound++
 			}
 		}
-		ui.Text(c, fmt.Sprintf(T("参与同步 %d 个集合 · 其中已绑定 %d 个"), len(a.collections)-len(mustOff(a)), bound)).
-			FontSize(11).TextColor(t.TextMuted)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if controlButton(c, T("关闭"), T("关闭同步总览")).Clicked() {
+		ui.Textf(T("参与同步 %d 个集合 · 其中已绑定 %d 个"), len(a.collections)-len(mustOff(a)), bound).
+			Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.syncPanelOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			controlButton(T("关闭"), T("关闭同步总览")).OnClick(func() {
 				a.syncPanelOpen = false
-			}
+			})
 		})
 	})
 }
@@ -639,30 +673,40 @@ func mustOff(a *app) []*collection {
 	return off
 }
 
-func (a *app) syncPanelGroup(c *ui.Context, t *ui.Theme, title string, cols []*collection) {
+func (a *app) syncPanelGroup(t *ui.Theme, title string, cols []*collection) {
 	if len(cols) == 0 {
 		return
 	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).PaddingY(4).Children(func() {
-		ui.Text(c, title).Bold().FontSize(12)
-		ui.Textf(c, "%d", len(cols)).FontSize(11).TextColor(t.TextMuted)
+	ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Padding(4, 0, 4, 0)).Children(func() {
+		ui.Text(title).Style(s.FontWeight(s.Bold), s.FontSize(12))
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Textf("%d", len(cols)).Style(s.FontSize(11), s.TextColor(t.TextMuted))
 	})
-	ui.Column(c).Border(1, t.Border).Radius(appControlRadius).Children(func() {
+	// TODO(mygo 1.0): .Border(t.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.BorderWidth(1), s.BorderColor(t.Border), s.Radius(appControlRadius)).Children(func() {
 		for i, col := range cols {
 			col := col
-			row := ui.Row(c).Height(32).FillWidth().Padding(0, 10).Gap(8).AlignItems(ui.Center)
+			row := ui.Row().Style(s.Height(32), s.Width(s.Fill), s.Padding(0, 10), s.Gap(8), s.Align(s.Center))
 			if i < len(cols)-1 {
-				row = row.BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
+				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
+				row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(t.Border))
 			}
-			if row.Hovered() {
-				row.Background(t.Surface)
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+			if false {
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				row.Style(s.Background(t.Surface))
 			}
 			row.Children(func() {
 				on := a.syncRootEnabled(col)
-				if ui.Checkbox(c, &on, "").Label(T("同步启用 ") + a.mockPanelLabel(col)).Changed() {
+				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+				checkboxField(&on, "").Label(T("同步启用 ") + a.mockPanelLabel(col)).OnChange(func() {
 					a.syncRoots[mockRootKey(col)] = on
-				}
-				ui.Text(c, a.mockPanelLabel(col)).Grow(1).MinWidth(0).FontSize(12).SingleLine().Tooltip(col.Dir)
+
+				})
+				ui.Text(a.mockPanelLabel(col)).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.SingleLine(true)).Tooltip(col.Dir)
 				state := T("未绑定")
 				color := t.TextMuted
 				if col.Binding.IsBound() {
@@ -675,7 +719,8 @@ func (a *app) syncPanelGroup(c *ui.Context, t *ui.Theme, title string, cols []*c
 				if col.Dir == "" {
 					state = T("内置示例，无目录")
 				}
-				ui.Text(c, state).FontSize(11).TextColor(color).Shrink(0).SingleLine()
+				// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(state).Style(s.FontSize(11), s.TextColor(color), s.NoShrink(true), s.SingleLine(true))
 			})
 		}
 	})
@@ -694,44 +739,50 @@ func formatSyncTimeShort(d time.Time) string {
 // its .sync.json. It only changes how often the server is asked whether it has
 // updates; pulling and pushing stay manual. The setting lives in each
 // collection's sync settings dialog (not the bottom-bar overview).
-func (a *app) syncPollIntervalRow(c *ui.Context, col *collection, t *ui.Theme) {
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, T("定时探测间隔")).FontSize(11).TextColor(t.TextMuted).Tooltip(T("仅影响当前集合"))
+func (a *app) syncPollIntervalRow(col *collection, t *ui.Theme) {
+	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(T("定时探测间隔")).Style(s.FontSize(11), s.TextColor(t.TextMuted)).Tooltip(T("仅影响当前集合"))
 		minutes := 5.0
 		if col != nil && col.Binding.PollMinutes > 0 {
 			minutes = float64(col.Binding.PollMinutes)
 		}
-		a.numberStepper(c, "sync-poll-minutes", &minutes, 1, 1440, 1, func() {
+		a.numberStepper("sync-poll-minutes", &minutes, 1, 1440, 1, func() {
 			if err := a.setSyncPollMinutes(col, int(minutes)); err != nil {
 				a.setStatus(T("保存同步间隔失败：")+err.Error(), true)
 				return
 			}
 			a.setStatus(Tf("定时探测间隔已设为 %d 分钟", int(minutes)), false)
 		})
-		settingsUnits(c, T("分钟"))
-		ui.Text(c, T("只探测服务器是否有更新，不会拉取或推送")).FontSize(10.5).TextColor(t.TextMuted)
+		settingsUnits(T("分钟"))
+		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(T("只探测服务器是否有更新，不会拉取或推送")).Style(s.FontSize(10.5), s.TextColor(t.TextMuted))
 	})
 }
 
 // syncConflictCleanupRow edits automatic pruning of resolved conflict copies
 // for this collection: on by default, keeping them for 30 days unless changed.
-func (a *app) syncConflictCleanupRow(c *ui.Context, col *collection, t *ui.Theme) {
-	ui.Column(c).Gap(4).Children(func() {
+func (a *app) syncConflictCleanupRow(col *collection, t *ui.Theme) {
+	ui.Column().Style(s.Gap(4)).Children(func() {
 		b := col.Binding
 		auto := !b.DisableConflictAutoClean
-		cb := ui.Checkbox(c, &auto, T("自动清理已处理冲突副本")).Label(T("自动清理已处理冲突副本"))
-		if cb.Changed() {
+		// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep auto in a *ui.Signal and pass it
+		cb := checkboxField(&auto, T("自动清理已处理冲突副本")).Label(T("自动清理已处理冲突副本"))
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		cb.OnChange(func() {
 			b.DisableConflictAutoClean = !auto
 			if err := a.setSyncBinding(col, b); err != nil {
 				a.setStatus(T("保存冲突清理设置失败：")+err.Error(), true)
 				return
 			}
 			a.setStatus(T("冲突清理设置已保存"), false)
-		}
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("冲突副本保留天数")).FontSize(11).TextColor(t.TextMuted)
+
+		})
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("冲突副本保留天数")).Style(s.FontSize(11), s.TextColor(t.TextMuted))
 			days := float64(conflictRetentionDays(col.Binding))
-			a.numberStepperNamed(c, "conflict-retention-days", &days, 1, 3650, 1, func() {
+			a.numberStepperNamed("conflict-retention-days", &days, 1, 3650, 1, func() {
 				nb := col.Binding
 				nb.ConflictRetentionDays = int(days)
 				if err := a.setSyncBinding(col, nb); err != nil {
@@ -740,7 +791,7 @@ func (a *app) syncConflictCleanupRow(c *ui.Context, col *collection, t *ui.Theme
 				}
 				a.setStatus(Tf("冲突副本保留 %d 天", int(days)), false)
 			}, T("增加保留天数"), T("减少保留天数"))
-			settingsUnits(c, T("天"))
+			settingsUnits(T("天"))
 		})
 	})
 }

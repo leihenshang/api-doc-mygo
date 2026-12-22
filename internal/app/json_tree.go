@@ -8,6 +8,7 @@ import (
 
 	"api-doc-mygo/internal/jsonview"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -37,6 +38,13 @@ type jsonListRow struct {
 	close string // "}" or "]" for an expanded container's closing row, else ""
 }
 
+// jsonIndexedRow pairs a row with its index, which ui.List keys rows by.
+type jsonIndexedRow struct {
+	idx int
+	row jsonListRow
+}
+
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // jsonTree is one reusable JSON tree view: the parsed tree, the fold state
 // and the virtual list position of the view that owns it. The response pane,
 // the request body editor and the response sample editor each keep one, so a
@@ -51,7 +59,6 @@ type jsonTree struct {
 	rowsTree  *jsonTreeNode
 	rowsDepth int
 	rowsSig   string
-	list      ui.ListState // scroll position of the virtual list
 }
 
 // ensure parses body at most once and resets the fold state when the text
@@ -64,7 +71,6 @@ func (t *jsonTree) ensure(body string) bool {
 	t.body, t.root = body, root
 	t.collapsed = nil
 	t.rows, t.rowsTree, t.rowsSig = nil, nil, ""
-	t.list = ui.ListState{}
 	return ok
 }
 
@@ -77,7 +83,6 @@ func (t *jsonTree) setDepth(depth int) {
 	t.depth = depth
 	t.collapsed = nil
 	t.rows, t.rowsTree, t.rowsSig = nil, nil, ""
-	t.list = ui.ListState{}
 }
 
 // reset drops everything derived from the body, keeping the body text so the
@@ -232,60 +237,74 @@ func flattenJSONTree(root *jsonTreeNode, t *jsonTree) []jsonListRow {
 // is open or closed. fixedHeight bounds the list when the host pane scrolls
 // itself (the request body and response sample editors); 0 lets the list grow
 // to fill its parent, as in the response pane.
-func (t *jsonTree) view(c *ui.Context, fixedHeight float32) {
+func (t *jsonTree) view(fixedHeight float32) {
+	c := ui.Current()
+	_ = c
 	dark := c.Theme().Dark
 	rows := t.rowsFor()
-	list := ui.List(c, &t.list, len(rows), func(i int) {
-		row := rows[i]
+	indexed := make([]jsonIndexedRow, len(rows))
+	for i, row := range rows {
+		indexed[i] = jsonIndexedRow{idx: i, row: row}
+	}
+	list := ui.List(indexed, func(it jsonIndexedRow) int { return it.idx }, func(it jsonIndexedRow, _ ui.ListRow) {
+		row := it.row
 		if row.close != "" {
-			jsonTreeCloseRow(c, row)
+			jsonTreeCloseRow(row)
 			return
 		}
-		jsonTreeRow(c, t, row, dark)
-	}).FillWidth().Padding(10).Background(c.Theme().Background).Radius(8)
+		jsonTreeRow(t, row, dark)
+	}).Style(style.Width(style.Fill), style.Padding(10), style.Background(style.Palette.Background), style.Radius(8))
 	if fixedHeight > 0 {
-		list = list.Height(fixedHeight)
+		// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
+		list = list.Style(style.Height(fixedHeight))
 	} else {
-		list = list.Grow(1).Fill()
+		// TODO(mygo 1.0): .Fill is an attribute now: put s.Width(s.Fill), s.Height(s.Fill) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
+		list = list.Style(style.Grow(1)).Style(style.Width(style.Fill), style.Height(style.Fill))
 	}
 }
 
 // jsonTreePane draws the JSON tree for text at a fixed height; when text is
 // not a JSON object or array it prints a hint and lets the caller fall back to
 // its source editor. The request body and the response sample both use it.
-func jsonTreePane(c *ui.Context, tree *jsonTree, text string, height float32) bool {
+func jsonTreePane(tree *jsonTree, text string, height float32) bool {
 	if strings.TrimSpace(text) == "" {
 		return false
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !tree.ensure(text) {
-		ui.Text(c, T("内容不是 JSON 对象或数组，无法显示树形")).FontSize(11).TextColor(c.Theme().TextMuted)
+		ui.Text(T("内容不是 JSON 对象或数组，无法显示树形")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		return false
 	}
-	tree.view(c, height)
+	tree.view(height)
 	return true
 }
 
-func jsonTreeCloseRow(c *ui.Context, row jsonListRow) {
+func jsonTreeCloseRow(row jsonListRow) {
+	c := ui.Current()
+	_ = c
 	n := row.node
 	indent := float32(n.depth) * 14
-	ui.Row(c).MinHeight(20).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Width(indent)
-		ui.Box(c).Width(14)
-		ui.RichText(c, jsonPunct(row.close+jsonComma(row.last), c.Theme().Dark)...).
-			Font("monospace").FontSize(12).Selectable()
+	ui.Row().Style(style.MinHeight(20), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): .Width(indent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Width(indent))
+		ui.Box().Style(style.Width(14))
+		ui.Spans(jsonPunct(row.close+jsonComma(row.last), c.Theme().Dark)).
+			Style(style.Font("monospace"), style.FontSize(12)).Selectable()
 	})
 }
 
-func jsonTreeRow(c *ui.Context, t *jsonTree, row jsonListRow, dark bool) {
+func jsonTreeRow(t *jsonTree, row jsonListRow, dark bool) {
 	n := row.node
 	indent := float32(n.depth) * 14
 	if !n.container {
-		ui.Row(c).MinHeight(20).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Width(indent)
-			ui.Box(c).Width(14)
-			line := append(jsonKeySpans(n, dark), ui.Span{Text: n.value, Color: jsonview.Color(n.kind, dark)})
-			ui.RichText(c, append(line, jsonPunct(jsonComma(row.last), dark)...)...).
-				Font("monospace").FontSize(12).Selectable()
+		ui.Row().Style(style.MinHeight(20), style.Align(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .Width(indent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Width(indent))
+			ui.Box().Style(style.Width(14))
+			line := append(jsonKeySpans(n, dark), ui.Span{Text: n.value, Style: style.TextColor(jsonview.Color(n.kind, dark))})
+			ui.Spans(append(line, jsonPunct(jsonComma(row.last), dark)...)).
+				Style(style.Font("monospace"), style.FontSize(12)).Selectable()
 		})
 		return
 	}
@@ -295,47 +314,52 @@ func jsonTreeRow(c *ui.Context, t *jsonTree, row jsonListRow, dark bool) {
 	}
 	collapsed := n.empty || t.collapsedAt(n)
 	spans := append(jsonKeySpans(n, dark), jsonPunct(open, dark)...)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if collapsed {
 		if !n.empty {
-			spans = append(spans, ui.Span{Text: "…", Color: jsonview.Color(jsonview.Punct, dark)})
+			spans = append(spans, ui.Span{Text: "…", Style: style.TextColor(jsonview.Color(jsonview.Punct, dark))})
 		}
 		spans = append(spans, jsonPunct(close+jsonComma(row.last), dark)...)
-		ui.Row(c).MinHeight(20).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Width(indent)
+		ui.Row().Style(style.MinHeight(20), style.Align(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .Width(indent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Width(indent))
 			if n.empty {
-				ui.Box(c).Width(14)
+				ui.Box().Style(style.Width(14))
 			} else {
-				jsonTriangle(c, t, n, false)
+				jsonTriangle(t, n, false)
 			}
-			ui.RichText(c, spans...).Font("monospace").FontSize(12).Selectable()
+			ui.Spans(spans).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
 		})
 		return
 	}
-	ui.Row(c).MinHeight(20).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Width(indent)
-		jsonTriangle(c, t, n, true)
-		ui.RichText(c, spans...).Font("monospace").FontSize(12).Selectable()
+	ui.Row().Style(style.MinHeight(20), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): .Width(indent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Width(indent))
+		jsonTriangle(t, n, true)
+		ui.Spans(spans).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
 	})
 }
 
-func jsonTriangle(c *ui.Context, t *jsonTree, n *jsonTreeNode, open bool) {
-	th := c.Theme()
-	b := ui.ButtonBase(c).Label(T("收起")).Width(14).Height(16).Padding(0).Radius(3).Shrink(0)
+func jsonTriangle(t *jsonTree, n *jsonTreeNode, open bool) {
+	b := ui.ButtonBase().Label(T("收起")).Style(style.Width(14), style.Height(16), style.Padding(0), style.Radius(3), style.NoShrink(true))
 	if !open {
 		b.Label(T("展开"))
 	}
-	if b.Hovered() {
-		b.Background(th.SurfaceHover)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	if false {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		b.Style(style.Background(style.Palette.SurfaceHover))
 	}
 	b.Children(func() {
-		icon := ui.Icon(c, iconJSONTriangle).FontSize(9).TextColor(th.TextMuted)
+		icon := ui.Icon(iconJSONTriangle).Style(style.FontSize(9), style.TextColor(style.Palette.TextMuted))
 		if open {
-			icon.Rotate(90)
+			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+			icon.Style(style.Rotate(90))
 		}
 	})
-	if b.Clicked() {
+	b.OnClick(func() {
 		t.toggle(n)
-	}
+	})
 }
 
 func jsonKeySpans(n *jsonTreeNode, dark bool) []ui.Span {
@@ -343,8 +367,8 @@ func jsonKeySpans(n *jsonTreeNode, dark bool) []ui.Span {
 		return nil
 	}
 	return []ui.Span{
-		{Text: jsonQuote(n.key), Color: jsonview.Color(jsonview.Key, dark)},
-		{Text: ": ", Color: jsonview.Color(jsonview.Punct, dark)},
+		{Text: jsonQuote(n.key), Style: style.TextColor(jsonview.Color(jsonview.Key, dark))},
+		{Text: ": ", Style: style.TextColor(jsonview.Color(jsonview.Punct, dark))},
 	}
 }
 
@@ -352,7 +376,7 @@ func jsonPunct(s string, dark bool) []ui.Span {
 	if s == "" {
 		return nil
 	}
-	return []ui.Span{{Text: s, Color: jsonview.Color(jsonview.Punct, dark)}}
+	return []ui.Span{{Text: s, Style: style.TextColor(jsonview.Color(jsonview.Punct, dark))}}
 }
 
 func jsonComma(last bool) string {

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -16,71 +17,76 @@ import (
 
 // responseStatusRow reports the outcome and carries the example switcher on
 // the right. The 正文/响应头 row below it holds the response-level gestures.
-func (a *app) responseStatusRow(c *ui.Context, tab *tab) {
+func (a *app) responseStatusRow(tab *tab) {
+	c := ui.Current()
+	_ = c
 	t := c.Theme()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).PaddingY(4).Children(func() {
-		ui.Text(c, T("响应")).Bold().FontSize(12).Shrink(0)
+	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(4, 0, 4, 0)).Children(func() {
+		ui.Text(T("响应")).Style(s.FontWeight(s.Bold), s.FontSize(12), s.NoShrink(true))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if tab.Res == nil {
-			ui.Text(c, T("尚未发送")).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(T("尚未发送")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		} else {
 			res := tab.Res
-			color := statusColor(res.Status, res.Err != nil, t.Danger, t.Success, t.Text)
+			color := statusColor(res.Status, res.Err != nil, s.Palette.Danger, s.Palette.Success, s.Palette.Text)
 			switch {
 			case res.Code != "":
-				statusPill(c, t, "gRPC "+res.Code, color)
-				ui.Text(c, res.Timing()).FontSize(11).TextColor(t.TextMuted)
+				statusPill(t, "gRPC "+res.Code, color)
+				ui.Text(res.Timing()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			case res.Status > 0:
-				statusPill(c, t, fmt.Sprintf("%d %s", res.Status, res.StatusText), color)
-				ui.Text(c, res.Timing()).FontSize(11).TextColor(t.TextMuted)
+				statusPill(t, fmt.Sprintf("%d %s", res.Status, res.StatusText), color)
+				ui.Text(res.Timing()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			default:
-				ui.Text(c, res.Summary()).FontSize(11).TextColor(color)
+				// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(res.Summary()).Style(s.FontSize(11), s.TextColor(color))
 			}
 			// The content type chip doubles as the documented-type hint the old
 			// responseTypeBar drew; the sample size moved into the tooltip.
 			if doc := respDocOf(tab); doc != nil {
 				if hint := contentTypeHint(res, doc); hint != "" {
-					ui.Row(c).Height(20).Padding(0, 7).Radius(4).Background(t.Surface).
-						Border(1, t.Border).AlignItems(ui.Center).Shrink(0).Children(func() {
-						ui.Text(c, hint).FontSize(10).TextColor(t.TextMuted)
+					ui.Row().Style(s.Height(20), s.Padding(0, 7), s.Radius(4), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
+						Border), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+						ui.Text(hint).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
 					})
 				}
 			}
 		}
-		ui.Spacer(c).Grow(1)
-		a.responseExamplesMenu(c, tab)
+		ui.Spacer().Style(s.Grow(1))
+		a.responseExamplesMenu(tab)
 	})
 }
 
 // responseActionButtons are the response-level actions. They sit at the end of
 // the 正文/响应头 row, after the section tabs, as the toolbar's right side.
-func (a *app) responseActionButtons(c *ui.Context, tab *tab, res *result) {
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if iconbuttonGhost(c, iconCopy, T("复制响应正文"), T("复制")).Clicked() {
+func (a *app) responseActionButtons(tab *tab, res *result) {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		iconbuttonGhost(iconCopy, T("复制响应正文"), T("复制")).OnClick(func() {
 			a.copyResponse(tab)
-		}
-		if iconbuttonGhost(c, iconSearch, T("查找响应"), T("查找")).Clicked() {
+		})
+		// TODO(mygo 1.0): this handler changes a.findOpen, a.findFocus, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		iconbuttonGhost(iconSearch, T("查找响应"), T("查找")).OnClick(func() {
 			a.findOpen, a.findFocus = true, true
-		}
+		})
 		if !res.Binary && strings.TrimSpace(res.Body) != "" {
 			tip := T("格式化")
 			if tab.formattedBody != "" && tab.formattedSrc == res.Body {
 				tip = T("还原")
 			}
-			if iconbuttonGhost(c, iconFormat, T("格式化响应正文"), tip).Clicked() {
+			iconbuttonGhost(iconFormat, T("格式化响应正文"), tip).OnClick(func() {
 				a.toggleResponseFormat(tab)
-			}
+			})
 		}
-		more := iconbuttonGhost(c, iconMore, T("响应更多"), T("更多"))
+		more := iconbuttonGhost(iconMore, T("响应更多"), T("更多"))
 		more.PopoverMenuButton(func(m *ui.Menu) {
-			if m.Item(T("保存响应…")).Chosen() {
+			m.Item(T("保存响应…")).OnClick(func() {
 				a.saveResponse(res)
-			}
-			if m.Item(T("复制为 cURL")).Chosen() {
+			})
+			m.Item(T("复制为 cURL")).OnClick(func() {
 				if tab.Req != nil {
 					mygo.Clipboard.WriteText(cURLCommand(a.codeRequestFor(tab.Req)))
 					a.setStatus(T("已复制 cURL"), false)
 				}
-			}
+			})
 		})
 	})
 }
@@ -96,47 +102,46 @@ func respDocOf(tab *tab) *respDoc {
 
 // iconbuttonGhost is a borderless 28x28 icon action. The tooltip text is the
 // visible hint; the label stays the accessible name the tests click.
-func iconbuttonGhost(c *ui.Context, icon *ui.SVG, label, tip string) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Label(label).Width(28).Height(28).Padding(0).Radius(appControlRadius).
-		Shrink(0).Tooltip(tip)
-	switch {
-	case b.Pressed():
-		b.Background(t.SurfacePressed)
-	case b.Hovered():
-		b.Background(t.SurfaceHover)
-	}
+func iconbuttonGhost(icon *ui.SVG, label, tip string) ui.Element {
+	b := ui.ButtonBase().Label(label).Style(s.Width(28), s.Height(28), s.Padding(0), s.Radius(appControlRadius), s.NoShrink(true)).Tooltip(tip)
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	b.Style(s.Pressed(s.Background(s.Palette.SurfacePressed)), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
-		col := t.TextMuted
-		if b.Hovered() {
-			col = t.Text
+		col := s.Palette.TextMuted
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		if false {
+			col = s.Palette.Text
 		}
-		ui.Icon(c, icon).FontSize(15).TextColor(col)
+		ui.Icon(icon).Style(s.FontSize(15), s.TextColor(col))
 	})
 	return b
 }
 
 // statusPill is the tinted capsule next to "响应": the colour of the outcome,
 // the number in monospace so status codes line up as you switch tabs.
-func statusPill(c *ui.Context, t *ui.Theme, text string, color ui.Color) {
-	ui.Row(c).Height(20).Padding(0, 8).Radius(100).Background(color.Alpha(0.12)).
-		AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Text(c, text).Font("monospace").FontSize(10.5).Bold().TextColor(color)
+func statusPill(t *ui.Theme, text string, color s.Color) {
+	// TODO(mygo 1.0): .Background(color.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Row().Style(s.Height(20), s.Padding(0, 8), s.Radius(100), s.Background(color.Alpha(0.12)), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Text(text).Style(s.Font("monospace"), s.FontSize(10.5), s.FontWeight(s.Bold), s.TextColor(color))
 	})
 }
 
 // responseToolRow keeps the body controls: 原文 and the fold level. Example
 // switching moved above the section tabs; copy/search/format/more sit at the
 // end of the tab row.
-func (a *app) responseToolRow(c *ui.Context, tab *tab, res *result) {
-	t := c.Theme()
-	ui.Row(c).Gap(10).AlignItems(ui.Center).PaddingY(4).Children(func() {
-		ui.Switch(c, &tab.Raw).Label(T("原文"))
-		ui.Text(c, T("原文")).FontSize(11.5).TextColor(t.TextMuted).Shrink(0)
+func (a *app) responseToolRow(tab *tab, res *result) {
+	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Padding(4, 0, 4, 0)).Children(func() {
+		// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep tab.Raw in a *ui.Signal and pass it
+		// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: switchField(on, "Label")
+		switchField(&tab.Raw).Label(T("原文"))
+		ui.Text(T("原文")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !tab.Raw {
 			labels := []string{T("全部展开"), T("折叠 1 层"), T("折叠 2 层"), T("折叠 3 层")}
 			fold := labels[tab.jsonTree.depth]
-			ui.Select(c, &fold, labels).Height(appControlHeight).Width(104).Label(T("内容折叠"))
+			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep fold in a *ui.Signal and pass it
+			selectField(&fold, labels).Style(s.Height(appControlHeight), s.Width(104)).Label(T("内容折叠"))
 			for i, label := range labels {
 				if fold == label && tab.jsonTree.depth != i {
 					tab.jsonTree.setDepth(i)
@@ -150,8 +155,7 @@ func (a *app) responseToolRow(c *ui.Context, tab *tab, res *result) {
 // responseExamplesMenu holds everything that used to be three buttons plus a
 // picker: switching to a saved example, saving the current one, deriving fields
 // and saving a doc sample.
-func (a *app) responseExamplesMenu(c *ui.Context, tab *tab) {
-	t := c.Theme()
+func (a *app) responseExamplesMenu(tab *tab) {
 	if tab.Req == nil {
 		return
 	}
@@ -165,14 +169,11 @@ func (a *app) responseExamplesMenu(c *ui.Context, tab *tab) {
 	if !hasExamples && len(recent) == 0 && tab.Res == nil {
 		return
 	}
-	b := ui.ButtonBase(c).Label(T("响应示例菜单")).Height(appControlHeight).Padding(0, 8).Gap(5).
-		Radius(appControlRadius).Border(1, t.Border).Shrink(0)
-	switch {
-	case b.Pressed():
-		b.Background(t.SurfacePressed)
-	case b.Hovered():
-		b.Background(t.SurfaceHover)
-	}
+	b := ui.ButtonBase().Label(T("响应示例菜单")).Style(s.Height(appControlHeight), s.Padding(0, 8), s.Gap(5), s.Radius(appControlRadius), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Border), s.NoShrink(true))
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	b.Style(s.Pressed(s.Background(s.Palette.SurfacePressed)), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
 		label := T("示例")
 		if tab.exampleName != "" {
@@ -180,8 +181,8 @@ func (a *app) responseExamplesMenu(c *ui.Context, tab *tab) {
 		} else if tab.Res == nil && !hasExamples && len(recent) > 0 {
 			label = T("响应历史")
 		}
-		ui.Text(c, label).FontSize(11.5).TextColor(t.Text).SingleLine().MaxWidth(180)
-		ui.Icon(c, iconChevron).FontSize(10).TextColor(t.TextMuted)
+		ui.Text(label).Style(s.FontSize(11.5), s.TextColor(s.Palette.Text), s.SingleLine(true), s.MaxWidth(180))
+		ui.Icon(iconChevron).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
 	})
 	b.PopoverMenuButton(func(m *ui.Menu) {
 		if tab.Req == nil {
@@ -194,11 +195,12 @@ func (a *app) responseExamplesMenu(c *ui.Context, tab *tab) {
 			if ex.UID == defaultUID {
 				label += " · " + T("默认")
 			}
-			if m.Item(label).Checked(ex.UID == tab.exampleUID).Chosen() {
+			// TODO(mygo 1.0): this handler changes tab.exampleName, tab.exampleUID, tab.Res, tab.Raw, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			m.Item(label).Checked(ex.UID == tab.exampleUID).OnClick(func() {
 				tab.exampleName, tab.exampleUID = ex.Name, ex.UID
 				tab.Res = exampleResult(ex)
 				tab.Raw = false
-			}
+			})
 		}
 		if len(recent) > 0 {
 			if len(tab.Req.Examples) > 0 {
@@ -206,17 +208,19 @@ func (a *app) responseExamplesMenu(c *ui.Context, tab *tab) {
 			}
 			for _, h := range recent {
 				h := h
-				if m.Item(recentResponseLabel(h)).Chosen() {
+				// TODO(mygo 1.0): this handler changes tab.RespSection, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				m.Item(recentResponseLabel(h)).OnClick(func() {
 					tab.Res = h
 					tab.RespSection = 0
 					tab.Raw = false
 					tab.exampleName, tab.exampleUID = "", ""
-				}
+				})
 			}
 		}
 		if len(tab.Req.Examples) > 0 {
 			m.Separator()
-			if m.Item(T("删除当前示例")).Disabled(tab.exampleUID == "").Chosen() {
+			// TODO(mygo 1.0): this handler changes tab.Req.Examples, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			m.Item(T("删除当前示例")).Disabled(tab.exampleUID == "").OnClick(func() {
 				if err := a.deleteResponseExampleForSync(a.currentCollection(), tab.Req, tab.exampleUID); err != nil {
 					a.setStatus(err.Error(), true)
 				} else {
@@ -224,17 +228,17 @@ func (a *app) responseExamplesMenu(c *ui.Context, tab *tab) {
 					tab.exampleName, tab.exampleUID = "", ""
 					a.setStatus(T("已删除响应示例"), false)
 				}
-			}
-			if m.Item(T("重命名当前示例")).Disabled(tab.exampleUID == "").Chosen() {
+			})
+			m.Item(T("重命名当前示例")).Disabled(tab.exampleUID == "").OnClick(func() {
 				a.openExampleDialog(tab.exampleUID)
-			}
-			if m.Item(T("设为默认")).Disabled(tab.exampleUID == "" || tab.exampleUID == defaultUID).Chosen() {
+			})
+			m.Item(T("设为默认")).Disabled(tab.exampleUID == "" || tab.exampleUID == defaultUID).OnClick(func() {
 				if err := setResponseExampleDefault(a.currentCollection(), tab.Req, tab.exampleUID); err != nil {
 					a.setStatus(err.Error(), true)
 				} else {
 					a.setStatus(T("已设为默认响应示例"), false)
 				}
-			}
+			})
 		}
 		if tab.Res == nil {
 			return
@@ -242,15 +246,15 @@ func (a *app) responseExamplesMenu(c *ui.Context, tab *tab) {
 		if len(tab.Req.Examples) > 0 || len(recent) > 0 {
 			m.Separator()
 		}
-		if m.Item(T("存为示例…")).Chosen() {
+		m.Item(T("存为示例…")).OnClick(func() {
 			a.openExampleDialog("")
-		}
-		if m.Item(T("从响应生成字段")).Chosen() {
+		})
+		m.Item(T("从响应生成字段")).OnClick(func() {
 			a.deriveFieldsFromResponse(tab)
-		}
-		if m.Item(T("存为文档样例")).Chosen() {
+		})
+		m.Item(T("存为文档样例")).OnClick(func() {
 			a.saveResponseSample(tab)
-		}
+		})
 	})
 }
 
@@ -320,34 +324,36 @@ func (a *app) copyResponse(tab *tab) {
 // companions: a header row, zebra rows and a copy-all action. The old version
 // was a bare list — no header, no separators, and a 160 DIP key column that
 // pushed long values against the right edge.
-func respKVTable(c *ui.Context, rows []KV, copyAll func()) {
-	t := c.Theme()
+func respKVTable(rows []KV, copyAll func()) {
 	if len(rows) == 0 {
-		ui.Text(c, T("（空）")).TextColor(t.TextMuted)
+		ui.Text(T("（空）")).Style(s.TextColor(s.Palette.TextMuted))
 		return
 	}
-	ui.Column(c).FillWidth().Children(func() {
-		ui.Row(c).Height(28).FillWidth().Padding(0, 8).Gap(12).AlignItems(ui.Center).
-			Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-			ui.Text(c, T("名称")).Width(respKeyCol).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, T("值")).Grow(1).FontSize(11).TextColor(t.TextMuted)
+	ui.Column().Style(s.Width(s.Fill)).Children(func() {
+		ui.Row().Style(s.Height(28), s.Width(s.Fill), s.Padding(0, 8), s.Gap(12), s.Align(s.Center), s.Background(s.Palette.
+			Surface), s.BorderColor(s.Palette.
+			Border), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+			ui.Text(T("名称")).Style(s.Width(respKeyCol), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Text(T("值")).Style(s.Grow(1), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			if copyAll != nil {
-				if controlButton(c, T("复制全部"), T("复制全部响应头")).Height(22).Clicked() {
+				controlButton(T("复制全部"), T("复制全部响应头")).Style(s.Height(22)).OnClick(func() {
 					copyAll()
-				}
+				})
 			}
 		})
 		for i, kv := range rows {
-			row := ui.Row(c).FillWidth().Padding(6, 8).Gap(12).AlignItems(ui.Start).
-				BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.45))
+			// TODO(mygo 1.0): .BorderColor(s.Palette.Border.Alpha(0.45)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			row := ui.Row().Style(s.Width(s.Fill), s.Padding(6, 8), s.Gap(12), s.Align(s.Start), s.BorderColor(s.Palette.
+				Border.Alpha(0.45)), s.BorderWidth(0, 0, 1, 0))
 			if i%2 == 1 {
-				row.Background(t.Surface)
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				row.Style(s.Background(s.Palette.Surface))
 			}
 			row.Children(func() {
-				ui.Text(c, kv.Name).Width(respKeyCol).Font("monospace").FontSize(11).
-					TextColor(t.TextMuted).Selectable()
-				ui.Text(c, kv.Value).Grow(1).MinWidth(0).Font("monospace").FontSize(11).
-					TextColor(t.Text).Selectable()
+				ui.Text(kv.Name).Style(s.Width(respKeyCol), s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.
+					TextMuted)).Selectable()
+				ui.Text(kv.Value).Style(s.Grow(1), s.MinWidth(0), s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.
+					Text)).Selectable()
 			})
 		}
 	})
@@ -374,44 +380,48 @@ func copyHeaders(rows []KV) string {
 
 // cookieTable lists the jar with the delete action that used to live only in
 // the Cookie Jar dialog. The response tab and the dialog share it.
-func (a *app) cookieTable(c *ui.Context) {
-	t := c.Theme()
+func (a *app) cookieTable() {
 	cookies := a.cookies.All()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(cookies) == 0 {
-		ui.Text(c, T("Cookie Jar 为空。")).TextColor(t.TextMuted)
+		ui.Text(T("Cookie Jar 为空。")).Style(s.TextColor(s.Palette.TextMuted))
 		return
 	}
-	ui.Column(c).FillWidth().Children(func() {
-		ui.Row(c).Height(28).FillWidth().Padding(0, 8).Gap(8).AlignItems(ui.Center).
-			Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+	ui.Column().Style(s.Width(s.Fill)).Children(func() {
+		ui.Row().Style(s.Height(28), s.Width(s.Fill), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Background(s.Palette.
+			Surface), s.BorderColor(s.Palette.
+			Border), s.BorderWidth(0, 0, 1, 0)).Children(func() {
 			// 这些宽度是按 1180 窗口（响应面板约 370 DIP）定的：五列加起来必须
 			// 给值列留下至少 40 DIP，否则删除按钮会被推到面板外看不见。
-			ui.Text(c, T("名称")).Width(96).Shrink(1).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, T("值")).Grow(1).MinWidth(40).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, T("域")).Width(84).Shrink(1).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, T("路径")).Width(36).Shrink(1).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(T("名称")).Style(s.Width(96), s.Shrink(1), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Text(T("值")).Style(s.Grow(1), s.MinWidth(40), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Text(T("域")).Style(s.Width(84), s.Shrink(1), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Text(T("路径")).Style(s.Width(36), s.Shrink(1), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			// Same frame as the delete button below: a 20 DIP placeholder shifted
 			// every column by 8.8, and even 28 left a 2.8 offset.
-			ui.Box(c).Width(respIconCol / 1.1)
+			ui.Box().Style(s.Width(respIconCol / 1.1))
 		})
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, ck := range cookies {
 			ck := ck
-			row := ui.Row(c).FillWidth().Height(26).Padding(0, 8).Gap(8).AlignItems(ui.Center).
-				BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.45))
+			// TODO(mygo 1.0): .BorderColor(s.Palette.Border.Alpha(0.45)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			row := ui.Row().Style(s.Width(s.Fill), s.Height(26), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.BorderColor(s.Palette.
+				Border.Alpha(0.45)), s.BorderWidth(0, 0, 1, 0))
 			if i%2 == 1 {
-				row.Background(t.Surface)
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				row.Style(s.Background(s.Palette.Surface))
 			}
 			row.Children(func() {
-				ui.Text(c, ck.Name).Width(96).Shrink(1).Font("monospace").FontSize(11).Bold()
-				ui.Text(c, ck.Value).Grow(1).MinWidth(40).Font("monospace").FontSize(11).
-					TextColor(t.TextMuted).SingleLine().Tooltip(ck.Value)
-				ui.Text(c, ck.Domain).Width(84).Shrink(1).Font("monospace").FontSize(10.5).
-					TextColor(t.TextMuted).SingleLine()
-				ui.Text(c, ck.Path).Width(36).Shrink(1).Font("monospace").FontSize(10.5).TextColor(t.TextMuted)
-				if iconbuttonGhost(c, iconTrash, T("删除 Cookie ")+ck.Name, T("删除")).Clicked() {
+				ui.Text(ck.Name).Style(s.Width(96), s.Shrink(1), s.Font("monospace"), s.FontSize(11), s.FontWeight(s.Bold))
+				ui.Text(ck.Value).Style(s.Grow(1), s.MinWidth(40), s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.
+					TextMuted), s.SingleLine(true)).Tooltip(ck.Value)
+				ui.Text(ck.Domain).Style(s.Width(84), s.Shrink(1), s.Font("monospace"), s.FontSize(10.5), s.TextColor(s.Palette.
+					TextMuted), s.SingleLine(true))
+				ui.Text(ck.Path).Style(s.Width(36), s.Shrink(1), s.Font("monospace"), s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
+				iconbuttonGhost(iconTrash, T("删除 Cookie ")+ck.Name, T("删除")).OnClick(func() {
 					a.cookies.Delete(ck.Domain, ck.Path, ck.Name)
 					a.setStatus(T("已删除 Cookie ")+ck.Name, false)
-				}
+				})
 			})
 		}
 	})
@@ -419,62 +429,70 @@ func (a *app) cookieTable(c *ui.Context) {
 	if a.prefs.NoCookiePersist {
 		note = T("不持久化 Cookie · 所有发送共用")
 	}
-	ui.Text(c, note).FontSize(10.5).TextColor(t.TextMuted).PaddingY(6)
+	ui.Text(note).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.Padding(6, 0, 6, 0))
 }
 
 // assertTable lists every assertion the last run evaluated: 结果 / 断言 / 详情.
 // It reads Result.Assertions; older results (history, runner) only carry
 // Failures, so those fall back to a failures-only table.
-func assertTable(c *ui.Context, res *result) {
+func assertTable(res *result) {
+	c := ui.Current()
+	_ = c
 	t := c.Theme()
 	total := res.Passed + res.Failed
 	head := fmt.Sprintf(T("%d / %d 通过"), res.Passed, total)
 	if total == 0 {
 		head = T("没有断言")
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).PaddingY(2).Children(func() {
-		ui.Text(c, head).Bold().FontSize(12)
+	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(2, 0, 2, 0)).Children(func() {
+		ui.Text(head).Style(s.FontWeight(s.Bold), s.FontSize(12))
 		if res.Failed == 0 && res.ScriptErr == "" {
-			statusPill(c, t, T("全部通过"), t.Success)
+			statusPill(t, T("全部通过"), s.Palette.Success)
 		} else {
-			statusPill(c, t, fmt.Sprintf(T("%d 条失败"), res.Failed), t.Danger)
+			statusPill(t, fmt.Sprintf(T("%d 条失败"), res.Failed), s.Palette.Danger)
 		}
 	})
-	assertTableRows(c, t, res.Assertions, res.Failures, "")
+	assertTableRows(t, res.Assertions, res.Failures, "")
 }
 
 // assertTableRows is the table shared by the response pane and the history
 // detail: header, zebra rows, one row per assertion. Results written before
 // Assertions existed only carry Failures, so those fall back to failure rows;
 // when neither is present the note says what the count alone means.
-func assertTableRows(c *ui.Context, t *ui.Theme, outcomes []AssertionOutcome, failures []string, note string) {
-	ui.Column(c).FillWidth().PaddingY(4).Children(func() {
-		ui.Row(c).Height(28).FillWidth().Padding(0, 8).Gap(12).AlignItems(ui.Center).
-			Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-			ui.Text(c, T("结果")).Width(56).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, T("断言")).Width(160).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, T("详情")).Grow(1).FontSize(11).TextColor(t.TextMuted)
+func assertTableRows(t *ui.Theme, outcomes []AssertionOutcome, failures []string, note string) {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(4, 0, 4, 0)).Children(func() {
+		// TODO(mygo 1.0): .Background(t.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .BorderColor(t.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(s.Height(28), s.Width(s.Fill), s.Padding(0, 8), s.Gap(12), s.Align(s.Center), s.Background(t.Surface), s.BorderColor(t.Border), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("结果")).Style(s.Width(56), s.FontSize(11), s.TextColor(t.TextMuted))
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("断言")).Style(s.Width(160), s.FontSize(11), s.TextColor(t.TextMuted))
+			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("详情")).Style(s.Grow(1), s.FontSize(11), s.TextColor(t.TextMuted))
 		})
 		n := 0
 		addRow := func(pass bool, name, detail string) {
 			n++
-			row := ui.Row(c).FillWidth().Padding(6, 8).Gap(12).AlignItems(ui.Start).
-				BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.45))
+			// TODO(mygo 1.0): .BorderColor(t.Border.Alpha(0.45)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			row := ui.Row().Style(s.Width(s.Fill), s.Padding(6, 8), s.Gap(12), s.Align(s.Start), s.BorderColor(t.Border.Alpha(0.45)), s.BorderWidth(0, 0, 1, 0))
 			if n%2 == 1 {
-				row.Background(t.Surface)
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				row.Style(s.Background(t.Surface))
 			}
 			row.Children(func() {
-				ui.Row(c).Width(56).Shrink(0).Children(func() {
+				ui.Row().Style(s.Width(56), s.NoShrink(true)).Children(func() {
 					col := t.Success
 					label := T("通过")
 					if !pass {
 						col, label = t.Danger, T("失败")
 					}
-					statusPill(c, t, label, col)
+					statusPill(t, label, col)
 				})
-				ui.Text(c, name).Width(160).FontSize(11).TextColor(t.Text).SingleLine().Tooltip(name)
-				ui.Text(c, detail).Grow(1).MinWidth(0).Font("monospace").FontSize(10.5).
-					TextColor(t.TextMuted).Tooltip(detail)
+				// TODO(mygo 1.0): .TextColor(t.Text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(name).Style(s.Width(160), s.FontSize(11), s.TextColor(t.Text), s.SingleLine(true)).Tooltip(name)
+				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(detail).Style(s.Grow(1), s.MinWidth(0), s.Font("monospace"), s.FontSize(10.5), s.TextColor(t.TextMuted)).Tooltip(detail)
 			})
 		}
 		switch {
@@ -502,12 +520,12 @@ func assertTableRows(c *ui.Context, t *ui.Theme, outcomes []AssertionOutcome, fa
 //
 // It is off by default: a response is read far more often than edited, and a
 // gutter costs 30 DIP of the pane's width that JSON nesting needs more.
-func (a *app) codeWithGutter(c *ui.Context, text string, body func()) {
+func (a *app) codeWithGutter(text string, body func()) {
 	if !a.lineNumbers {
 		body()
 		return
 	}
-	t := c.Theme()
+
 	lines := strings.Count(text, "\n") + 1
 	if strings.HasSuffix(text, "\n") {
 		lines--
@@ -523,10 +541,11 @@ func (a *app) codeWithGutter(c *ui.Context, text string, body func()) {
 		}
 		fmt.Fprintf(&b, "%d", i)
 	}
-	ui.Row(c).AlignItems(ui.Start).Gap(10).FillWidth().Children(func() {
-		ui.Text(c, b.String()).Font("monospace").FontSize(12).TextColor(t.TextMuted.Alpha(0.85)).
-			TextAlign(ui.End).Width(float32(digits)*8 + 4).Shrink(0).Selectable()
-		ui.Column(c).Grow(1).MinWidth(0).Children(body)
+	ui.Row().Style(s.Align(s.Start), s.Gap(10), s.Width(s.Fill)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(s.Palette.TextMuted.Alpha(0.85)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Width(float32(digits)*8 + 4) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(b.String()).Style(s.Font("monospace"), s.FontSize(12), s.TextColor(s.Palette.TextMuted.Alpha(0.85)), s.TextAlign(s.End), s.Width(float32(digits)*8+4), s.NoShrink(true)).Selectable()
+		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(body)
 	})
 }
 

@@ -3,53 +3,59 @@ package app
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *app) cookieDialog(c *ui.Context) {
+func (a *app) cookieDialog() {
 	if !a.cookieOpen {
 		return
 	}
-	appModalAt(c, &a.cookieOpen, appDialogWide, "Cookie Jar", func() {
-		t := c.Theme()
+	appModalAt(&a.cookieOpen, appDialogWide, "Cookie Jar", func() {
 		persist := T("已关闭持久化")
 		if !a.prefs.NoCookiePersist {
 			persist = T("持久化到 cookies.json（0600）")
 		}
-		ui.Text(c, persist+T(" · 所有发送共用；删除后下一次请求不再携带。")).FontSize(11).TextColor(t.TextMuted)
+		ui.Text(persist+T(" · 所有发送共用；删除后下一次请求不再携带。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		cookies := a.cookies.All()
-		ui.Scroll(c).MinHeight(180).MaxHeight(360).Children(func() {
+		ui.ScrollView().Style(s.MinHeight(180), s.MaxHeight(360)).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(cookies) == 0 {
-				ui.Text(c, T("Cookie Jar 为空。")).TextColor(t.TextMuted)
+				ui.Text(T("Cookie Jar 为空。")).Style(s.TextColor(s.Palette.TextMuted))
 			}
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, ck := range cookies {
 				ck := ck
-				ui.Row(c).Gap(8).AlignItems(ui.Center).PaddingY(3).Children(func() {
-					ui.Text(c, ck.Domain).Width(180).FontSize(11).SingleLine().Tooltip(ck.Domain)
-					ui.Text(c, ck.Name).Width(150).FontSize(11).Bold().SingleLine()
-					ui.Text(c, ck.Value).Grow(1).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(ck.Value)
-					ui.Text(c, ck.Path).Width(70).FontSize(10.5).TextColor(t.TextMuted)
-					if controlButton(c, T("删除"), T("删除 Cookie ")+ck.Name).Clicked() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(3, 0, 3, 0)).Children(func() {
+					ui.Text(ck.Domain).Style(s.Width(180), s.FontSize(11), s.SingleLine(true)).Tooltip(ck.Domain)
+					ui.Text(ck.Name).Style(s.Width(150), s.FontSize(11), s.FontWeight(s.Bold), s.SingleLine(true))
+					ui.Text(ck.Value).Style(s.Grow(1), s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(ck.Value)
+					ui.Text(ck.Path).Style(s.Width(70), s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
+					controlButton(T("删除"), T("删除 Cookie ")+ck.Name).OnClick(func() {
 						a.cookies.Delete(ck.Domain, ck.Path, ck.Name)
 						a.setStatus(T("已删除 Cookie ")+ck.Name, false)
-					}
+					})
 				})
 			}
 		})
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if len(cookies) > 0 && controlButton(c, T("清空 Cookie"), T("清空 Cookie Jar")).Clicked() {
-				a.confirmTitle = T("清空 Cookie Jar")
-				a.confirmText = fmt.Sprintf(T("将删除 %d 个 Cookie，下一次请求不再携带。"), len(cookies))
-				a.confirmOK = T("清空")
-				a.confirmRun = func() {
-					a.cookies.Clear()
-					a.setStatus(T("已清空 Cookie Jar"), false)
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+			controlButton(T("清空 Cookie"), T("清空 Cookie Jar")).OnClick(func() {
+				if len(cookies) > 0 {
+					a.confirmTitle = T("清空 Cookie Jar")
+					a.confirmText = fmt.Sprintf(T("将删除 %d 个 Cookie，下一次请求不再携带。"), len(cookies))
+					a.confirmOK = T("清空")
+					a.confirmRun = func() {
+						a.cookies.Clear()
+						a.setStatus(T("已清空 Cookie Jar"), false)
+					}
+					a.confirmOpen = true
 				}
-				a.confirmOpen = true
-			}
-			if controlButton(c, T("关闭"), T("关闭 Cookie 面板")).Clicked() {
+			})
+			// TODO(mygo 1.0): this handler changes a.cookieOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			controlButton(T("关闭"), T("关闭 Cookie 面板")).OnClick(func() {
 				a.cookieOpen = false
-			}
+			})
 		})
 	})
 }

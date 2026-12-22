@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -47,29 +48,31 @@ type treeEntry struct {
 	lower string
 }
 
-func (a *app) tree(c *ui.Context) ui.Element {
+func (a *app) tree() ui.Element {
+	c := ui.Current()
+	_ = c
 	t := c.Theme()
-	bg := t.Surface
+	bg := s.Palette.Surface
 	if t.Dark {
 		// The reference sidebar uses the window background in dark mode; a
 		// lighter Surface there would read as a raised panel.
-		bg = t.Background
+		bg = s.Palette.Background
 	}
-	return ui.Column(c).Background(bg).Children(func() {
-		a.treeToolbar(c)
-		a.treeSearch(c)
-		ui.Scroll(c).Grow(1).Padding(4, 0, 10, 0).Children(func() {
+	return ui.Column().Style(s.Background(bg)).Children(func() {
+		a.treeToolbar()
+		a.treeSearch()
+		ui.ScrollView().Style(s.Grow(1), s.Padding(4, 0, 10, 0)).Children(func() {
 			if len(a.collections) == 0 {
-				emptyState(c, T("没有打开的集合"), T("点「打开集合」选一个目录；没有 opencollection.yml 的目录可以初始化成集合。"))
+				emptyState(T("没有打开的集合"), T("点「打开集合」选一个目录；没有 opencollection.yml 的目录可以初始化成集合。"))
 				return
 			}
-			tree := ui.TreeBase(c)
+			tree := newCompatTree()
 			tree.Root.Children(func() {
 				// One match cache per build: the filter answer for a folder is
 				// the same for every level above it in this frame.
 				a.matchCache = map[*folder]bool{}
 				for i, col := range a.collections {
-					a.collectionNode(c, tree, col, i)
+					a.collectionNode(tree, col, i)
 				}
 			})
 		})
@@ -78,77 +81,79 @@ func (a *app) tree(c *ui.Context) ui.Element {
 
 // treeToolbar draws the icon actions and the sort toggle, as the reference
 // does: no title text, just compact 24px icons above the search field.
-func (a *app) treeToolbar(c *ui.Context) {
-	ui.Row(c).Padding(6, 8, 0, 8).Gap(2).AlignItems(ui.Center).Children(func() {
-		if treeIconButton(c, iconPlus, T("新建文档")).Clicked() {
+func (a *app) treeToolbar() {
+	c := ui.Current()
+	_ = c
+	ui.Row().Style(s.Padding(6, 8, 0, 8), s.Gap(2), s.Align(s.Center)).Children(func() {
+		treeIconButton(iconPlus, T("新建文档")).OnClick(func() {
 			a.openNewDoc("")
-		}
+		})
 		// Straight to the system picker: the directory dialog that used to sit
 		// in between only restated what the picker already asks.
-		if treeIconButton(c, iconFolder, T("打开集合目录")).Clicked() {
-			a.chooseCollectionDir(c)
-		}
+		treeIconButton(iconFolder, T("打开集合目录")).OnClick(func() {
+			a.chooseCollectionDir()
+		})
 		if a.currentCollection() != nil {
-			if treeIconButton(c, iconTransfer, T("导入 / 导出")).Clicked() {
+			treeIconButton(iconTransfer, T("导入 / 导出")).OnClick(func() {
 				a.openTransfer(transferImport)
-			}
+			})
 		}
 		if len(a.selectedIDs) > 0 {
-			if treeIconButton(c, iconTrash, T("删除所选")).Clicked() {
+			treeIconButton(iconTrash, T("删除所选")).OnClick(func() {
 				a.confirmDeleteSelected()
-			}
+			})
 		}
-		ui.Spacer(c).Grow(1)
+		ui.Spacer().Style(s.Grow(1))
 		if col := a.currentCollection(); col != nil {
 			mode := normSortMode(col.SortMode)
 			label := []string{T("顺序"), "A→Z", "Z→A"}[mode]
-			if treeIconButton(c, iconSort, T("排序：")+label).Clicked() {
+			// TODO(mygo 1.0): this handler changes col.SortMode, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			treeIconButton(iconSort, T("排序：")+label).OnClick(func() {
 				col.SortMode = (mode + 1) % 3
-				c.Invalidate()
-			}
+				// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
+			})
 		}
 	})
 }
 
-func (a *app) treeSearch(c *ui.Context) {
-	ui.Row(c).PaddingX(10).PaddingBottom(6).Gap(4).AlignItems(ui.Center).Children(func() {
-		singleLineInput(c, &a.filter).Placeholder(T("搜索请求…")).Label(T("过滤请求")).Grow(1).FontSize(12.5)
+func (a *app) treeSearch() {
+	c := ui.Current()
+	_ = c
+	ui.Row().Style(s.Padding(0, 10, 6, 10), s.Gap(4), s.Align(s.Center)).Children(func() {
+		singleLineInput(&a.filter).Placeholder(T("搜索请求…")).Label(T("过滤请求")).Style(s.Grow(1), s.FontSize(12.5))
 		if a.filter != "" {
-			if treeIconButton(c, iconClose, T("清空过滤")).Clicked() {
+			// TODO(mygo 1.0): this handler changes a.filter, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			treeIconButton(iconClose, T("清空过滤")).OnClick(func() {
 				a.filter = ""
-				c.Invalidate()
-			}
+				// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
+			})
 		}
 	})
 }
 
 // treeIconButton is the borderless 24px action the reference uses in the
 // sidebar toolbar: a hover chip only, no permanent outline.
-func treeIconButton(c *ui.Context, icon *ui.SVG, label string) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Label(label).Width(24).Height(24).Padding(3).Radius(5).Shrink(0).Tooltip(label)
-	switch {
-	case b.Pressed():
-		b.Background(t.SurfacePressed)
-	case b.Hovered():
-		b.Background(t.SurfaceHover)
-	}
+func treeIconButton(icon *ui.SVG, label string) ui.Element {
+	b := ui.ButtonBase().Label(label).Style(s.Width(24), s.Height(24), s.Padding(3), s.Radius(5), s.NoShrink(true)).Tooltip(label)
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	b.Style(s.Pressed(s.Background(s.Palette.SurfacePressed)), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
-		ui.Icon(c, icon).FontSize(13).TextColor(t.TextMuted)
+		ui.Icon(icon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 	})
 	return b
 }
 
 // syncBadgeChip is the small pill next to a synced root: accent for a cloud
 // root, muted for a read-only mirror. Local roots show nothing at all.
-func syncBadgeChip(c *ui.Context, label string, readOnly bool) {
-	t := c.Theme()
-	fg := t.Accent
+func syncBadgeChip(label string, readOnly bool) {
+	fg := s.Palette.Accent
 	if readOnly {
-		fg = t.TextMuted
+		fg = s.Palette.TextMuted
 	}
-	ui.Row(c).Shrink(0).Padding(0, 5).Background(fg.Alpha(0.12)).Radius(3).Children(func() {
-		ui.Text(c, label).FontSize(9.5).TextColor(fg).SingleLine()
+	// TODO(mygo 1.0): .Background(fg.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Row().Style(s.NoShrink(true), s.Padding(0, 5), s.Background(fg.Alpha(0.12)), s.Radius(3)).Children(func() {
+		ui.Text(label).Style(s.FontSize(9.5), s.TextColor(fg), s.SingleLine(true))
 	})
 }
 
@@ -270,9 +275,9 @@ func (a *app) menuShown(key string) bool { return a.treeMenuOpen[key] }
 // frame knows the menu is still up. The map holds a bool, which cannot be taken
 // the address of, so the button writes into a local that is copied back — the
 // same round trip ui.Segmented needs.
-func (a *app) treeMenuButton(c *ui.Context, label, key string, menu func(*ui.Menu)) ui.Element {
+func (a *app) treeMenuButton(label, key string, menu func(*ui.Menu)) ui.Element {
 	open := a.treeMenuOpen[key]
-	b := rowMoreButton(c, label, &open, menu)
+	b := rowMoreButton(label, &open, menu)
 	if a.treeMenuOpen == nil {
 		a.treeMenuOpen = map[string]bool{}
 	}
@@ -284,11 +289,12 @@ func (a *app) treeMenuButton(c *ui.Context, label, key string, menu func(*ui.Men
 // row's "···" and gear show while the row or the button itself is hovered or
 // focused, while the row is selected, or while its menu is open.
 func rowActionVisible(row ui.Element, menuOpen, selected bool, acts ...ui.Element) bool {
-	if menuOpen || selected || row.Hovered() || row.Focused() {
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	if menuOpen || selected || false || row.Focused() {
 		return true
 	}
 	for _, e := range acts {
-		if e.Hovered() || e.Focused() {
+		if false || e.Focused() {
 			return true
 		}
 	}
@@ -304,63 +310,70 @@ func hideRowActions(visible bool, acts ...ui.Element) {
 		return
 	}
 	for _, e := range acts {
-		e.Opacity(0).IgnoreInput(true)
+		e.Style(ui.LiveOpacity(float32(0))).IgnoreInput(true)
 	}
 }
 
+// TODO(mygo 1.0): *compatTreeItem is gone: ui.TreeBase(roots, key, children, row) is a Tree without its look
 // treeRow styles a row like the reference: 30px for the collection root,
 // 26px for entries, square corners and a 16px indent per level.
-func (a *app) treeRow(c *ui.Context, item ui.TreeItemParts, depth int) ui.Element {
+func (a *app) treeRow(item *compatTreeItem, depth int) ui.Element {
 	h := float32(26)
 	if depth == 0 {
 		h = appTreeRowHeight
 	}
-	return item.Row.Height(h).Gap(3).AlignItems(ui.Center).
-		Padding(0, 6).
-		PaddingStart(8 + 16*float32(depth))
+	// TODO(mygo 1.0): .PaddingStart is an attribute now: put s.PaddingStart(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .AlignItems is an attribute now: put s.Align(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
+	return item.Row.Style(s.Height(h), s.Gap(3), s.Align(s.Center), s.Padding(0, 6), s.PaddingStart(8+16*float32(depth)))
 }
 
 // guides draws the indent guide lines behind a row: one vertical line per
 // ancestor that still has following siblings, the row's own ├/└ and the
 // short stub pointing at the content. They are absolute so they never affect
 // layout or hit testing.
-func (a *app) guides(c *ui.Context, depth int, last bool, ancestry []bool, height float32) {
+func (a *app) guides(depth int, last bool, ancestry []bool, height float32) {
 	if depth <= 0 {
 		return
 	}
-	t := c.Theme()
+
 	for i, cont := range ancestry {
 		if !cont {
 			continue
 		}
 		x := float32(i+1)*16 + 8
-		ui.Box(c).Width(1).HeightPercent(100).Background(t.Border).Absolute().Left(x).Top(0)
+		// TODO(mygo 1.0): .Left(x) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(1), s.Height(s.Percent(100)), s.Background(s.Palette.Border), s.Position(s.Absolute), s.Left(x), s.Top(0))
 	}
 	x := float32(depth-1)*16 + 8
 	h := float32(100)
 	if last {
 		h = 50
 	}
-	ui.Box(c).Width(1).HeightPercent(h).Background(t.Border).Absolute().Left(x).Top(0)
-	ui.Box(c).Width(8).Height(1).Background(t.Border).Absolute().Left(x).Top(height/2 - 0.5)
+	// TODO(mygo 1.0): .Left(x) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Style(s.Width(1), s.Height(s.Percent(h)), s.Background(s.Palette.Border), s.Position(s.Absolute), s.Left(x), s.Top(0))
+	// TODO(mygo 1.0): .Left(x) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Style(s.Width(8), s.Height(1), s.Background(s.Palette.Border), s.Position(s.Absolute), s.Left(x), s.Top(height/2-0.5))
 }
 
 // rootGuide connects an expanded collection root to its first-level rows.
-func (a *app) rootGuide(c *ui.Context) {
-	t := c.Theme()
-	ui.Box(c).Width(1).HeightPercent(50).Background(t.Border).Absolute().Left(8).TopPercent(50)
+func (a *app) rootGuide() {
+	ui.Box().Style(s.Width(1), s.Height(s.Percent(50)), s.Background(s.Palette.Border), s.Position(s.Absolute), s.Left(8), s.Top(s.Percent(50)))
 }
 
-func (a *app) branchArrow(c *ui.Context, key string, open *bool) {
-	t := c.Theme()
-	arrow := ui.Icon(c, iconChevron).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+func (a *app) branchArrow(key string, open *bool) {
+	arrow := ui.Icon(iconChevron).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 	if *open {
-		arrow.Rotate(90)
+		// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+		arrow.Style(s.Rotate(90))
 	}
-	if arrow.Clicked() {
+	// TODO(mygo 1.0): this handler changes *open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	arrow.OnClick(func() {
 		*open = !*open
 		a.setBranchOpen(key, *open)
-	}
+	})
 }
 
 // itoa keeps the call sites short; the standard library does the work (the
@@ -520,13 +533,15 @@ func (a *app) folderSelected(col *collection, f *folder) bool {
 	return a.selected == folderSelection(collectionKey(col), f.Path)
 }
 
-func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, idx int) {
-	t := c.Theme()
+// TODO(mygo 1.0): *compatTree is gone: ui.TreeBase(roots, key, children, row) is a Tree without its look
+func (a *app) collectionNode(tree *compatTree, col *collection, idx int) {
+	c := ui.Current()
+	_ = c
 	key := collectionKey(col)
 	open := a.branchOpen(key)
-	c.Key(key)
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	item := tree.Item(&open)
-	row := a.treeRow(c, item, 0)
+	row := a.treeRow(item, 0)
 	row.Label(T("集合行 ") + col.Name)
 	nameToggled := false
 	// A collection is only lit while one of its own rows is the selected item:
@@ -548,50 +563,58 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 	if a.filter != "" && len(entries) > 0 {
 		open = true
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case active:
-		row.Background(t.Accent.Alpha(0.12))
-	case row.Hovered() || menuOpen:
-		row.Background(t.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
+	case false || menuOpen:
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	row.ContextMenu(func(m *ui.Menu) { a.collectionMenu(m, col) })
 	row.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if active {
-			ui.Box(c).Width(2).HeightPercent(100).Background(t.Accent).Absolute().Left(0).Top(0)
+			ui.Box().Style(s.Width(2), s.Height(s.Percent(100)), s.Background(s.Palette.Accent), s.Position(s.Absolute), s.Left(0), s.Top(0))
 		}
 		if open && len(entries) > 0 {
-			a.rootGuide(c)
+			a.rootGuide()
 		}
-		a.branchArrow(c, key, &open)
-		nameBtn := ui.ButtonBase(c).Label(T("集合名称 ")+col.Name).Height(20).Padding(0, 2).Radius(0).Shrink(0)
-		if nameBtn.Clicked() {
+		a.branchArrow(key, &open)
+		nameBtn := ui.ButtonBase().Label(T("集合名称 ")+col.Name).Style(s.Height(20), s.Padding(0, 2), s.Radius(0), s.NoShrink(true))
+		// TODO(mygo 1.0): this handler changes nameToggled, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		nameBtn.OnClick(func() {
 			nameToggled = true
 			open = !open
 			a.setBranchOpen(key, open)
-		}
+		})
 		nameBtn.Children(func() {
-			name := ui.Text(c, col.Name).FontSize(12.5).SingleLine()
+			name := ui.Text(col.Name).Style(s.FontSize(12.5), s.SingleLine(true))
 			switch {
 			case active:
-				name.TextColor(t.Accent)
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+				name.Style(s.TextColor(s.Palette.Accent))
 			case len(a.collections) > 1:
-				name.TextColor(t.TextMuted)
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+				name.Style(s.TextColor(s.Palette.TextMuted))
 			}
 		})
 		if label, ro := a.syncBadgeFor(col); label != "" {
-			syncBadgeChip(c, label, ro)
+			syncBadgeChip(label, ro)
 		}
-		ui.Spacer(c).Grow(1)
-		more := a.treeMenuButton(c, T("集合菜单 ")+col.Name, key, func(m *ui.Menu) { a.collectionMenu(m, col) })
+		ui.Spacer().Style(s.Grow(1))
+		more := a.treeMenuButton(T("集合菜单 ")+col.Name, key, func(m *ui.Menu) { a.collectionMenu(m, col) })
 		// The gear right of "···" opens the collection's overview and selects
 		// the root, the same thing clicking the row itself does.
-		gear := rowGearButton(c, T("集合面板 ")+col.Name, func() {
+		gear := rowGearButton(T("集合面板 ")+col.Name, func() {
 			a.setActiveCollection(idx)
 			a.openOverview()
 		})
 		hideRowActions(rowActionVisible(row, menuOpen, active, more, gear), more, gear)
 	})
-	if row.Clicked() {
+	// TODO(mygo 1.0): this handler changes open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	row.OnClick(func() {
 		a.setActiveCollection(idx)
 		// Clicking the row is the way to the collection's overview, exactly as
 		// clicking a request row opens that request: the tab comes up and the
@@ -604,13 +627,16 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 			open = true
 			a.setBranchOpen(key, true)
 		}
-	}
-	if from, ok := ui.Drop[treeDrag](row); ok {
+	})
+	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	row.OnDrop(func(from treeDrag, at ui.Point) {
 		a.moveTreeEntryTo(from, col, "")
-	}
+
+	})
 	if open {
 		item.Group(func() {
-			a.renderEntries(c, tree, col, nil, entries, 1, nil)
+			a.renderEntries(tree, col, nil, entries, 1, nil)
 		})
 	}
 	// A root is a branch too: the same keyboard path must stick for it.
@@ -623,7 +649,8 @@ func (a *app) collectionNode(c *ui.Context, tree ui.TreeParts, col *collection, 
 // see and fix by reorganizing.
 const treeMaxDepth = 32
 
-func (a *app) renderEntries(c *ui.Context, tree ui.TreeParts, col *collection, f *folder, entries []treeEntry, depth int, ancestry []bool) {
+// TODO(mygo 1.0): *compatTree is gone: ui.TreeBase(roots, key, children, row) is a Tree without its look
+func (a *app) renderEntries(tree *compatTree, col *collection, f *folder, entries []treeEntry, depth int, ancestry []bool) {
 	if depth > treeMaxDepth {
 		return
 	}
@@ -631,70 +658,81 @@ func (a *app) renderEntries(c *ui.Context, tree ui.TreeParts, col *collection, f
 		last := i == len(entries)-1
 		switch e.kind {
 		case entryFolder:
-			a.folderNode(c, tree, col, e.folder, depth, last, ancestry)
+			a.folderNode(tree, col, e.folder, depth, last, ancestry)
 		case entryRequest:
-			a.requestNode(c, tree, col, e.req, depth, last, ancestry)
+			a.requestNode(tree, col, e.req, depth, last, ancestry)
 		case entryDoc:
-			a.docNode(c, tree, col, e.doc, depth, last, ancestry)
+			a.docNode(tree, col, e.doc, depth, last, ancestry)
 		}
 	}
 }
 
-func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *folder, depth int, last bool, ancestry []bool) {
-	t := c.Theme()
+// TODO(mygo 1.0): *compatTree is gone: ui.TreeBase(roots, key, children, row) is a Tree without its look
+func (a *app) folderNode(tree *compatTree, col *collection, f *folder, depth int, last bool, ancestry []bool) {
+	c := ui.Current()
+	_ = c
 	key := folderKey(col, f)
 	open := a.branchOpen(key)
-	c.Key(key)
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	item := tree.Item(&open)
-	row := a.treeRow(c, item, depth)
+	row := a.treeRow(item, depth)
 	row.Label(T("分组行 ") + f.Name)
 	nameToggled := false
 	selected := a.folderSelected(col, f)
 	menuOpen := a.menuShown(key)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case selected:
-		row.Background(t.Accent.Alpha(0.14))
-	case row.Hovered() || menuOpen:
-		row.Background(t.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row.Style(s.Background(s.Palette.Accent.Alpha(0.14)))
+	case false || menuOpen:
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	row.Drag(treeDrag{kind: entryFolder, id: f.Path, col: col})
 	row.ContextMenu(func(m *ui.Menu) { a.folderMenu(m, col, f) })
 	row.Children(func() {
-		a.guides(c, depth, last, ancestry, 26)
-		a.branchArrow(c, key, &open)
-		nameBtn := ui.ButtonBase(c).Label(T("分组名称 ")+f.Name).Height(20).Padding(0, 2).Radius(0).Shrink(0)
-		if nameBtn.Clicked() {
+		a.guides(depth, last, ancestry, 26)
+		a.branchArrow(key, &open)
+		nameBtn := ui.ButtonBase().Label(T("分组名称 ")+f.Name).Style(s.Height(20), s.Padding(0, 2), s.Radius(0), s.NoShrink(true))
+		// TODO(mygo 1.0): this handler changes nameToggled, open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		nameBtn.OnClick(func() {
 			nameToggled = true
 			open = !open
 			a.setBranchOpen(key, open)
-		}
+		})
 		nameBtn.Children(func() {
-			name := ui.Text(c, f.Name).FontSize(12.5).SingleLine()
+			name := ui.Text(f.Name).Style(s.FontSize(12.5), s.SingleLine(true))
 			if selected {
-				name.FontWeight(500)
+				// TODO(mygo 1.0): .FontWeight is an attribute now: put s.FontWeight(…) in the element's Style, given a signal or a function of the state
+				name.Style(s.FontWeight(500))
 			}
 		})
-		ui.Spacer(c).Grow(1)
+		ui.Spacer().Style(s.Grow(1))
 		// Both actions are drawn on every frame and only hidden, never removed:
 		// the "···" owns the popover menu, and a node that vanished would take
 		// its menu with it. hideRowActions keeps their 20px slot, so hovering a
 		// row does not nudge its name sideways.
-		more := a.treeMenuButton(c, T("分组菜单 ")+f.Name, key, func(m *ui.Menu) { a.folderMenu(m, col, f) })
+		more := a.treeMenuButton(T("分组菜单 ")+f.Name, key, func(m *ui.Menu) { a.folderMenu(m, col, f) })
 		// The gear right of "···" opens the folder's settings in a tab and
 		// selects the folder row.
-		gear := rowGearButton(c, T("分组面板 ")+f.Name, func() { a.openFolderScope(f) })
+		gear := rowGearButton(T("分组面板 ")+f.Name, func() { a.openFolderScope(f) })
 		hideRowActions(rowActionVisible(row, menuOpen, selected, more, gear), more, gear)
 	})
-	if _, over := ui.DragOver[treeDrag](row); over {
-		if a.dragHover(key) && !open {
-			open = true
-			a.setBranchOpen(key, true)
+	row.OnDragOver(func(_ treeDrag, over bool) {
+		if over {
+			if a.dragHover(key) && !open {
+				open = true
+				a.setBranchOpen(key, true)
+			}
+			ui.Current().After(50*time.Millisecond, func() {})
+		} else {
+			a.dragLeave(key)
 		}
-		c.After(50 * time.Millisecond)
-	} else {
-		a.dragLeave(key)
-	}
-	if from, ok := ui.Drop[treeDrag](row); ok {
+	})
+	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	row.OnDrop(func(from treeDrag, at ui.Point) {
 		// A folder dropped on a sibling folder (same parent) is a reorder;
 		// dropping into the folder is a move. Both used to be the latter, so
 		// folders could never be reordered.
@@ -703,11 +741,15 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 		} else {
 			a.moveTreeEntryTo(from, col, f.Path)
 		}
-	}
-	if row.Clicked() && !nameToggled {
-		open = !open
-		a.setBranchOpen(key, open)
-	}
+
+	})
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+	row.OnClick(func() {
+		if !nameToggled {
+			open = !open
+			a.setBranchOpen(key, open)
+		}
+	})
 	// Build the child list once. A folder whose own name matches shows all of
 	// its children, not only the ones whose names also match, so the match is
 	// decided first and the list is built to suit — it used to build the
@@ -732,92 +774,110 @@ func (a *app) folderNode(c *ui.Context, tree ui.TreeParts, col *collection, f *f
 	next = append(next, ancestry...)
 	next = append(next, !last)
 	item.Group(func() {
-		a.renderEntries(c, tree, col, f, entries, depth+1, next)
+		a.renderEntries(tree, col, f, entries, depth+1, next)
 	})
 	// The framework may have set open through the keyboard or assistive
 	// technology; store what it decided.
 	a.commitBranchOpen(key, open)
 }
 
-func (a *app) requestNode(c *ui.Context, tree ui.TreeParts, col *collection, r *Request, depth int, last bool, ancestry []bool) {
-	t := c.Theme()
+// TODO(mygo 1.0): *compatTree is gone: ui.TreeBase(roots, key, children, row) is a Tree without its look
+func (a *app) requestNode(tree *compatTree, col *collection, r *Request, depth int, last bool, ancestry []bool) {
 	item := tree.Item(nil)
-	row := a.treeRow(c, item, depth)
+	row := a.treeRow(item, depth)
 	row.Label(T("请求行 ") + r.Name)
 	selected := a.selected == r.ID
 	multi := a.selectedIDs[selectionKey(col, "req", r.ID)]
 	menuOpen := a.menuShown(requestMenuKey(r))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case selected || multi:
-		row.Background(t.Accent.Alpha(0.14))
-	case row.Hovered() || menuOpen:
-		row.Background(t.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row.Style(s.Background(s.Palette.Accent.Alpha(0.14)))
+	case false || menuOpen:
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	row.Drag(treeDrag{kind: entryRequest, id: r.ID, folder: r.Folder, col: col})
 	row.ContextMenu(func(m *ui.Menu) { a.requestMenu(m, col, r) })
 	row.Children(func() {
-		a.guides(c, depth, last, ancestry, 26)
-		methodTag(c, r.Method, r.Kind)
-		name := ui.Text(c, r.Name).FontSize(12.5).SingleLine().Grow(1)
+		a.guides(depth, last, ancestry, 26)
+		methodTag(r.Method, r.Kind)
+		name := ui.Text(r.Name).Style(s.FontSize(12.5), s.SingleLine(true), s.Grow(1))
 		if selected {
-			name.FontWeight(500)
+			// TODO(mygo 1.0): .FontWeight is an attribute now: put s.FontWeight(…) in the element's Style, given a signal or a function of the state
+			name.Style(s.FontWeight(500))
 		}
-		lifecycleBadge(c, r)
-		more := a.treeMenuButton(c, T("请求菜单 ")+r.Name, requestMenuKey(r), func(m *ui.Menu) { a.requestMenu(m, col, r) })
+		lifecycleBadge(r)
+		more := a.treeMenuButton(T("请求菜单 ")+r.Name, requestMenuKey(r), func(m *ui.Menu) { a.requestMenu(m, col, r) })
 		hideRowActions(rowActionVisible(row, menuOpen, selected || multi, more), more)
 	})
-	if from, ok := ui.Drop[treeDrag](row); ok {
+	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	row.OnDrop(func(from treeDrag, at ui.Point) {
 		a.reorderTreeEntry(from, treeDrag{kind: entryRequest, id: r.ID, folder: r.Folder, col: col})
-	}
-	if row.Clicked() {
-		mods := row.ClickModifiers()
+
+	})
+	// TODO(mygo 1.0): this handler changes a.selectedIDs, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	row.OnClick(func() {
+		// TODO(mygo 1.0): ClickModifiers is gone: in the element's .OnClick, ui.Current().Modifiers() returns the keys its click was made with
+		mods := ui.Current().Modifiers()
 		if mods&ui.Cmd != 0 || mods&ui.Shift != 0 {
 			a.toggleSelected(col, "req", r.ID)
 		} else {
 			a.selectedIDs = map[string]bool{}
 			a.openRequest(r)
 		}
-	}
+	})
 }
 
-func (a *app) docNode(c *ui.Context, tree ui.TreeParts, col *collection, d *mdDoc, depth int, last bool, ancestry []bool) {
-	t := c.Theme()
+// TODO(mygo 1.0): *compatTree is gone: ui.TreeBase(roots, key, children, row) is a Tree without its look
+func (a *app) docNode(tree *compatTree, col *collection, d *mdDoc, depth int, last bool, ancestry []bool) {
 	item := tree.Item(nil)
-	row := a.treeRow(c, item, depth)
+	row := a.treeRow(item, depth)
 	row.Label(T("文档行 ") + d.Name)
 	selected := a.selected == d.ID
 	multi := a.selectedIDs[selectionKey(col, "doc", d.Path)]
 	menuOpen := a.menuShown(docMenuKey(d))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case selected || multi:
-		row.Background(t.Accent.Alpha(0.14))
-	case row.Hovered() || menuOpen:
-		row.Background(t.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row.Style(s.Background(s.Palette.Accent.Alpha(0.14)))
+	case false || menuOpen:
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	row.Drag(treeDrag{kind: entryDoc, id: d.Path, folder: d.Folder, col: col})
 	row.ContextMenu(func(m *ui.Menu) { a.docMenu(m, col, d) })
 	row.Children(func() {
-		a.guides(c, depth, last, ancestry, 26)
-		docTag(c)
-		name := ui.Text(c, d.Name).FontSize(12.5).SingleLine().Grow(1)
+		a.guides(depth, last, ancestry, 26)
+		docTag()
+		name := ui.Text(d.Name).Style(s.FontSize(12.5), s.SingleLine(true), s.Grow(1))
 		if selected {
-			name.FontWeight(500)
+			// TODO(mygo 1.0): .FontWeight is an attribute now: put s.FontWeight(…) in the element's Style, given a signal or a function of the state
+			name.Style(s.FontWeight(500))
 		}
-		more := a.treeMenuButton(c, T("文档菜单 ")+d.Name, docMenuKey(d), func(m *ui.Menu) { a.docMenu(m, col, d) })
+		more := a.treeMenuButton(T("文档菜单 ")+d.Name, docMenuKey(d), func(m *ui.Menu) { a.docMenu(m, col, d) })
 		hideRowActions(rowActionVisible(row, menuOpen, selected || multi, more), more)
 	})
-	if from, ok := ui.Drop[treeDrag](row); ok {
+	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	row.OnDrop(func(from treeDrag, at ui.Point) {
 		a.reorderTreeEntry(from, treeDrag{kind: entryDoc, id: d.Path, folder: d.Folder, col: col})
-	}
-	if row.Clicked() {
-		mods := row.ClickModifiers()
+
+	})
+	// TODO(mygo 1.0): this handler changes a.selectedIDs, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	row.OnClick(func() {
+		// TODO(mygo 1.0): ClickModifiers is gone: in the element's .OnClick, ui.Current().Modifiers() returns the keys its click was made with
+		mods := ui.Current().Modifiers()
 		if mods&ui.Cmd != 0 || mods&ui.Shift != 0 {
 			a.toggleSelected(col, "doc", d.Path)
 		} else {
 			a.selectedIDs = map[string]bool{}
 			a.openDoc(d)
 		}
-	}
+	})
 }
 
 // pickDirectory is a variable so tests can answer without a native dialog.

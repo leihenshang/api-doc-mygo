@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"api-doc-mygo/internal/store"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -158,17 +159,16 @@ func (a *app) openScopeTab(s *ScopeState) {
 
 // scopeSettingsPane renders the four editable groups shared by collection and
 // folder settings: params, headers, scripts and auth.
-func (a *app) scopeSettingsPane(c *ui.Context, s *ScopeState) {
-	t := c.Theme()
+func (a *app) scopeSettingsPane(s *ScopeState) {
 	if s.Settings == nil {
 		s.Settings = &ScopeDefaults{}
 	}
-	ui.Scroll(c).Fill().MinHeight(0).Padding(12, 14).Children(func() {
-		ui.Column(c).Gap(14).Children(func() {
-			ui.Textf(c, T("%s 的公共设置"), s.Title).FontSize(14).Bold()
-			ui.Text(c, T("这些设置作用于该范围内的请求；请求自身的设置优先。改动仅保存在本地。")).
-				FontSize(11).TextColor(t.TextMuted)
-			a.scopeSettingsBody(c, s)
+	ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0), style.Padding(12, 14)).Children(func() {
+		ui.Column().Style(style.Gap(14)).Children(func() {
+			ui.Textf(T("%s 的公共设置"), s.Title).Style(style.FontSize(14), style.FontWeight(style.Bold))
+			ui.Text(T("这些设置作用于该范围内的请求；请求自身的设置优先。改动仅保存在本地。")).
+				Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+			a.scopeSettingsBody(s)
 		})
 	})
 }
@@ -177,70 +177,84 @@ func (a *app) scopeSettingsPane(c *ui.Context, s *ScopeState) {
 // overview page can embed the same controls inline instead of sending the user
 // to a second tab. saved is called after a successful write, letting the
 // embedding surface refresh whatever it summarises.
-func (a *app) scopeSettingsBody(c *ui.Context, s *ScopeState) {
-	t := c.Theme()
+func (a *app) scopeSettingsBody(s *ScopeState) {
 	if s.Settings == nil {
 		s.Settings = &ScopeDefaults{}
 	}
-	tableHead(c, T("参数"), nil)
-	a.kvTable(c, nil, &s.Settings.Params, kvTableOpts{key: "scope-query", withDesc: true})
-	tableHead(c, T("请求头"), nil)
-	a.kvTable(c, nil, &s.Settings.Headers, kvTableOpts{key: "scope-header", withDesc: true})
-	tableHead(c, T("变量"), nil)
-	a.kvTable(c, nil, &s.Settings.Vars, kvTableOpts{key: "scope-var"})
+	tableHead(T("参数"), nil)
+	a.kvTable(nil, &s.Settings.Params, kvTableOpts{key: "scope-query", withDesc: true})
+	tableHead(T("请求头"), nil)
+	a.kvTable(nil, &s.Settings.Headers, kvTableOpts{key: "scope-header", withDesc: true})
+	tableHead(T("变量"), nil)
+	a.kvTable(nil, &s.Settings.Vars, kvTableOpts{key: "scope-var"})
 
-	ui.Text(c, T("脚本")).FontSize(12).Bold()
-	ui.TextArea(c, &s.Settings.ScriptPre).Placeholder("bru.setVar('ts', Date.now())").
-		Height(88).Font("monospace").Label(T("范围前置脚本"))
-	ui.TextArea(c, &s.Settings.ScriptPost).Placeholder(T("响应回来后执行的脚本")).
-		Height(88).Font("monospace").Label(T("范围后置脚本"))
+	ui.Text(T("脚本")).Style(style.FontSize(12), style.FontWeight(style.Bold))
+	// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep s.Settings.ScriptPre in a *ui.Signal and pass it
+	textAreaField(&s.Settings.ScriptPre).Placeholder("bru.setVar('ts', Date.now())").
+		Style(style.Height(88), style.Font("monospace")).Label(T("范围前置脚本"))
+	// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep s.Settings.ScriptPost in a *ui.Signal and pass it
+	textAreaField(&s.Settings.ScriptPost).Placeholder(T("响应回来后执行的脚本")).
+		Style(style.Height(88), style.Font("monospace")).Label(T("范围后置脚本"))
 
-	ui.Text(c, T("认证")).FontSize(12).Bold()
+	ui.Text(T("认证")).Style(style.FontSize(12), style.FontWeight(style.Bold))
 	auth := s.Settings.Auth
 	if auth == nil {
 		auth = &AuthDefaults{Type: "none"}
 	}
 	at := auth.Type
-	ui.Select(c, &at, authTypes).Height(appControlHeight).Width(200).Label(T("范围认证方式"))
+	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep at in a *ui.Signal and pass it
+	selectField(&at, authTypes).Style(style.Height(appControlHeight), style.Width(200)).Label(T("范围认证方式"))
 	if at != auth.Type {
 		auth.Type = at
 		s.Dirty = true
 	}
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch at {
 	case "basic":
-		formRow(c, T("用户名"), func() {
-			if singleLineInput(c, &auth.User).Label(T("范围用户名")).Placeholder(T("用户名")).Grow(1).MinWidth(120).Changed() {
+		formRow(T("用户名"), func() {
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			singleLineInput(&auth.User).Label(T("范围用户名")).Placeholder(T("用户名")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
 				s.Dirty = true
-			}
+
+			})
 		})
-		formRow(c, T("密码"), func() {
-			if singleLineInput(c, &auth.Pass).Label(T("范围密码")).Placeholder(T("密码")).Grow(1).MinWidth(120).Changed() {
+		formRow(T("密码"), func() {
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			singleLineInput(&auth.Pass).Label(T("范围密码")).Placeholder(T("密码")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
 				s.Dirty = true
-			}
+
+			})
 		})
 	case "bearer":
-		formRow(c, T("令牌"), func() {
-			if singleLineInput(c, &auth.Token).Label(T("范围令牌")).Placeholder(T("Bearer token")).Grow(1).MinWidth(120).Changed() {
+		formRow(T("令牌"), func() {
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			singleLineInput(&auth.Token).Label(T("范围令牌")).Placeholder(T("Bearer token")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
 				s.Dirty = true
-			}
+
+			})
 		})
 	case "apikey":
-		formRow(c, T("键名"), func() {
-			if singleLineInput(c, &auth.Key).Label(T("范围键名")).Placeholder("X-API-Key").Width(200).Changed() {
+		formRow(T("键名"), func() {
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			singleLineInput(&auth.Key).Label(T("范围键名")).Placeholder("X-API-Key").Style(style.Width(200)).OnChange(func() {
 				s.Dirty = true
-			}
+
+			})
 		})
-		formRow(c, T("键值"), func() {
-			if singleLineInput(c, &auth.Value).Label(T("范围键值")).Placeholder(T("键值")).Grow(1).MinWidth(120).Changed() {
+		formRow(T("键值"), func() {
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			singleLineInput(&auth.Value).Label(T("范围键值")).Placeholder(T("键值")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
 				s.Dirty = true
-			}
+
+			})
 		})
 		loc := auth.In
 		if loc == "" {
 			loc = "header"
 		}
-		formRow(c, T("位置"), func() {
-			ui.Select(c, &loc, []string{"header", "query"}).Height(appControlHeight).Width(120).Label(T("范围认证位置"))
+		formRow(T("位置"), func() {
+			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep loc in a *ui.Signal and pass it
+			selectField(&loc, []string{"header", "query"}).Style(style.Height(appControlHeight), style.Width(120)).Label(T("范围认证位置"))
 			if loc != auth.In {
 				auth.In = loc
 				s.Dirty = true
@@ -249,22 +263,27 @@ func (a *app) scopeSettingsBody(c *ui.Context, s *ScopeState) {
 	}
 	s.Settings.Auth = auth
 
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.PrimaryButton(c, T("保存设置")).Label(T("保存范围设置")).Clicked() && s.save != nil {
-			if strings.TrimSpace(s.Title) != "" {
-				if err := s.save(s.Settings); err != nil {
-					a.setStatus(err.Error(), true)
-				} else {
-					s.Dirty = false
-					a.setStatus(T("已保存范围设置"), false)
-					if s.onSaved != nil {
-						s.onSaved()
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		ui.PrimaryButton(T("保存设置")).Label(T("保存范围设置")).OnClick(func() {
+			if s.save != nil {
+				if strings.TrimSpace(s.Title) != "" {
+					if err := s.save(s.Settings); err != nil {
+						a.setStatus(err.Error(), true)
+					} else {
+						s.Dirty = false
+						a.setStatus(T("已保存范围设置"), false)
+						if s.onSaved != nil {
+							s.onSaved()
+						}
 					}
 				}
 			}
-		}
+		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if s.Dirty {
-			ui.Text(c, T("有未保存的改动")).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(T("有未保存的改动")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		}
 	})
 }

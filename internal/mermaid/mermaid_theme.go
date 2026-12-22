@@ -1,9 +1,12 @@
 package mermaid
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	// 布局与绘制共用的字号/尺寸常量：布局在 measure 阶段拿不到 Theme，
+	// 皮肤（flowThemeFor）里的字号必须与这里保持一致，否则测量与绘制会错位。
+)
 
-// 布局与绘制共用的字号/尺寸常量：布局在 measure 阶段拿不到 Theme，
-// 皮肤（flowThemeFor）里的字号必须与这里保持一致，否则测量与绘制会错位。
 const (
 	flowFontSkin      float32 = 15 // 节点文字
 	flowEdgeFontSkin  float32 = 13 // 边标签
@@ -18,15 +21,15 @@ const (
 // 设计依据见 doc/api-doc-mygo设计文档/Mermaid渲染方案.md。
 type flowTheme struct {
 	// NodeFill / NodeBorder / NodeText: 节点填充、边框与文字。
-	NodeFill, NodeBorder, NodeText ui.Color
+	NodeFill, NodeBorder, NodeText s.Color
 	// Line: 连线与箭头。
-	Line ui.Color
+	Line s.Color
 	// ClusterFill / ClusterBorder: subgraph 框。
-	ClusterFill, ClusterBorder ui.Color
+	ClusterFill, ClusterBorder s.Color
 	// ClusterLabel: subgraph 标题文字。
-	ClusterLabel ui.Color
+	ClusterLabel s.Color
 	// EdgeLabelBg / EdgeLabel: 边标签 chip 背景与文字。
-	EdgeLabelBg, EdgeLabel ui.Color
+	EdgeLabelBg, EdgeLabel s.Color
 	// Font / EdgeFont / TitleFont: 节点、边标签、subgraph 标题字号。
 	Font, EdgeFont, TitleFont float32
 	// RectRadius / RoundedRadius: 矩形与圆角矩形的圆角。
@@ -40,15 +43,15 @@ type flowTheme struct {
 func flowThemeFor(t *ui.Theme) flowTheme {
 	if t.Dark {
 		return flowTheme{
-			NodeFill:      ui.Hex("#58586e"),
-			NodeBorder:    ui.Hex("#9370DB"),
-			NodeText:      ui.Hex("#e8e8f0"),
-			Line:          ui.Hex("#d8d8e8"),
-			ClusterFill:   ui.Hex("#2a2a3a"),
-			ClusterBorder: ui.Hex("#777788"),
-			ClusterLabel:  ui.Hex("#c8c8d8"),
-			EdgeLabelBg:   ui.Hex("#3a3a4a"),
-			EdgeLabel:     ui.Hex("#e8e8f0"),
+			NodeFill:      s.Hex("#58586e"),
+			NodeBorder:    s.Hex("#9370DB"),
+			NodeText:      s.Hex("#e8e8f0"),
+			Line:          s.Hex("#d8d8e8"),
+			ClusterFill:   s.Hex("#2a2a3a"),
+			ClusterBorder: s.Hex("#777788"),
+			ClusterLabel:  s.Hex("#c8c8d8"),
+			EdgeLabelBg:   s.Hex("#3a3a4a"),
+			EdgeLabel:     s.Hex("#e8e8f0"),
 			Font:          flowFontSkin,
 			EdgeFont:      flowEdgeFontSkin,
 			TitleFont:     flowTitleFontSkin,
@@ -59,15 +62,15 @@ func flowThemeFor(t *ui.Theme) flowTheme {
 		}
 	}
 	return flowTheme{
-		NodeFill:      ui.Hex("#ECECFF"),
-		NodeBorder:    ui.Hex("#9370DB"),
-		NodeText:      ui.Hex("#333333"),
-		Line:          ui.Hex("#333333"),
-		ClusterFill:   ui.Hex("#ffffde"),
-		ClusterBorder: ui.Hex("#aaaa33"),
-		ClusterLabel:  ui.Hex("#333333"),
-		EdgeLabelBg:   ui.Hex("#e8e8e8"),
-		EdgeLabel:     ui.Hex("#333333"),
+		NodeFill:      s.Hex("#ECECFF"),
+		NodeBorder:    s.Hex("#9370DB"),
+		NodeText:      s.Hex("#333333"),
+		Line:          s.Hex("#333333"),
+		ClusterFill:   s.Hex("#ffffde"),
+		ClusterBorder: s.Hex("#aaaa33"),
+		ClusterLabel:  s.Hex("#333333"),
+		EdgeLabelBg:   s.Hex("#e8e8e8"),
+		EdgeLabel:     s.Hex("#333333"),
 		Font:          flowFontSkin,
 		EdgeFont:      flowEdgeFontSkin,
 		TitleFont:     flowTitleFontSkin,

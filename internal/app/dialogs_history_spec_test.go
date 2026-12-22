@@ -83,7 +83,7 @@ func histHasControl(tt *ui.Tester, want string) bool {
 	return false
 }
 
-func histCountRole(tt *ui.Tester, role ui.Role, prefix string) int {
+func histCountRole(tt *ui.Tester, role ui.AccessRole, prefix string) int {
 	n := 0
 	for _, ai := range tt.AccessAll() {
 		if ai.Offscreen || ai.Bounds.H <= 0 || ai.Role != role {

@@ -76,7 +76,7 @@ const (
 )
 
 // accessRect 返回元素的可见矩形；隐藏、零尺寸、离屏元素视为不存在。
-func accessRect(tt *ui.Tester, role ui.Role, name string) (ui.Rect, bool) {
+func accessRect(tt *ui.Tester, role ui.AccessRole, name string) (ui.Rect, bool) {
 	ai, ok := tt.AccessByRole(role, name)
 	if !ok || ai.Offscreen || ai.Bounds.W <= 0 || ai.Bounds.H <= 0 {
 		return ui.Rect{}, false
@@ -340,7 +340,7 @@ func collectSettingsGeometryDiffs(tt *ui.Tester, w, h int) []string {
 		// 4d) 控件类型契约：选中态导航是 Button、复选框/分段/下拉的 role 不能退化。
 		if section == "外观" {
 			for _, check := range []struct {
-				role ui.Role
+				role ui.AccessRole
 				name string
 			}{
 				{ui.RoleRadioGroup, "语言"},

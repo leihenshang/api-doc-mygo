@@ -1,16 +1,18 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
-func (a *app) statusBar(c *ui.Context) {
-	t := c.Theme()
+func (a *app) statusBar() {
 	// Errors are not shown here: they go to the corner stack (see
 	// errToastStack), where they stay readable until dismissed instead of being
 	// overwritten by the next status. The bar keeps a single line of state, and
 	// points at the corner while an error is still waiting to be dismissed.
-	col := t.TextMuted
-	ui.Row(c).Height(appControlHeight).Padding(0, 12).Gap(8).AlignItems(ui.Center).
-		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
+	col := s.Palette.TextMuted
+	ui.Row().Style(s.Height(appControlHeight), s.Padding(0, 12), s.Gap(8), s.Align(s.Center), s.BorderColor(s.Palette.
+		Border), s.BorderWidth(1, 0, 0, 0)).Children(func() {
 		status, _, toastCount := a.statusSnapshot()
 		if status == "" {
 			if toastCount > 0 {
@@ -19,11 +21,11 @@ func (a *app) statusBar(c *ui.Context) {
 				status = T("就绪 · Mock 服务") + map[bool]string{true: T("运行中"), false: T("未启动")}[a.mockOn]
 			}
 		}
-		ui.Text(c, status).FontSize(11).Font("monospace").TextColor(col).Grow(1).SingleLine().Tooltip(status)
+		ui.Text(status).Style(s.FontSize(11), s.Font("monospace"), s.TextColor(col), s.Grow(1), s.SingleLine(true)).Tooltip(status)
 
-		statusAction(c, iconClock, T("请求历史"), false, func() { a.historyOpen = true })
+		statusAction(iconClock, T("请求历史"), false, func() { a.historyOpen = true })
 		if col := a.currentCollection(); col != nil && len(col.Globals) > 0 {
-			statusAction(c, iconGlobe, T("全局变量"), false, func() { a.envOpen = true })
+			statusAction(iconGlobe, T("全局变量"), false, func() { a.envOpen = true })
 		}
 		// 底栏这一项打开的是 Mock 总览（集合开关 + 启停都在里面），
 		// 不是「点一下顺手把服务切了」—— 那个误触代价太大，而且用户根本
@@ -36,17 +38,17 @@ func (a *app) statusBar(c *ui.Context) {
 				break
 			}
 		}
-		statusAction(c, iconLayers, T("同步"), syncOn, func() { a.syncPanelOpen = true })
-		statusAction(c, iconServer, "Mock", a.mockOn, func() { a.mockPanelOpen = true })
+		statusAction(iconLayers, T("同步"), syncOn, func() { a.syncPanelOpen = true })
+		statusAction(iconServer, "Mock", a.mockOn, func() { a.mockPanelOpen = true })
 		// The dot follows the listener, the same way Mock's follows its server,
 		// so the bar answers "is it up?" without opening the panel.
-		statusAction(c, iconPlug, "MCP", a.mcpOn, func() {
+		statusAction(iconPlug, "MCP", a.mcpOn, func() {
 			a.panel, a.panelOpen = "mcp", true
 		})
 		// 状态栏的 Cookie 按钮总是弹出 Cookie 管理弹窗：之前有响应时只切到
 		// 响应区的 Cookie 分段，按钮看着像没反应，也找不到 cookie 管理入口。
-		statusAction(c, iconCookie, "Cookie", false, func() { a.cookieOpen = true })
-		statusAction(c, iconTrash, T("回收站"), false, func() { a.trashOpen = true })
+		statusAction(iconCookie, "Cookie", false, func() { a.cookieOpen = true })
+		statusAction(iconTrash, T("回收站"), false, func() { a.trashOpen = true })
 	})
 }
 
@@ -58,20 +60,24 @@ func (a *app) openPlaceholder(title, body string) {
 	a.placeholderOpen = true
 }
 
-func statusAction(c *ui.Context, icon *ui.SVG, label string, running bool, run func()) {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Label(label).Height(20).Padding(0, 6).Radius(4).Gap(4).Shrink(0)
-	if b.Hovered() {
-		b.Background(t.SurfaceHover)
+func statusAction(icon *ui.SVG, label string, running bool, run func()) {
+	b := ui.ButtonBase().Label(label).Style(s.Height(20), s.Padding(0, 6), s.Radius(4), s.Gap(4), s.NoShrink(true))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	if false {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		b.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	b.Children(func() {
-		ui.Icon(c, icon).FontSize(14).TextColor(t.TextMuted).Shrink(0)
-		ui.Text(c, label).FontSize(11).Font("monospace").TextColor(t.TextMuted)
+		ui.Icon(icon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+		ui.Text(label).Style(s.FontSize(11), s.Font("monospace"), s.TextColor(s.Palette.TextMuted))
 		if running {
-			ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0)
+			ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(s.Palette.Accent), s.NoShrink(true))
 		}
 	})
-	if b.Clicked() && run != nil {
-		run()
-	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+	b.OnClick(func() {
+		if run != nil {
+			run()
+		}
+	})
 }

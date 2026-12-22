@@ -10,6 +10,7 @@ import (
 	"api-doc-mygo/internal/redact"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -214,24 +215,29 @@ func (a *app) openDocGen() {
 	a.docGenOpen = true
 }
 
-func (a *app) docGenDialog(c *ui.Context) {
-	appModalAt(c, &a.docGenOpen, appDialogWide, T("接口文档"), func() {
-		t := c.Theme()
+func (a *app) docGenDialog() {
+	c := ui.Current()
+	_ = c
+	appModalAt(&a.docGenOpen, appDialogWide, T("接口文档"), func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.docGenReq == nil {
-			ui.Text(c, T("请先打开一个请求")).TextColor(t.TextMuted)
+			ui.Text(T("请先打开一个请求")).Style(style.TextColor(style.Palette.TextMuted))
 			// Keep a way out: this branch used to return before the footer.
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if controlButton(c, T("关闭"), T("关闭接口文档")).Clicked() {
+			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+				// TODO(mygo 1.0): this handler changes a.docGenOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				controlButton(T("关闭"), T("关闭接口文档")).OnClick(func() {
 					a.docGenOpen = false
-				}
+				})
 			})
 			return
 		}
-		ui.Text(c, T("内容来自当前请求的参数、请求体、字段表与响应文档；修改请求后重新生成即可。")).FontSize(11).TextColor(t.TextMuted)
+		ui.Text(T("内容来自当前请求的参数、请求体、字段表与响应文档；修改请求后重新生成即可。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		// Bound the markdown body by what the shell leaves at this window
 		// height; a flat 420 pushed the footer past the 88% cap at 800x520.
 		bodyMax := float32(420)
-		if _, winH := c.Size(); winH > 0 {
+		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
+		if sz := c.Size().Get(); sz.Height > 0 {
+			winH := sz.Height
 			if v := winH*0.88 - appDialogTitleHeight - 2*appDialogBodyPadV - 140; v < bodyMax {
 				bodyMax = v
 			}
@@ -239,24 +245,25 @@ func (a *app) docGenDialog(c *ui.Context) {
 		if bodyMax < 160 {
 			bodyMax = 160
 		}
-		ui.Scroll(c).MinHeight(160).MaxHeight(bodyMax).Border(1, t.Border).Padding(8).Children(func() {
-			ui.Text(c, a.docGenText).Font("monospace").FontSize(11).Selectable()
+		ui.ScrollView().Style(style.MinHeight(160), style.MaxHeight(bodyMax), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Padding(8)).Children(func() {
+			ui.Text(a.docGenText).Style(style.Font("monospace"), style.FontSize(11)).Selectable()
 		})
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if controlButton(c, T("重新生成"), T("重新生成接口文档")).Clicked() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.docGenText, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			controlButton(T("重新生成"), T("重新生成接口文档")).OnClick(func() {
 				a.docGenText = requestDocMarkdown(a.docGenReq)
-			}
-			if controlButton(c, T("复制"), T("复制接口文档")).Clicked() {
+			})
+			controlButton(T("复制"), T("复制接口文档")).OnClick(func() {
 				mygo.Clipboard.WriteText(a.docGenText)
 				a.setStatus(T("已复制接口文档"), false)
-			}
-			if controlButton(c, T("下载 .md"), T("下载接口文档")).Clicked() {
+			})
+			controlButton(T("下载 .md"), T("下载接口文档")).OnClick(func() {
 				a.saveDocGen()
-			}
-			ui.Spacer(c).Grow(1)
-			if controlButton(c, T("关闭"), T("关闭接口文档")).Clicked() {
+			})
+			ui.Spacer().Style(style.Grow(1))
+			controlButton(T("关闭"), T("关闭接口文档")).OnClick(func() {
 				a.docGenOpen = false
-			}
+			})
 		})
 	})
 }

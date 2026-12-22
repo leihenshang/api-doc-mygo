@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -42,14 +43,13 @@ func clampNum(v, lo, hi, step float64) float64 {
 //
 // key 用于跨帧保存"正在输入"的文本：TextInput 需要一个稳定的 *string，
 // 否则每帧重新赋值会把光标和未提交的输入冲掉。
-func (a *app) numberStepper(c *ui.Context, key string, value *float64, lo, hi, step float64, onChange func()) ui.Element {
-	return a.numberStepperNamed(c, key, value, lo, hi, step, onChange, T("增加"), T("减少"))
+func (a *app) numberStepper(key string, value *float64, lo, hi, step float64, onChange func()) ui.Element {
+	return a.numberStepperNamed(key, value, lo, hi, step, onChange, T("增加"), T("减少"))
 }
 
 // numberStepperNamed is numberStepper with explicit accessible labels so a
 // dialog can contain more than one stepper without ambiguous targets.
-func (a *app) numberStepperNamed(c *ui.Context, key string, value *float64, lo, hi, step float64, onChange func(), plusLabel, minusLabel string) ui.Element {
-	t := c.Theme()
+func (a *app) numberStepperNamed(key string, value *float64, lo, hi, step float64, onChange func(), plusLabel, minusLabel string) ui.Element {
 	if a.numTexts == nil {
 		a.numTexts = map[string]*string{}
 	}
@@ -81,36 +81,40 @@ func (a *app) numberStepperNamed(c *ui.Context, key string, value *float64, lo, 
 		*text = formatNum(*value, step)
 		a.numLast[key] = *value
 	}
-	return ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+	return ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
 		// Height comes from appControlPadY (see singleLineInput); the field keeps
 		// the same frame as the two step buttons beside it.
-		in := singleLineInput(c, text).Width(72).Label(key)
-		if in.Changed() {
+		in := singleLineInput(text).Style(style.Width(72)).Label(key)
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		in.OnChange(func() {
 			if v, err := strconv.ParseFloat(strings.TrimSpace(*text), 64); err == nil {
 				commit(v)
 			}
-		}
-		if in.Shortcut(0, ui.KeyUp) {
+
+		})
+		// TODO(mygo 1.0): an element's shortcuts are .OnShortcut(mods, key, fn) in 1.0, or .OnKey(func(ev ui.KeyEvent) bool { … }) returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)
+		in.OnShortcut(0, ui.KeyUp, func() {
 			commit(*value + step)
-		}
-		if in.Shortcut(0, ui.KeyDown) {
+		})
+		in.OnShortcut(0, ui.KeyDown, func() {
 			commit(*value - step)
-		}
+		})
 		// 用矢量图标而不是 "−" / "+" 字符：字体里 U+2212 比 "+" 细且短，
 		// 两个按钮明明同宽（33 DIP），看起来却一大一小。同一个 stroke-width 的
 		// 图标才有相同的视觉重量。
 		stepBtn := func(icon *ui.SVG, label string, delta float64) {
 			// ButtonBase 是裸容器：不自己补背景/边框/圆角，画出来就是几个浮在
 			// 背景上的图标（ui.Button 之所以有框，是 styleButton 帮你套的）。
-			b := ui.ButtonBase(c).Label(label).Height(appControlHeight).Width(30).Padding(0).
-				Background(t.Surface).Border(1, t.Border).Radius(appControlRadius)
+			b := ui.ButtonBase().Label(label).Style(style.Height(appControlHeight), style.Width(30), style.Padding(0), style.Background(style.Palette.
+				Surface), style.BorderWidth(1), style.BorderColor(style.Palette.
+				Border), style.Radius(appControlRadius))
 			b.Disabled(delta < 0 && *value <= lo || delta > 0 && *value >= hi)
 			b.Children(func() {
-				ui.Icon(c, icon).FontSize(11)
+				ui.Icon(icon).Style(style.FontSize(11))
 			})
-			if b.Clicked() {
+			b.OnClick(func() {
 				commit(*value + delta)
-			}
+			})
 		}
 		stepBtn(iconMinus, minusLabel, -step)
 		stepBtn(iconPlus, plusLabel, step)

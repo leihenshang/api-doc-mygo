@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -55,14 +56,14 @@ func parsePie(lines []string) (*pieChart, error) {
 	return p, nil
 }
 
-func piePalette(t *ui.Theme) []ui.Color {
-	return []ui.Color{
+func piePalette(t *ui.Theme) []style.Color {
+	return []style.Color{
 		t.Accent,
 		t.Success,
 		t.Warning,
 		t.Danger,
-		ui.RGB(0x8e, 0x7c, 0xf0),
-		ui.RGB(0x2a, 0xb6, 0xc2),
+		style.RGB(0x8e, 0x7c, 0xf0),
+		style.RGB(0x2a, 0xb6, 0xc2),
 		t.TextMuted,
 	}
 }
@@ -95,7 +96,7 @@ func drawPie(p *ui.Painter, r ui.Rect, pie *pieChart, t *ui.Theme) {
 		angle += sweep
 	}
 	if pie.Title != "" {
-		p.Text(r.X+20, r.Y+8, pie.Title, 13, t.Text)
+		p.Text(p.ShapeText(pie.Title, style.FontSize(13), 0), r.X+20, r.Y+8, t.Text)
 	}
 	ly := r.Y + 24
 	for i, s := range pie.Slices {
@@ -105,7 +106,7 @@ func drawPie(p *ui.Painter, r ui.Rect, pie *pieChart, t *ui.Theme) {
 		if pie.ShowData {
 			label += fmt.Sprintf("  %.0f (%.0f%%)", s.Value, s.Value/total*100)
 		}
-		p.Text(r.X+238, ly, label, 11.5, t.Text)
+		p.Text(p.ShapeText(label, style.FontSize(11.5), 0), r.X+238, ly, t.Text)
 		ly += 22
 	}
 }

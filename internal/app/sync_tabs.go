@@ -11,6 +11,7 @@ package app
 //   - 文档页签刷新时保留当前的查看模式。
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -332,12 +333,12 @@ func (a *app) saveDeletedRequestTab(tb *tab) {
 
 // docTabBody draws a document tab with the server-deleted banner above the
 // embedded editor when the item is gone on the server.
-func (a *app) docTabBody(c *ui.Context, tb *tab) {
-	ui.Column(c).Fill().MinHeight(0).Children(func() {
+func (a *app) docTabBody(tb *tab) {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 		if tb.serverDeleted {
-			a.serverDeletedBanner(c, tb)
+			a.serverDeletedBanner(tb)
 		}
-		tb.Md.embeddedView(c)
+		tb.Md.embeddedView()
 	})
 }
 
@@ -397,21 +398,22 @@ func (a *app) saveDeletedDocTab(tb *tab) {
 
 // serverDeletedBanner draws the notice on a tab whose item the server removed,
 // with the Save As action that keeps the content.
-func (a *app) serverDeletedBanner(c *ui.Context, tb *tab) {
+func (a *app) serverDeletedBanner(tb *tab) {
 	if tb == nil || !tb.serverDeleted {
 		return
 	}
-	t := c.Theme()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(6, 10).Background(t.Warning.Alpha(0.12)).Radius(appControlRadius).Children(func() {
-		ui.Text(c, T("这条内容已在服务器上删除，当前页签保留的是本地内容。")).FontSize(11).TextColor(t.Warning).Grow(1).MinWidth(0).SingleLine()
+
+	// TODO(mygo 1.0): .Background(s.Palette.Warning.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(6, 10), s.Background(s.Palette.Warning.Alpha(0.12)), s.Radius(appControlRadius)).Children(func() {
+		ui.Text(T("这条内容已在服务器上删除，当前页签保留的是本地内容。")).Style(s.FontSize(11), s.TextColor(s.Palette.Warning), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 		if tb.isDoc() {
-			if controlButton(c, T("另存为"), T("另存为文档 ")+tb.Doc.Name).Clicked() {
+			controlButton(T("另存为"), T("另存为文档 ")+tb.Doc.Name).OnClick(func() {
 				a.saveDeletedDocTab(tb)
-			}
+			})
 		} else if tb.Req != nil {
-			if controlButton(c, T("另存为"), T("另存为请求 ")+tb.Req.Name).Clicked() {
+			controlButton(T("另存为"), T("另存为请求 ")+tb.Req.Name).OnClick(func() {
 				a.saveDeletedRequestTab(tb)
-			}
+			})
 		}
 	})
 }

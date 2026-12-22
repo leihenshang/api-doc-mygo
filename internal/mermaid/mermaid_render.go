@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 )
@@ -13,26 +14,26 @@ import (
 // cache and fallback. markdown.View only reads the options.
 func Options() *markdown.Options {
 	return &markdown.Options{
-		Code: map[string]func(*ui.Context, *markdown.CodeBlockView){
+		Code: map[string]func(*markdown.CodeBlockView){
 			"mermaid": mermaidCodeBlock,
 		},
 	}
 }
 
 // mermaidCodeBlock is the markdown.Options.Code hook for ```mermaid fences.
-func mermaidCodeBlock(c *ui.Context, b *markdown.CodeBlockView) {
+func mermaidCodeBlock(b *markdown.CodeBlockView) {
 	// The fence is still being typed: showing the source avoids a diagram
 	// flickering on every keystroke, as markdown.CodeBlockView.Open asks.
-	if b.Open {
-		markdown.DefaultCodeBlock(c, b)
+	if b.Open() {
+		markdown.DefaultCodeBlock(b)
 		return
 	}
 	d, err := mermaidFor(b.Code())
 	if err != nil {
-		mermaidFallback(c, b, err)
+		mermaidFallback(b, err)
 		return
 	}
-	mermaidView(c, d)
+	mermaidView(d)
 }
 
 // mermaidCache is shared by every Markdown view in the app. Parsing depends
@@ -64,34 +65,39 @@ func mermaidFor(src string) (*mermaidDiagram, error) {
 	return d, err
 }
 
-func mermaidFallback(c *ui.Context, b *markdown.CodeBlockView, err error) {
-	t := c.Theme()
-	ui.Column(c).Gap(6).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(6, 8).
-			Background(t.Warning.Alpha(0.12)).Radius(4).Children(func() {
-			ui.Text(c, "Mermaid 渲染失败："+err.Error()).FontSize(11.5).
-				TextColor(t.Warning).Grow(1)
+func mermaidFallback(b *markdown.CodeBlockView, err error) {
+	ui.Column().Style(style.Gap(6)).Children(func() {
+		// TODO(mygo 1.0): .Background(style.Palette.Warning.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(style.Align(style.Center), style.Gap(6), style.Padding(6, 8), style.Background(style.Palette.
+			Warning.Alpha(0.12)), style.Radius(4)).Children(func() {
+			ui.Text("Mermaid 渲染失败："+err.Error()).Style(style.FontSize(11.5), style.TextColor(style.Palette.
+				Warning), style.Grow(1))
 		})
-		markdown.DefaultCodeBlock(c, b)
+		markdown.DefaultCodeBlock(b)
 	})
 }
 
 // mermaidView shows a diagram at its natural size, in a horizontal scroller so
 // a wide graph never widens the whole Markdown page.
-func mermaidView(c *ui.Context, d *mermaidDiagram) {
+func mermaidView(d *mermaidDiagram) {
+	c := ui.Current()
 	t := c.Theme()
 	label := "Mermaid 图"
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch d.Kind {
 	case mermaidFlow:
 		label = fmt.Sprintf("Mermaid 流程图（%d 个节点，%d 条边）", len(d.Flow.Nodes), len(d.Flow.Edges))
-		l := layoutFlowchart(c, d.Flow)
-		ui.ScrollHorizontal(c).Height(l.H).FillWidth().ScrollbarAxes(true, false).Children(func() {
-			ui.Box(c).Width(l.W).Height(l.H).Role(ui.RoleImage).Label(label).
+		l := layoutFlowchart(d.Flow)
+		// TODO(mygo 1.0): .Height(l.H) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Height(l.H), style.Width(style.Fill)).ScrollbarAxes(true, false).Children(func() {
+			// TODO(mygo 1.0): .Width(l.W) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Height(l.H) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Width(l.W), style.Height(l.H)).Role(ui.RoleImage).Label(label).
 				Draw(func(p *ui.Painter, r ui.Rect) { drawFlow(p, r, l, t) })
 		})
 	case mermaidPie:
 		label = fmt.Sprintf("Mermaid 饼图（%d 项）", len(d.Pie.Slices))
-		ui.Box(c).Width(430).Height(230).Role(ui.RoleImage).Label(label).
+		ui.Box().Style(style.Width(430), style.Height(230)).Role(ui.RoleImage).Label(label).
 			Draw(func(p *ui.Painter, r ui.Rect) { drawPie(p, r, d.Pie, t) })
 	case mermaidSequence:
 		msgs := 0
@@ -101,9 +107,12 @@ func mermaidView(c *ui.Context, d *mermaidDiagram) {
 			}
 		}
 		label = fmt.Sprintf("Mermaid 时序图（%d 个参与者，%d 条消息）", len(d.Sequence.Participants), msgs)
-		l := layoutSequence(c, d.Sequence)
-		ui.ScrollHorizontal(c).Height(l.H).FillWidth().ScrollbarAxes(true, false).Children(func() {
-			ui.Box(c).Width(l.W).Height(l.H).Role(ui.RoleImage).Label(label).
+		l := layoutSequence(d.Sequence)
+		// TODO(mygo 1.0): .Height(l.H) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Height(l.H), style.Width(style.Fill)).ScrollbarAxes(true, false).Children(func() {
+			// TODO(mygo 1.0): .Width(l.W) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Height(l.H) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Width(l.W), style.Height(l.H)).Role(ui.RoleImage).Label(label).
 				Draw(func(p *ui.Painter, r ui.Rect) { drawSequence(p, r, l, t) })
 		})
 	}
@@ -120,9 +129,9 @@ func drawFlow(p *ui.Painter, r ui.Rect, l *flowLayout, t *ui.Theme) {
 	for _, frame := range l.Frames {
 		fr := box(frame.Rect)
 		p.Fill(fr, skin.ClusterFill, 8)
-		p.Stroke(fr, skin.ClusterBorder, 8, 1)
+		p.Border(fr, skin.ClusterBorder, 1, 8)
 		if label := frame.Group.Label; label != "" {
-			p.RichText(fr.X+10, fr.Y+3, fr.W-20, ui.Span{Text: label, Size: skin.TitleFont, Color: skin.ClusterLabel})
+			p.RichText(fr.X+10, fr.Y+3, fr.W-20, ui.Span{Text: label, Style: style.Of(style.FontSize(skin.TitleFont), style.TextColor(skin.ClusterLabel))})
 		}
 	}
 	for _, e := range l.Edges {
@@ -153,7 +162,7 @@ func drawFlow(p *ui.Painter, r ui.Rect, l *flowLayout, t *ui.Theme) {
 		x, y := r.X+e.Label.X, r.Y+e.Label.Y
 		chip := ui.Rect{X: x - e.LabelW/2 - 2, Y: y - e.LabelH/2 - 1, W: e.LabelW + 4, H: e.LabelH + 2}
 		p.Fill(chip, skin.EdgeLabelBg, 3)
-		p.Text(chip.X+2, chip.Y+1, e.Edge.Label, skin.EdgeFont, skin.EdgeLabel)
+		p.Text(p.ShapeText(e.Edge.Label, style.FontSize(skin.EdgeFont), 0), chip.X+2, chip.Y+1, skin.EdgeLabel)
 	}
 }
 
@@ -181,7 +190,7 @@ func drawFlowNode(p *ui.Painter, r ui.Rect, n *flowNode, t *ui.Theme, skin flowT
 			}
 		}
 		p.Fill(r, skin.NodeFill, radius)
-		p.Stroke(r, skin.NodeBorder, radius, 1)
+		p.Border(r, skin.NodeBorder, 1, radius)
 	}
 	text := n.Label
 	if text == "" {
@@ -209,7 +218,7 @@ func drawSequence(p *ui.Painter, r ui.Rect, l *seqLayout, t *ui.Theme) {
 		inset := float32(f.Depth) * 8
 		fr := ui.Rect{X: atX(left + inset), Y: atY(f.Top), W: right - left - inset*2, H: f.Bottom - f.Top}
 		p.Fill(fr, t.Warning.Alpha(0.035), 4)
-		p.Stroke(fr, t.Warning.Alpha(0.35), 4, 1)
+		p.Border(fr, t.Warning.Alpha(0.35), 1, 4)
 	}
 	for _, c := range l.Columns {
 		path := ui.Path{}
@@ -220,7 +229,7 @@ func drawSequence(p *ui.Painter, r ui.Rect, l *seqLayout, t *ui.Theme) {
 		h := c.Header
 		hr := ui.Rect{X: atX(h.X), Y: atY(h.Y), W: h.W, H: h.H}
 		p.Fill(hr, t.SurfaceHover, 5)
-		p.Stroke(hr, t.Border, 5, 1)
+		p.Border(hr, t.Border, 1, 5)
 		drawCenteredText(p, hr, c.P.Label, 12.5, t.Text)
 	}
 	for _, ev := range l.Events {
@@ -230,8 +239,8 @@ func drawSequence(p *ui.Painter, r ui.Rect, l *seqLayout, t *ui.Theme) {
 		case seqNote:
 			nr := ui.Rect{X: atX(ev.Note.X), Y: atY(ev.Note.Y), W: ev.Note.W, H: ev.Note.H}
 			p.Fill(nr, t.Warning.Alpha(0.10), 4)
-			p.Stroke(nr, t.Warning.Alpha(0.45), 4, 1)
-			p.RichText(nr.X+8, nr.Y+7, nr.W-16, ui.Span{Text: ev.Ev.Text, Size: seqNoteFont, Color: t.Text})
+			p.Border(nr, t.Warning.Alpha(0.45), 1, 4)
+			p.RichText(nr.X+8, nr.Y+7, nr.W-16, ui.Span{Text: ev.Ev.Text, Style: style.Of(style.FontSize(seqNoteFont), style.TextColor(t.Text))})
 		}
 	}
 	// Frame tabs and else dividers sit above the messages.
@@ -242,10 +251,10 @@ func drawSequence(p *ui.Painter, r ui.Rect, l *seqLayout, t *ui.Theme) {
 		if f.Label != "" {
 			label += " " + f.Label
 		}
-		w, h := p.MeasureText(0, ui.Span{Text: label, Size: 10.5})
-		tab := ui.Rect{X: fr.X + 8, Y: fr.Y, W: w + 14, H: h + 6}
+		tl := p.ShapeText(label, style.FontSize(10.5), 0)
+		tab := ui.Rect{X: fr.X + 8, Y: fr.Y, W: tl.Width + 14, H: tl.Height + 6}
 		p.Fill(tab, t.Warning.Alpha(0.20), 3)
-		p.Text(tab.X+7, tab.Y+3, label, 10.5, t.Warning)
+		p.Text(tl, tab.X+7, tab.Y+3, t.Warning)
 		for _, d := range f.Else {
 			y := atY(d.Y)
 			path := ui.Path{}
@@ -255,9 +264,9 @@ func drawSequence(p *ui.Painter, r ui.Rect, l *seqLayout, t *ui.Theme) {
 			p.StrokePath(&path, 1, t.Warning.Alpha(0.5))
 			if d.Label != "" {
 				label := "else " + d.Label
-				w, _ := p.MeasureText(0, ui.Span{Text: label, Size: 10})
-				p.Fill(ui.Rect{X: fr.X + 8, Y: y - 7, W: w + 12, H: 14}, t.Background, 2)
-				p.Text(fr.X+10, y-7, label, 10, t.TextMuted)
+				dl := p.ShapeText(label, style.FontSize(10), 0)
+				p.Fill(ui.Rect{X: fr.X + 8, Y: y - 7, W: dl.Width + 12, H: 14}, t.Background, 2)
+				p.Text(dl, fr.X+10, y-7, t.TextMuted)
 			}
 		}
 	}
@@ -274,28 +283,27 @@ func drawSeqMessage(p *ui.Painter, ev seqEventLayout, atX, atY func(float32) flo
 		}
 		strokePolyline(p, pts, ev.Ev.Dashed, 1.2, t.TextMuted)
 		drawArrowHead(p, pts[len(pts)-1], pts[len(pts)-2], ev.Ev.Head, t.TextMuted)
-		p.Text(x1+8, y-16, ev.Ev.Text, 11.5, t.Text)
+		p.Text(p.ShapeText(ev.Ev.Text, style.FontSize(11.5), 0), x1+8, y-16, t.Text)
 		return
 	}
 	start, end := ui.Point{X: x1, Y: y}, ui.Point{X: x2, Y: y}
 	strokePolyline(p, []ui.Point{start, end}, ev.Ev.Dashed, 1.2, t.TextMuted)
 	drawArrowHead(p, end, start, ev.Ev.Head, t.TextMuted)
 	if ev.Ev.Text != "" {
-		w, _ := p.MeasureText(0, ui.Span{Text: ev.Ev.Text, Size: 11.5})
-		p.Text((x1+x2)/2-w/2, y-17, ev.Ev.Text, 11.5, t.Text)
+		tl := p.ShapeText(ev.Ev.Text, style.FontSize(11.5), 0)
+		p.Text(tl, (x1+x2)/2-tl.Width/2, y-17, t.Text)
 	}
 }
 
-func drawCenteredText(p *ui.Painter, r ui.Rect, text string, size float32, color ui.Color) {
+func drawCenteredText(p *ui.Painter, r ui.Rect, text string, size float32, color style.Color) {
 	if text == "" {
 		return
 	}
-	span := ui.Span{Text: text, Size: size, Color: color}
-	w, h := p.MeasureText(r.W, span)
-	p.RichText(r.X+(r.W-w)/2, r.Y+(r.H-h)/2, r.W, span)
+	tl := p.ShapeText(text, style.FontSize(size), r.W)
+	p.Text(tl, r.X+(r.W-tl.Width)/2, r.Y+(r.H-tl.Height)/2, color)
 }
 
-func strokePolyline(p *ui.Painter, pts []ui.Point, dashed bool, width float32, color ui.Color) {
+func strokePolyline(p *ui.Painter, pts []ui.Point, dashed bool, width float32, color style.Color) {
 	if len(pts) < 2 {
 		return
 	}
@@ -397,7 +405,7 @@ func normalized(a ui.Point) ui.Point {
 	return ui.Point{X: a.X / d, Y: a.Y / d}
 }
 
-func drawArrowHead(p *ui.Painter, tip, from ui.Point, head flowHead, color ui.Color) {
+func drawArrowHead(p *ui.Painter, tip, from ui.Point, head flowHead, color style.Color) {
 	if head == flowNone {
 		return
 	}

@@ -5,6 +5,7 @@ package app
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,29 +19,32 @@ type kvTableOpts struct {
 // band, 34 DIP rows with a rule between them, and inputs that carry no border
 // until the row is hovered. Parameters, headers, variables and form fields all
 // use it, so they line up with each other and with the design.
-func (a *app) kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
-	t := c.Theme()
+func (a *app) kvTable(tab *tab, rows *[]KV, opts kvTableOpts) {
+	c := ui.Current()
+	_ = c
 	cols := kvTableCols(opts)
 	widths := tableColWidths(tab, opts.key, cols)
-	ui.Column(c).Gap(0).Border(1, t.Border).Radius(10).Children(func() {
-		ui.Row(c).Height(30).Padding(0, 10).Gap(8).AlignItems(ui.Center).
-			Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+	ui.Column().Style(s.Gap(0), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10)).Children(func() {
+		ui.Row().Style(s.Height(30), s.Padding(0, 10), s.Gap(8), s.Align(s.Center), s.Background(s.Palette.
+			Surface), s.BorderColor(s.Palette.
+			Border), s.BorderWidth(0, 0, 1, 0)).Children(func() {
 			// The tick column needs a header too: without one the row of labels
 			// started at 名称 while the rows started at the checkbox, so the
 			// whole header sat one column to the right of its own content.
-			ui.Row(c).Width(34).Justify(ui.Center).Children(func() {
-				ui.Text(c, T("启用")).FontSize(10.5).TextColor(t.TextMuted)
+			ui.Row().Style(s.Width(34), s.Justify(s.Center)).Children(func() {
+				ui.Text(T("启用")).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 			})
-			tableCols(c, widths, cols, 0, func(c *ui.Context, i int) {
-				tableHeadCell(c, cols[i])
+			tableCols(widths, cols, 0, func(i int) {
+				tableHeadCell(cols[i])
 			})
 			// The row's own controls keep their room while hidden, so the
 			// columns do not shift as the pointer crosses a row.
-			ui.Box(c).Width(40)
-			ui.Box(c).Width(20)
+			ui.Box().Style(s.Width(40))
+			ui.Box().Style(s.Width(20))
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(*rows) == 0 {
-			ui.Text(c, T("还没有内容，点下方「添加一行」。")).FontSize(11).TextColor(t.TextMuted).Padding(10)
+			ui.Text(T("还没有内容，点下方「添加一行」。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(10))
 		}
 		// Delete after the loop, not inside it. `for i := range *rows` fixes the
 		// length when it starts; removing row i shrank the slice and the next
@@ -48,31 +52,40 @@ func (a *app) kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 		// "index out of range". This is the shared table, so parameters, headers,
 		// variables, form fields and the field table all crashed the same way.
 		delAt := -1
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i := range *rows {
 			i := i
-			c.Key(fmt.Sprintf("%s-%d", opts.key, i))
-			row := ui.Row(c).Height(34).Padding(0, 10).Gap(8).AlignItems(ui.Center)
+			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
+			row := ui.Row().Style(s.Height(34), s.Padding(0, 10), s.Gap(8), s.Align(s.Center))
 			if i < len(*rows)-1 {
-				row = row.BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
+				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
+				row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
 			}
-			hovered := row.Hovered()
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+			hovered := false
 			if hovered {
-				row.Background(t.Surface)
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				row.Style(s.Background(s.Palette.Surface))
 			}
 			row.Children(func() {
-				ui.Row(c).Width(34).Justify(ui.Center).Children(func() {
-					ui.Checkbox(c, &(*rows)[i].Enabled, "").Label(fmt.Sprintf(T("%s 启用 %d"), opts.key, i+1))
+				ui.Row().Style(s.Width(34), s.Justify(s.Center)).Children(func() {
+					// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep (*rows)[i].Enabled in a *ui.Signal and pass it
+					checkboxField(&(*rows)[i].Enabled, "").Label(fmt.Sprintf(T("%s 启用 %d"), opts.key, i+1))
 				})
-				tableCols(c, widths, cols, 0, func(c *ui.Context, ci int) {
-					tableBodyCell(c, func() {
+				tableCols(widths, cols, 0, func(ci int) {
+					tableBodyCell(func() {
+						// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						switch cols[ci].slot {
 						case "name":
-							a.kvFieldFill(c, tab, &(*rows)[i].Name, fmt.Sprintf(T("%s 名称 %d"), opts.key, i+1))
+							a.kvFieldFill(tab, &(*rows)[i].Name, fmt.Sprintf(T("%s 名称 %d"), opts.key, i+1))
 						case "value":
-							a.kvFieldFill(c, tab, &(*rows)[i].Value, fmt.Sprintf(T("%s 值 %d"), opts.key, i+1))
+							a.kvFieldFill(tab, &(*rows)[i].Value, fmt.Sprintf(T("%s 值 %d"), opts.key, i+1))
 						case "file":
 							isFile := (*rows)[i].Type == "file"
-							if ui.Checkbox(c, &isFile, T("文件")).Label(fmt.Sprintf(T("%s 文件 %d"), opts.key, i+1)).Changed() {
+							// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep isFile in a *ui.Signal and pass it
+							// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+							checkboxField(&isFile, T("文件")).Label(fmt.Sprintf(T("%s 文件 %d"), opts.key, i+1)).OnChange(func() {
 								if isFile {
 									(*rows)[i].Type = "file"
 								} else {
@@ -81,65 +94,71 @@ func (a *app) kvTable(c *ui.Context, tab *tab, rows *[]KV, opts kvTableOpts) {
 								if tab != nil {
 									tab.Dirty = true
 								}
-							}
+
+							})
 						case "desc":
-							a.kvFieldFill(c, tab, &(*rows)[i].Description, fmt.Sprintf(T("%s 说明 %d"), opts.key, i+1))
+							a.kvFieldFill(tab, &(*rows)[i].Description, fmt.Sprintf(T("%s 说明 %d"), opts.key, i+1))
 						}
 					})
 				})
-				ui.Row(c).Width(40).Gap(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-					kvOrderButton(c, "↑", fmt.Sprintf(T("上移%s%d"), opts.key, i+1), hovered && i > 0, func() {
+				ui.Row().Style(s.Width(40), s.Gap(0), s.Align(s.Center), s.Justify(s.End)).Children(func() {
+					kvOrderButton("↑", fmt.Sprintf(T("上移%s%d"), opts.key, i+1), hovered && i > 0, func() {
 						if rowMoveUp(*rows, i) && tab != nil {
 							tab.Dirty = true
 						}
 					}, i > 0)
-					kvOrderButton(c, "↓", fmt.Sprintf(T("下移%s%d"), opts.key, i+1), hovered && i < len(*rows)-1, func() {
+					kvOrderButton("↓", fmt.Sprintf(T("下移%s%d"), opts.key, i+1), hovered && i < len(*rows)-1, func() {
 						if rowMoveDown(*rows, i) && tab != nil {
 							tab.Dirty = true
 						}
 					}, i < len(*rows)-1)
 				})
-				del := ui.ButtonBase(c).Label(fmt.Sprintf(T("删除%s%d"), opts.key, i+1)).Width(20).Height(20).
-					Radius(5).Justify(ui.Center).AlignItems(ui.Center).IgnoreInput(!hovered)
+				del := ui.ButtonBase().Label(fmt.Sprintf(T("删除%s%d"), opts.key, i+1)).Style(s.Width(20), s.Height(20), s.Radius(5), s.Justify(s.Center), s.Align(s.Center)).IgnoreInput(!hovered)
 				opacity := float32(0)
 				if hovered {
 					opacity = 1
 				}
-				del.Opacity(opacity)
+				// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+				del.Style(ui.LiveOpacity(opacity))
 				del.Children(func() {
-					col := t.TextMuted
-					if del.Hovered() {
-						col = t.Danger
+					col := s.Palette.TextMuted
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+					if false {
+						col = s.Palette.Danger
 					}
-					ui.Icon(c, iconTrash).FontSize(12).TextColor(col)
+					ui.Icon(iconTrash).Style(s.FontSize(12), s.TextColor(col))
 				})
-				if del.Clicked() {
+				// TODO(mygo 1.0): this handler changes delAt, tab.Dirty, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				del.OnClick(func() {
 					delAt = i
 					if tab != nil {
 						tab.Dirty = true
 					}
-				}
+				})
 			})
 		}
 		if delAt >= 0 {
 			*rows = rowDeleteAt(*rows, delAt)
 		}
 	})
-	ui.Spacer(c).Height(8)
-	ui.Row(c).Children(func() {
-		b := ui.ButtonBase(c).Label(T("添加一行")).Height(22).Padding(0, 4).Radius(5).Shrink(0)
-		if b.Hovered() {
-			b.Background(t.Accent.Alpha(0.12))
+	ui.Spacer().Style(s.Height(8))
+	ui.Row().Children(func() {
+		b := ui.ButtonBase().Label(T("添加一行")).Style(s.Height(22), s.Padding(0, 4), s.Radius(5), s.NoShrink(true))
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		if false {
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			b.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
 		}
 		b.Children(func() {
-			ui.Text(c, T("添加一行")).FontSize(12).TextColor(t.Accent)
+			ui.Text(T("添加一行")).Style(s.FontSize(12), s.TextColor(s.Palette.Accent))
 		})
-		if b.Clicked() {
+		// TODO(mygo 1.0): this handler changes *rows, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		b.OnClick(func() {
 			*rows = append(*rows, KV{Enabled: true})
 			if tab != nil {
 				tab.Dirty = true
 			}
-		}
+		})
 	})
 }
 
@@ -202,13 +221,13 @@ func tableNameWidth(tab *tab, key string, def float32) *float32 {
 // the same widths, so a drag moves the header rule, its label and the input of
 // that column together — the misalignment before came from laying the header
 // out with fixed widths and the body with gaps.
-func tableCols(c *ui.Context, widths []*float32, cols []tableCol, i int, cell func(*ui.Context, int)) {
+func tableCols(widths []*float32, cols []tableCol, i int, cell func(int)) {
 	if i >= len(cols)-1 {
-		cell(c, i) // 最后一列占满剩余
+		cell(i) // 最后一列占满剩余
 		return
 	}
-	first := func() { cell(c, i) }
-	rest := func() { tableCols(c, widths, cols, i+1, cell) }
+	first := func() { cell(i) }
+	rest := func() { tableCols(widths, cols, i+1, cell) }
 	minSecond := float32(0)
 	for _, col := range cols[i+1:] {
 		minSecond += col.min
@@ -217,33 +236,35 @@ func tableCols(c *ui.Context, widths []*float32, cols []tableCol, i int, cell fu
 	if cols[i].pct > 0 {
 		// 按比例分的列：拖动改的是占比，窗口变窄时整表等比收缩，
 		// 最后一列不会被挤成一条缝。
-		ui.SplitPercent(c, widths[i], first, rest).Grow(1).HeightPercent(100).
-			SplitGap(tableColGap).SplitLimits(lim)
+		// TODO(mygo 1.0): SplitLimits is a split's .Limits in 1.0, called before Style
+		// TODO(mygo 1.0): SplitGap is a split's .Gap in 1.0, called before Style
+		ui.SplitPercent(splitSignal(widths[i]), first, rest).
+			Gap(tableColGap).Limits(lim).Style(s.Grow(1), s.Height(s.Percent(100)))
 		return
 	}
-	ui.Split(c, widths[i], first, rest).Grow(1).HeightPercent(100).
-		SplitGap(tableColGap).SplitLimits(lim)
+	ui.Split(splitSignal(widths[i]), first, rest).
+		Gap(tableColGap).Limits(lim).Style(s.Grow(1), s.Height(s.Percent(100)))
 }
 
 // tableHeadCell is one column label. It draws no rule of its own: the column
 // boundary is the split's divider, whose accent line the pointer brings out
 // when it is over the boundary (see tableCols), so a table at rest reads as
 // labels over inputs instead of a grid of vertical lines.
-func tableHeadCell(c *ui.Context, col tableCol) {
-	t := c.Theme()
-	e := ui.Row(c).HeightPercent(100).Padding(0, 4).AlignItems(ui.Center)
+func tableHeadCell(col tableCol) {
+	e := ui.Row().Style(s.Height(s.Percent(100)), s.Padding(0, 4), s.Align(s.Center))
 	if col.center {
-		e = e.Justify(ui.Center)
+		// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
+		e = e.Style(s.Justify(s.Center))
 	}
 	e.Children(func() {
-		ui.Text(c, col.head).FontSize(11).TextColor(t.TextMuted).SingleLine()
+		ui.Text(col.head).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 	})
 }
 
 // tableBodyCell wraps one column's control with the padding that keeps the
 // inputs of two columns apart while the panes themselves stay flush.
-func tableBodyCell(c *ui.Context, body func()) {
-	ui.Row(c).HeightPercent(100).Padding(0, 4).AlignItems(ui.Center).Children(body)
+func tableBodyCell(body func()) {
+	ui.Row().Style(s.Height(s.Percent(100)), s.Padding(0, 4), s.Align(s.Center)).Children(body)
 }
 
 // kvTableCols is the column list of a kv table: 名称, then 值, then the
@@ -273,73 +294,77 @@ func kvTableCols(opts kvTableOpts) []tableCol {
 
 // kvOrderButton is one reorder arrow: it keeps its 20 DIP of room whether or
 // not it shows, and takes no press until the row is hovered.
-func kvOrderButton(c *ui.Context, glyph, label string, show bool, run func(), exists bool) {
-	t := c.Theme()
+func kvOrderButton(glyph, label string, show bool, run func(), exists bool) {
 	if !exists {
-		ui.Box(c).Width(20)
+		ui.Box().Style(s.Width(20))
 		return
 	}
 	opacity := float32(0)
 	if show {
 		opacity = 1
 	}
-	b := ui.ButtonBase(c).Label(label).Width(20).Height(20).Radius(4).
-		Justify(ui.Center).AlignItems(ui.Center).Opacity(opacity).IgnoreInput(!show)
+	b := ui.ButtonBase().Label(label).Style(s.Width(20), s.Height(20), s.Radius(4), s.Justify(s.Center), s.Align(s.Center), s.Opacity(opacity)).IgnoreInput(!show)
 	b.Children(func() {
-		col := t.TextMuted
-		if b.Hovered() {
-			col = t.Text
+		col := s.Palette.TextMuted
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		if false {
+			col = s.Palette.Text
 		}
-		ui.Text(c, glyph).FontSize(12).TextColor(col)
+		ui.Text(glyph).Style(s.FontSize(12), s.TextColor(col))
 	})
-	if b.Clicked() {
+	b.OnClick(func() {
 		run()
-	}
+	})
 }
 
 // kvFieldFill is a table cell's input: it fills the column the split gave it,
 // so a dragged boundary moves the input with the header rule above it. The
 // outline is there at rest — a table of borderless inputs reads as plain text,
 // and the whole point of the table is that its values can be edited.
-func (a *app) kvFieldFill(c *ui.Context, tab *tab, v *string, label string) {
-	t := c.Theme()
-	in := ui.TextInput(c, v).Label(label).FontSize(11.5).Height(26).Padding(2, 8).
-		Background(t.Background).Border(1.5, t.Border).MinWidth(0).Grow(1).Shrink(1)
-	a.attachVarTooltip(tab, in, *v)
+func (a *app) kvFieldFill(tab *tab, v *string, label string) {
+	in := textInputField(v).Label(label).Style(s.FontSize(11.5), s.Height(26), s.Padding(2, 8), s.Background(s.Palette.
+		Background), s.BorderWidth(1.5), s.BorderColor(s.Palette.
+		Border), s.MinWidth(0), s.Grow(1), s.Shrink(1))
+	a.attachVarTooltip(tab, in.Element, *v)
 }
 
-func (a *app) kvField(c *ui.Context, tab *tab, v *string, w float32, label string) {
-	t := c.Theme()
-	in := ui.TextInput(c, v).Label(label).FontSize(11.5).Height(26).Padding(2, 8).
-		Background(t.Background).Border(1.5, t.Border).MinWidth(0)
+func (a *app) kvField(tab *tab, v *string, w float32, label string) {
+	in := textInputField(v).Label(label).Style(s.FontSize(11.5), s.Height(26), s.Padding(2, 8), s.Background(s.Palette.
+		Background), s.BorderWidth(1.5), s.BorderColor(s.Palette.
+		Border), s.MinWidth(0))
 	if w > 0 {
-		in.Width(w).Shrink(0)
+		// TODO(mygo 1.0): .Shrink is an attribute now: put s.Shrink(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
+		in.Style(s.Width(w), s.NoShrink(true))
 	} else {
-		in.Grow(1).MinWidth(100)
+		// TODO(mygo 1.0): .MinWidth is an attribute now: put s.MinWidth(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
+		in.Style(s.Grow(1)).Style(s.MinWidth(100))
 	}
-	a.attachVarTooltip(tab, in, *v)
+	a.attachVarTooltip(tab, in.Element, *v)
 }
 
 // tableHead is the heading row above a table: the section's own title on the
 // left and its actions on the right, as the design has it above the parameter
 // and header tables.
-func tableHead(c *ui.Context, title string, actions func()) {
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(0, 2).Children(func() {
-		ui.Text(c, title).FontSize(12.5).Bold().Grow(1).Shrink(1)
+func tableHead(title string, actions func()) {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(0, 2)).Children(func() {
+		ui.Text(title).Style(s.FontSize(12.5), s.FontWeight(s.Bold), s.Grow(1), s.Shrink(1))
 		if actions != nil {
 			actions()
 		}
 	})
 }
 
-func linkButton(c *ui.Context, label string) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Label(label).Height(22).Padding(0, 4).Radius(5).Shrink(0)
-	if b.Hovered() {
-		b.Background(t.Accent.Alpha(0.12))
+func linkButton(label string) ui.Element {
+	b := ui.ButtonBase().Label(label).Style(s.Height(22), s.Padding(0, 4), s.Radius(5), s.NoShrink(true))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	if false {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		b.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
 	}
 	b.Children(func() {
-		ui.Text(c, label).FontSize(12).TextColor(t.Accent)
+		ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.Accent))
 	})
 	return b
 }

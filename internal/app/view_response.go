@@ -10,6 +10,7 @@ import (
 	"api-doc-mygo/internal/fields"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,8 +18,7 @@ func respSectionLabels() []string {
 	return []string{T("正文"), T("响应头"), T("Cookie"), T("断言")}
 }
 
-func (a *app) responsePane(c *ui.Context, tab *tab) {
-	t := c.Theme()
+func (a *app) responsePane(tab *tab) {
 	// Wrap, not a plain row: at the minimum window width the title, the type
 	// picker and three buttons do not fit on one line, and a row without wrap
 	// draws them past the window edge instead of moving them down.
@@ -26,55 +26,62 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 	// The status and buttons live in their own row that grows to the end. A
 	// spacer here instead would absorb the leftover width, so the wrapping row
 	// would always think everything fits and squeeze the buttons to "…".
-	a.responseStatusRow(c, tab)
+	c := ui.Current()
+	_ = c
+	a.responseStatusRow(tab)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if tab.Sending {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, T("请求中…")).TextColor(t.TextMuted)
-			if controlButton(c, T("停止"), T("停止请求")).Clicked() && tab.sendCancel != nil {
-				tab.sendCancel()
-				a.setStatus(T("已停止请求"), false)
-			}
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Spinner()
+			ui.Text(T("请求中…")).Style(style.TextColor(style.Palette.TextMuted))
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+			controlButton(T("停止"), T("停止请求")).OnClick(func() {
+				if tab.sendCancel != nil {
+					tab.sendCancel()
+					a.setStatus(T("已停止请求"), false)
+				}
+			})
 		})
-		streamEventsView(c, tab)
+		streamEventsView(tab)
 		return
 	}
 	if tab.Res == nil {
 		if len(tab.StreamEvents) > 0 {
-			streamEventsView(c, tab)
+			streamEventsView(tab)
 			return
 		}
-		emptyState(c, T("尚未发送"), T("点地址栏右侧「发送」，或按 Ctrl/Cmd+Shift+Enter。"))
+		emptyState(T("尚未发送"), T("点地址栏右侧「发送」，或按 Ctrl/Cmd+Shift+Enter。"))
 		return
 	}
 	res := tab.Res
 	// Same underline row as the request page, at the same height: ui.Tabs drew
 	// these three 41.8 DIP tall with no way to shrink them.
 	tabs := respSectionLabels()
-	ui.Row(c).Gap(2).Padding(0, 12).Height(appTabHeight).AlignItems(ui.Center).
-		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+	ui.Row().Style(style.Gap(2), style.Padding(0, 12), style.Height(appTabHeight), style.Align(style.Center), style.BorderColor(style.Palette.
+		Border), style.BorderWidth(0, 0, 1, 0)).Children(func() {
 		for i, label := range tabs {
 			i, label := i, label
-			sectionTab(c, sectionTabOpts{
+			sectionTab(sectionTabOpts{
 				label: label, a11y: T("响应分段：") + label,
 				selected: tab.RespSection == i,
 				count:    a.respSectionCount(tab, i),
 				onPick:   func() { tab.RespSection = i },
 			})
 		}
-		ui.Spacer(c).Grow(1)
-		a.responseActionButtons(c, tab, res)
+		ui.Spacer().Style(style.Grow(1))
+		a.responseActionButtons(tab, res)
 	})
-	a.responseToolRow(c, tab, res)
+	a.responseToolRow(tab, res)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if res.Truncated {
-		ui.Textf(c, T("响应超过 %s，已截断显示与复制；保存时也只写入截断内容。"), formatBytes(int(maxResponseBytes()))).
-			FontSize(11).TextColor(t.Warning)
+		ui.Textf(T("响应超过 %s，已截断显示与复制；保存时也只写入截断内容。"), formatBytes(int(maxResponseBytes()))).
+			Style(style.FontSize(11), style.TextColor(style.Palette.Warning))
 	}
-	streamEventsView(c, tab)
+	streamEventsView(tab)
 	// Searching needs the flat, colored body, which a large response should not
 	// pay for unless the find bar is actually in use.
 	if a.findOpen {
-		a.findBar(c)
+		a.findBar()
 	}
 	var matches [][2]int
 	current := 0
@@ -99,7 +106,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 		}
 		if strings.TrimSpace(body) != "" {
 			if tab.jsonTree.ensure(body) {
-				tab.jsonTree.view(c, 0)
+				tab.jsonTree.view(0)
 				return
 			}
 		}
@@ -128,29 +135,30 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 					styled = true
 				}
 			}
-			a.findVirtualView(c, tab, text, c.Theme().Dark, spans, matches, current, styled)
+			a.findVirtualView(tab, text, c.Theme().Dark, spans, matches, current, styled)
 			return
 		}
 	}
-	ui.Scroll(c).Grow(1).Fill().Background(t.Background).Radius(8).Padding(10).Children(func() {
+	ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.Radius(8), style.Padding(10)).Children(func() {
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch tab.RespSection {
 		case 0:
 			if res.Err != nil {
-				ui.Text(c, res.Err.Error()).TextColor(t.Danger).Selectable()
+				ui.Text(res.Err.Error()).Style(style.TextColor(style.Palette.Danger)).Selectable()
 				return
 			}
 			if res.Binary || responseLooksBinary(res) {
-				ui.Column(c).Gap(8).Padding(12).Children(func() {
-					ui.Text(c, T("文件类响应")).Bold()
-					ui.Textf(c, "%s · %s", res.ContentType, formatBytes(res.Size)).FontSize(11).TextColor(t.TextMuted)
+				ui.Column().Style(style.Gap(8), style.Padding(12)).Children(func() {
+					ui.Text(T("文件类响应")).Style(style.FontWeight(style.Bold))
+					ui.Textf("%s · %s", res.ContentType, formatBytes(res.Size)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 					if res.Truncated {
-						ui.Textf(c, T("内容超过 %s，已截断；保存文件不完整。"), formatBytes(int(maxResponseBytes()))).
-							FontSize(11).TextColor(t.Warning)
+						ui.Textf(T("内容超过 %s，已截断；保存文件不完整。"), formatBytes(int(maxResponseBytes()))).
+							Style(style.FontSize(11), style.TextColor(style.Palette.Warning))
 					}
-					ui.Text(c, T("以 base64 预览前 4 KB：")).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(T("以 base64 预览前 4 KB：")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 					// 保存响应… lives in the status row's ⋯ menu now; the inline
 					// copy drew as a full-width bar and offered the same action twice.
-					ui.Text(c, base64Preview(res.Body, 4096)).Font("monospace").FontSize(11).Selectable()
+					ui.Text(base64Preview(res.Body, 4096)).Style(style.Font("monospace"), style.FontSize(11)).Selectable()
 				})
 				return
 			}
@@ -159,7 +167,7 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 				body = tab.formattedBody
 			}
 			if strings.TrimSpace(body) == "" {
-				ui.Text(c, T("响应体为空")).TextColor(t.TextMuted)
+				ui.Text(T("响应体为空")).Style(style.TextColor(style.Palette.TextMuted))
 				return
 			}
 			var doc *jsonDoc
@@ -175,10 +183,10 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 				spans := doc.Spans(c.Theme().Dark)
 				if a.findOpen && a.findScope == 0 && len(matches) > 0 && current < len(matches) {
 					ls, le := lineRangeAt(text, matches[current][0])
-					spans = tintLine(spans, ls, le, t.Accent.Alpha(0.10))
+					spans = tintLine(spans, ls, le, style.Palette.Accent.Alpha(0.10))
 				}
-				a.codeWithGutter(c, text, func() {
-					ui.RichText(c, spans...).Font("monospace").FontSize(12).Selectable()
+				a.codeWithGutter(text, func() {
+					ui.Spans(spans).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
 				})
 				return
 			}
@@ -187,25 +195,25 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 					xspans := xdoc.Spans(c.Theme().Dark)
 					if a.findOpen && a.findScope == 0 && len(matches) > 0 && current < len(matches) {
 						ls, le := lineRangeAt(xdoc.Text, matches[current][0])
-						xspans = tintLine(xspans, ls, le, t.Accent.Alpha(0.10))
+						xspans = tintLine(xspans, ls, le, style.Palette.Accent.Alpha(0.10))
 					}
-					a.codeWithGutter(c, xdoc.Text, func() {
-						ui.RichText(c, xspans...).Font("monospace").FontSize(12).Selectable()
+					a.codeWithGutter(xdoc.Text, func() {
+						ui.Spans(xspans).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
 					})
 					return
 				}
 			}
 			if len(matches) > 0 {
-				a.codeWithGutter(c, body, func() {
-					ui.RichText(c, highlightRanges(body, matches, current, t.Accent, t.Text)...).Font("monospace").FontSize(12).Selectable()
+				a.codeWithGutter(body, func() {
+					ui.Spans(highlightRanges(body, matches, current, style.Palette.Accent, style.Palette.Text)).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
 				})
 				return
 			}
-			a.codeWithGutter(c, body, func() {
-				ui.Text(c, body).Font("monospace").FontSize(12).Selectable()
+			a.codeWithGutter(body, func() {
+				ui.Text(body).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
 			})
 		case 1:
-			respKVTable(c, res.Headers, func() {
+			respKVTable(res.Headers, func() {
 				mygo.Clipboard.WriteText(copyHeaders(res.Headers))
 				a.setStatus(T("已复制响应头"), false)
 			})
@@ -213,17 +221,17 @@ func (a *app) responsePane(c *ui.Context, tab *tab) {
 			// trailers (sent at the end); showing both is what makes a failed
 			// call diagnosable, since servers put the reason in trailers.
 			if len(res.RespHeaders) > 0 {
-				ui.Text(c, T("gRPC 响应头")).FontSize(11).Bold().PaddingY(4)
-				respKVTable(c, res.RespHeaders, nil)
+				ui.Text(T("gRPC 响应头")).Style(style.FontSize(11), style.FontWeight(style.Bold), style.Padding(4, 0, 4, 0))
+				respKVTable(res.RespHeaders, nil)
 			}
 			if len(res.Trailers) > 0 {
-				ui.Text(c, "gRPC Trailer").FontSize(11).Bold().PaddingY(4)
-				respKVTable(c, res.Trailers, nil)
+				ui.Text("gRPC Trailer").Style(style.FontSize(11), style.FontWeight(style.Bold), style.Padding(4, 0, 4, 0))
+				respKVTable(res.Trailers, nil)
 			}
 		case 2:
-			a.cookieTable(c)
+			a.cookieTable()
 		case 3:
-			assertTable(c, res)
+			assertTable(res)
 		}
 	})
 }

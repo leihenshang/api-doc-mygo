@@ -3,6 +3,7 @@ package mermaid
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -27,9 +28,9 @@ func TestLayoutLRForkMergeTracks(t *testing.T) {
 		t.Fatal(err)
 	}
 	var l *flowLayout
-	ui.NewTester(func(c *ui.Context) {
-		l = layoutFlowchart(c, d.Flow)
-		ui.Box(c).Size(1, 1)
+	ui.NewTester(func() {
+		l = layoutFlowchart(d.Flow)
+		ui.Box().Style(style.Width(1), style.Height(1))
 	}, 1200, 500).Frame()
 	if l == nil {
 		t.Fatal("no layout")
@@ -319,9 +320,9 @@ func TestLayoutSubgraphFrames(t *testing.T) {
 		t.Fatal(err)
 	}
 	var l *flowLayout
-	ui.NewTester(func(c *ui.Context) {
-		l = layoutFlowchart(c, d.Flow)
-		ui.Box(c).Size(1, 1)
+	ui.NewTester(func() {
+		l = layoutFlowchart(d.Flow)
+		ui.Box().Style(style.Width(1), style.Height(1))
 	}, 800, 600).Frame()
 	if l == nil || len(l.Frames) != 2 {
 		t.Fatalf("frames = %+v", l)
@@ -379,9 +380,9 @@ end
 		t.Fatal(err)
 	}
 	var l *flowLayout
-	ui.NewTester(func(c *ui.Context) {
-		l = layoutFlowchart(c, d.Flow)
-		ui.Box(c).Size(1, 1)
+	ui.NewTester(func() {
+		l = layoutFlowchart(d.Flow)
+		ui.Box().Style(style.Width(1), style.Height(1))
 	}, 800, 400).Frame()
 
 	frames := map[string]ui.Rect{}
@@ -435,9 +436,9 @@ func TestParseDashEdgeToSubgraph(t *testing.T) {
 
 	// And it renders: the line ends on the block's box.
 	var l *flowLayout
-	ui.NewTester(func(c *ui.Context) {
-		l = layoutFlowchart(c, f)
-		ui.Box(c).Size(1, 1)
+	ui.NewTester(func() {
+		l = layoutFlowchart(f)
+		ui.Box().Style(style.Width(1), style.Height(1))
 	}, 700, 400).Frame()
 	if len(l.Edges) != 1 || len(l.Frames) != 1 {
 		t.Fatalf("layout edges=%+v frames=%+v", l.Edges, l.Frames)
@@ -462,9 +463,9 @@ func TestLayoutFlowchartForkNodesDoNotOverlap(t *testing.T) {
 		t.Fatal(err)
 	}
 	var l *flowLayout
-	ui.NewTester(func(c *ui.Context) {
-		l = layoutFlowchart(c, d.Flow)
-		ui.Box(c).Size(1, 1)
+	ui.NewTester(func() {
+		l = layoutFlowchart(d.Flow)
+		ui.Box().Style(style.Width(1), style.Height(1))
 	}, 1400, 1000).Frame()
 	if l == nil {
 		t.Fatal("no layout")
@@ -495,9 +496,9 @@ func TestLayoutFlowchartDirectionsAndOverlap(t *testing.T) {
 		t.Fatal(err)
 	}
 	var l *flowLayout
-	tt := ui.NewTester(func(c *ui.Context) {
-		l = layoutFlowchart(c, d.Flow)
-		ui.Box(c).Size(1, 1)
+	tt := ui.NewTester(func() {
+		l = layoutFlowchart(d.Flow)
+		ui.Box().Style(style.Width(1), style.Height(1))
 	}, 800, 600)
 	tt.Frame()
 	if l == nil || l.W <= 0 || l.H <= 0 || len(l.Nodes) != 3 {
@@ -526,9 +527,9 @@ func TestLayoutFlowchartDirectionsAndOverlap(t *testing.T) {
 		t.Fatal(err)
 	}
 	var l2 *flowLayout
-	ui.NewTester(func(c *ui.Context) {
-		l2 = layoutFlowchart(c, lr.Flow)
-		ui.Box(c).Size(1, 1)
+	ui.NewTester(func() {
+		l2 = layoutFlowchart(lr.Flow)
+		ui.Box().Style(style.Width(1), style.Height(1))
 	}, 400, 200).Frame()
 	if a, b := l2.Nodes["A"], l2.Nodes["B"]; a.X+a.W > b.X {
 		t.Errorf("LR: A should be left of B: %+v %+v", a, b)
@@ -543,9 +544,9 @@ func TestLayoutAllDirectionsAndCycle(t *testing.T) {
 			t.Fatalf("%s: %v", dir, err)
 		}
 		var l *flowLayout
-		ui.NewTester(func(c *ui.Context) {
-			l = layoutFlowchart(c, d.Flow)
-			ui.Box(c).Size(1, 1)
+		ui.NewTester(func() {
+			l = layoutFlowchart(d.Flow)
+			ui.Box().Style(style.Width(1), style.Height(1))
 		}, 500, 300).Frame()
 		if l.W <= 0 || l.H <= 0 {
 			t.Fatalf("%s: layout %+v", dir, l)
@@ -572,9 +573,9 @@ func TestLayoutSequenceAndNote(t *testing.T) {
 		t.Fatal(err)
 	}
 	var l *seqLayout
-	ui.NewTester(func(c *ui.Context) {
-		l = layoutSequence(c, d.Sequence)
-		ui.Box(c).Size(1, 1)
+	ui.NewTester(func() {
+		l = layoutSequence(d.Sequence)
+		ui.Box().Style(style.Width(1), style.Height(1))
 	}, 700, 400).Frame()
 	if len(l.Columns) != 2 || len(l.Events) != 4 || l.W <= 0 || l.H <= 0 {
 		t.Fatalf("layout: %+v", l)
@@ -687,9 +688,9 @@ func TestLayoutLongEdgeVirtualNodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	var l *flowLayout
-	ui.NewTester(func(c *ui.Context) {
-		l = layoutFlowchart(c, d.Flow)
-		ui.Box(c).Size(1, 1)
+	ui.NewTester(func() {
+		l = layoutFlowchart(d.Flow)
+		ui.Box().Style(style.Width(1), style.Height(1))
 	}, 1200, 600).Frame()
 	if l == nil {
 		t.Fatal("no layout")
@@ -752,9 +753,9 @@ func TestLayoutGapBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	var l *flowLayout
-	ui.NewTester(func(c *ui.Context) {
-		l = layoutFlowchart(c, d.Flow)
-		ui.Box(c).Size(1, 1)
+	ui.NewTester(func() {
+		l = layoutFlowchart(d.Flow)
+		ui.Box().Style(style.Width(1), style.Height(1))
 	}, 800, 600).Frame()
 	// The gap between layer 0 and 1 carries two labelled fork edges: the
 	// chips must not overlap each other.
@@ -795,9 +796,9 @@ func TestLayoutFanOutSpreadPorts(t *testing.T) {
 		t.Fatal(err)
 	}
 	var l *flowLayout
-	ui.NewTester(func(c *ui.Context) {
-		l = layoutFlowchart(c, d.Flow)
-		ui.Box(c).Size(1, 1)
+	ui.NewTester(func() {
+		l = layoutFlowchart(d.Flow)
+		ui.Box().Style(style.Width(1), style.Height(1))
 	}, 1200, 800).Frame()
 	// B's fan edges all leave through B's bottom centre: one shared trunk.
 	var xs []float32
@@ -861,9 +862,9 @@ func TestLayoutFanForkLaneWidth(t *testing.T) {
 		t.Fatal(err)
 	}
 	var l *flowLayout
-	ui.NewTester(func(c *ui.Context) {
-		l = layoutFlowchart(c, d.Flow)
-		ui.Box(c).Size(1, 1)
+	ui.NewTester(func() {
+		l = layoutFlowchart(d.Flow)
+		ui.Box().Style(style.Width(1), style.Height(1))
 	}, 900, 600).Frame()
 	var mids []float32
 	for _, ep := range l.Edges {

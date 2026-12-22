@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 func TestParseTokens(t *testing.T) {
@@ -91,7 +91,7 @@ func TestTintPairs(t *testing.T) {
 			t.Errorf("kind %v has a transparent color: %v / %v", kind, light, dark)
 		}
 	}
-	if tint(Plain, false) != (ui.Color{}) || tint(Plain, true) != (ui.Color{}) {
+	if tint(Plain, false) != (style.Color{}) || tint(Plain, true) != (style.Color{}) {
 		t.Error("plain spans should inherit the text color")
 	}
 }

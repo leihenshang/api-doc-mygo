@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,17 +29,20 @@ const (
 //
 // New dialogs use appModalAt, which draws the shared title bar and close cross
 // (doc/api-doc-mygo设计文档/ui设计/01).
-func appModal(c *ui.Context, open *bool, body func()) {
-	_, h := c.Size()
-	ui.Modal(c, open, func() {
-		col := ui.Column(c).Gap(10)
+func appModal(open *bool, body func()) {
+	c := ui.Current()
+	_ = c
+	h := c.Size().Get().Height
+	ui.Dialog(dialogSignal(open), func(panel ui.Element) {
+		panel.Style(style.Width(appDialogWide))
+		col := ui.Column().Style(style.Gap(10))
 		if h > 0 {
-			col = col.MaxHeight(h * 0.88)
+			col = col.Style(style.MaxHeight(h * 0.88))
 		} else {
-			col = col.MaxHeightPercent(88)
+			col = col.Style(style.MaxHeight(style.Percent(88)))
 		}
 		col.Children(body)
-	}).Width(appDialogWide)
+	})
 }
 
 // appModalAt is the shared dialog shell: a 48 DIP title bar with the close
@@ -48,145 +52,145 @@ func appModal(c *ui.Context, open *bool, body func()) {
 // appModalAtClose is the same shell when closing has to undo state (find resets
 // the response section, confirm drops the pending action): the cross closes the
 // dialog and then calls onClosed, so the two exits cannot drift apart.
-func appModalAt(c *ui.Context, open *bool, width float32, title string, body func()) {
-	appModalAtClose(c, open, width, title, nil, body)
+func appModalAt(open *bool, width float32, title string, body func()) {
+	appModalAtClose(open, width, title, nil, body)
 }
 
-func appModalAtClose(c *ui.Context, open *bool, width float32, title string, onClosed func(), body func()) {
-	_, h := c.Size()
-	ui.Modal(c, open, func() {
-		t := c.Theme()
-		col := ui.Column(c).Gap(0)
+func appModalAtClose(open *bool, width float32, title string, onClosed func(), body func()) {
+	c := ui.Current()
+	_ = c
+	h := c.Size().Get().Height
+	ui.Dialog(dialogSignal(open), func(panel ui.Element) {
+		panel.Style(style.Width(width), style.Padding(0), style.Gap(0))
+		col := ui.Column().Style(style.Gap(0))
 		if h > 0 {
-			col = col.MaxHeight(h * 0.88)
+			col = col.Style(style.MaxHeight(h * 0.88))
 		} else {
-			col = col.MaxHeightPercent(88)
+			col = col.Style(style.MaxHeight(style.Percent(88)))
 		}
 		col.Children(func() {
 			// Title bar: full bleed, hairline under it, one exit on the right.
-			ui.Row(c).Height(appDialogTitleHeight).Padding(0, appDialogBodyPadH).
-				Gap(8).AlignItems(ui.Center).
-				BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-				ui.Text(c, title).FontSize(15).Bold().SingleLine().Grow(1)
-				if dialogCloseButton(c, T("关闭对话框")) {
+			ui.Row().Style(style.Height(appDialogTitleHeight), style.Padding(0, appDialogBodyPadH), style.Gap(8), style.Align(style.Center), style.BorderColor(style.Palette.
+				Border), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+				ui.Text(title).Style(style.FontSize(15), style.FontWeight(style.Bold), style.SingleLine(true), style.Grow(1))
+				dialogCloseButton(T("关闭对话框"), func() {
 					*open = false
 					if onClosed != nil {
 						onClosed()
 					}
-				}
+				})
 			})
 			// Body: one column, padded, fields full width inside it.
-			ui.Column(c).Gap(10).
-				Padding(appDialogBodyPadV, appDialogBodyPadH).Children(body)
+			ui.Column().Style(style.Gap(10), style.Padding(appDialogBodyPadV, appDialogBodyPadH)).Children(body)
 		})
-	}).Width(width).Padding(0).Gap(0)
+	})
 }
 
-func (a *app) dialogs(c *ui.Context) {
-	a.envDialog(c)
-	a.docGenDialog(c)
-	a.mockPanel(c)
-	a.mockCollectionDialog(c)
-	a.syncPanel(c)
-	a.historyDialog(c)
-	a.trashDialog(c)
-	a.historyDiffDialog(c)
-	a.cookieDialog(c)
-	a.transferDialog(c)
-	a.runnerDialog(c)
-	a.saveAsDialog(c)
-	a.responseExampleDialog(c)
-	a.newDocDialog(c)
-	a.newFolderDialog(c)
-	a.renameDialog(c)
-	a.paletteDialog(c)
-	a.settingsDialog(c)
-	a.mcpPanel(c)
-	a.placeholderDialog(c)
-	a.syncDialog(c)
-	a.shareDialog(c)
-	a.codeDialog(c)
-	a.curlImportDialog(c)
-	a.bulkEditDialog(c)
-	a.aboutDialog(c)
-	a.shortcutsDialog(c)
-	a.folderDeleteDialog(c)
+func (a *app) dialogs() {
+	a.envDialog()
+	a.docGenDialog()
+	a.mockPanel()
+	a.mockCollectionDialog()
+	a.syncPanel()
+	a.historyDialog()
+	a.trashDialog()
+	a.historyDiffDialog()
+	a.cookieDialog()
+	a.transferDialog()
+	a.runnerDialog()
+	a.saveAsDialog()
+	a.responseExampleDialog()
+	a.newDocDialog()
+	a.newFolderDialog()
+	a.renameDialog()
+	a.paletteDialog()
+	a.settingsDialog()
+	a.mcpPanel()
+	a.placeholderDialog()
+	a.syncDialog()
+	a.shareDialog()
+	a.codeDialog()
+	a.curlImportDialog()
+	a.bulkEditDialog()
+	a.aboutDialog()
+	a.shortcutsDialog()
+	a.folderDeleteDialog()
 	// Confirm last: it is opened from inside another dialog (sync settings,
 	// cookie jar, trash...) and overlays paint in build order, so drawing it
 	// before its parent would bury it behind the parent's panel.
-	a.confirmDialog(c)
+	a.confirmDialog()
 }
 
 // newFolderDialog creates a folder (and its folder.yml) from the tree menus.
-func (a *app) newFolderDialog(c *ui.Context) {
+func (a *app) newFolderDialog() {
 	title := T("新建分组")
 	if a.newFolderParent != "" {
 		title = T("新建子分组：") + a.newFolderParent
 	}
-	appModalAt(c, &a.newFolderOpen, appDialogNarrow, title, func() {
-		t := c.Theme()
-		ui.Text(c, T("会创建目录并写入 folder.yml（info.name / type / seq）。")).FontSize(11).TextColor(t.TextMuted)
-		in := singleLineInput(c, &a.newFolderName).Placeholder(T("分组名")).FillWidth().AutoFocus().Label(T("分组名"))
-		if in.Submitted() {
+	appModalAt(&a.newFolderOpen, appDialogNarrow, title, func() {
+		ui.Text(T("会创建目录并写入 folder.yml（info.name / type / seq）。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+		in := singleLineInput(&a.newFolderName).Placeholder(T("分组名")).Style(style.Width(style.Fill)).AutoFocus().Label(T("分组名"))
+		in.OnSubmit(func() {
 			a.newFolderAt(a.newFolderParent)
-		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if controlButton(c, T("取消"), T("取消新建分组")).Clicked() {
+		})
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.newFolderOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			controlButton(T("取消"), T("取消新建分组")).OnClick(func() {
 				a.newFolderOpen = false
-			}
-			if controlPrimaryButton(c, T("创建"), T("确认新建分组")).Clicked() {
+			})
+			controlPrimaryButton(T("创建"), T("确认新建分组")).OnClick(func() {
 				a.newFolderAt(a.newFolderParent)
-			}
+			})
 		})
 	})
 }
 
 // renameDialog renames the request or document picked from a tree row menu.
-func (a *app) renameDialog(c *ui.Context) {
+func (a *app) renameDialog() {
 	title := T("重命名请求")
 	if a.renameKind == "doc" {
 		title = T("重命名文档")
 	}
-	appModalAt(c, &a.renameOpen, appDialogNarrow, title, func() {
-		t := c.Theme()
-		ui.Text(c, T("名称会同时改动文件名与内容里的 name。")).FontSize(11).TextColor(t.TextMuted)
-		in := singleLineInput(c, &a.renameName).Placeholder(T("新名称")).FillWidth().AutoFocus().Label(T("新名称"))
-		if in.Submitted() {
+	appModalAt(&a.renameOpen, appDialogNarrow, title, func() {
+		ui.Text(T("名称会同时改动文件名与内容里的 name。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+		in := singleLineInput(&a.renameName).Placeholder(T("新名称")).Style(style.Width(style.Fill)).AutoFocus().Label(T("新名称"))
+		in.OnSubmit(func() {
 			a.applyRename()
-		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if controlButton(c, T("取消"), T("取消重命名")).Clicked() {
+		})
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.renameOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			controlButton(T("取消"), T("取消重命名")).OnClick(func() {
 				a.renameOpen = false
-			}
-			if controlPrimaryButton(c, T("重命名"), T("确认重命名")).Clicked() {
+			})
+			controlPrimaryButton(T("重命名"), T("确认重命名")).OnClick(func() {
 				a.applyRename()
-			}
+			})
 		})
 	})
 }
 
 // confirmDialog is the delete confirmation shared by requests and documents.
-func (a *app) confirmDialog(c *ui.Context) {
-	appModalAtClose(c, &a.confirmOpen, appDialogNarrow, a.confirmTitle, func() {
+func (a *app) confirmDialog() {
+	appModalAtClose(&a.confirmOpen, appDialogNarrow, a.confirmTitle, func() {
 		a.confirmRun, a.confirmOK = nil, ""
 	}, func() {
-		t := c.Theme()
-		ui.Text(c, a.confirmText).FontSize(12).TextColor(t.TextMuted)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+		ui.Text(a.confirmText).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			action := a.confirmOK
 			if action == "" {
 				action = T("删除")
 			}
-			if controlButton(c, T("取消"), T("取消")+action).Clicked() {
+			// TODO(mygo 1.0): this handler changes a.confirmOpen, a.confirmRun, a.confirmOK, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			controlButton(T("取消"), T("取消")+action).OnClick(func() {
 				a.confirmOpen, a.confirmRun, a.confirmOK = false, nil, ""
-			}
-			if controlPrimaryButton(c, action, T("确认")+action).Clicked() {
+			})
+			controlPrimaryButton(action, T("确认")+action).OnClick(func() {
 				run := a.confirmRun
 				a.confirmOpen, a.confirmRun, a.confirmOK = false, nil, ""
 				if run != nil {
 					run()
 				}
-			}
+			})
 		})
 	})
 }
@@ -202,14 +206,14 @@ func splitList(s string) []string {
 	return out
 }
 
-func (a *app) placeholderDialog(c *ui.Context) {
-	appModalAt(c, &a.placeholderOpen, appDialogNarrow, a.placeholderTitle, func() {
-		t := c.Theme()
-		ui.Text(c, a.placeholderBody).FontSize(12).TextColor(t.TextMuted)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if controlPrimaryButton(c, T("知道了"), T("关闭占位面板")).Clicked() {
+func (a *app) placeholderDialog() {
+	appModalAt(&a.placeholderOpen, appDialogNarrow, a.placeholderTitle, func() {
+		ui.Text(a.placeholderBody).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.placeholderOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			controlPrimaryButton(T("知道了"), T("关闭占位面板")).OnClick(func() {
 				a.placeholderOpen = false
-			}
+			})
 		})
 	})
 }

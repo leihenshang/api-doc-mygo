@@ -17,7 +17,7 @@ const groupNodePrefix = "group\x00"
 
 // layoutGrouped lays out a graph whose top level has subgraphs, and returns nil
 // when it has none so the flat layout handles those.
-func layoutGrouped(c *ui.Context, f *flowchart) *flowLayout {
+func layoutGrouped(f *flowchart) *flowLayout {
 	tops := make([]*flowGroup, 0, len(f.Groups))
 	for _, g := range f.Groups {
 		if g.Parent == "" {
@@ -113,7 +113,7 @@ func layoutGrouped(c *ui.Context, f *flowchart) *flowLayout {
 			}
 			sub.Groups = append(sub.Groups, &cp)
 		}
-		l := layoutFlowchart(c, sub)
+		l := layoutFlowchart(sub)
 		// The block's box also carries its title strip, so the outer layout
 		// reserves that room and the title never lands on a neighbour.
 		parts[g.ID] = &part{layout: l, w: l.W, h: l.H + frameTitleH}
@@ -155,7 +155,7 @@ func layoutGrouped(c *ui.Context, f *flowchart) *flowLayout {
 			From: a, To: b, Label: e.Label, Style: e.Style, Head: e.Head,
 		})
 	}
-	ol := layoutFlowchart(c, outer)
+	ol := layoutFlowchart(outer)
 
 	l := &flowLayout{W: ol.W, H: ol.H, Nodes: map[string]ui.Rect{}}
 	for _, n := range f.Nodes {
@@ -219,7 +219,7 @@ func layoutGrouped(c *ui.Context, f *flowchart) *flowLayout {
 		}
 		ep := flowEdgePath{Edge: e, Pts: groupEdgePoints(from, to)}
 		if e.Label != "" {
-			ep.LabelW, ep.LabelH = measureLines(c, e.Label, flowEdgeFontSkin)
+			ep.LabelW, ep.LabelH = measureLines(e.Label, flowEdgeFontSkin)
 			if at, ok := longestSegmentMidpoint(ep.Pts); ok {
 				ep.Label = placeEdgeLabel(at, ep.LabelW, ep.LabelH, l.Nodes)
 			}
@@ -314,7 +314,7 @@ func absF(v float32) float32 {
 // frames are built leaves first: a parent wraps its children's frames as well
 // as the nodes listed in it directly. A frame also has to be wide enough for
 // its title, which is often longer than the nodes under it.
-func flowGroupFrames(c *ui.Context, f *flowchart, rects map[string]ui.Rect) []flowFrame {
+func flowGroupFrames(f *flowchart, rects map[string]ui.Rect) []flowFrame {
 	if len(f.Groups) == 0 {
 		return nil
 	}
@@ -368,7 +368,7 @@ func flowGroupFrames(c *ui.Context, f *flowchart, rects map[string]ui.Rect) []fl
 		box.W += framePad * 2
 		box.H += framePad*2 + frameTitleH
 		if g := byID[id]; g != nil && g.Label != "" {
-			if tw, _ := measureLines(c, g.Label, flowTitleFontSkin); box.W < tw+framePad*2+8 {
+			if tw, _ := measureLines(g.Label, flowTitleFontSkin); box.W < tw+framePad*2+8 {
 				// Grow around the members instead of to one side, so a wide
 				// title does not push the frame into its neighbour.
 				need := tw + framePad*2 + 8

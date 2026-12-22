@@ -68,7 +68,7 @@ func apiUIApp(t *testing.T, srv *httptest.Server) (*app, *ui.Tester) {
 // 按名字直接点会踩两个坑：下拉常和左侧标签同名（都叫「认证方式」），会点到
 // 静态文字上、菜单不打开；同一个名字还可能是分段按钮与输入框（「响应数据」），
 // 点到分段上，打字就落在空处。
-func clickRole(t *testing.T, tt *ui.Tester, name string, role ui.Role) {
+func clickRole(t *testing.T, tt *ui.Tester, name string, role ui.AccessRole) {
 	t.Helper()
 	for _, ai := range tt.AccessAll() {
 		if ai.Name != name || ai.Offscreen || ai.Bounds.W <= 1 || ai.Role != role {

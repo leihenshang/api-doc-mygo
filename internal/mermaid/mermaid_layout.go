@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,10 +20,12 @@ const (
 )
 
 // measureLines measures a label that may contain newlines, as <br/> becomes.
-func measureLines(c *ui.Context, s string, size float32) (w, h float32) {
+func measureLines(s string, size float32) (w, h float32) {
+	c := ui.Current()
 	lines := strings.Split(s, "\n")
 	for i, line := range lines {
-		lw, lh := c.MeasureText(0, ui.Span{Text: line, Size: size})
+		l := c.ShapeText(line, style.FontSize(size), 0)
+		lw, lh := l.Width, l.Height
 		if lw > w {
 			w = lw
 		}
@@ -37,11 +40,11 @@ func measureLines(c *ui.Context, s string, size float32) (w, h float32) {
 	return w, h
 }
 
-func flowNodeSize(c *ui.Context, n *flowNode) (w, h float32) {
+func flowNodeSize(n *flowNode) (w, h float32) {
 	if n.FixedW > 0 && n.FixedH > 0 {
 		return n.FixedW, n.FixedH
 	}
-	tw, th := measureLines(c, n.Label, flowFontSkin)
+	tw, th := measureLines(n.Label, flowFontSkin)
 	w, h = tw+24, th+16
 	if w < 52 {
 		w = 52
@@ -101,12 +104,12 @@ type flowFrame struct {
 // path to a sink, so sources sit first) and routes edges as orthogonal
 // polylines. It intentionally avoids a full Sugiyama implementation: one
 // forward and one backward median sweep remove the worst crossings.
-func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
+func layoutFlowchart(f *flowchart) *flowLayout {
 	// A graph with top-level subgraphs is laid out group by group: each block
 	// gets its own layout (and its own direction), then the blocks are placed
 	// as single boxes. That is what keeps their frames apart and lets a block
 	// lay its members out sideways while the diagram flows downwards.
-	if l := layoutGrouped(c, f); l != nil {
+	if l := layoutGrouped(f); l != nil {
 		return l
 	}
 	out := map[string][]*flowEdge{}
@@ -219,7 +222,7 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 	layerH := make([]float32, len(layers))
 	for r, layer := range layers {
 		for _, n := range layer {
-			w, h := flowNodeSize(c, n)
+			w, h := flowNodeSize(n)
 			sizes[n.ID] = ui.Point{X: w, Y: h}
 			if w > layerW[r] {
 				layerW[r] = w
@@ -360,7 +363,7 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 			s := span{r1: r1, r2: r2, from: e.From}
 			if e.Label != "" {
 				s.label = true
-				_, h := measureLines(c, e.Label, flowEdgeFontSkin)
+				_, h := measureLines(e.Label, flowEdgeFontSkin)
 				s.labelH = h
 			}
 			spans = append(spans, s)
@@ -520,7 +523,7 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 	}
 
 	layout := &flowLayout{W: totalW + flowPad*2, H: totalH + flowPad*2, Nodes: rects}
-	layout.Frames = flowGroupFrames(c, f, rects)
+	layout.Frames = flowGroupFrames(f, rects)
 	// A frame reaches outside the padding the nodes were placed in. Shift
 	// everything inward and grow the drawing, rather than clipping the box.
 	var minX, minY float32
@@ -642,7 +645,7 @@ func layoutFlowchart(c *ui.Context, f *flowchart) *flowLayout {
 		smooth := len(outLane[e.From]) > 1 && rank[e.To] > rank[e.From] && len(pts) > 2
 		ep := flowEdgePath{Edge: e, Pts: pts, Smooth: smooth}
 		if e.Label != "" {
-			ep.LabelW, ep.LabelH = measureLines(c, e.Label, flowEdgeFontSkin)
+			ep.LabelW, ep.LabelH = measureLines(e.Label, flowEdgeFontSkin)
 			at, ok := longestSegmentMidpoint(pts)
 			if ok {
 				ep.Label = placeEdgeLabel(at, ep.LabelW, ep.LabelH, rects)

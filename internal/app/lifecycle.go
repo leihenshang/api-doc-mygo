@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -33,8 +34,7 @@ func lifecycleLabel(r *Request) (string, string) {
 
 // lifecycleBadge draws the badge after the request name. Deprecated wins over
 // the version tag because it changes what a reader should do with the request.
-func lifecycleBadge(c *ui.Context, r *Request) {
-	t := c.Theme()
+func lifecycleBadge(r *Request) {
 	label, kind := lifecycleLabel(r)
 	if label == "" && r != nil && r.Version != "" {
 		label, kind = "v"+r.Version, "version"
@@ -42,15 +42,15 @@ func lifecycleBadge(c *ui.Context, r *Request) {
 	if label == "" {
 		return
 	}
-	color := t.TextMuted
+	color := s.Palette.TextMuted
 	switch kind {
 	case "deprecated":
-		color = t.Danger
+		color = s.Palette.Danger
 	case "published":
-		color = t.Success
+		color = s.Palette.Success
 	}
-	ui.Text(c, label).FontSize(9.5).Padding(1, 5).Radius(4).
-		Background(color.Alpha(0.12)).TextColor(color).Shrink(0).
+	// TODO(mygo 1.0): .Background(color.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Text(label).Style(s.FontSize(9.5), s.Padding(1, 5), s.Radius(4), s.Background(color.Alpha(0.12)), s.TextColor(color), s.NoShrink(true)).
 		Tooltip(lifecycleTooltip(r))
 }
 

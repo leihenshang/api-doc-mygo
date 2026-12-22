@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *app) streamRequestPane(c *ui.Context, tab *tab) {
-	t := c.Theme()
+func (a *app) streamRequestPane(tab *tab) {
 	kind := tab.Req.Kind
 	label := "SSE"
 	if kind == "websocket" {
@@ -16,71 +16,84 @@ func (a *app) streamRequestPane(c *ui.Context, tab *tab) {
 	}
 	// Keep the URL full-width: the action buttons go on the next row so the
 	// method picker and badge cannot squeeze it down to a couple of letters.
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Badge(c, label).TextColor(t.Accent)
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Badge(label).Style(s.TextColor(s.Palette.Accent))
 		method := tab.Req.Method
 		if method == "" {
 			method = "GET"
 			tab.Req.Method = method
 		}
-		ui.Select(c, &method, methods).Height(appControlHeight).Width(100).Label(T("流请求方法"))
+		// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep method in a *ui.Signal and pass it
+		selectField(&method, methods).Style(s.Height(appControlHeight), s.Width(100)).Label(T("流请求方法"))
 		if method != tab.Req.Method {
 			tab.Req.Method = method
 			tab.Dirty = true
 		}
-		a.urlInput(c, tab)
+		a.urlInput(tab)
 	})
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		if tab.Sending {
-			if controlButton(c, T("停止"), T("停止流请求")).Clicked() && tab.sendCancel != nil {
-				tab.sendCancel()
-				a.setStatus(T("已停止流请求"), false)
-			}
-		} else if controlPrimaryButton(c, T("连接"), T("发送流请求")).Clicked() {
-			a.send()
+			controlButton(T("停止"), T("停止流请求")).OnClick(func() {
+				if tab.sendCancel != nil {
+					tab.sendCancel()
+					a.setStatus(T("已停止流请求"), false)
+				}
+			})
+		} else {
+			controlPrimaryButton(T("连接"), T("发送流请求")).OnClick(func() {
+				a.send()
+			})
 		}
-		if controlButton(c, T("保存"), T("保存流请求")).Clicked() {
+		controlButton(T("保存"), T("保存流请求")).OnClick(func() {
 			a.saveActive()
-		}
-		ui.Textf(c, T("事件 %d 条"), len(tab.StreamEvents)).FontSize(11).TextColor(t.TextMuted).Grow(1)
-		if controlButton(c, T("清空事件"), T("清空流事件")).Clicked() {
+		})
+		ui.Textf(T("事件 %d 条"), len(tab.StreamEvents)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
+		// TODO(mygo 1.0): this handler changes tab.StreamEvents, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		controlButton(T("清空事件"), T("清空流事件")).OnClick(func() {
 			tab.StreamEvents = nil
-		}
+		})
 	})
-	ui.Scroll(c).Grow(1).Padding(6, 2).Children(func() {
-		ui.Column(c).Gap(8).Children(func() {
-			ui.Text(c, T("URL 参数")).Bold().FontSize(12)
-			a.kvTable(c, tab, &tab.Req.Params, kvTableOpts{key: "stream-query", withDesc: true})
-			ui.Text(c, T("请求头")).Bold().FontSize(12)
-			a.kvTable(c, tab, &tab.Req.Headers, kvTableOpts{key: "stream-header", withDesc: true})
+	ui.ScrollView().Style(s.Grow(1), s.Padding(6, 2)).Children(func() {
+		ui.Column().Style(s.Gap(8)).Children(func() {
+			ui.Text(T("URL 参数")).Style(s.FontWeight(s.Bold), s.FontSize(12))
+			a.kvTable(tab, &tab.Req.Params, kvTableOpts{key: "stream-query", withDesc: true})
+			ui.Text(T("请求头")).Style(s.FontWeight(s.Bold), s.FontSize(12))
+			a.kvTable(tab, &tab.Req.Headers, kvTableOpts{key: "stream-header", withDesc: true})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if kind == "websocket" {
-				ui.Text(c, T("连接后发送的消息")).Bold().FontSize(12)
-				ui.TextArea(c, &tab.Req.BodyRaw).Placeholder("hello").Height(80).Font("monospace").Label(T("WebSocket 发送消息"))
+				ui.Text(T("连接后发送的消息")).Style(s.FontWeight(s.Bold), s.FontSize(12))
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep tab.Req.BodyRaw in a *ui.Signal and pass it
+				textAreaField(&tab.Req.BodyRaw).Placeholder("hello").Style(s.Height(80), s.Font("monospace")).Label(T("WebSocket 发送消息"))
 			}
-			ui.Text(c, T("请求变量")).Bold().FontSize(12)
-			a.kvTable(c, tab, &tab.Req.Vars, kvTableOpts{key: "stream-var"})
+			ui.Text(T("请求变量")).Style(s.FontWeight(s.Bold), s.FontSize(12))
+			a.kvTable(tab, &tab.Req.Vars, kvTableOpts{key: "stream-var"})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if kind == "websocket" {
-				ui.Text(c, T("连接建立后自动发送上面的消息，随后显示收到的每条消息。")).FontSize(11).TextColor(t.TextMuted)
+				ui.Text(T("连接建立后自动发送上面的消息，随后显示收到的每条消息。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			} else {
-				ui.Text(c, T("SSE 逐条解析 event/data/id，点「停止」或关闭标签结束连接。")).FontSize(11).TextColor(t.TextMuted)
+				ui.Text(T("SSE 逐条解析 event/data/id，点「停止」或关闭标签结束连接。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			}
 		})
 	})
 }
 
-func streamEventsView(c *ui.Context, tab *tab) {
+func streamEventsView(tab *tab) {
+	c := ui.Current()
+	_ = c
 	if len(tab.StreamEvents) == 0 {
 		return
 	}
 	t := c.Theme()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Textf(c, T("流事件 · %d 条"), len(tab.StreamEvents)).Bold().FontSize(11)
-		ui.Text(c, fmt.Sprintf("%s %s", tab.Req.Method, tab.Req.URL)).FontSize(10.5).TextColor(t.TextMuted).SingleLine().Grow(1).Tooltip(tab.Req.URL)
-		if controlButton(c, T("清空"), T("清空流事件")).Width(48).Clicked() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Textf(T("流事件 · %d 条"), len(tab.StreamEvents)).Style(s.FontWeight(s.Bold), s.FontSize(11))
+		ui.Textf("%s %s", tab.Req.Method, tab.Req.URL).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1)).Tooltip(tab.Req.URL)
+		// TODO(mygo 1.0): this handler changes tab.StreamEvents, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		controlButton(T("清空"), T("清空流事件")).Style(s.Width(48)).OnClick(func() {
 			tab.StreamEvents = nil
-		}
+		})
 	})
-	ui.Scroll(c).MinHeight(90).MaxHeight(190).Border(1, t.Border).Radius(t.Radius).Padding(6).Children(func() {
+	ui.ScrollView().Style(s.MinHeight(90), s.MaxHeight(190), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius), s.Padding(6)).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, ev := range tab.StreamEvents {
 			ev := ev
 			data := strings.ReplaceAll(ev.Data, "\n", "\\n")
@@ -88,7 +101,7 @@ func streamEventsView(c *ui.Context, tab *tab) {
 				data = data[:220] + "…"
 			}
 			line := fmt.Sprintf("%02d  %s  %-12s  %s", i+1, ev.At.Format("15:04:05.000"), ev.Name, data)
-			ui.Text(c, line).FontSize(10.5).Font("monospace").TextColor(t.TextMuted).SingleLine().Tooltip(ev.Data)
+			ui.Text(line).Style(s.FontSize(10.5), s.Font("monospace"), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(ev.Data)
 		}
 	})
 }
