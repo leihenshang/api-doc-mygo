@@ -1,8 +1,9 @@
 package app
 
-// 同步冲突面板：把一次运行里「两边都改过」的条目列出来，并给出两条出路——
-// 用本地版本覆盖服务端，或采用服务端版本写回本地。变量、示例没有
-// 独立的本地文件，不能逐条改写，只列出来并指向「重新同步」。
+// 同步冲突面板：与左侧同步侧栏共用同一份未解决冲突——接口和文档的冲突
+// 一律以磁盘记录为准，面板和侧栏读同一份记录、点开看同一份差异、用同一组
+// 按钮处理。内存里最近一轮的清单只用来展示没有落盘记录的当轮冲突（待删
+// 冲突、变量、环境、响应示例），它们不能逐条写回，只列出并指向对应面板。
 
 import (
 	"encoding/json"
@@ -14,32 +15,120 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// syncConflictCard lists the conflicts of the collection's last run. Nothing is
-// shown when there were none, so the panel keeps its shape for the common case.
+// syncConflictCard lists the collection's unresolved conflicts for the sync
+// dialog. Persisted records come from disk; in-memory rows not covered by a
+// record are shown as run-only conflicts.
 func (a *app) syncConflictCard(c *ui.Context, col *collection) {
-	rep, ok := a.collectionSyncReport(col)
-	if !ok || len(rep.ConflictsDetail) == 0 {
+	recs, readErr := loadConflictRecords(col)
+	live := a.unpersistedConflicts(col, recs)
+	total := len(recs) + len(live)
+	if readErr == nil && total == 0 {
 		return
 	}
 	t := c.Theme()
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, T("待处理冲突")).Bold().FontSize(12)
-		ui.Textf(c, "%d", len(rep.ConflictsDetail)).FontSize(11).TextColor(t.Danger)
-		ui.Text(c, T("两处都改过同一条：选一边，另一边留在 .conflicts。")).FontSize(10.5).TextColor(t.TextMuted)
+		if total > 0 {
+			ui.Textf(c, "%d", total).FontSize(11).TextColor(t.Danger)
+		}
+		ui.Text(c, T("冲突副本与未处理的冲突共用一份列表；处理完会从两处一起消失。")).FontSize(10.5).TextColor(t.TextMuted)
 	})
+	if readErr != nil {
+		ui.Text(c, T("冲突副本读取失败")).FontSize(10.5).TextColor(t.Danger).SingleLine().
+			Tooltip(readErr.Error())
+	}
+	if total == 0 {
+		return
+	}
 	ui.Scroll(c).MaxHeight(240).Border(1, t.Border).Padding(6).Children(func() {
 		ui.Column(c).Gap(6).Children(func() {
-			for i, cf := range rep.ConflictsDetail {
-				a.syncConflictRow(c, col, i, cf)
+			for _, rec := range recs {
+				a.syncConflictRecordRow(c, col, rec, t)
+			}
+			for i, cf := range live {
+				a.syncLiveConflictRow(c, col, i, cf, t)
 			}
 		})
 	})
 }
 
-// syncConflictRow draws one item: what it is, why it conflicts, and the actions
-// its type supports.
-func (a *app) syncConflictRow(c *ui.Context, col *collection, i int, cf syncConflict) {
-	t := c.Theme()
+// conflictBadgeCount is the unresolved conflict count shown on a sidebar
+// block: persisted records plus the run-only conflicts that were never
+// written to disk.
+func (a *app) conflictBadgeCount(col *collection) int {
+	recs, err := loadConflictRecords(col)
+	n := 0
+	if err == nil {
+		n += len(recs)
+	}
+	return n + len(a.unpersistedConflicts(col, recs))
+}
+
+// unpersistedConflicts returns the run's in-memory conflicts that no disk
+// record covers. A delete conflict is never persisted, so it always stays
+// live even when a record exists for the same item.
+func (a *app) unpersistedConflicts(col *collection, recs []conflictRecord) []syncConflict {
+	rep, ok := a.collectionSyncReport(col)
+	if !ok {
+		return nil
+	}
+	out := make([]syncConflict, 0, len(rep.ConflictsDetail))
+	for _, cf := range rep.ConflictsDetail {
+		if cf.Kind != syncing.TypeAPI && cf.Kind != syncing.TypeDoc {
+			out = append(out, cf)
+			continue
+		}
+		if _, pending := a.pendingDeleteOf(col, cf.UID); pending {
+			out = append(out, cf)
+			continue
+		}
+		covered := false
+		for _, r := range recs {
+			if r.UID == cf.UID && r.Kind == cf.Kind {
+				covered = true
+				break
+			}
+		}
+		if !covered {
+			out = append(out, cf)
+		}
+	}
+	return out
+}
+
+// syncConflictRecordRow draws one persisted conflict: clicking it expands the
+// same diff and actions the sidebar shows.
+func (a *app) syncConflictRecordRow(c *ui.Context, col *collection, rec conflictRecord, t *ui.Theme) {
+	open := a.syncConflictOpen == conflictCopyKey(col, rec)
+	ui.Column(c).Gap(4).Children(func() {
+		row := ui.ButtonBase(c).Label(T("冲突副本 ")+rec.Name).
+			FillWidth().Height(24).Padding(0, 4).Radius(4).Gap(4).Justify(ui.Start)
+		if open {
+			row.Background(t.Surface)
+		} else if row.Hovered() {
+			row.Background(t.SurfaceHover)
+		}
+		row.Children(func() {
+			ui.Text(c, syncConflictKind(rec.Kind)).FontSize(10.5).TextColor(t.TextMuted).Width(40).Shrink(0)
+			ui.Text(c, rec.Name).FontSize(11.5).Grow(1).MinWidth(0).SingleLine().Tooltip(rec.Reason)
+			ui.Text(c, conflictCopySide(rec)).FontSize(10.5).TextColor(t.TextMuted).Shrink(0)
+		})
+		if row.Clicked() {
+			if open {
+				a.syncConflictOpen = ""
+			} else {
+				a.syncConflictOpen = conflictCopyKey(col, rec)
+			}
+		}
+		if open {
+			a.syncConflictCopyDetail(c, col, rec, t)
+		}
+	})
+}
+
+// syncLiveConflictRow draws a run-only conflict. Delete conflicts keep their
+// two actions; everything else points at the panel that owns it.
+func (a *app) syncLiveConflictRow(c *ui.Context, col *collection, i int, cf syncConflict, t *ui.Theme) {
 	open := a.syncConflictOpen == conflictKeyFor(col, cf)
 	ui.Column(c).Gap(4).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -58,12 +147,10 @@ func (a *app) syncConflictRow(c *ui.Context, col *collection, i int, cf syncConf
 					}
 				} else {
 					if controlButton(c, T("差异"), Tf("%s 看差异", cf.Name)).Clicked() {
-						if rec, ok := a.conflictRecForLive(col, cf); ok {
-							a.openConflictRecord(col, rec)
-						} else if open {
+						if open {
 							a.syncConflictOpen = ""
 						} else {
-							a.syncConflictOpen = conflictKey(cf)
+							a.syncConflictOpen = conflictKeyFor(col, cf)
 						}
 					}
 					if controlButton(c, T("用我的"), Tf("%s 用我的", cf.Name)).Clicked() {
@@ -112,7 +199,7 @@ func (a *app) syncConflictDiff(c *ui.Context, cf syncConflict, t *ui.Theme) {
 	})
 }
 
-// conflictKey identifies the open row across frames.
+// conflictKey identifies the open memory row across frames.
 func conflictKey(cf syncConflict) string { return cf.Kind + ":" + cf.UID }
 
 // conflictKeyFor scopes the open-row key by collection so two collections
@@ -148,7 +235,8 @@ func syncConflictSide(cf syncConflict) string {
 	return T("服务端为准")
 }
 
-// conflictAt is the item behind a row, with the list's current length checked.
+// conflictAt is the item behind a live row, with the list's current length
+// checked.
 func (a *app) conflictAt(col *collection, i int) (syncConflict, bool) {
 	rep, ok := a.collectionSyncReport(col)
 	if !ok {
@@ -161,8 +249,8 @@ func (a *app) conflictAt(col *collection, i int) (syncConflict, bool) {
 	return list[i], true
 }
 
-// dropConflict removes a row once it is resolved, keeping the counts in step
-// with the list the panel draws.
+// dropConflict removes a live row once it is resolved, keeping the counts in
+// step with the list the panel draws.
 func (a *app) dropConflict(col *collection, i int) {
 	rep, ok := a.collectionSyncReport(col)
 	if !ok || i < 0 || i >= len(rep.ConflictsDetail) {
@@ -184,18 +272,28 @@ func (a *app) dropConflict(col *collection, i int) {
 	if a.lastSyncReport != nil && a.lastSyncReportKey == mockRootKey(col) {
 		*a.lastSyncReport = rep
 	}
-	a.syncConflictOpen = ""
+	if a.syncConflictOpen == conflictKeyFor(col, cf) {
+		a.syncConflictOpen = ""
+	}
 	a.closeConflictTabs(col.Dir, cf.UID, cf.RecordID)
 }
 
-// useLocalConflict pushes this device's version over the server's. base_rev 0
-// is the server's "no baseline" case — the rule that lets a fresh device push
-// at all, here used on purpose to mean "mine wins".
+// useLocalConflict resolves a live conflict row by pushing this device's
+// version over the server's with base_rev 0. When the item has a persisted
+// record, that record is the single source of truth and handles it instead.
 func (a *app) useLocalConflict(col *collection, i int) {
 	cf, ok := a.conflictAt(col, i)
 	if !ok {
 		return
 	}
+	if rec, ok := a.conflictRecForLive(col, cf); ok {
+		a.useLocalConflictRecord(col, rec)
+		return
+	}
+	a.useLocalConflictLive(col, i, cf)
+}
+
+func (a *app) useLocalConflictLive(col *collection, i int, cf syncConflict) {
 	op, key, hash, err := a.conflictLocalOp(col, cf)
 	if err != nil {
 		a.setStatus(T("无法推送本地版本：")+err.Error(), true)
@@ -233,7 +331,9 @@ func (a *app) useLocalConflict(col *collection, i int) {
 				return
 			}
 			a.markConflictResolvedByRecord(col, cf, "local")
-			a.dropConflict(col, i)
+			if j := a.indexOfConflict(col, cf.UID); j >= 0 {
+				a.dropConflict(col, j)
+			}
 			a.setStatus(T("已用本地版本覆盖服务端"), false)
 		default:
 			a.setStatus(T("推送被拒绝：")+res.Reason, true)
@@ -241,13 +341,21 @@ func (a *app) useLocalConflict(col *collection, i int) {
 	}
 }
 
-// useServerConflict writes the server's version into the local file, as a pull
-// would have if the local edit had been pushed first.
+// useServerConflict resolves a live conflict row by writing the server's
+// version into the local file. A persisted record handles it instead.
 func (a *app) useServerConflict(col *collection, i int) {
 	cf, ok := a.conflictAt(col, i)
 	if !ok {
 		return
 	}
+	if rec, ok := a.conflictRecForLive(col, cf); ok {
+		a.useServerConflictRecord(col, rec)
+		return
+	}
+	a.useServerConflictLive(col, i, cf)
+}
+
+func (a *app) useServerConflictLive(col *collection, i int, cf syncConflict) {
 	if cf.Kind != syncing.TypeAPI && cf.Kind != syncing.TypeDoc {
 		a.setStatus(T("该类型请在对应面板核对后重新同步"), true)
 		return
@@ -291,7 +399,9 @@ func (a *app) useServerConflict(col *collection, i int) {
 	a.reloadCollectionQuiet(col)
 	a.refreshAfterSync(col)
 	a.markConflictResolvedByRecord(col, cf, "server")
-	a.dropConflict(col, i)
+	if j := a.indexOfConflict(col, cf.UID); j >= 0 {
+		a.dropConflict(col, j)
+	}
 	a.setStatus(T("已采用服务端版本"), false)
 }
 

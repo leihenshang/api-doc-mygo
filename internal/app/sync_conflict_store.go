@@ -160,6 +160,22 @@ func markConflictResolved(dir, id, action, uid string) error {
 	return saveResolvedConflicts(dir, resolved)
 }
 
+// conflictRecordDir resolves a persisted record's directory, falling back to
+// the binding's source directory when the record was read without its dir.
+func conflictRecordDir(col *collection, rec conflictRecord) string {
+	if rec.dir != "" {
+		return rec.dir
+	}
+	source := rec.SourceID
+	if source == "" && col != nil {
+		source = bindingSourceID(&col.Binding)
+	}
+	if col == nil || col.Dir == "" {
+		return ""
+	}
+	return conflictSourceDir(col, source)
+}
+
 // markConflictResolvedByRecord is markConflictResolved for an in-memory
 // conflict that was persisted.
 func (a *app) markConflictResolvedByRecord(col *collection, cf syncConflict, action string) {

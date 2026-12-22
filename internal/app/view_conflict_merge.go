@@ -310,7 +310,8 @@ func (a *app) saveConflictAPIMerge(col *collection, ct *conflictTab) {
 		a.setStatus(T("保存绑定失败：")+err.Error(), true)
 		return
 	}
-	if err := markConflictResolved(ct.rec.dir, ct.rec.ID, "merged", ct.rec.UID); err != nil {
+	a.saveRequestBaseline(col, bindingSourceID(&col.Binding), r)
+	if err := markConflictResolved(conflictRecordDir(col, ct.rec), ct.rec.ID, "merged", ct.rec.UID); err != nil {
 		a.setStatus(T("冲突副本状态未能保存：")+err.Error(), true)
 	}
 	a.closeConflictTabs(ct.colDir, ct.rec.UID, ct.rec.ID)

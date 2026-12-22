@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"api-doc-mygo/internal/explorer"
 	"api-doc-mygo/internal/syncing"
@@ -148,6 +149,9 @@ func (a *app) applySyncAPI(col *collection, it syncing.Item, rep *syncReport, b 
 		if err := a.overwriteRequestFromPayload(col, r, p); err != nil {
 			return err
 		}
+		a.saveBaseline(col, bindingSourceID(b), baselineSnapshot{
+			Kind: syncing.TypeAPI, UID: r.UID, Name: r.Name, Payload: p, SavedAt: time.Now(),
+		})
 		rep.Applied++
 		a.reloadCollectionQuiet(col)
 		return nil
@@ -176,6 +180,9 @@ func (a *app) applySyncAPI(col *collection, it syncing.Item, rep *syncReport, b 
 	if err := saveRequest(col, r); err != nil {
 		return err
 	}
+	a.saveBaseline(col, bindingSourceID(b), baselineSnapshot{
+		Kind: syncing.TypeAPI, UID: r.UID, Name: r.Name, Payload: p, SavedAt: time.Now(),
+	})
 	rep.Applied++
 	a.reloadCollectionQuiet(col)
 	return nil
@@ -258,6 +265,9 @@ func (a *app) applySyncDoc(col *collection, it syncing.Item, rep *syncReport, b 
 		if err := a.overwriteDocFromPayload(col, d, p); err != nil {
 			return err
 		}
+		a.saveBaseline(col, bindingSourceID(b), baselineSnapshot{
+			Kind: syncing.TypeDoc, UID: d.ID, Name: d.Name, Payload: p, SavedAt: time.Now(),
+		})
 		rep.Applied++
 		a.reloadCollectionQuiet(col)
 		return nil
@@ -284,6 +294,9 @@ func (a *app) applySyncDoc(col *collection, it syncing.Item, rep *syncReport, b 
 	if err := saveDoc(col, d); err != nil {
 		return err
 	}
+	a.saveBaseline(col, bindingSourceID(b), baselineSnapshot{
+		Kind: syncing.TypeDoc, UID: d.ID, Name: d.Name, Payload: p, SavedAt: time.Now(),
+	})
 	rep.Applied++
 	a.reloadCollectionQuiet(col)
 	return nil
@@ -566,6 +579,24 @@ func (a *app) docDirty(c *collection, d *mdDoc, b *syncBinding) bool {
 // saves the server's version beside it: a pull must not silently swallow an
 // edit, and there is no conflict report to fall back on here.
 func (a *app) keepLocalRequest(col *collection, r *Request, p syncing.Payload, b *syncBinding, rep *syncReport) error {
+	// With a saved baseline, check whether the two sides really changed the
+	// same field differently. If every difference is on one side only, merge
+	// them and finish quietly; only a true conflict reaches the conflict list.
+	if base, ok := a.baselineFor(col, bindingSourceID(b), syncing.TypeAPI, r.UID); ok {
+		localPayload := requestBaselinePayload(col, r)
+		if !apiHasTrueConflicts(localPayload, base.Payload, p, true) {
+			merged, _ := mergeAPIPayloadWithBase(col, r, base.Payload, p)
+			if err := saveRequest(col, merged); err != nil {
+				return err
+			}
+			a.saveBaseline(col, bindingSourceID(b), baselineSnapshot{
+				Kind: syncing.TypeAPI, UID: r.UID, Name: r.Name, Payload: p, SavedAt: time.Now(),
+			})
+			rep.Applied++
+			a.reloadCollectionQuiet(col)
+			return nil
+		}
+	}
 	rep.Kept++
 	cf := syncConflict{Kind: syncing.TypeAPI, UID: r.UID, Name: conflictName(r.Name, r.UID), FromPull: true, Payload: p}
 	if payload, err := syncPayloadFor(col, r); err == nil {
@@ -589,6 +620,26 @@ func (a *app) keepLocalRequest(col *collection, r *Request, p syncing.Payload, b
 
 // keepLocalDoc is keepLocalRequest for a document.
 func (a *app) keepLocalDoc(col *collection, d *mdDoc, p syncing.Payload, b *syncBinding, rep *syncReport) error {
+	// Merge the non-overlapping edits against the baseline first; only regions
+	// both sides changed differently remain for the conflict tab.
+	if base, ok := a.baselineFor(col, bindingSourceID(b), syncing.TypeDoc, d.ID); ok {
+		if merged, auto, conflict := mergeDocWithBase(d.Content, base.Payload.Content, p.Content); auto > 0 && !conflict {
+			// No true conflict remains: the server version merged cleanly into
+			// the local document, so apply it quietly and move on.
+			d.Content = merged
+			if p.DocSeq != 0 {
+				d.Seq = p.DocSeq
+			}
+			if err := saveDoc(col, d); err != nil {
+				return err
+			}
+			a.saveBaseline(col, bindingSourceID(b), baselineSnapshot{
+				Kind: syncing.TypeDoc, UID: d.ID, Name: d.Name, Payload: p, SavedAt: time.Now(),
+			})
+			rep.Applied++
+			return nil
+		}
+	}
 	rep.Kept++
 	cf := syncConflict{Kind: syncing.TypeDoc, UID: d.ID, Name: conflictName(d.Name, d.ID), Local: d.Content, Server: p.Content, FromPull: true, Payload: p}
 	path, err := saveServerDocConflict(col, d, p, bindingSourceID(b))

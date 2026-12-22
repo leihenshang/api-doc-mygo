@@ -128,16 +128,30 @@ func TestUseLocalConflictPushesOverServer(t *testing.T) {
 	}
 }
 
-// The panel draws the row and its actions for an api conflict.
+// The panel draws the persisted conflict as an expandable row; clicking it
+// reveals the same diff and actions the sidebar shows.
 func TestSyncConflictCardRenders(t *testing.T) {
-	a, _, _ := keptConflictFixture(t)
+	a, c, _ := keptConflictFixture(t)
+	recs, err := loadConflictRecords(c)
+	if err != nil || len(recs) != 1 {
+		t.Fatalf("setup: %+v / %v", recs, err)
+	}
 	a.syncOpen = true
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
 
-	for _, want := range []string{"待处理冲突", "用户列表", "用我的", "用服务端", "差异"} {
+	for _, want := range []string{"待处理冲突", "冲突副本", recs[0].Name} {
 		if !tt.HasText(want) {
 			t.Errorf("panel is missing %q: %v", want, tt.Texts())
+		}
+	}
+	if err := tt.Click("冲突副本 " + recs[0].Name); err != nil {
+		t.Fatalf("expand conflict: %v", err)
+	}
+	tt.Frame()
+	for _, want := range []string{"用我的", "用服务端", "查看差异"} {
+		if !tt.HasText(want) {
+			t.Errorf("expanded panel is missing %q: %v", want, tt.Texts())
 		}
 	}
 }

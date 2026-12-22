@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"time"
 
 	"api-doc-mygo/internal/syncing"
 
@@ -62,6 +63,17 @@ func (a *app) syncConflictCopies(c *ui.Context, col *collection, t *ui.Theme) {
 	for _, e := range entries {
 		a.syncConflictCopyRow(c, col, e.rec, t)
 	}
+	for i, cf := range a.unpersistedConflicts(col, conflictRecordsOf(entries)) {
+		a.syncLiveConflictRow(c, col, i, cf, t)
+	}
+}
+
+func conflictRecordsOf(entries []conflictCopyEntry) []conflictRecord {
+	out := make([]conflictRecord, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, e.rec)
+	}
+	return out
 }
 
 func (a *app) syncConflictCopyRow(c *ui.Context, col *collection, rec conflictRecord, t *ui.Theme) {
@@ -143,6 +155,9 @@ func (a *app) markConflictCopyHandled(col *collection, rec conflictRecord) {
 	if a.syncConflictOpen == conflictCopyKey(col, rec) {
 		a.syncConflictOpen = ""
 	}
+	if i, ok := a.conflictCopyMatch(col, rec); ok {
+		a.dropConflict(col, i)
+	}
 	a.closeConflictTabs(col.Dir, rec.UID, rec.ID)
 	a.setStatus(T("已标为已处理"), false)
 }
@@ -164,18 +179,9 @@ func (a *app) conflictCopyMatch(col *collection, rec conflictRecord) (int, bool)
 }
 
 // useLocalConflictRecord pushes the local version for a persisted record. The
-// live report row is reused when present so both lists drop together.
+// resolved state is recorded on disk, then any matching live row is dropped so
+// the sync panel and the sidebar drop together.
 func (a *app) useLocalConflictRecord(col *collection, rec conflictRecord) {
-	if i, ok := a.conflictCopyMatch(col, rec); ok {
-		a.useLocalConflict(col, i)
-		if rec.dir != "" {
-			if err := markConflictResolved(rec.dir, rec.ID, "local", rec.UID); err != nil {
-				a.setStatus(T("冲突副本状态未能保存：")+err.Error(), true)
-			}
-		}
-		a.closeConflictTabs(col.Dir, rec.UID, rec.ID)
-		return
-	}
 	cf := rec.toSyncConflict()
 	op, key, hash, err := a.conflictLocalOp(col, cf)
 	if err != nil {
@@ -215,7 +221,25 @@ func (a *app) useLocalConflictRecord(col *collection, rec conflictRecord) {
 			a.setStatus(T("保存绑定失败：")+err.Error(), true)
 			return
 		}
-		a.markConflictCopyHandled(col, rec)
+		if dir := conflictRecordDir(col, rec); dir != "" {
+			if err := markConflictResolved(dir, rec.ID, "local", rec.UID); err != nil {
+				a.setStatus(T("冲突副本状态未能保存：")+err.Error(), true)
+			}
+		}
+		switch cf.Kind {
+		case syncing.TypeAPI:
+			if r := findRequestByUID(col, cf.UID); r != nil {
+				a.saveRequestBaseline(col, bindingSourceID(&col.Binding), r)
+			}
+		case syncing.TypeDoc:
+			if d := findDocByUID(col, cf.UID); d != nil {
+				a.saveDocBaseline(col, bindingSourceID(&col.Binding), d)
+			}
+		}
+		if i, ok := a.conflictCopyMatch(col, rec); ok {
+			a.dropConflict(col, i)
+		}
+		a.closeConflictTabs(col.Dir, rec.UID, rec.ID)
 		a.setStatus(T("已用本地版本覆盖服务端"), false)
 	}
 }
@@ -265,9 +289,17 @@ func (a *app) useServerConflictRecord(col *collection, rec conflictRecord) {
 	}
 	a.reloadCollectionQuiet(col)
 	a.refreshAfterSync(col)
-	a.markConflictCopyHandled(col, rec)
 	if i, ok := a.conflictCopyMatch(col, rec); ok {
 		a.dropConflict(col, i)
 	}
+	a.saveBaseline(col, bindingSourceID(&col.Binding), baselineSnapshot{
+		Kind: cf.Kind, UID: cf.UID, Name: cf.Name, Payload: cf.Payload, SavedAt: time.Now(),
+	})
+	if dir := conflictRecordDir(col, rec); dir != "" {
+		if err := markConflictResolved(dir, rec.ID, "server", rec.UID); err != nil {
+			a.setStatus(T("冲突副本状态未能保存：")+err.Error(), true)
+		}
+	}
+	a.closeConflictTabs(col.Dir, rec.UID, rec.ID)
 	a.setStatus(T("已采用服务端版本"), false)
 }

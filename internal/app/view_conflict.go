@@ -20,6 +20,7 @@ type conflictTab struct {
 	new             *editor.Buffer // 服务端版（右侧，文档冲突可编辑）
 	state           *editor.DiffState
 	fieldTakeServer map[string]bool // API 冲突：字段是否取服务端版
+	autoMergeNote   string          // 基线自动合并后的提示（文档冲突）
 }
 
 func (ct *conflictTab) editable() bool {
@@ -56,6 +57,19 @@ func (a *app) openConflictRecord(col *collection, rec conflictRecord) {
 	}
 	if ct.editable() {
 		ct.state.RenderHunkActions = a.conflictHunkActions(ct)
+	}
+	// With a saved baseline, pre-merge the parts only one side changed so the
+	// diff shows only true conflicts; without a baseline the tab stays two-way.
+	if ct.editable() {
+		a.conflictDocAutoMerge(col, ct)
+	} else if col != nil {
+		auto := a.conflictAPIAutoMergeFields(col, ct)
+		if len(auto) > 0 {
+			ct.fieldTakeServer = map[string]bool{}
+			for k := range auto {
+				ct.fieldTakeServer[k] = true
+			}
+		}
 	}
 	a.seq++
 	a.tabs = append(a.tabs, &tab{Conflict: ct, Seq: a.seq, colDir: colDir})
@@ -105,6 +119,9 @@ func (a *app) conflictView(c *ui.Context, ct *conflictTab) {
 		})
 		if strings.TrimSpace(rec.Reason) != "" {
 			ui.Text(c, rec.Reason).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(rec.Reason)
+		}
+		if ct.autoMergeNote != "" {
+			ui.Text(c, ct.autoMergeNote).FontSize(10.5).TextColor(t.Success)
 		}
 		ui.Text(c, conflictViewHint(ct)).FontSize(11).TextColor(t.TextMuted)
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -201,7 +218,8 @@ func (a *app) writeDocMerge(col *collection, rec conflictRecord, merged string) 
 	if err := a.setSyncBinding(col, b); err != nil {
 		return err
 	}
-	if err := markConflictResolved(rec.dir, rec.ID, "merged", rec.UID); err != nil {
+	a.saveDocBaseline(col, bindingSourceID(&col.Binding), d)
+	if err := markConflictResolved(conflictRecordDir(col, rec), rec.ID, "merged", rec.UID); err != nil {
 		a.setStatus(T("冲突副本状态未能保存：")+err.Error(), true)
 	}
 	a.reloadCollectionQuiet(col)

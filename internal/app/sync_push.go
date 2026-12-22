@@ -272,6 +272,7 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 			if res.ItemRev > 0 {
 				b.Revs[uid] = res.ItemRev
 			}
+			a.saveRequestBaseline(col, b.ID, byUID[uid])
 		case syncing.StatusConflict:
 			rep.Conflicts++
 			r := byUID[uid]
@@ -590,6 +591,7 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 			if res.ItemRev > 0 {
 				b.Revs[uid] = res.ItemRev
 			}
+			a.saveDocBaseline(col, b.ID, byUID[uid])
 		case syncing.StatusConflict:
 			rep.Conflicts++
 			d := byUID[uid]

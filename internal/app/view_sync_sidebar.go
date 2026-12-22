@@ -72,11 +72,13 @@ func (a *app) syncSidebarEntry(c *ui.Context, col *collection, t *ui.Theme) {
 				ui.Text(c, T("服务器有更新")).FontSize(10).TextColor(t.Warning).SingleLine()
 			}
 			if rep, ok := a.collectionSyncReport(col); ok {
-				if len(rep.ConflictsDetail) > 0 {
-					ui.Text(c, Tf("冲突 %d", len(rep.ConflictsDetail))).FontSize(10).TextColor(t.Danger).SingleLine()
+				if n := a.conflictBadgeCount(col); n > 0 {
+					ui.Text(c, Tf("冲突 %d", n)).FontSize(10).TextColor(t.Danger).SingleLine()
 				} else if rep.hasErrors() {
 					ui.Text(c, T("上次同步有错误")).FontSize(10).TextColor(t.Danger).SingleLine().Tooltip(rep.summary())
 				}
+			} else if n := a.conflictBadgeCount(col); n > 0 {
+				ui.Text(c, Tf("冲突 %d", n)).FontSize(10).TextColor(t.Danger).SingleLine()
 			}
 			if n := len(a.pendingDeletes(col)); n > 0 {
 				ui.Text(c, Tf("待删 %d", n)).FontSize(10).TextColor(t.Warning).SingleLine()
