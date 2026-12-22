@@ -192,10 +192,8 @@ func (a *app) syncSidebarEntry(c *ui.Context, col *collection, t *ui.Theme) {
 			a.syncIssueBadge(c, 1, t)
 			ui.Text(c, T("上次同步有错误")).FontSize(10.5).TextColor(t.Danger).SingleLine().Tooltip(rep.summary())
 		}
-		if n := len(a.pendingDeletes(col)); n > 0 {
-			ui.Text(c, "待删 "+strconv.Itoa(n)).FontSize(10).TextColor(t.Warning).SingleLine()
-		}
 		if col.Dir != "" {
+			a.syncPendingDeleteList(c, col, t)
 			a.syncConflictCopies(c, col, t)
 		}
 	})
@@ -261,8 +259,8 @@ func (a *app) syncCollectionMenuButton(c *ui.Context, col *collection) {
 	})
 }
 
-// syncIssueCount counts the conflicts and pending errors shown on a block's
-// header badge. Pending deletes are listed as text and not counted here.
+// syncIssueCount counts the conflicts, pending errors and pending deletes shown
+// on a block's header badge.
 func (a *app) syncIssueCount(col *collection) int {
 	if col == nil {
 		return 0
@@ -316,4 +314,60 @@ func (a *app) syncSidebarCollapsed(col *collection) bool {
 		return false
 	}
 	return a.syncSidebarFold["syncside:"+mockRootKey(col)]
+}
+
+// syncPendingDeleteList lists the items this collection deleted locally and
+// still has to delete from the server on the next sync. It mirrors the conflict
+// copy rows: each item is marked as pending and carries its own cancel button
+// so the user can drop the intent without touching the server.
+func (a *app) syncPendingDeleteList(c *ui.Context, col *collection, t *ui.Theme) {
+	list := a.pendingDeletes(col)
+	if len(list) == 0 {
+		return
+	}
+	ui.Column(c).Gap(4).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, T("待删除")).FontSize(11).FontWeight(600).TextColor(t.Warning).Shrink(0)
+			a.syncPendingDeleteBadge(c, len(list), t)
+		})
+		for _, p := range list {
+			a.syncPendingDeleteRow(c, col, p, t)
+		}
+	})
+}
+
+// syncPendingDeleteBadge is the warning-coloured count pill beside the
+// pending-deletion heading, matching the conflict badge but in warning tones.
+func (a *app) syncPendingDeleteBadge(c *ui.Context, n int, t *ui.Theme) {
+	if n <= 0 {
+		return
+	}
+	text := strconv.Itoa(n)
+	b := ui.ButtonBase(c).Label(T("待删除 ")+text).Shrink(0).Height(18).Padding(0, 6).Radius(9).
+		Border(1, t.Warning).Background(t.Warning).Tooltip(Tf("有 %d 项待删除", n))
+	b.Children(func() {
+		ui.Text(c, text).FontSize(10.5).FontWeight(600).TextColor(t.Background).SingleLine()
+	})
+}
+
+func (a *app) syncPendingDeleteRow(c *ui.Context, col *collection, p pendingDelete, t *ui.Theme) {
+	row := ui.Row(c).FillWidth().Height(40).Padding(0, 6).Radius(5).Gap(6).AlignItems(ui.Center).
+		Border(1, t.Warning.Alpha(0.35)).Background(t.Warning.Alpha(0.06)).
+		Label(T("待删除条目 ") + p.Name)
+	row.Children(func() {
+		// A warning dot + the section heading mark the row; the name keeps the
+		// room next to the cancel button so short names are not truncated.
+		ui.Box(c).Size(6, 6).Radius(3).Background(t.Warning).Shrink(0).Tooltip(T("待删除"))
+		ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
+			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, p.Name).FontSize(11.5).FontWeight(500).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine().
+					Tooltip(p.Name)
+				if ui.Button(c, T("取消待删")).Label(Tf("取消待删 %s", p.Name)).Height(22).Padding(0, 6).Shrink(0).Clicked() {
+					a.cancelPendingDelete(col, p)
+				}
+			})
+			ui.Text(c, syncConflictKind(p.Type)+" · "+T("下次同步删除")).FontSize(10).TextColor(t.TextMuted).SingleLine().
+				Tooltip(T("下次同步从服务器删除"))
+		})
+	})
 }

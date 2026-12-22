@@ -201,6 +201,36 @@ func (a *app) confirmPendingDelete(col *collection, cf syncConflict) {
 	}
 }
 
+// cancelPendingDelete drops one pending intent from the sidebar: the next sync
+// will no longer delete the item from the server. It only changes local state:
+// the file stays in the trash, nothing is sent, and a delete conflict for the
+// same item is dropped with the intent.
+func (a *app) cancelPendingDelete(col *collection, p pendingDelete) {
+	if col == nil || p.UID == "" {
+		return
+	}
+	if err := a.dropPendingDelete(col, p.UID); err != nil {
+		a.setStatus(T("取消待删失败：")+err.Error(), true)
+		return
+	}
+	for {
+		idx := -1
+		if rep, ok := a.collectionSyncReport(col); ok {
+			for i, cf := range rep.ConflictsDetail {
+				if cf.UID == p.UID && cf.Kind == p.Type {
+					idx = i
+					break
+				}
+			}
+		}
+		if idx < 0 {
+			break
+		}
+		a.dropConflict(col, idx)
+	}
+	a.setStatus(T("已取消待删：")+p.Name, false)
+}
+
 // revokePendingDelete drops the deletion intent and pulls the server version
 // back, which is what "use the server" means when the local file is already
 // gone.
