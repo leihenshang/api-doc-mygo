@@ -41,8 +41,12 @@ func TestSyncDirLockBlocksAndReleases(t *testing.T) {
 		t.Error("blocked run should keep the pending pull marker")
 	}
 
-	stale, _ := json.Marshal(syncDirLock{Token: "stale", PID: 999999, At: time.Now().Add(-syncLockStale - time.Minute)})
+	staleAt := time.Now().Add(-syncLockStale - time.Minute)
+	stale, _ := json.Marshal(syncDirLock{Token: "stale", PID: 999999, At: staleAt})
 	if err := os.WriteFile(lockPath, stale, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(lockPath, staleAt, staleAt); err != nil {
 		t.Fatal(err)
 	}
 	if rep := a.runSync(c, true, false); rep.hasErrors() {
@@ -85,6 +89,17 @@ func TestConflictCleanupRemovesOnlyHandledCopies(t *testing.T) {
 	if a.cleanableConflictCount(c) == 0 {
 		t.Fatal("handled record should make cleanup available")
 	}
+	// Orphan copy files from old flows and a baseline snapshot: cleanup removes
+	// the orphan but keeps baseline.json and unresolved references.
+	srcDir := conflictSourceDir(c, rec.SourceID)
+	orphan := filepath.Join(srcDir, "legacy-backup.yml")
+	baseline := filepath.Join(srcDir, "baseline.json")
+	if err := os.WriteFile(orphan, []byte("orphan"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(baseline, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	tt := ui.NewTester(a.view, 1240, 860)
 	if err := tt.Click("同步管理"); err != nil {
@@ -107,6 +122,12 @@ func TestConflictCleanupRemovesOnlyHandledCopies(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(conflictSourceDir(c, rec.SourceID), resolvedFileName)); !os.IsNotExist(err) {
 		t.Errorf(".resolved.json should be pruned once empty: %v", err)
+	}
+	if _, err := os.Stat(orphan); !os.IsNotExist(err) {
+		t.Errorf("cleanup should remove unreferenced orphan copies: %v", err)
+	}
+	if _, err := os.Stat(baseline); err != nil {
+		t.Errorf("cleanup must keep baseline.json: %v", err)
 	}
 	if a.cleanableConflictCount(c) != 0 {
 		t.Error("nothing should remain to clean")
@@ -228,6 +249,43 @@ func TestPushSplitsLargeBatchesAndRetriesOnlyRemaining(t *testing.T) {
 	}
 	if len(srv2.pushes) != 3 { // 1 from the failed run + 2 for the remaining 3
 		t.Errorf("pushes = %d, want 3", len(srv2.pushes))
+	}
+}
+
+// A batch also splits when its payload bytes would exceed the cap, so a few
+// large items cannot form an oversized request.
+func TestPushBatchSplitsByPayloadBytes(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv := &syncServer{t: t}
+	ts := httptest.NewServer(srv.handler())
+	t.Cleanup(ts.Close)
+	c := syncTestCollection(t)
+	for i := 0; i < 4; i++ {
+		if _, err := createRequest(c, "", fmt.Sprintf("大载荷 %d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	loaded, err := loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newAppForTest(t, loaded)
+	bindTestRoot(t, a, loaded, ts.URL)
+	oldOps, oldBytes := syncPushBatchLimit, syncPushBatchBytes
+	syncPushBatchLimit, syncPushBatchBytes = 100, 1
+	t.Cleanup(func() { syncPushBatchLimit, syncPushBatchBytes = oldOps, oldBytes })
+
+	rep := a.runSync(loaded, false, true)
+	if rep.hasErrors() || rep.Pushed != 4 {
+		t.Fatalf("byte-capped push failed: %+v", rep)
+	}
+	if len(srv.pushes) != 4 {
+		t.Fatalf("byte cap 1 should send one op per batch, got %d batches", len(srv.pushes))
+	}
+	for i, p := range srv.pushes {
+		if len(p.Ops) != 1 {
+			t.Errorf("batch %d has %d ops, want 1", i, len(p.Ops))
+		}
 	}
 }
 

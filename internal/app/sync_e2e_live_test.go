@@ -549,6 +549,68 @@ func TestSyncE2ELiveServer(t *testing.T) {
 		t.Logf("[S19] PASS kept document not pushed in same run; server choice converged")
 	}
 
+	// S20 目录锁：另一进程持锁时本轮直接报错且不访问服务器；移除后正常释放。
+	col = reload(t, dir)
+	a = newApp([]*collection{col})
+	a.syncPassphrase = "e2e-passphrase"
+	lockPath := filepath.Join(dir, ".sync.lock")
+	liveLock, _ := json.Marshal(syncDirLock{Token: "other-e2e", PID: 999999, At: time.Now()})
+	if err := os.WriteFile(lockPath, liveLock, 0o600); err != nil {
+		t.Fatalf("[S20] write lock: %v", err)
+	}
+	locked := a.runSync(col, true, false)
+	if !strings.Contains(strings.Join(locked.Errors, "\n"), "另一个进程正在同步这个集合") {
+		t.Errorf("[S20] held lock did not block: %+v", locked)
+	} else {
+		t.Logf("[S20] PASS directory lock blocks concurrent sync")
+	}
+	_ = os.Remove(lockPath)
+
+	// S21 已处理冲突副本清理：只删除已处理记录，真实文档文件保留。
+	col = reload(t, dir)
+	a = newApp([]*collection{col})
+	a.syncPassphrase = "e2e-passphrase"
+	if removed, cerr := a.cleanupResolvedConflictCopies(col); cerr != nil {
+		t.Errorf("[S21] cleanup failed: %v", cerr)
+	} else if left, _ := loadConflictRecords(col); len(left) != 0 {
+		t.Errorf("[S21] cleanup left unresolved conflicts: %+v", left)
+	} else if d := e2eFindDoc(col, "快速开始"); d == nil {
+		t.Errorf("[S21] cleanup removed the live document")
+	} else {
+		t.Logf("[S21] PASS resolved conflict copies cleaned (%d files)", removed)
+	}
+
+	// S22 大批量分批推送：105 个请求按每批 100 条切分，真实服务端全部接收。
+	for i := 0; i < 105; i++ {
+		if _, err := createRequest(col, "", fmt.Sprintf("批量请求 %d", i)); err != nil {
+			t.Fatalf("[S22] create request: %v", err)
+		}
+	}
+	col = reload(t, dir)
+	a = newApp([]*collection{col})
+	a.syncPassphrase = "e2e-passphrase"
+	batchRep := a.runSync(col, false, true)
+	if batchRep.hasErrors() || batchRep.Pushed < 105 {
+		t.Errorf("[S22] batched push failed: pushed=%d errors=%v", batchRep.Pushed, batchRep.Errors)
+	}
+	batchCount := 0
+	for page := 1; page <= 3; page++ {
+		rows := admin.list(fmt.Sprintf("/api/v1/item?project_id=%%d&page_num=%d&page_size=100", page), pid)
+		if len(rows) == 0 {
+			break
+		}
+		for _, row := range rows {
+			if strings.HasPrefix(fmt.Sprint(row["api_name"]), "批量请求 ") {
+				batchCount++
+			}
+		}
+	}
+	if batchCount != 105 {
+		t.Errorf("[S22] server has %d batch requests, want 105", batchCount)
+	} else {
+		t.Logf("[S22] PASS pushed=%d server_batch_items=%d", batchRep.Pushed, batchCount)
+	}
+
 	t.Logf("[SUMMARY] project=%d title=%s local=%s", pid, title, dir)
 }
 

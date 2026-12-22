@@ -564,6 +564,11 @@ func (a *app) deleteRequest(c *collection, id string) {
 	if c == nil {
 		c = a.currentCollection()
 	}
+	if release, ok := a.lockForAction(c); !ok {
+		return
+	} else {
+		defer release()
+	}
 	r := findRequest(c, id)
 	if r == nil {
 		a.setStatus(T("请求已不存在"), true)
@@ -602,6 +607,11 @@ func (a *app) confirmDeleteDoc(c *collection, d *mdDoc) {
 func (a *app) deleteDoc(c *collection, id string) {
 	if c == nil {
 		c = a.currentCollection()
+	}
+	if release, ok := a.lockForAction(c); !ok {
+		return
+	} else {
+		defer release()
 	}
 	d := findDoc(c, id)
 	if d == nil {

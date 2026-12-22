@@ -7,6 +7,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -97,11 +98,17 @@ func conflictUnresolvedRefs(col *collection, dir string, resolved map[string]res
 
 // cleanupResolvedConflictCopies deletes records and copy files that belong to
 // conflicts already marked resolved, prunes .resolved.json and removes empty
-// conflict directories. It returns how many files (records + copies) were
-// removed. Unresolved conflicts and baseline.json stay untouched.
+// conflict directories. It also removes unreferenced copy files left behind by
+// earlier flows (for example the pre-overwrite local backup), but never touches
+// unresolved records, their copies, baseline.json or live collection files.
 func (a *app) cleanupResolvedConflictCopies(col *collection) (int, error) {
 	if col == nil || col.Dir == "" {
 		return 0, nil
+	}
+	if release, ok := a.lockForAction(col); !ok {
+		return 0, errors.New(T("另一个进程正在同步这个集合，请等它完成后再试"))
+	} else {
+		defer release()
 	}
 	root := filepath.Join(col.Dir, ".conflicts")
 	entries, err := os.ReadDir(root)
@@ -121,11 +128,8 @@ func (a *app) cleanupResolvedConflictCopies(col *collection) (int, error) {
 		if err != nil {
 			return removed, err
 		}
-		if len(resolved) == 0 {
-			continue
-		}
-		keepRefs := conflictUnresolvedRefs(col, dir, resolved)
 		keep := map[string]resolvedConflict{}
+		protected := conflictUnresolvedRefs(col, dir, resolved)
 		for id, rc := range resolved {
 			recPath := filepath.Join(dir, id+conflictRecordSuffix)
 			var refs []string
@@ -141,28 +145,58 @@ func (a *app) cleanupResolvedConflictCopies(col *collection) (int, error) {
 			} else if rerr == nil {
 				removed++
 			}
+			failedCopy := false
 			for _, rel := range refs {
 				full, ok := conflictCopyPathInDir(col, dir, rel)
-				if !ok || keepRefs[full] {
+				if !ok || protected[full] {
 					continue
 				}
 				if rerr := os.Remove(full); rerr == nil {
 					removed++
 				} else if !os.IsNotExist(rerr) {
-					// Leave the record unresolved so a failed copy removal is
-					// retried by the next cleanup instead of being forgotten.
-					keep[id] = rc
+					// Keep the record unresolved so the next cleanup retries.
+					protected[full] = true
+					failedCopy = true
+				}
+			}
+			if failedCopy {
+				keep[id] = rc
+			}
+		}
+		if len(resolved) > 0 {
+			switch len(keep) {
+			case 0:
+				if err := os.Remove(filepath.Join(dir, resolvedFileName)); err != nil && !os.IsNotExist(err) {
+					return removed, err
+				}
+			default:
+				if err := saveResolvedConflicts(dir, keep); err != nil {
+					return removed, err
 				}
 			}
 		}
-		switch len(keep) {
-		case 0:
-			if err := os.Remove(filepath.Join(dir, resolvedFileName)); err != nil && !os.IsNotExist(err) {
-				return removed, err
+		// Remove copy files no unresolved/kept record points at any more. The
+		// metadata files and baseline snapshot always stay.
+		files, rerr := os.ReadDir(dir)
+		if rerr != nil {
+			return removed, rerr
+		}
+		for _, f := range files {
+			if f.IsDir() {
+				continue
 			}
-		default:
-			if err := saveResolvedConflicts(dir, keep); err != nil {
-				return removed, err
+			name := f.Name()
+			if name == "baseline.json" || name == resolvedFileName || strings.HasSuffix(name, conflictRecordSuffix) {
+				continue
+			}
+			full := filepath.Clean(filepath.Join(dir, name))
+			if protected[full] {
+				continue
+			}
+			if rerr := os.Remove(full); rerr == nil {
+				removed++
+			} else if !os.IsNotExist(rerr) {
+				return removed, rerr
 			}
 		}
 		if rest, rerr := os.ReadDir(dir); rerr == nil && len(rest) == 0 {

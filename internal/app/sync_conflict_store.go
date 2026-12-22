@@ -35,6 +35,7 @@ type conflictRecord struct {
 	Name       string          `json:"name"`
 	Reason     string          `json:"reason,omitempty"`
 	FromPull   bool            `json:"fromPull,omitempty"`
+	Delete     bool            `json:"delete,omitempty"`
 	SourceID   string          `json:"sourceId,omitempty"`
 	CreatedAt  time.Time       `json:"createdAt"`
 	Local      string          `json:"local,omitempty"`
@@ -68,6 +69,7 @@ func (r conflictRecord) toSyncConflict() syncConflict {
 		Server:    r.Server,
 		Payload:   r.Payload,
 		FromPull:  r.FromPull,
+		Delete:    r.Delete,
 		RecordID:  r.ID,
 		ServerRev: r.ServerRev,
 	}
@@ -272,44 +274,48 @@ func loadConflictRecords(col *collection) ([]conflictRecord, error) {
 	return out, nil
 }
 
-// persistConflictRecord writes the two copies and the conflict record for an
-// api or doc conflict. Existing copy files stay where they are; the record
-// only points at them. Types that cannot be rewritten item by item are not
-// persisted (the in-memory panel keeps them for the current run).
+// persistConflictRecord writes the copies (for api/doc) and the conflict
+// record. All types persist a record so the row survives a restart; only
+// api/doc carry diffable text and writable payloads. Existing copy files stay
+// where they are; the record only points at them. A repeated conflict for the
+// same kind/uid/delete is not duplicated while an unresolved record exists.
 func (a *app) persistConflictRecord(col *collection, cf *syncConflict, sourceID string) {
-	if col == nil || col.Dir == "" || cf == nil {
+	if col == nil || col.Dir == "" || cf == nil || cf.UID == "" {
 		return
 	}
-	if cf.Kind != syncing.TypeAPI && cf.Kind != syncing.TypeDoc {
-		return
-	}
-	localFile, serverFile := "", ""
-	if cf.FromPull {
-		// The local version is the collection file itself; the server copy was
-		// saved before the pull left the local edit in place.
-		localFile = collectionConflictPath(col, cf.Kind, cf.UID)
-		serverFile = cf.Copy
-	} else {
-		// The local copy was saved when the push was refused; save the server
-		// version beside it so both sides survive a restart.
-		localFile = cf.Copy
-		switch cf.Kind {
-		case syncing.TypeAPI:
-			if r := findRequestByUID(col, cf.UID); r != nil {
-				if p, err := saveServerAPIConflict(col, r, cf.Payload, sourceID); err == nil {
-					serverFile = p
-				}
-			}
-		case syncing.TypeDoc:
-			if d := findDocByUID(col, cf.UID); d != nil {
-				if p, err := saveServerDocConflict(col, d, cf.Payload, sourceID); err == nil {
-					serverFile = p
-				}
+	if recs, err := loadConflictRecords(col); err == nil {
+		for _, r := range recs {
+			if r.Kind == cf.Kind && r.UID == cf.UID && r.Delete == cf.Delete {
+				return
 			}
 		}
 	}
-	if localFile == "" && serverFile == "" {
-		return
+	localFile, serverFile := "", ""
+	if !cf.Delete && (cf.Kind == syncing.TypeAPI || cf.Kind == syncing.TypeDoc) {
+		if cf.FromPull {
+			// The local version is the collection file itself; the server copy was
+			// saved before the pull left the local edit in place.
+			localFile = collectionConflictPath(col, cf.Kind, cf.UID)
+			serverFile = cf.Copy
+		} else {
+			// The local copy was saved when the push was refused; save the server
+			// version beside it so both sides survive a restart.
+			localFile = cf.Copy
+			switch cf.Kind {
+			case syncing.TypeAPI:
+				if r := findRequestByUID(col, cf.UID); r != nil {
+					if p, err := saveServerAPIConflict(col, r, cf.Payload, sourceID); err == nil {
+						serverFile = p
+					}
+				}
+			case syncing.TypeDoc:
+				if d := findDocByUID(col, cf.UID); d != nil {
+					if p, err := saveServerDocConflict(col, d, cf.Payload, sourceID); err == nil {
+						serverFile = p
+					}
+				}
+			}
+		}
 	}
 	rec := conflictRecord{
 		ID:         conflictRecordID(*cf),
@@ -318,6 +324,7 @@ func (a *app) persistConflictRecord(col *collection, cf *syncConflict, sourceID 
 		Name:       cf.Name,
 		Reason:     cf.Reason,
 		FromPull:   cf.FromPull,
+		Delete:     cf.Delete,
 		SourceID:   sourceID,
 		CreatedAt:  time.Now(),
 		Local:      cf.Local,

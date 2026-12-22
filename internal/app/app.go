@@ -221,6 +221,8 @@ type app struct {
 	syncTokenDraft   string
 	syncProjectDraft string
 	syncBindMsg      string
+	syncTestMsg      string
+	syncTestBusy     bool
 	// syncProjects caches the server's project list for the binding dropdown.
 	syncProjects     []syncing.Project
 	syncProjectsKey  string

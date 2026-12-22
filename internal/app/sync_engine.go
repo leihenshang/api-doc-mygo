@@ -407,6 +407,9 @@ func (a *app) syncPollDue(targets []*collection, now time.Time) []*collection {
 	}
 	var due []*collection
 	for _, col := range targets {
+		if a.syncIsRunning(col) {
+			continue
+		}
 		key := mockRootKey(col)
 		if next, ok := a.syncNextPoll[key]; ok && now.Before(next) {
 			continue
@@ -421,7 +424,7 @@ func (a *app) syncPollDue(targets []*collection, now time.Time) []*collection {
 // collections' server cursors and raises the "server has updates" indicator;
 // pulling and pushing remain explicit clicks.
 func (a *app) autoSyncTick() {
-	if a.win == nil || a.syncBusy {
+	if a.win == nil {
 		return
 	}
 	targets := a.manualSyncTargets()
@@ -542,16 +545,13 @@ func (a *app) checkSyncState(col *collection) (bool, int, error) {
 // pollManualUpdates performs the timer's state-only check for every manual
 // root. It never pulls, pushes or writes request files.
 func (a *app) pollManualUpdates() {
-	if a.syncBusy {
-		return
-	}
 	a.pollManualUpdateTargets(a.manualSyncTargets())
 }
 
 // pollManualUpdateTargets is the state-only probe for an explicit set of
 // collections (the due ones from the timer, or all targets in tests).
 func (a *app) pollManualUpdateTargets(targets []*collection) {
-	if a.syncBusy || len(targets) == 0 {
+	if len(targets) == 0 {
 		return
 	}
 	type polled struct {

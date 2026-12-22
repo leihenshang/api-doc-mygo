@@ -60,10 +60,12 @@ func (a *app) pushDeletes(col *collection, cl *syncing.Client, b *syncBinding, r
 	for _, p := range unknown {
 		// Pending confirmation, not a conflict: the row is shown so the user
 		// can choose to force the delete, but the cursor still advances.
-		recordConflict(rep, syncConflict{
+		cf := syncConflict{
 			Kind: p.Type, UID: p.UID, Name: conflictName(p.Name, p.UID),
-			Reason: T("不清楚服务器上的版本，确认后才删除"),
-		})
+			Reason: T("不清楚服务器上的版本，确认后才删除"), Delete: true,
+		}
+		a.persistConflictRecord(col, &cf, b.ID)
+		recordConflict(rep, cf)
 	}
 	if len(ops) == 0 {
 		return nil
@@ -78,16 +80,19 @@ func (a *app) pushDeletes(col *collection, cl *syncing.Client, b *syncBinding, r
 			case syncing.StatusOK:
 				rep.Pushed++
 				_ = a.dropPendingDelete(col, p.UID)
+				a.resolveDeleteConflictRecords(col, p.UID, "server")
 				delete(b.Pushed, p.UID)
 				delete(b.Pushed, "doc:"+p.UID)
 				delete(b.Revs, p.UID)
 			case syncing.StatusConflict:
 				rep.Conflicts++
 				rep.Errors = append(rep.Errors, Tf("删除冲突：%s 在删除前被改过", conflictName(p.Name, p.UID)))
-				recordConflict(rep, syncConflict{
+				cf := syncConflict{
 					Kind: p.Type, UID: p.UID, Name: conflictName(p.Name, p.UID),
-					Reason: T("删除前这条被别人改过"),
-				})
+					Reason: T("删除前这条被别人改过"), Delete: true,
+				}
+				a.persistConflictRecord(col, &cf, b.ID)
+				recordConflict(rep, cf)
 			case syncing.StatusRejected:
 				rep.Rejected++
 				rep.Errors = append(rep.Errors, Tf("删除被拒绝：%s %s", conflictName(p.Name, p.UID), res.Reason))
@@ -394,7 +399,9 @@ func (a *app) pushExamples(col *collection, cl *syncing.Client, b *syncBinding, 
 			case syncing.StatusConflict:
 				rep.Conflicts++
 				rep.Errors = append(rep.Errors, T("响应示例冲突：")+key+" "+res.Reason)
-				recordConflict(rep, syncConflict{Kind: syncing.TypeExample, UID: key, Name: strings.TrimPrefix(key, "example:"), Reason: res.Reason})
+				cf := syncConflict{Kind: syncing.TypeExample, UID: key, Name: strings.TrimPrefix(key, "example:"), Reason: res.Reason}
+				a.persistConflictRecord(col, &cf, b.ID)
+				recordConflict(rep, cf)
 			case syncing.StatusRejected:
 				rep.Rejected++
 				rep.Errors = append(rep.Errors, "响应示例被拒绝："+key+" "+res.Reason)
@@ -525,7 +532,9 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 			case syncing.StatusConflict:
 				rep.Conflicts++
 				rep.Errors = append(rep.Errors, T("变量冲突：")+key+" "+res.Reason)
-				recordConflict(rep, syncConflict{Kind: syncing.TypeVariable, UID: key, Name: strings.TrimPrefix(strings.TrimPrefix(key, "var:"), "env:"), Reason: res.Reason})
+				cf := syncConflict{Kind: syncing.TypeVariable, UID: key, Name: strings.TrimPrefix(strings.TrimPrefix(key, "var:"), "env:"), Reason: res.Reason}
+				a.persistConflictRecord(col, &cf, b.ID)
+				recordConflict(rep, cf)
 			case syncing.StatusRejected:
 				rep.Rejected++
 				rep.Errors = append(rep.Errors, "变量被拒绝："+key+" "+res.Reason)
@@ -641,13 +650,27 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 // the unfinished batch, and op ids keep every retry idempotent on the server.
 var syncPushBatchLimit = 100
 
-// pushBatches sends ops in chunks of syncPushBatchLimit. apply runs once per
-// successful batch with that batch's response and ops.
+// syncPushBatchBytes caps the approximate payload bytes per batch so a few
+// large documents cannot form an oversized request. A single op larger than the
+// cap still goes out alone.
+var syncPushBatchBytes = 2 << 20
+
+// pushBatches sends ops in chunks bounded by op count and payload size. apply
+// runs once per successful batch with that batch's response and ops.
 func pushBatches(cl *syncing.Client, projectID uint64, ops []syncing.Op, apply func(resp *syncing.PushResp, batch []syncing.Op)) error {
-	for start := 0; start < len(ops); start += syncPushBatchLimit {
-		end := start + syncPushBatchLimit
-		if end > len(ops) {
-			end = len(ops)
+	for start := 0; start < len(ops); {
+		end := start
+		size := 0
+		for end < len(ops) && end-start < syncPushBatchLimit {
+			n := len(ops[end].Payload) + len(ops[end].OpID) + 64
+			if end > start && syncPushBatchBytes > 0 && size+n > syncPushBatchBytes {
+				break
+			}
+			size += n
+			end++
+		}
+		if end == start {
+			end = start + 1
 		}
 		batch := ops[start:end]
 		resp, err := cl.Push(&syncing.PushReq{ProjectID: projectID, Ops: batch})
@@ -655,6 +678,7 @@ func pushBatches(cl *syncing.Client, projectID uint64, ops []syncing.Op, apply f
 			return err
 		}
 		apply(resp, batch)
+		start = end
 	}
 	return nil
 }

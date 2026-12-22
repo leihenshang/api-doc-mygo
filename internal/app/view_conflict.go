@@ -189,6 +189,11 @@ func (a *app) saveConflictMerge(col *collection, ct *conflictTab) {
 }
 
 func (a *app) writeDocMerge(col *collection, rec conflictRecord, merged string) error {
+	if release, ok := a.lockForAction(col); !ok {
+		return errors.New(T("另一个进程正在同步这个集合，请等它完成后再试"))
+	} else {
+		defer release()
+	}
 	cf := rec.toSyncConflict()
 	cur := findDocByUID(col, rec.UID)
 	if cur == nil {

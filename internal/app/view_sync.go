@@ -158,6 +158,11 @@ func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
 			a.confirmText = T("只删除本目录的 .sync.json，不会删除本地文件，也不会动服务端数据。")
 			a.confirmOK = T("解绑")
 			a.confirmRun = func() {
+				if release, ok := a.lockForAction(col); !ok {
+					return
+				} else {
+					defer release()
+				}
 				if err := clearSyncBinding(col.Dir); err != nil {
 					a.setStatus(T("解绑失败：")+err.Error(), true)
 					return
@@ -192,10 +197,72 @@ func (a *app) syncBindForm(c *ui.Context, col *collection) {
 		if controlPrimaryButton(c, T("绑定"), T("绑定同步")).Clicked() {
 			a.bindSync(col)
 		}
+		if controlButton(c, T("测试连接"), T("测试同步连接")).Disabled(a.syncTestBusy).Clicked() {
+			a.testSyncConnection()
+		}
+		if a.syncTestBusy {
+			ui.Spinner(c)
+			ui.Text(c, T("正在测试连接…")).FontSize(11).TextColor(t.TextMuted)
+		}
+		if a.syncTestMsg != "" {
+			ui.Text(c, a.syncTestMsg).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(a.syncTestMsg)
+		}
 		if a.syncBindMsg != "" {
-			ui.Text(c, a.syncBindMsg).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, a.syncBindMsg).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(a.syncBindMsg)
 		}
 	})
+}
+
+// testSyncConnection checks the draft server and token: URL shape, protocol
+// compatibility and a lightweight authenticated request. It does not save the
+// binding or start any sync.
+func (a *app) testSyncConnection() {
+	base, err := syncing.ValidateServerURL(a.syncServerDraft)
+	if err != nil {
+		a.syncTestMsg = T("连接失败：") + err.Error()
+		return
+	}
+	token := strings.TrimSpace(a.syncTokenDraft)
+	if token == "" {
+		a.syncTestMsg = T("请填写访问令牌")
+		return
+	}
+	key := base + "|" + token
+	a.syncTestBusy = true
+	a.syncTestMsg = ""
+	deviceID, deviceName := a.deviceID(), a.deviceName()
+	do := func() {
+		var msg string
+		cl, cerr := syncing.NewClient(base, token, deviceID, deviceName)
+		if cerr != nil {
+			msg = T("连接失败：") + cerr.Error()
+		} else if meta, merr := cl.Meta(); merr != nil {
+			msg = T("连接失败：") + merr.Error()
+		} else if perr := syncing.CheckProtocol(meta); perr != nil {
+			msg = T("连接失败：") + perr.Error()
+		} else if projects, perr := cl.Projects(); perr != nil {
+			msg = T("连接失败：") + perr.Error()
+		} else {
+			msg = fmt.Sprintf(T("连接成功：协议 %d，可读取 %d 个项目"), meta.SyncProto, len(projects))
+		}
+		apply := func() {
+			if a.syncServerDraft+"|"+strings.TrimSpace(a.syncTokenDraft) != key {
+				return
+			}
+			a.syncTestBusy = false
+			a.syncTestMsg = msg
+		}
+		if a.win != nil {
+			a.win.Update(apply)
+		} else {
+			apply()
+		}
+	}
+	if a.win != nil {
+		a.jobs.Go(do)
+	} else {
+		do()
+	}
 }
 
 // syncProjectPicker draws the project row: a dropdown of the server's projects
@@ -502,6 +569,11 @@ func (a *app) refreshIndex(col *collection) {
 
 // rebuildIndex is the user-facing action behind the panel button.
 func (a *app) rebuildIndex(col *collection) {
+	if release, ok := a.lockForAction(col); !ok {
+		return
+	} else {
+		defer release()
+	}
 	start := time.Now()
 	a.refreshIndex(col)
 	idx, err := a.indexFor(col)

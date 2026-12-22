@@ -84,8 +84,8 @@ func (a *app) conflictBadgeCount(col *collection) int {
 }
 
 // unpersistedConflicts returns the run's in-memory conflicts that no disk
-// record covers. A delete conflict is never persisted, so it always stays
-// live even when a record exists for the same item.
+// record covers. Matching includes Delete so a content conflict record cannot
+// hide a delete conflict for the same item.
 func (a *app) unpersistedConflicts(col *collection, recs []conflictRecord) []syncConflict {
 	rep, ok := a.collectionSyncReport(col)
 	if !ok {
@@ -93,17 +93,9 @@ func (a *app) unpersistedConflicts(col *collection, recs []conflictRecord) []syn
 	}
 	out := make([]syncConflict, 0, len(rep.ConflictsDetail))
 	for _, cf := range rep.ConflictsDetail {
-		if cf.Kind != syncing.TypeAPI && cf.Kind != syncing.TypeDoc {
-			out = append(out, cf)
-			continue
-		}
-		if _, pending := a.pendingDeleteOf(col, cf.UID); pending {
-			out = append(out, cf)
-			continue
-		}
 		covered := false
 		for _, r := range recs {
-			if r.UID == cf.UID && r.Kind == cf.Kind {
+			if r.UID == cf.UID && r.Kind == cf.Kind && r.Delete == cf.Delete {
 				covered = true
 				break
 			}
@@ -121,7 +113,7 @@ func (a *app) syncConflictRecordRow(c *ui.Context, col *collection, rec conflict
 	open := a.syncConflictOpen == conflictCopyKey(col, rec)
 	ui.Column(c).Gap(4).Children(func() {
 		accent := t.Danger
-		if rec.FromPull {
+		if rec.FromPull || rec.Delete {
 			accent = t.Warning
 		}
 		row := ui.ButtonBase(c).Label(T("冲突副本 ")+rec.Name).
@@ -330,6 +322,11 @@ func (a *app) useLocalConflict(col *collection, i int) {
 }
 
 func (a *app) useLocalConflictLive(col *collection, i int, cf syncConflict) {
+	if release, ok := a.lockForAction(col); !ok {
+		return
+	} else {
+		defer release()
+	}
 	op, key, hash, err := a.conflictLocalOp(col, cf)
 	if err != nil {
 		a.setStatus(T("无法推送本地版本：")+err.Error(), true)
@@ -392,6 +389,11 @@ func (a *app) useServerConflict(col *collection, i int) {
 }
 
 func (a *app) useServerConflictLive(col *collection, i int, cf syncConflict) {
+	if release, ok := a.lockForAction(col); !ok {
+		return
+	} else {
+		defer release()
+	}
 	if cf.Kind != syncing.TypeAPI && cf.Kind != syncing.TypeDoc {
 		a.setStatus(T("该类型请在对应面板核对后重新同步"), true)
 		return

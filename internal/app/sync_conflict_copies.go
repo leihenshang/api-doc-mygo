@@ -94,7 +94,7 @@ func (a *app) syncConflictCopyRow(c *ui.Context, col *collection, rec conflictRe
 	// sidebar itself never expands into an inline diff. Kept-local conflicts use
 	// warning colors so a pending choice stands apart from a push conflict.
 	accent := t.Danger
-	if rec.FromPull {
+	if rec.FromPull || rec.Delete {
 		accent = t.Warning
 	}
 	row := ui.ButtonBase(c).Label(T("冲突副本 ")+rec.Name).
@@ -118,6 +118,12 @@ func (a *app) syncConflictCopyRow(c *ui.Context, col *collection, rec conflictRe
 		})
 	})
 	if row.Clicked() {
+		if rec.Delete || (rec.Kind != syncing.TypeAPI && rec.Kind != syncing.TypeDoc) {
+			// Delete and non-file conflicts have no diff tab; open the sync
+			// settings where their reason and actions live.
+			a.openSyncDialog(col.Dir)
+			return
+		}
 		a.openConflictRecord(col, rec)
 	}
 }
@@ -130,30 +136,61 @@ func conflictCopySide(rec conflictRecord) string {
 	return T("来自推送")
 }
 
-// syncConflictCopyDetail shows the diff and the three actions for one record.
+// syncConflictCopyDetail shows the diff and actions for one record. Delete
+// conflicts resolve to force-delete / revoke / cancel intent; types this build
+// cannot rewrite item by item only explain where to reconcile them.
 func (a *app) syncConflictCopyDetail(c *ui.Context, col *collection, rec conflictRecord, t *ui.Theme) {
 	cf := rec.toSyncConflict()
+	canWrite := col.Binding.IsBound() && !col.Binding.IsReadOnly() && !a.syncBusy
 	ui.Column(c).Gap(4).Padding(4, 6).Background(t.Surface).Radius(t.Radius).Children(func() {
-		a.syncConflictDiff(c, cf, t)
-		if rec.Reason != "" {
-			ui.Text(c, rec.Reason).FontSize(10).TextColor(t.TextMuted).SingleLine().Tooltip(rec.Reason)
+		if rec.Delete {
+			if rec.Reason != "" {
+				ui.Text(c, rec.Reason).FontSize(10).TextColor(t.TextMuted).SingleLine().Tooltip(rec.Reason)
+			}
+			ui.Text(c, T("删除冲突：本机已删除，服务器上的条目在删除前已变化；用我的强制删除，用服务端撤销删除并取回服务器版本。")).
+				FontSize(10).TextColor(t.Warning)
+			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+				if controlButton(c, T("用我的"), Tf("%s 用我的", rec.Name)).Disabled(!canWrite).Clicked() && canWrite {
+					a.confirmPendingDelete(col, cf)
+				}
+				if controlButton(c, T("用服务端"), Tf("%s 用服务端", rec.Name)).Disabled(!canWrite).Clicked() && canWrite {
+					a.revokePendingDelete(col, cf)
+				}
+				if p, ok := a.pendingDeleteOf(col, rec.UID); ok {
+					if controlButton(c, T("取消待删"), Tf("取消待删：%s", rec.Name)).Clicked() {
+						a.cancelPendingDelete(col, p)
+					}
+				}
+			})
+			return
 		}
-		if rec.FromPull {
-			ui.Text(c, T("拉取保留了本机版本；请选择「用我的」或「用服务端」完成选边")).
-				FontSize(10).TextColor(t.Warning).SingleLine()
+		if rec.Kind != syncing.TypeAPI && rec.Kind != syncing.TypeDoc {
+			if rec.Reason != "" {
+				ui.Text(c, rec.Reason).FontSize(10).TextColor(t.TextMuted).SingleLine().Tooltip(rec.Reason)
+			}
+			ui.Text(c, T("该类型冲突不能逐条写回，请在对应面板核对后重新同步。")).
+				FontSize(10).TextColor(t.TextMuted)
+		} else {
+			a.syncConflictDiff(c, cf, t)
+			if rec.Reason != "" {
+				ui.Text(c, rec.Reason).FontSize(10).TextColor(t.TextMuted).SingleLine().Tooltip(rec.Reason)
+			}
+			if rec.FromPull {
+				ui.Text(c, T("拉取保留了本机版本；请选择「用我的」或「用服务端」完成选边")).
+					FontSize(10).TextColor(t.Warning).SingleLine()
+			}
+			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+				if controlButton(c, T("查看差异"), Tf("%s 查看差异", rec.Name)).Clicked() {
+					a.openConflictRecord(col, rec)
+				}
+				if controlButton(c, T("用我的"), Tf("%s 用我的", rec.Name)).Disabled(!canWrite).Clicked() && canWrite {
+					a.useLocalConflictRecord(col, rec)
+				}
+				if controlButton(c, T("用服务端"), Tf("%s 用服务端", rec.Name)).Disabled(!canWrite).Clicked() && canWrite {
+					a.useServerConflictRecord(col, rec)
+				}
+			})
 		}
-		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-			canWrite := col.Binding.IsBound() && !col.Binding.IsReadOnly() && !a.syncBusy
-			if controlButton(c, T("查看差异"), Tf("%s 查看差异", rec.Name)).Clicked() {
-				a.openConflictRecord(col, rec)
-			}
-			if controlButton(c, T("用我的"), Tf("%s 用我的", rec.Name)).Disabled(!canWrite).Clicked() && canWrite {
-				a.useLocalConflictRecord(col, rec)
-			}
-			if controlButton(c, T("用服务端"), Tf("%s 用服务端", rec.Name)).Disabled(!canWrite).Clicked() && canWrite {
-				a.useServerConflictRecord(col, rec)
-			}
-		})
 		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 			if controlButton(c, T("标为已处理"), Tf("%s 标为已处理", rec.Name)).Clicked() {
 				a.markConflictCopyHandled(col, rec)
@@ -165,6 +202,11 @@ func (a *app) syncConflictCopyDetail(c *ui.Context, col *collection, rec conflic
 // markConflictCopyHandled hides a record from the list without touching the
 // files on disk: the copy stays for rollback.
 func (a *app) markConflictCopyHandled(col *collection, rec conflictRecord) {
+	if release, ok := a.lockForAction(col); !ok {
+		return
+	} else {
+		defer release()
+	}
 	dir := rec.dir
 	if dir == "" {
 		dir = conflictSourceDir(col, rec.SourceID)
@@ -192,7 +234,7 @@ func (a *app) conflictCopyMatch(col *collection, rec conflictRecord) (int, bool)
 		return -1, false
 	}
 	for i, cf := range rep.ConflictsDetail {
-		if cf.UID == rec.UID && cf.Kind == rec.Kind {
+		if cf.UID == rec.UID && cf.Kind == rec.Kind && cf.Delete == rec.Delete {
 			return i, true
 		}
 	}
@@ -203,6 +245,11 @@ func (a *app) conflictCopyMatch(col *collection, rec conflictRecord) (int, bool)
 // resolved state is recorded on disk, then any matching live row is dropped so
 // the sync panel and the sidebar drop together.
 func (a *app) useLocalConflictRecord(col *collection, rec conflictRecord) {
+	if release, ok := a.lockForAction(col); !ok {
+		return
+	} else {
+		defer release()
+	}
 	cf := rec.toSyncConflict()
 	op, key, hash, err := a.conflictLocalOp(col, cf)
 	if err != nil {
@@ -308,6 +355,11 @@ func (a *app) pushConflictLocal(col *collection, cf syncConflict, baseRev int64)
 // useServerConflictRecord writes the server version for a persisted record,
 // backing up the current local file first.
 func (a *app) useServerConflictRecord(col *collection, rec conflictRecord) {
+	if release, ok := a.lockForAction(col); !ok {
+		return
+	} else {
+		defer release()
+	}
 	cf := rec.toSyncConflict()
 	if err := a.backupLocalBeforeOverwrite(col, cf, bindingSourceID(&col.Binding)); err != nil {
 		a.setStatus(T("备份本机版本失败，未覆盖：")+err.Error(), true)

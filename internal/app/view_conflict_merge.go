@@ -242,6 +242,11 @@ func (a *app) saveConflictAPIMerge(col *collection, ct *conflictTab) {
 	if col == nil || ct == nil {
 		return
 	}
+	if release, ok := a.lockForAction(col); !ok {
+		return
+	} else {
+		defer release()
+	}
 	r := findRequestByUID(col, ct.rec.UID)
 	if r == nil {
 		a.setStatus(T("本地已找不到这条请求，请重新拉取"), true)

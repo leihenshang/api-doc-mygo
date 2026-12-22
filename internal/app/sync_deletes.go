@@ -151,6 +151,7 @@ func (a *app) reconcilePendingDeletes(col *collection) {
 	for _, p := range list.Pending {
 		if live[p.UID] {
 			changed = true
+			a.resolveDeleteConflictRecords(col, p.UID, "restored")
 			continue
 		}
 		kept = append(kept, p)
@@ -166,6 +167,11 @@ func (a *app) reconcilePendingDeletes(col *collection) {
 // to 0, which is the server's "no baseline, overwrite" case, so the teammate's
 // later edit loses and the item is removed.
 func (a *app) confirmPendingDelete(col *collection, cf syncConflict) {
+	if release, ok := a.lockForAction(col); !ok {
+		return
+	} else {
+		defer release()
+	}
 	cl, err := a.syncClientFor(col)
 	if err != nil {
 		a.setStatus(T("无法发送删除：")+err.Error(), true)
@@ -196,6 +202,7 @@ func (a *app) confirmPendingDelete(col *collection, cf syncConflict) {
 			a.setStatus(T("保存绑定失败：")+err.Error(), true)
 			return
 		}
+		a.resolveDeleteConflictRecords(col, cf.UID, "local")
 		a.dropConflict(col, a.indexOfConflict(col, cf.UID))
 		a.setStatus(T("已从服务器删除"), false)
 	}
@@ -209,10 +216,16 @@ func (a *app) cancelPendingDelete(col *collection, p pendingDelete) {
 	if col == nil || p.UID == "" {
 		return
 	}
+	if release, ok := a.lockForAction(col); !ok {
+		return
+	} else {
+		defer release()
+	}
 	if err := a.dropPendingDelete(col, p.UID); err != nil {
 		a.setStatus(T("取消待删失败：")+err.Error(), true)
 		return
 	}
+	a.resolveDeleteConflictRecords(col, p.UID, "cancelled")
 	for {
 		idx := -1
 		if rep, ok := a.collectionSyncReport(col); ok {
@@ -236,9 +249,37 @@ func (a *app) cancelPendingDelete(col *collection, p pendingDelete) {
 // gone.
 func (a *app) revokePendingDelete(col *collection, cf syncConflict) {
 	_ = a.dropPendingDelete(col, cf.UID)
+	a.resolveDeleteConflictRecords(col, cf.UID, "server")
 	a.dropConflict(col, a.indexOfConflict(col, cf.UID))
 	a.startSync(col, true, false)
 	a.setStatus(T("已撤销删除，正在取回服务端版本"), false)
+}
+
+// resolveDeleteConflictRecords marks persisted delete-conflict records for uid
+// resolved, so a confirmed, revoked or cancelled deletion does not keep showing
+// a stale row after a restart.
+func (a *app) resolveDeleteConflictRecords(col *collection, uid, action string) {
+	if col == nil || uid == "" {
+		return
+	}
+	recs, err := loadConflictRecords(col)
+	if err != nil {
+		return
+	}
+	for _, r := range recs {
+		if r.UID != uid || !r.Delete {
+			continue
+		}
+		if dir := conflictRecordDir(col, r); dir != "" {
+			if err := markConflictResolved(dir, r.ID, action, r.UID); err != nil {
+				a.setStatus(T("冲突副本状态未能保存：")+err.Error(), true)
+			}
+		}
+		if i, ok := a.conflictCopyMatch(col, r); ok {
+			a.dropConflict(col, i)
+		}
+		a.closeConflictTabs(col.Dir, r.UID, r.ID)
+	}
 }
 
 // indexOfConflict finds a conflict row's index by uid; -1 when it is gone.
