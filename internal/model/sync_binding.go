@@ -76,9 +76,11 @@ func (b SyncBinding) IsReadOnly() bool {
 	return b.ReadOnly
 }
 
-// ModeLabel is the short label used by the tree badge and overview cards.
+// ModeLabel is the short label used by the tree badge. Sync has no automatic
+// mode (pull and push are always explicit), so the label only names the cloud
+// binding instead of showing a mode.
 func (b SyncBinding) ModeLabel() string {
-	return i18n.T("云端 · 手动")
+	return i18n.T("云端")
 }
 
 // LastSyncLabel is the short human form used by the overview card.

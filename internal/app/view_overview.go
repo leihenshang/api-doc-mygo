@@ -301,7 +301,7 @@ func (a *app) overviewSyncLine(col *collection) string {
 	if col == nil || !col.Binding.IsBound() {
 		return T("未绑定；绑定后在这里显示最近同步状态")
 	}
-	line := fmt.Sprintf(T("已绑定项目 %d · %s；最近同步 %s"), col.Binding.ProjectID, col.Binding.ModeLabel(), col.Binding.LastSyncLabel())
+	line := fmt.Sprintf(T("已绑定项目 %d；最近同步 %s"), col.Binding.ProjectID, col.Binding.LastSyncLabel())
 	if a.syncHasRemoteUpdate(col) {
 		line += T("；服务器有更新")
 	}

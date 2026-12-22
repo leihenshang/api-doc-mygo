@@ -71,7 +71,7 @@ func TestSyncSidebarShowsEveryCollection(t *testing.T) {
 		if ai.Bounds.X > 260 || ai.Name == "" {
 			continue
 		}
-		if strings.Contains(ai.Name, "云端 · 手动") || strings.Contains(ai.Name, "项目 ") {
+		if strings.Contains(ai.Name, "云端") || strings.Contains(ai.Name, "项目 ") {
 			t.Errorf("sidebar should no longer show %q (x=%.0f)", ai.Name, ai.Bounds.X)
 		}
 	}

@@ -136,7 +136,7 @@ func TestSyncBadgeShowsPaused(t *testing.T) {
 	a, _, on, _ := syncPanelApp(t)
 	a.syncPanelOpen = false
 
-	if label, _ := a.syncBadgeFor(on); label != "云端 · 手动" {
+	if label, _ := a.syncBadgeFor(on); label != "云端" {
 		t.Logf("绑定徽标当前为 %q（模式标签随绑定而定）", label)
 	}
 	a.syncRoots[mockRootKey(on)] = false

@@ -110,7 +110,7 @@ func (a *app) syncBoundPanel(c *ui.Context, col *collection, b syncBinding) {
 	t := c.Theme()
 	ui.Row(c).Gap(16).PaddingY(4).Children(func() {
 		ui.Text(c, T("已绑定")).FontSize(12).Bold().TextColor(t.Success)
-		ui.Textf(c, T("项目 %d · %s"), b.ProjectID, b.ModeLabel()).FontSize(12)
+		ui.Textf(c, T("项目 %d"), b.ProjectID).FontSize(12)
 		ui.Text(c, b.ServerURL).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(b.ServerURL)
 	})
 	if syncing.UsesPlainHTTP(b.ServerURL) {
@@ -187,7 +187,7 @@ func (a *app) syncBindForm(c *ui.Context, col *collection) {
 	}
 	singleLineInput(c, &a.syncTokenDraft).Password().Placeholder(T("PAT 或个人访问令牌")).Width(420).Label(T("同步令牌"))
 	a.syncProjectPicker(c, t)
-	ui.Text(c, T("绑定后定时只检查服务器是否有更新；拉取和推送都在这里手动点击。")).FontSize(10.5).TextColor(t.TextMuted)
+	ui.Text(c, T("绑定后定时只检查服务器是否有更新；拉取和推送都在这里点击执行。")).FontSize(10.5).TextColor(t.TextMuted)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if controlPrimaryButton(c, T("绑定"), T("绑定同步")).Clicked() {
 			a.bindSync(col)
@@ -529,7 +529,7 @@ func (a *app) syncPanel(c *ui.Context) {
 	}
 	appModalAt(c, &a.syncPanelOpen, appDialogWide, T("同步总览"), func() {
 		t := c.Theme()
-		ui.Text(c, T("这里只管每个集合是否参与同步；服务器、项目、模式与令牌在集合概览的「同步设置」里。")).FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, T("这里只管每个集合是否参与同步；服务器、项目与令牌在集合概览的「同步设置」里。")).FontSize(11).TextColor(t.TextMuted)
 
 		if len(a.collections) == 0 {
 			ui.Text(c, T("还没有打开的集合。")).FontSize(12).TextColor(t.TextMuted)
@@ -632,6 +632,6 @@ func (a *app) syncPollIntervalRow(c *ui.Context, col *collection, t *ui.Theme) {
 			a.setStatus(Tf("定时探测间隔已设为 %d 分钟", int(minutes)), false)
 		})
 		settingsUnits(c, T("分钟"))
-		ui.Text(c, T("只探测服务器是否有更新，不自动拉取或推送")).FontSize(10.5).TextColor(t.TextMuted)
+		ui.Text(c, T("只探测服务器是否有更新，不会拉取或推送")).FontSize(10.5).TextColor(t.TextMuted)
 	})
 }

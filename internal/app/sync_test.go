@@ -373,7 +373,7 @@ func TestSyncBindingReloads(t *testing.T) {
 	if !back.Binding.IsBound() || back.Binding.Cursor != 42 || back.Binding.Mode != syncModeManual {
 		t.Fatalf("binding = %+v", back.Binding)
 	}
-	if label, ro := syncBadge(back); label != "云端 · 手动" || ro {
+	if label, ro := syncBadge(back); label != "云端" || ro {
 		t.Errorf("badge = %q ro=%v", label, ro)
 	}
 	if err := clearSyncBinding(c.Dir); err != nil {

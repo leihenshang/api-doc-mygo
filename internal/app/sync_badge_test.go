@@ -23,13 +23,13 @@ func TestRootSyncBadge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if label, ro := syncBadge(reloaded); label != "云端 · 手动" || ro {
+	if label, ro := syncBadge(reloaded); label != "云端" || ro {
 		t.Fatalf("cloud badge = %q readOnly=%v", label, ro)
 	}
 
 	a := newApp([]*collection{reloaded})
 	tt := ui.NewTester(a.view, 1120, 760)
-	if !tt.HasText("云端 · 手动") {
+	if !tt.HasText("云端") {
 		t.Fatalf("badge not drawn: %q", tt.Texts())
 	}
 
@@ -41,7 +41,7 @@ func TestRootSyncBadge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if label, ro := syncBadge(reloaded); label != "云端 · 手动 · 只读" || !ro {
+	if label, ro := syncBadge(reloaded); label != "云端 · 只读" || !ro {
 		t.Fatalf("read-only badge = %q readOnly=%v", label, ro)
 	}
 
