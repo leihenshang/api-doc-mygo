@@ -27,6 +27,11 @@ type syncServer struct {
 	cursor int64
 	pushes []syncing.PushReq
 	fail   bool
+	// failPushes makes the next N push calls answer 500 once failPushAfter
+	// successful pushes have landed; the client's retries count against it, so
+	// 3 means "fail all attempts of this batch".
+	failPushes    int
+	failPushAfter int
 	// rejectDeletes makes the stub answer "rejected" for delete ops, which is
 	// how a project without the delete permission behaves.
 	rejectDeletes bool
@@ -87,7 +92,10 @@ func (s *syncServer) handler() http.Handler {
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if s.fail {
+		if s.fail || (s.failPushes > 0 && len(s.pushes) >= s.failPushAfter) {
+			if s.failPushes > 0 {
+				s.failPushes--
+			}
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{"code": 500, "msg": "boom"})
 			return

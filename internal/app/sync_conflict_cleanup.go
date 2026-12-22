@@ -1,0 +1,199 @@
+package app
+
+// 冲突副本手动清理（R7）：用户确认已处理完的冲突，其 .conflict.json 与
+// 副本文件可以手动清掉，避免 .conflicts 越积越多。未处理的冲突、尚未合并的
+// 服务端版本以及 baseline.json 始终保留；集合里的真实文件绝不在清理范围内
+// （拉取冲突记录的 LocalFile 指向的就是集合里的文件本身）。
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// cleanableConflictCount is the number of resolved conflict records on disk.
+// Used to decide whether the cleanup button is worth showing.
+func (a *app) cleanableConflictCount(col *collection) int {
+	if col == nil || col.Dir == "" {
+		return 0
+	}
+	root := filepath.Join(col.Dir, ".conflicts")
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return 0
+	}
+	total := 0
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		resolved, err := loadResolvedConflicts(filepath.Join(root, e.Name()))
+		if err != nil {
+			continue
+		}
+		total += len(resolved)
+	}
+	return total
+}
+
+// conflictCopyPathInDir resolves a record's stored collection-relative path and
+// accepts it only when it is a file inside this source's .conflicts directory.
+// The live collection file (a pull conflict's LocalFile) and metadata files are
+// never eligible for deletion.
+func conflictCopyPathInDir(col *collection, dir, rel string) (string, bool) {
+	if col == nil || rel == "" {
+		return "", false
+	}
+	clean := filepath.Clean(filepath.Join(col.Dir, filepath.FromSlash(rel)))
+	base := filepath.Clean(dir)
+	inside, err := filepath.Rel(base, clean)
+	if err != nil || inside == "." || inside == ".." || strings.HasPrefix(inside, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	switch filepath.Base(clean) {
+	case resolvedFileName, "baseline.json":
+		return "", false
+	}
+	return clean, true
+}
+
+// conflictUnresolvedRefs collects the copy paths still referenced by records
+// that are not resolved; cleanup never removes those even if a resolved record
+// happens to point at the same file.
+func conflictUnresolvedRefs(col *collection, dir string, resolved map[string]resolvedConflict) map[string]bool {
+	out := map[string]bool{}
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		return out
+	}
+	for _, f := range files {
+		name := f.Name()
+		if f.IsDir() || !strings.HasSuffix(name, conflictRecordSuffix) {
+			continue
+		}
+		id := strings.TrimSuffix(name, conflictRecordSuffix)
+		if _, done := resolved[id]; done {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			continue
+		}
+		var rec conflictRecord
+		if json.Unmarshal(data, &rec) != nil {
+			continue
+		}
+		for _, rel := range []string{rec.LocalFile, rec.ServerFile} {
+			if full, ok := conflictCopyPathInDir(col, dir, rel); ok {
+				out[full] = true
+			}
+		}
+	}
+	return out
+}
+
+// cleanupResolvedConflictCopies deletes records and copy files that belong to
+// conflicts already marked resolved, prunes .resolved.json and removes empty
+// conflict directories. It returns how many files (records + copies) were
+// removed. Unresolved conflicts and baseline.json stay untouched.
+func (a *app) cleanupResolvedConflictCopies(col *collection) (int, error) {
+	if col == nil || col.Dir == "" {
+		return 0, nil
+	}
+	root := filepath.Join(col.Dir, ".conflicts")
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	removed := 0
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		dir := filepath.Join(root, e.Name())
+		resolved, err := loadResolvedConflicts(dir)
+		if err != nil {
+			return removed, err
+		}
+		if len(resolved) == 0 {
+			continue
+		}
+		keepRefs := conflictUnresolvedRefs(col, dir, resolved)
+		keep := map[string]resolvedConflict{}
+		for id, rc := range resolved {
+			recPath := filepath.Join(dir, id+conflictRecordSuffix)
+			var refs []string
+			if raw, rerr := os.ReadFile(recPath); rerr == nil {
+				var rec conflictRecord
+				if json.Unmarshal(raw, &rec) == nil {
+					refs = append(refs, rec.LocalFile, rec.ServerFile)
+				}
+			}
+			if rerr := os.Remove(recPath); rerr != nil && !os.IsNotExist(rerr) {
+				keep[id] = rc
+				continue
+			} else if rerr == nil {
+				removed++
+			}
+			for _, rel := range refs {
+				full, ok := conflictCopyPathInDir(col, dir, rel)
+				if !ok || keepRefs[full] {
+					continue
+				}
+				if rerr := os.Remove(full); rerr == nil {
+					removed++
+				} else if !os.IsNotExist(rerr) {
+					// Leave the record unresolved so a failed copy removal is
+					// retried by the next cleanup instead of being forgotten.
+					keep[id] = rc
+				}
+			}
+		}
+		switch len(keep) {
+		case 0:
+			if err := os.Remove(filepath.Join(dir, resolvedFileName)); err != nil && !os.IsNotExist(err) {
+				return removed, err
+			}
+		default:
+			if err := saveResolvedConflicts(dir, keep); err != nil {
+				return removed, err
+			}
+		}
+		if rest, rerr := os.ReadDir(dir); rerr == nil && len(rest) == 0 {
+			_ = os.Remove(dir)
+		}
+	}
+	if rest, rerr := os.ReadDir(root); rerr == nil && len(rest) == 0 {
+		_ = os.Remove(root)
+	}
+	return removed, nil
+}
+
+// syncConflictCleanupButton draws the manual cleanup action next to the
+// conflict section header. It only appears when at least one handled record is
+// waiting to be pruned.
+func (a *app) syncConflictCleanupButton(c *ui.Context, col *collection, scope string, t *ui.Theme) {
+	if a.cleanableConflictCount(col) <= 0 {
+		return
+	}
+	label := Tf("清理已处理副本 %s", col.Name)
+	if scope == "panel" {
+		label = T("清理已处理副本")
+	}
+	b := ui.Button(c, T("清理已处理")).Label(label).Height(22).Padding(0, 6).Shrink(0).
+		Tooltip(T("删除已标为已处理的副本文件，未处理的冲突保留"))
+	if b.Clicked() {
+		removed, err := a.cleanupResolvedConflictCopies(col)
+		if err != nil {
+			a.setStatus(T("清理冲突副本失败：")+err.Error(), true)
+			return
+		}
+		a.setStatus(Tf("已清理 %d 个已处理冲突副本", removed), false)
+	}
+}

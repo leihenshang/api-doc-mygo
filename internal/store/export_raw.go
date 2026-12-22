@@ -29,7 +29,7 @@ func rawExportSkipped(rel string, isDir bool) bool {
 		name = rel[i+1:]
 	}
 	switch name {
-	case ".sync.json", ".sync-deletes.json", ".DS_Store":
+	case ".sync.json", ".sync-deletes.json", ".sync.lock", ".DS_Store":
 		return true
 	}
 	if strings.HasSuffix(name, ".secrets.yml") || strings.HasSuffix(name, ".local.yml") {

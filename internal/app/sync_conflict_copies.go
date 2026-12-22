@@ -55,20 +55,28 @@ func (a *app) syncConflictCopies(c *ui.Context, col *collection, t *ui.Theme) {
 			Tooltip(err.Error())
 		return
 	}
-	if len(entries) == 0 {
-		if len(a.unpersistedConflicts(col, nil)) == 0 {
-			return
-		}
+	live := a.unpersistedConflicts(col, conflictRecordsOf(entries))
+	n := len(entries) + len(live)
+	cleanable := a.cleanableConflictCount(col)
+	if n == 0 && cleanable == 0 {
+		return
 	}
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		n := len(entries) + len(a.unpersistedConflicts(col, conflictRecordsOf(entries)))
-		ui.Text(c, T("冲突")).FontSize(11).FontWeight(600).TextColor(t.Danger).Shrink(0)
-		a.syncIssueBadge(c, n, t)
+		if n > 0 {
+			ui.Text(c, T("冲突")).FontSize(11).FontWeight(600).TextColor(t.Danger).Shrink(0)
+			a.syncIssueBadge(c, n, t)
+		} else {
+			ui.Text(c, T("可清理已处理副本")).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+		}
+		if cleanable > 0 {
+			ui.Spacer(c).Grow(1)
+			a.syncConflictCleanupButton(c, col, "sidebar", t)
+		}
 	})
 	for _, e := range entries {
 		a.syncConflictCopyRow(c, col, e.rec, t)
 	}
-	for i, cf := range a.unpersistedConflicts(col, conflictRecordsOf(entries)) {
+	for i, cf := range live {
 		a.syncLiveConflictRow(c, col, i, cf, t)
 	}
 }
@@ -83,22 +91,30 @@ func conflictRecordsOf(entries []conflictCopyEntry) []conflictRecord {
 
 func (a *app) syncConflictCopyRow(c *ui.Context, col *collection, rec conflictRecord, t *ui.Theme) {
 	// Clicking a sidebar conflict row opens the detail tab on the right; the
-	// sidebar itself never expands into an inline diff.
+	// sidebar itself never expands into an inline diff. Kept-local conflicts use
+	// warning colors so a pending choice stands apart from a push conflict.
+	accent := t.Danger
+	if rec.FromPull {
+		accent = t.Warning
+	}
 	row := ui.ButtonBase(c).Label(T("冲突副本 ")+rec.Name).
 		FillWidth().Height(34).Padding(0, 6).Radius(5).Gap(6).Justify(ui.Start).
-		Border(1, t.Danger.Alpha(0.35))
+		Border(1, accent.Alpha(0.45))
 	if row.Hovered() {
-		row.Background(t.Danger.Alpha(0.10))
+		row.Background(accent.Alpha(0.12))
 	} else {
-		row.Background(t.Danger.Alpha(0.05))
+		row.Background(accent.Alpha(0.06))
 	}
 	row.Children(func() {
-		a.syncIssueBadge(c, 1, t)
+		if rec.FromPull {
+			a.syncPendingDeleteBadge(c, 1, t)
+		} else {
+			a.syncIssueBadge(c, 1, t)
+		}
 		ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
 			ui.Text(c, rec.Name).FontSize(11.5).FontWeight(500).TextColor(t.Text).SingleLine().
 				Tooltip(rec.Reason)
-			ui.Text(c, syncConflictKind(rec.Kind)+" · "+conflictCopySide(rec)).
-				FontSize(10).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, conflictSubtitle(rec)).FontSize(10).TextColor(t.TextMuted).SingleLine()
 		})
 	})
 	if row.Clicked() {
@@ -121,6 +137,10 @@ func (a *app) syncConflictCopyDetail(c *ui.Context, col *collection, rec conflic
 		a.syncConflictDiff(c, cf, t)
 		if rec.Reason != "" {
 			ui.Text(c, rec.Reason).FontSize(10).TextColor(t.TextMuted).SingleLine().Tooltip(rec.Reason)
+		}
+		if rec.FromPull {
+			ui.Text(c, T("拉取保留了本机版本；请选择「用我的」或「用服务端」完成选边")).
+				FontSize(10).TextColor(t.Warning).SingleLine()
 		}
 		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 			canWrite := col.Binding.IsBound() && !col.Binding.IsReadOnly() && !a.syncBusy

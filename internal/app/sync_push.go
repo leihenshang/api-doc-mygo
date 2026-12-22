@@ -68,38 +68,35 @@ func (a *app) pushDeletes(col *collection, cl *syncing.Client, b *syncBinding, r
 	if len(ops) == 0 {
 		return nil
 	}
-	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: ops})
-	if err != nil {
-		return err
-	}
-	for _, res := range resp.Results {
-		p, ok := byOp[res.OpID]
-		if !ok {
-			continue
+	return pushBatches(cl, b.ProjectID, ops, func(resp *syncing.PushResp, _ []syncing.Op) {
+		for _, res := range resp.Results {
+			p, ok := byOp[res.OpID]
+			if !ok {
+				continue
+			}
+			switch res.Status {
+			case syncing.StatusOK:
+				rep.Pushed++
+				_ = a.dropPendingDelete(col, p.UID)
+				delete(b.Pushed, p.UID)
+				delete(b.Pushed, "doc:"+p.UID)
+				delete(b.Revs, p.UID)
+			case syncing.StatusConflict:
+				rep.Conflicts++
+				rep.Errors = append(rep.Errors, Tf("删除冲突：%s 在删除前被改过", conflictName(p.Name, p.UID)))
+				recordConflict(rep, syncConflict{
+					Kind: p.Type, UID: p.UID, Name: conflictName(p.Name, p.UID),
+					Reason: T("删除前这条被别人改过"),
+				})
+			case syncing.StatusRejected:
+				rep.Rejected++
+				rep.Errors = append(rep.Errors, Tf("删除被拒绝：%s %s", conflictName(p.Name, p.UID), res.Reason))
+			}
 		}
-		switch res.Status {
-		case syncing.StatusOK:
-			rep.Pushed++
-			_ = a.dropPendingDelete(col, p.UID)
-			delete(b.Pushed, p.UID)
-			delete(b.Pushed, "doc:"+p.UID)
-			delete(b.Revs, p.UID)
-		case syncing.StatusConflict:
-			rep.Conflicts++
-			rep.Errors = append(rep.Errors, Tf("删除冲突：%s 在删除前被改过", conflictName(p.Name, p.UID)))
-			recordConflict(rep, syncConflict{
-				Kind: p.Type, UID: p.UID, Name: conflictName(p.Name, p.UID),
-				Reason: T("删除前这条被别人改过"),
-			})
-		case syncing.StatusRejected:
-			rep.Rejected++
-			rep.Errors = append(rep.Errors, Tf("删除被拒绝：%s %s", conflictName(p.Name, p.UID), res.Reason))
+		if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
+			b.Cursor = resp.Cursor
 		}
-	}
-	if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
-		b.Cursor = resp.Cursor
-	}
-	return nil
+	})
 }
 
 // syncOpID is the idempotency key of one op. The server keys sync_op by op_id
@@ -168,37 +165,34 @@ func (a *app) pushGroups(col *collection, cl *syncing.Client, b *syncBinding, re
 	if len(ops) == 0 {
 		return nil
 	}
-	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: ops})
-	if err != nil {
-		return err
-	}
 	if b.Revs == nil {
 		b.Revs = map[string]int64{}
 	}
-	for _, res := range resp.Results {
-		uid, ok := opIDs[res.OpID]
-		if !ok {
-			continue
-		}
-		switch res.Status {
-		case syncing.StatusOK:
-			rep.Pushed++
-			b.Pushed["group:"+uid] = hashes["group:"+uid]
-			if res.ItemRev > 0 {
-				b.Revs[uid] = res.ItemRev
+	return pushBatches(cl, b.ProjectID, ops, func(resp *syncing.PushResp, _ []syncing.Op) {
+		for _, res := range resp.Results {
+			uid, ok := opIDs[res.OpID]
+			if !ok {
+				continue
 			}
-		case syncing.StatusConflict:
-			rep.Conflicts++
-			rep.Errors = append(rep.Errors, T("分组冲突：")+uid+" "+(res.Reason))
-		case syncing.StatusRejected:
-			rep.Rejected++
-			rep.Errors = append(rep.Errors, T("分组被拒绝：")+uid+" "+(res.Reason))
+			switch res.Status {
+			case syncing.StatusOK:
+				rep.Pushed++
+				b.Pushed["group:"+uid] = hashes["group:"+uid]
+				if res.ItemRev > 0 {
+					b.Revs[uid] = res.ItemRev
+				}
+			case syncing.StatusConflict:
+				rep.Conflicts++
+				rep.Errors = append(rep.Errors, T("分组冲突：")+uid+" "+(res.Reason))
+			case syncing.StatusRejected:
+				rep.Rejected++
+				rep.Errors = append(rep.Errors, T("分组被拒绝：")+uid+" "+(res.Reason))
+			}
 		}
-	}
-	if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
-		b.Cursor = resp.Cursor
-	}
-	return nil
+		if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
+			b.Cursor = resp.Cursor
+		}
+	})
 }
 
 // ensureFolderUID writes a folder.yml for a folder that has none and returns
@@ -262,64 +256,61 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 	if len(ops) == 0 {
 		return nil
 	}
-	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: ops})
-	if err != nil {
-		return err
-	}
 	if b.Revs == nil {
 		b.Revs = map[string]int64{}
 	}
-	for _, res := range resp.Results {
-		uid, ok := opIDs[res.OpID]
-		if !ok {
-			continue
-		}
-		switch res.Status {
-		case syncing.StatusOK:
-			rep.Pushed++
-			b.Pushed[uid] = hashes[uid]
-			if res.ItemRev > 0 {
-				b.Revs[uid] = res.ItemRev
+	return pushBatches(cl, b.ProjectID, ops, func(resp *syncing.PushResp, _ []syncing.Op) {
+		for _, res := range resp.Results {
+			uid, ok := opIDs[res.OpID]
+			if !ok {
+				continue
 			}
-			a.saveRequestBaseline(col, b.ID, byUID[uid])
-		case syncing.StatusConflict:
-			rep.Conflicts++
-			r := byUID[uid]
-			cf := syncConflict{Kind: syncing.TypeAPI, UID: uid, Reason: res.Reason, ServerRev: res.ItemRev}
-			if r != nil {
-				cf.Name = conflictName(r.Name, uid)
-				if payload, perr := syncPayloadFor(col, r); perr == nil {
-					cf.Local = prettyJSON(payload)
+			switch res.Status {
+			case syncing.StatusOK:
+				rep.Pushed++
+				b.Pushed[uid] = hashes[uid]
+				if res.ItemRev > 0 {
+					b.Revs[uid] = res.ItemRev
 				}
-			}
-			_ = json.Unmarshal(res.Server, &cf.Payload)
-			cf.Server = prettyJSON(res.Server)
-			// Keep the local edit before the next pull overwrites the file; the
-			// copy is per source so two sources cannot clobber each other's.
-			if r != nil {
-				if path, cerr := saveConflictCopy(col, r, b.ID); cerr == nil {
-					cf.Copy = path
-					a.persistConflictRecord(col, &cf, b.ID)
-					rep.Errors = append(rep.Errors, Tf("冲突：%s %s（本地副本 %s）", uid, res.Reason, path))
-					recordConflict(rep, cf)
-					continue
+				a.saveRequestBaseline(col, b.ID, byUID[uid])
+			case syncing.StatusConflict:
+				rep.Conflicts++
+				r := byUID[uid]
+				cf := syncConflict{Kind: syncing.TypeAPI, UID: uid, Reason: res.Reason, ServerRev: res.ItemRev}
+				if r != nil {
+					cf.Name = conflictName(r.Name, uid)
+					if payload, perr := syncPayloadFor(col, r); perr == nil {
+						cf.Local = prettyJSON(payload)
+					}
 				}
+				_ = json.Unmarshal(res.Server, &cf.Payload)
+				cf.Server = prettyJSON(res.Server)
+				// Keep the local edit before the next pull overwrites the file; the
+				// copy is per source so two sources cannot clobber each other's.
+				if r != nil {
+					if path, cerr := saveConflictCopy(col, r, b.ID); cerr == nil {
+						cf.Copy = path
+						a.persistConflictRecord(col, &cf, b.ID)
+						rep.Errors = append(rep.Errors, Tf("冲突：%s %s（本地副本 %s）", uid, res.Reason, path))
+						recordConflict(rep, cf)
+						continue
+					}
+				}
+				a.persistConflictRecord(col, &cf, b.ID)
+				rep.Errors = append(rep.Errors, T("冲突：")+uid+" "+(res.Reason))
+				recordConflict(rep, cf)
+			case syncing.StatusRejected:
+				rep.Rejected++
+				rep.Errors = append(rep.Errors, "拒绝："+uid+" "+(res.Reason))
 			}
-			a.persistConflictRecord(col, &cf, b.ID)
-			rep.Errors = append(rep.Errors, T("冲突：")+uid+" "+(res.Reason))
-			recordConflict(rep, cf)
-		case syncing.StatusRejected:
-			rep.Rejected++
-			rep.Errors = append(rep.Errors, "拒绝："+uid+" "+(res.Reason))
 		}
-	}
-	// A conflict means the server version was not applied locally. Moving the
-	// cursor past it would make the next pull skip that change and leave the
-	// stale local file in place, so the conflict keeps the cursor where it was.
-	if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
-		b.Cursor = resp.Cursor
-	}
-	return nil
+		// A conflict means the server version was not applied locally. Moving the
+		// cursor past it would make the next pull skip that change and leave the
+		// stale local file in place, so the conflict keeps the cursor where it was.
+		if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
+			b.Cursor = resp.Cursor
+		}
+	})
 }
 
 // pushExamples uploads saved responses after their requests. The example UID
@@ -374,48 +365,45 @@ func (a *app) pushExamples(col *collection, cl *syncing.Client, b *syncBinding, 
 	if len(ops) == 0 {
 		return nil
 	}
-	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: ops})
-	if err != nil {
-		return err
-	}
 	if b.Pushed == nil {
 		b.Pushed = map[string]string{}
 	}
 	if b.Revs == nil {
 		b.Revs = map[string]int64{}
 	}
-	for _, res := range resp.Results {
-		key, ok := opKeys[res.OpID]
-		if !ok {
-			continue
-		}
-		switch res.Status {
-		case syncing.StatusOK:
-			rep.Pushed++
-			if hash := hashes[key]; hash != "" {
-				b.Pushed[key] = hash
-				if uid, cut := strings.CutPrefix(key, "example:"); cut && res.ItemRev > 0 {
-					b.Revs[uid] = res.ItemRev
-				}
-			} else if uid, cut := strings.CutPrefix(key, "example:"); cut {
-				// A delete clears its uploaded record only after the server
-				// accepted it; a failed or rejected delete must be retried.
-				delete(b.Pushed, key)
-				delete(b.Revs, uid)
+	return pushBatches(cl, b.ProjectID, ops, func(resp *syncing.PushResp, _ []syncing.Op) {
+		for _, res := range resp.Results {
+			key, ok := opKeys[res.OpID]
+			if !ok {
+				continue
 			}
-		case syncing.StatusConflict:
-			rep.Conflicts++
-			rep.Errors = append(rep.Errors, T("响应示例冲突：")+key+" "+res.Reason)
-			recordConflict(rep, syncConflict{Kind: syncing.TypeExample, UID: key, Name: strings.TrimPrefix(key, "example:"), Reason: res.Reason})
-		case syncing.StatusRejected:
-			rep.Rejected++
-			rep.Errors = append(rep.Errors, "响应示例被拒绝："+key+" "+res.Reason)
+			switch res.Status {
+			case syncing.StatusOK:
+				rep.Pushed++
+				if hash := hashes[key]; hash != "" {
+					b.Pushed[key] = hash
+					if uid, cut := strings.CutPrefix(key, "example:"); cut && res.ItemRev > 0 {
+						b.Revs[uid] = res.ItemRev
+					}
+				} else if uid, cut := strings.CutPrefix(key, "example:"); cut {
+					// A delete clears its uploaded record only after the server
+					// accepted it; a failed or rejected delete must be retried.
+					delete(b.Pushed, key)
+					delete(b.Revs, uid)
+				}
+			case syncing.StatusConflict:
+				rep.Conflicts++
+				rep.Errors = append(rep.Errors, T("响应示例冲突：")+key+" "+res.Reason)
+				recordConflict(rep, syncConflict{Kind: syncing.TypeExample, UID: key, Name: strings.TrimPrefix(key, "example:"), Reason: res.Reason})
+			case syncing.StatusRejected:
+				rep.Rejected++
+				rep.Errors = append(rep.Errors, "响应示例被拒绝："+key+" "+res.Reason)
+			}
 		}
-	}
-	if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
-		b.Cursor = resp.Cursor
-	}
-	return nil
+		if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
+			b.Cursor = resp.Cursor
+		}
+	})
 }
 
 // pushVariables sends environments and their variables. Secret values are
@@ -507,46 +495,43 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 	if len(ops) == 0 {
 		return nil
 	}
-	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: ops})
-	if err != nil {
-		return err
-	}
 	if b.Pushed == nil {
 		b.Pushed = map[string]string{}
 	}
 	if b.Revs == nil {
 		b.Revs = map[string]int64{}
 	}
-	for _, res := range resp.Results {
-		key, ok := opKeys[res.OpID]
-		if !ok {
-			continue
-		}
-		switch res.Status {
-		case syncing.StatusOK:
-			rep.Pushed++
-			b.Pushed[key] = hashes[key]
-			// The revision of an environment or a variable is keyed by the same
-			// uid the pull reports, so the next push carries a base_rev the
-			// server accepts instead of overwriting a teammate's edit.
-			if res.ItemRev > 0 {
-				switch {
-				case strings.HasPrefix(key, "var:"):
-					b.Revs[strings.TrimPrefix(key, "var:")] = res.ItemRev
-				case strings.HasPrefix(key, "env:"):
-					b.Revs[strings.TrimPrefix(key, "env:")] = res.ItemRev
-				}
+	return pushBatches(cl, b.ProjectID, ops, func(resp *syncing.PushResp, _ []syncing.Op) {
+		for _, res := range resp.Results {
+			key, ok := opKeys[res.OpID]
+			if !ok {
+				continue
 			}
-		case syncing.StatusConflict:
-			rep.Conflicts++
-			rep.Errors = append(rep.Errors, T("变量冲突：")+key+" "+res.Reason)
-			recordConflict(rep, syncConflict{Kind: syncing.TypeVariable, UID: key, Name: strings.TrimPrefix(strings.TrimPrefix(key, "var:"), "env:"), Reason: res.Reason})
-		case syncing.StatusRejected:
-			rep.Rejected++
-			rep.Errors = append(rep.Errors, "变量被拒绝："+key+" "+res.Reason)
+			switch res.Status {
+			case syncing.StatusOK:
+				rep.Pushed++
+				b.Pushed[key] = hashes[key]
+				// The revision of an environment or a variable is keyed by the same
+				// uid the pull reports, so the next push carries a base_rev the
+				// server accepts instead of overwriting a teammate's edit.
+				if res.ItemRev > 0 {
+					switch {
+					case strings.HasPrefix(key, "var:"):
+						b.Revs[strings.TrimPrefix(key, "var:")] = res.ItemRev
+					case strings.HasPrefix(key, "env:"):
+						b.Revs[strings.TrimPrefix(key, "env:")] = res.ItemRev
+					}
+				}
+			case syncing.StatusConflict:
+				rep.Conflicts++
+				rep.Errors = append(rep.Errors, T("变量冲突：")+key+" "+res.Reason)
+				recordConflict(rep, syncConflict{Kind: syncing.TypeVariable, UID: key, Name: strings.TrimPrefix(strings.TrimPrefix(key, "var:"), "env:"), Reason: res.Reason})
+			case syncing.StatusRejected:
+				rep.Rejected++
+				rep.Errors = append(rep.Errors, "变量被拒绝："+key+" "+res.Reason)
+			}
 		}
-	}
-	return nil
+	})
 }
 
 // docFolderUID resolves a document's folder to its group uid, creating a
@@ -601,55 +586,75 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 	if len(ops) == 0 {
 		return nil
 	}
-	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: ops})
-	if err != nil {
-		return err
-	}
 	if b.Revs == nil {
 		b.Revs = map[string]int64{}
 	}
-	for _, res := range resp.Results {
-		uid, ok := opIDs[res.OpID]
-		if !ok {
-			continue
-		}
-		switch res.Status {
-		case syncing.StatusOK:
-			rep.Pushed++
-			b.Pushed["doc:"+uid] = hashes["doc:"+uid]
-			if res.ItemRev > 0 {
-				b.Revs[uid] = res.ItemRev
+	return pushBatches(cl, b.ProjectID, ops, func(resp *syncing.PushResp, _ []syncing.Op) {
+		for _, res := range resp.Results {
+			uid, ok := opIDs[res.OpID]
+			if !ok {
+				continue
 			}
-			a.saveDocBaseline(col, b.ID, byUID[uid])
-		case syncing.StatusConflict:
-			rep.Conflicts++
-			d := byUID[uid]
-			cf := syncConflict{Kind: syncing.TypeDoc, UID: uid, Reason: res.Reason, ServerRev: res.ItemRev}
-			if d != nil {
-				cf.Name = conflictName(d.Name, uid)
-				cf.Local = d.Content
-			}
-			_ = json.Unmarshal(res.Server, &cf.Payload)
-			cf.Server = cf.Payload.Content
-			if d != nil {
-				if path, cerr := saveDocConflictCopy(col, d, b.ID); cerr == nil {
-					cf.Copy = path
-					a.persistConflictRecord(col, &cf, b.ID)
-					rep.Errors = append(rep.Errors, Tf("文档冲突：%s %s（本地副本 %s）", uid, res.Reason, path))
-					recordConflict(rep, cf)
-					continue
+			switch res.Status {
+			case syncing.StatusOK:
+				rep.Pushed++
+				b.Pushed["doc:"+uid] = hashes["doc:"+uid]
+				if res.ItemRev > 0 {
+					b.Revs[uid] = res.ItemRev
 				}
+				a.saveDocBaseline(col, b.ID, byUID[uid])
+			case syncing.StatusConflict:
+				rep.Conflicts++
+				d := byUID[uid]
+				cf := syncConflict{Kind: syncing.TypeDoc, UID: uid, Reason: res.Reason, ServerRev: res.ItemRev}
+				if d != nil {
+					cf.Name = conflictName(d.Name, uid)
+					cf.Local = d.Content
+				}
+				_ = json.Unmarshal(res.Server, &cf.Payload)
+				cf.Server = cf.Payload.Content
+				if d != nil {
+					if path, cerr := saveDocConflictCopy(col, d, b.ID); cerr == nil {
+						cf.Copy = path
+						a.persistConflictRecord(col, &cf, b.ID)
+						rep.Errors = append(rep.Errors, Tf("文档冲突：%s %s（本地副本 %s）", uid, res.Reason, path))
+						recordConflict(rep, cf)
+						continue
+					}
+				}
+				a.persistConflictRecord(col, &cf, b.ID)
+				rep.Errors = append(rep.Errors, T("文档冲突：")+uid+" "+(res.Reason))
+				recordConflict(rep, cf)
+			case syncing.StatusRejected:
+				rep.Rejected++
+				rep.Errors = append(rep.Errors, "文档被拒绝："+uid+" "+(res.Reason))
 			}
-			a.persistConflictRecord(col, &cf, b.ID)
-			rep.Errors = append(rep.Errors, T("文档冲突：")+uid+" "+(res.Reason))
-			recordConflict(rep, cf)
-		case syncing.StatusRejected:
-			rep.Rejected++
-			rep.Errors = append(rep.Errors, "文档被拒绝："+uid+" "+(res.Reason))
 		}
-	}
-	if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
-		b.Cursor = resp.Cursor
+		if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
+			b.Cursor = resp.Cursor
+		}
+	})
+}
+
+// syncPushBatchLimit caps how many ops go in one push request (R9). A large
+// category is split into sequential batches: a failure or timeout resends only
+// the unfinished batch, and op ids keep every retry idempotent on the server.
+var syncPushBatchLimit = 100
+
+// pushBatches sends ops in chunks of syncPushBatchLimit. apply runs once per
+// successful batch with that batch's response and ops.
+func pushBatches(cl *syncing.Client, projectID uint64, ops []syncing.Op, apply func(resp *syncing.PushResp, batch []syncing.Op)) error {
+	for start := 0; start < len(ops); start += syncPushBatchLimit {
+		end := start + syncPushBatchLimit
+		if end > len(ops) {
+			end = len(ops)
+		}
+		batch := ops[start:end]
+		resp, err := cl.Push(&syncing.PushReq{ProjectID: projectID, Ops: batch})
+		if err != nil {
+			return err
+		}
+		apply(resp, batch)
 	}
 	return nil
 }

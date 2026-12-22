@@ -235,6 +235,25 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 		a.recordCollectionSyncLog(key, "同步："+rep.summary())
 	}()
 
+	// One process per collection directory: a second sync on the same root
+	// would overwrite .sync.json and the collection files in parallel.
+	lock, locked, lerr := acquireSyncDirLock(col.Dir)
+	if locked {
+		msg := T("另一个进程正在同步这个集合，请等它完成后再试")
+		rep.Errors = append(rep.Errors, msg)
+		if a.win != nil {
+			a.setStatus(T("同步失败：")+msg, true)
+		}
+		return rep
+	}
+	if lerr != nil {
+		// An unwritable directory cannot hold a lock; keep going so the
+		// per-item write failures are reported by the pull/push itself.
+		rep.Errors = append(rep.Errors, lerr.Error())
+	}
+	if lock != nil {
+		defer lock.release()
+	}
 	cl, err := a.syncClientFor(col)
 	if err != nil {
 		rep.Errors = append(rep.Errors, err.Error())
@@ -329,6 +348,29 @@ func syncVarHash(parts ...string) string {
 // is short enough to feel live and long enough not to hammer a small server.
 const autoSyncInterval = 5 * time.Minute
 
+// syncPollPeriod resolves the update-poll interval: tests may override it with
+// syncInterval; otherwise the saved preference wins, falling back to the
+// five-minute default when it is unset and clamping to one day.
+func (a *app) syncPollPeriod() time.Duration {
+	if a.syncInterval > 0 {
+		return a.syncInterval
+	}
+	minutes := a.prefs.SyncPollMinutes
+	if minutes <= 0 {
+		return autoSyncInterval
+	}
+	if max := int((24 * time.Hour) / time.Minute); minutes > max {
+		minutes = max
+	}
+	return time.Duration(minutes) * time.Minute
+}
+
+// applySyncPollInterval rearms the probe timer with the current preference so
+// a changed interval takes effect on the next poll instead of one tick later.
+func (a *app) applySyncPollInterval() {
+	a.nextAutoSync = time.Now().Add(a.syncPollPeriod())
+}
+
 // autoSyncTick is the timer loop. Only manual sync exists: it polls every
 // enabled, bound collection's server cursor and raises the "server has updates"
 // indicator; pulling and pushing remain explicit clicks.
@@ -343,11 +385,7 @@ func (a *app) autoSyncTick() {
 	if len(a.manualSyncTargets()) == 0 {
 		return
 	}
-	interval := a.syncInterval
-	if interval <= 0 {
-		interval = autoSyncInterval
-	}
-	a.nextAutoSync = now.Add(interval)
+	a.nextAutoSync = now.Add(a.syncPollPeriod())
 	a.pollManualUpdates()
 }
 

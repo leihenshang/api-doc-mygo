@@ -22,20 +22,39 @@ func (a *app) syncConflictCard(c *ui.Context, col *collection) {
 	recs, readErr := loadConflictRecords(col)
 	live := a.unpersistedConflicts(col, recs)
 	total := len(recs) + len(live)
-	if readErr == nil && total == 0 {
+	cleanable := a.cleanableConflictCount(col)
+	if readErr == nil && total == 0 && cleanable == 0 {
 		return
 	}
 	t := c.Theme()
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, T("待处理冲突")).Bold().FontSize(12)
+		title := T("待处理冲突")
+		if total == 0 {
+			title = T("冲突副本")
+		}
+		ui.Text(c, title).Bold().FontSize(12)
 		if total > 0 {
 			ui.Textf(c, "%d", total).FontSize(11).TextColor(t.Danger)
 		}
-		ui.Text(c, T("冲突副本与未处理的冲突共用一份列表；处理完会从两处一起消失。")).FontSize(10.5).TextColor(t.TextMuted)
+		if total > 0 {
+			ui.Text(c, T("冲突副本与未处理的冲突共用一份列表；处理完会从两处一起消失。")).FontSize(10.5).TextColor(t.TextMuted)
+		}
+		if cleanable > 0 {
+			ui.Spacer(c).Grow(1)
+			a.syncConflictCleanupButton(c, col, "panel", t)
+		}
 	})
 	if readErr != nil {
 		ui.Text(c, T("冲突副本读取失败")).FontSize(10.5).TextColor(t.Danger).SingleLine().
 			Tooltip(readErr.Error())
+	}
+	if kept := a.keptLocalConflictCount(col); kept > 0 {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(4, 8).Radius(appControlRadius).Background(t.Warning.Alpha(0.12)).Children(func() {
+			ui.Box(c).Size(6, 6).Radius(3).Background(t.Warning).Shrink(0)
+			ui.Text(c, Tf("%d 条冲突由拉取保留了本地，需要你选边（采用本机版本或服务端版本）", kept)).
+				FontSize(11).TextColor(t.Warning).Grow(1).MinWidth(0).SingleLine().
+				Tooltip(T("拉取保留了本机未推送的修改，并另存了服务端版本；在下方选择采用本机或采用服务端即可消除"))
+		})
 	}
 	if total == 0 {
 		return
@@ -101,21 +120,29 @@ func (a *app) unpersistedConflicts(col *collection, recs []conflictRecord) []syn
 func (a *app) syncConflictRecordRow(c *ui.Context, col *collection, rec conflictRecord, t *ui.Theme) {
 	open := a.syncConflictOpen == conflictCopyKey(col, rec)
 	ui.Column(c).Gap(4).Children(func() {
+		accent := t.Danger
+		if rec.FromPull {
+			accent = t.Warning
+		}
 		row := ui.ButtonBase(c).Label(T("冲突副本 ")+rec.Name).
 			FillWidth().Height(34).Padding(0, 6).Radius(5).Gap(6).Justify(ui.Start).
-			Border(1, t.Danger.Alpha(0.35))
+			Border(1, accent.Alpha(0.45))
 		if open {
-			row.Background(t.Danger.Alpha(0.12))
+			row.Background(accent.Alpha(0.14))
 		} else if row.Hovered() {
-			row.Background(t.Danger.Alpha(0.08))
+			row.Background(accent.Alpha(0.10))
 		} else {
-			row.Background(t.Danger.Alpha(0.05))
+			row.Background(accent.Alpha(0.06))
 		}
 		row.Children(func() {
-			a.syncIssueBadge(c, 1, t)
+			if rec.FromPull {
+				a.syncPendingDeleteBadge(c, 1, t)
+			} else {
+				a.syncIssueBadge(c, 1, t)
+			}
 			ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
 				ui.Text(c, rec.Name).FontSize(11.5).FontWeight(500).TextColor(t.Text).SingleLine().Tooltip(rec.Reason)
-				ui.Text(c, syncConflictKind(rec.Kind)+" · "+conflictCopySide(rec)).FontSize(10).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, conflictSubtitle(rec)).FontSize(10).TextColor(t.TextMuted).SingleLine()
 			})
 		})
 		if row.Clicked() {

@@ -160,6 +160,16 @@ func (a *app) syncSidebarEntry(c *ui.Context, col *collection, t *ui.Theme) {
 		if running {
 			ui.Text(c, T("同步中…")).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
 		}
+		if kept := a.keptLocalConflictCount(col); kept > 0 {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(4, 6).Radius(4).
+				Border(1, t.Warning.Alpha(0.5)).Background(t.Warning.Alpha(0.12)).
+				Label(Tf("保留本地待选边 %d", kept)).Children(func() {
+				ui.Box(c).Size(6, 6).Radius(3).Background(t.Warning).Shrink(0)
+				ui.Text(c, Tf("%d 条保留本地，等待选边", kept)).FontSize(10.5).FontWeight(500).TextColor(t.Warning).
+					Grow(1).MinWidth(0).SingleLine().
+					Tooltip(T("拉取保留了本机未推送的修改，并另存了服务端版本；请在冲突列表点开，选择「用我的」或「用服务端」"))
+			})
+		}
 
 		if a.syncSidebarCollapsed(col) && nConflicts+issues > 0 {
 			return

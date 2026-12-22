@@ -529,6 +529,7 @@ func (a *app) syncPanel(c *ui.Context) {
 	appModalAt(c, &a.syncPanelOpen, appDialogWide, T("同步总览"), func() {
 		t := c.Theme()
 		ui.Text(c, T("这里只管每个集合是否参与同步；服务器、项目、模式与令牌在集合概览的「同步设置」里。")).FontSize(11).TextColor(t.TextMuted)
+		a.syncPollIntervalRow(c, t)
 
 		if len(a.collections) == 0 {
 			ui.Text(c, T("还没有打开的集合。")).FontSize(12).TextColor(t.TextMuted)
@@ -610,4 +611,24 @@ func formatSyncTimeShort(d time.Time) string {
 		return T("还没同步过")
 	}
 	return d.Format("01-02 15:04")
+}
+
+// syncPollIntervalRow edits the shared update-poll interval. It only changes
+// how often the server is asked whether it has updates; pulling and pushing
+// stay manual.
+func (a *app) syncPollIntervalRow(c *ui.Context, t *ui.Theme) {
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, T("定时探测间隔")).FontSize(11).TextColor(t.TextMuted)
+		minutes := float64(a.prefs.SyncPollMinutes)
+		if minutes <= 0 {
+			minutes = 5
+		}
+		a.numberStepper(c, "sync-poll-minutes", &minutes, 1, 1440, 1, func() {
+			a.prefs.SyncPollMinutes = int(minutes)
+			a.applySyncPollInterval()
+			a.saveSettings()
+		})
+		settingsUnits(c, T("分钟"))
+		ui.Text(c, T("只探测服务器是否有更新，不自动拉取或推送")).FontSize(10.5).TextColor(t.TextMuted)
+	})
 }
