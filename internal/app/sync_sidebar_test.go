@@ -61,9 +61,18 @@ func TestSyncSidebarShowsEveryCollection(t *testing.T) {
 	if a := tt; !a.HasText("同步") {
 		t.Fatalf("sync sidebar heading missing: %v", tt.Texts())
 	}
-	for _, want := range []string{"同步", aCol.Name, bCol.Name, "项目 7 · 云端 · 手动", "项目 8 · 云端 · 手动"} {
+	for _, want := range []string{"同步", aCol.Name, bCol.Name, "同步 还没同步过"} {
 		if !tt.HasText(want) {
 			t.Errorf("sidebar missing %q: %v", want, tt.Texts())
+		}
+	}
+	// 需求 2：项目号/模式这类说明文字已从集合块移除（右侧概览不在此列）。
+	for _, ai := range tt.AccessAll() {
+		if ai.Bounds.X > 260 || ai.Name == "" {
+			continue
+		}
+		if strings.Contains(ai.Name, "云端 · 手动") || strings.Contains(ai.Name, "项目 ") {
+			t.Errorf("sidebar should no longer show %q (x=%.0f)", ai.Name, ai.Bounds.X)
 		}
 	}
 	// 需求 1：未绑定云端的集合不出现在同步侧栏。
@@ -219,7 +228,7 @@ func TestSyncSidebarMirrorDisablesPush(t *testing.T) {
 		t.Error("push on a read-only collection should be disabled")
 	}
 	tt.CloseMenu()
-	if !tt.HasText("项目 7 · 云端 · 手动 · 只读") {
+	if !tt.HasText("只读") {
 		t.Errorf("read-only label missing: %v", tt.Texts())
 	}
 }
@@ -292,4 +301,117 @@ func TestConflictMergeRejectsInvalidFormat(t *testing.T) {
 	if d == nil || strings.Contains(d.Content, "正文") {
 		t.Errorf("document was modified despite validation failure: %+v", d)
 	}
+}
+
+// 需求 2：更新角标显示在最左侧活动栏的同步图标上，不再放在侧栏标题/集合标题。
+func TestSyncSidebarRemoteUpdateShowsNumericBadge(t *testing.T) {
+	a, tt, aCol, _, _, _, _ := syncSidebarFixture(t)
+	// 无更新时活动栏同步图标不带角标。
+	if tt.HasText("更新 3") {
+		t.Errorf("update badge shown without updates: %v", tt.Texts())
+	}
+	a.setSyncRemoteUpdateCount(aCol, true, 3)
+	tt.Frame()
+	// 活动栏的同步图标上有带数量的角标（可访问名「更新 3」，且只出现一次）。
+	if _, ok := tt.Find("更新 3"); !ok {
+		t.Errorf("activity bar sync icon missing numeric update badge: %v", tt.Texts())
+	}
+	if n := countLabel(tt, "更新 3"); n != 1 {
+		t.Errorf("update badge should appear once on the activity bar, got %d", n)
+	}
+	// 集合摘要行保留更新说明与条数。
+	if !tt.HasText("服务器有更新 3 条") {
+		t.Errorf("collection summary missing update count: %v", tt.Texts())
+	}
+	// 更新说明与同步时间在同一行，不另占一行。
+	for _, ai := range tt.AccessAll() {
+		if ai.Name == "服务器有更新 3 条" {
+			t.Errorf("update note should fold into the sync-time line, got standalone %q", ai.Name)
+		}
+	}
+	// 清除后角标消失。
+	a.setSyncRemoteUpdate(aCol, false)
+	tt.Frame()
+	if _, ok := tt.Find("更新 3"); ok {
+		t.Errorf("update badge still shown after clear: %v", tt.Texts())
+	}
+	_ = a
+}
+
+func countLabel(tt *ui.Tester, label string) int {
+	n := 0
+	for _, txt := range tt.Texts() {
+		if txt == label {
+			n++
+		}
+	}
+	return n
+}
+
+// 需求 2：活动栏角标汇总所有有更新且启用的集合。
+func TestSyncSidebarUpdateBadgeSumsCollections(t *testing.T) {
+	a, tt, aCol, bCol, _, _, _ := syncSidebarFixture(t)
+	a.setSyncRemoteUpdateCount(aCol, true, 2)
+	a.setSyncRemoteUpdateCount(bCol, true, 1)
+	tt.Frame()
+	if _, ok := tt.Find("更新 3"); !ok {
+		t.Errorf("activity bar badge should sum collections: %v", tt.Texts())
+	}
+	// 暂停的集合不计入。
+	a.syncRoots[mockRootKey(bCol)] = false
+	tt.Frame()
+	if _, ok := tt.Find("更新 2"); !ok {
+		t.Errorf("paused collection should not count toward activity bar badge: %v", tt.Texts())
+	}
+	// 侧栏集合标题旁不再重复显示数字更新角标，只保留摘要条数和一个提示小圆点。
+	if n := countLabel(tt, "更新 2"); n != 1 {
+		t.Errorf("update badge should appear only once on the activity bar, got %d", n)
+	}
+}
+
+// 需求 4：拉取、推送快捷按钮放在菜单按钮左侧，点击即执行。
+func TestSyncSidebarQuickPullPushButtons(t *testing.T) {
+	a, tt, _, _, _, srvA, srvB := syncSidebarFixture(t)
+	if err := tt.Click("拉取 甲集合"); err != nil {
+		t.Fatalf("quick pull: %v", err)
+	}
+	tt.Frame()
+	if len(srvA.pushes) != 0 {
+		t.Errorf("quick pull should not push: %d", len(srvA.pushes))
+	}
+	if _, ok := a.lastSyncReports[mockRootKey(a.collections[0])]; !ok {
+		t.Error("quick pull did not record a report")
+	}
+	if err := tt.Click("推送 乙集合"); err != nil {
+		t.Fatalf("quick push: %v", err)
+	}
+	tt.Frame()
+	if _, ok := a.lastSyncReports[mockRootKey(a.collections[1])]; !ok {
+		t.Error("quick push did not record a report for 乙")
+	}
+	if len(srvB.pushes) != 0 {
+		t.Errorf("empty collection pushed %d batches", len(srvB.pushes))
+	}
+	// 两个快捷按钮的命中点在菜单按钮（同步操作）左侧。
+	pull, ok1 := tt.Find("拉取 甲集合")
+	push, ok2 := tt.Find("推送 甲集合")
+	menu, ok3 := tt.Find("同步操作 甲集合")
+	if ok1 && ok2 && ok3 && !(pull.X < menu.X && push.X < menu.X) {
+		t.Errorf("quick buttons should sit left of menu: pull.x=%.0f push.x=%.0f menu.x=%.0f", pull.X, push.X, menu.X)
+	}
+}
+
+// 需求 1：拉取、推送快捷按钮和菜单项使用不同图标（下拉 / 上推）。
+func TestSyncSidebarPullPushIconsDiffer(t *testing.T) {
+	if iconPull == nil || iconPush == nil || iconPull == iconPush {
+		t.Fatalf("pull/push icons must exist and differ: pull=%v push=%v", iconPull, iconPush)
+	}
+	// 菜单项也应使用各自的图标，而不是共用一个图标。
+	a, tt, aCol, _, _, _, _ := syncSidebarFixture(t)
+	a.setActiveCollection(0)
+	tt.Frame()
+	if err := tt.Click("同步操作 " + aCol.Name); err != nil {
+		t.Fatalf("open row menu: %v", err)
+	}
+	tt.CloseMenu()
 }

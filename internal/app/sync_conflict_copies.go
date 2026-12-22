@@ -82,38 +82,28 @@ func conflictRecordsOf(entries []conflictCopyEntry) []conflictRecord {
 }
 
 func (a *app) syncConflictCopyRow(c *ui.Context, col *collection, rec conflictRecord, t *ui.Theme) {
-	open := a.syncConflictOpen == conflictCopyKey(col, rec)
-	ui.Column(c).Gap(4).Children(func() {
-		row := ui.ButtonBase(c).Label(T("冲突副本 ")+rec.Name).
-			FillWidth().Height(34).Padding(0, 6).Radius(5).Gap(6).Justify(ui.Start).
-			Border(1, t.Danger.Alpha(0.35))
-		if open {
-			row.Background(t.Danger.Alpha(0.12))
-		} else if row.Hovered() {
-			row.Background(t.Danger.Alpha(0.08))
-		} else {
-			row.Background(t.Danger.Alpha(0.05))
-		}
-		row.Children(func() {
-			a.syncIssueBadge(c, 1, t)
-			ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
-				ui.Text(c, rec.Name).FontSize(11.5).FontWeight(500).TextColor(t.Text).SingleLine().
-					Tooltip(rec.Reason)
-				ui.Text(c, syncConflictKind(rec.Kind)+" · "+conflictCopySide(rec)).
-					FontSize(10).TextColor(t.TextMuted).SingleLine()
-			})
+	// Clicking a sidebar conflict row opens the detail tab on the right; the
+	// sidebar itself never expands into an inline diff.
+	row := ui.ButtonBase(c).Label(T("冲突副本 ")+rec.Name).
+		FillWidth().Height(34).Padding(0, 6).Radius(5).Gap(6).Justify(ui.Start).
+		Border(1, t.Danger.Alpha(0.35))
+	if row.Hovered() {
+		row.Background(t.Danger.Alpha(0.10))
+	} else {
+		row.Background(t.Danger.Alpha(0.05))
+	}
+	row.Children(func() {
+		a.syncIssueBadge(c, 1, t)
+		ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
+			ui.Text(c, rec.Name).FontSize(11.5).FontWeight(500).TextColor(t.Text).SingleLine().
+				Tooltip(rec.Reason)
+			ui.Text(c, syncConflictKind(rec.Kind)+" · "+conflictCopySide(rec)).
+				FontSize(10).TextColor(t.TextMuted).SingleLine()
 		})
-		if row.Clicked() {
-			if open {
-				a.syncConflictOpen = ""
-			} else {
-				a.syncConflictOpen = conflictCopyKey(col, rec)
-			}
-		}
-		if open {
-			a.syncConflictCopyDetail(c, col, rec, t)
-		}
 	})
+	if row.Clicked() {
+		a.openConflictRecord(col, rec)
+	}
 }
 
 // conflictCopySide names where the conflict came from.

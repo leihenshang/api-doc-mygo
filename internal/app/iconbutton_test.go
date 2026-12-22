@@ -14,11 +14,15 @@ func TestIconButtonsRender(t *testing.T) {
 		"chevron": iconChevron, "brand": iconBrand, "clock": iconClock, "code": iconCode,
 		"folder": iconFolder, "gear": iconGear, "globe": iconGlobe, "layers": iconLayers,
 		"moon": iconMoon, "search": iconSearch, "sort": iconSort, "sun": iconSun,
+		"pull": iconPull, "push": iconPush,
 	}
 	for name, icon := range icons {
 		if icon == nil {
 			t.Errorf("SVG icon %q failed to parse", name)
 		}
+	}
+	if iconPull == iconPush {
+		t.Error("pull and push must use different icons")
 	}
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])

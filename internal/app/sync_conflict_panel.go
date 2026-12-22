@@ -154,7 +154,9 @@ func (a *app) syncLiveConflictRow(c *ui.Context, col *collection, i int, cf sync
 					}
 				} else {
 					if controlButton(c, T("差异"), Tf("%s 看差异", cf.Name)).Clicked() {
-						if open {
+						if rec, ok := a.conflictRecForLive(col, cf); ok {
+							a.openConflictRecord(col, rec)
+						} else if open {
 							a.syncConflictOpen = ""
 						} else {
 							a.syncConflictOpen = conflictKeyFor(col, cf)

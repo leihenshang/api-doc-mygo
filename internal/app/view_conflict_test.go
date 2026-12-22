@@ -68,12 +68,9 @@ func TestConflictDiffTabOpensFromSidebar(t *testing.T) {
 	a.activity = activitySync
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
+	// 需求 5：点击侧栏冲突行直接在右侧打开差异详情页签，不在侧栏内嵌展开。
 	if err := tt.Click("冲突副本 " + recs[0].Name); err != nil {
 		t.Fatalf("open conflict row: %v", err)
-	}
-	tt.Frame()
-	if err := tt.Click(recs[0].Name + " 查看差异"); err != nil {
-		t.Fatalf("open diff: %v", err)
 	}
 	tt.Frame()
 	tb := a.activeTab()

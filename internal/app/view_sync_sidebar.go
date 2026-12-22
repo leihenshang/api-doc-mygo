@@ -36,6 +36,19 @@ func (a *app) syncSidebar(c *ui.Context) ui.Element {
 	})
 }
 
+// syncPendingRemoteCount sums the newer-server item counts of every bound,
+// enabled collection, so the sidebar title shows a single numeric badge.
+func (a *app) syncPendingRemoteCount() int {
+	total := 0
+	for _, col := range a.collections {
+		if col == nil || !col.Binding.IsBound() || !a.syncRootEnabled(col) {
+			continue
+		}
+		total += a.syncRemoteUpdateCount(col)
+	}
+	return total
+}
+
 // syncSidebarHeaderMenu is the title-row "···" menu: it acts on the current
 // collection and mirrors the same pull / push / settings actions as its row,
 // so the sync controls live in one menu instead of loose text buttons.
@@ -61,10 +74,10 @@ func (a *app) syncSidebarHeaderMenu(c *ui.Context) {
 func (a *app) syncMenuItems(m *ui.Menu, col *collection) {
 	paused := !a.syncRootEnabled(col)
 	canRun := col.Dir != "" && !a.syncBusy
-	if m.Item(T("拉取")).Icon(syncMenuIcon(iconTransfer)).Disabled(!canRun || paused).Chosen() {
+	if m.Item(T("拉取")).Icon(syncMenuIcon(iconPull)).Disabled(!canRun || paused).Chosen() {
 		a.startSync(col, true, false)
 	}
-	if m.Item(T("推送")).Icon(syncMenuIcon(iconTransfer)).Disabled(!canRun || paused || col.Binding.IsReadOnly()).Chosen() {
+	if m.Item(T("推送")).Icon(syncMenuIcon(iconPush)).Disabled(!canRun || paused || col.Binding.IsReadOnly()).Chosen() {
 		a.pushOnly(col)
 	}
 	if m.Item(T("双向同步")).Icon(syncMenuIcon(iconShuffle)).Disabled(!canRun || paused).Chosen() {
@@ -128,16 +141,17 @@ func (a *app) syncSidebarEntry(c *ui.Context, col *collection, t *ui.Theme) {
 					a.toggleSyncSidebarCollapsed(col)
 				}
 			}
-			ui.Text(c, name).FontSize(12).FontWeight(500).TextColor(t.Text).SingleLine().
+			ui.Text(c, name).FontSize(14.4).FontWeight(500).TextColor(t.Text).SingleLine().
 				Grow(1).MinWidth(0).Tooltip(col.Dir)
 			if running {
 				ui.Spinner(c)
 			} else if a.syncHasRemoteUpdate(col) {
-				ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0)
+				ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0).Tooltip(Tf("服务器有更新 %d 条", a.syncRemoteUpdateCount(col)))
 			}
 			if nConflicts+issues > 0 {
 				a.syncIssueBadge(c, nConflicts+issues, t)
 			}
+			a.syncQuickPullPushButtons(c, col, t)
 			a.syncCollectionMenuButton(c, col)
 		})
 		if paused {
@@ -150,13 +164,17 @@ func (a *app) syncSidebarEntry(c *ui.Context, col *collection, t *ui.Theme) {
 		if a.syncSidebarCollapsed(col) && nConflicts+issues > 0 {
 			return
 		}
-		ui.Text(c, T("项目")+" "+strconv.FormatUint(col.Binding.ProjectID, 10)+" · "+col.Binding.ModeLabel()+readOnlySuffix(col.Binding)).
-			FontSize(10.5).TextColor(t.TextMuted).SingleLine()
-		ui.Text(c, T("同步")+" "+formatSyncTimeShort(col.Binding.LastSync)).
-			FontSize(10).TextColor(t.TextMuted).SingleLine()
-		if a.syncHasRemoteUpdate(col) {
-			ui.Text(c, T("服务器有更新")).FontSize(10).TextColor(t.Warning).SingleLine()
-		}
+		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+			line := T("同步") + " " + formatSyncTimeShort(col.Binding.LastSync)
+			if a.syncHasRemoteUpdate(col) {
+				line += " · " + Tf("服务器有更新 %d 条", a.syncRemoteUpdateCount(col))
+			}
+			ui.Text(c, line).FontSize(10).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().
+				Tooltip(line)
+			if col.Binding.IsReadOnly() {
+				ui.Text(c, T("只读")).FontSize(10).TextColor(t.TextMuted).Shrink(0)
+			}
+		})
 		if nConflicts > 0 || issues > 0 {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				if nConflicts > 0 {
@@ -197,6 +215,37 @@ func (a *app) syncIssueBadge(c *ui.Context, n int, t *ui.Theme) {
 	})
 }
 
+// syncQuickPullPushButtons are the two compact shortcuts left of the menu
+// button: pull and push for this collection without opening the menu.
+func (a *app) syncQuickPullPushButtons(c *ui.Context, col *collection, t *ui.Theme) {
+	paused := !a.syncRootEnabled(col)
+	canRun := col.Dir != "" && !a.syncBusy
+	name := a.mockPanelLabel(col)
+	for _, quick := range []struct {
+		icon    *ui.SVG
+		label   string
+		a11y    string
+		run     func()
+		disable bool
+	}{
+		{iconPull, T("拉取"), Tf("拉取 %s", name), func() { a.startSync(col, true, false) }, !canRun || paused},
+		{iconPush, T("推送"), Tf("推送 %s", name), func() { a.pushOnly(col) }, !canRun || paused || col.Binding.IsReadOnly()},
+	} {
+		q := quick
+		b := ui.ButtonBase(c).Label(q.a11y).Width(22).Height(22).Padding(3).Radius(appControlRadius).
+			Shrink(0).Tooltip(q.label).Disabled(q.disable)
+		if !q.disable && b.Hovered() {
+			b.Background(t.SurfaceHover)
+		}
+		b.Children(func() {
+			ui.Icon(c, q.icon).FontSize(16).TextColor(t.TextMuted)
+		})
+		if b.Clicked() && !q.disable {
+			q.run()
+		}
+	}
+}
+
 // syncCollectionMenuButton opens the active collection's sync actions without
 // changing the work area's collection.
 func (a *app) syncCollectionMenuButton(c *ui.Context, col *collection) {
@@ -210,13 +259,6 @@ func (a *app) syncCollectionMenuButton(c *ui.Context, col *collection) {
 	}, ui.PopoverMenuButtonOptions{
 		At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd,
 	})
-}
-
-func readOnlySuffix(b syncBinding) string {
-	if b.IsReadOnly() {
-		return " · " + T("只读")
-	}
-	return ""
 }
 
 // syncIssueCount counts the conflicts and pending errors shown on a block's

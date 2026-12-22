@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strconv"
 	"strings"
 	"time"
 
@@ -51,16 +52,20 @@ func (a *app) activityBar(c *ui.Context) ui.Element {
 				a.activeTool = toolJSON
 			}
 		})
-		a.activityAction(c, iconbutton.Layers, T("同步管理"), a.activity == activitySync, func() {
+		a.activityActionBadge(c, iconbutton.Layers, T("同步管理"), a.activity == activitySync, a.syncPendingRemoteCount(), func() {
 			a.activity = activitySync
 		})
 	})
 }
 
 func (a *app) activityAction(c *ui.Context, icon *ui.SVG, label string, active bool, run func()) {
+	a.activityActionBadge(c, icon, label, active, 0, run)
+}
+
+func (a *app) activityActionBadge(c *ui.Context, icon *ui.SVG, label string, active bool, badge int, run func()) {
 	t := c.Theme()
 	color := t.TextMuted
-	b := ui.ButtonBase(c).Label(label).Tooltip(label).Width(32).Height(30).Padding(0).Radius(6).Shrink(0)
+	b := ui.ButtonBase(c).Label(label).Tooltip(label).Width(34).Height(32).Padding(0).Radius(6).Shrink(0)
 	switch {
 	case active:
 		color = t.Accent
@@ -69,7 +74,18 @@ func (a *app) activityAction(c *ui.Context, icon *ui.SVG, label string, active b
 		b.Background(t.SurfaceHover)
 	}
 	b.Children(func() {
-		ui.Icon(c, icon).FontSize(16).TextColor(color)
+		ui.Icon(c, icon).FontSize(18).TextColor(color)
+		if badge > 0 {
+			text := strconv.Itoa(badge)
+			if badge > 99 {
+				text = "99+"
+			}
+			ui.Row(c).Absolute().Right(1).Top(1).Height(14).Padding(0, 4).Radius(7).
+				Background(t.Danger).Border(1, t.Background).Label(T("更新 ") + text).
+				Tooltip(Tf("服务器有 %d 项更新", badge)).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, text).FontSize(9).FontWeight(600).TextColor(t.AccentText).SingleLine()
+			})
+		}
 	})
 	if b.Clicked() && run != nil {
 		run()

@@ -343,18 +343,48 @@ func (a *app) syncHasRemoteUpdate(col *collection) bool {
 	return a.syncRemoteUpdates[mockRootKey(col)]
 }
 
+// syncRemoteUpdateCount is the approximate number of newer server items seen
+// by the last poll, at least 1 whenever an update is flagged.
+func (a *app) syncRemoteUpdateCount(col *collection) int {
+	if a == nil || col == nil || !a.syncHasRemoteUpdate(col) {
+		return 0
+	}
+	if a.syncRemoteUpdateCounts != nil {
+		if n := a.syncRemoteUpdateCounts[mockRootKey(col)]; n > 0 {
+			return n
+		}
+	}
+	return 1
+}
+
 func (a *app) setSyncRemoteUpdate(col *collection, has bool) {
+	count := 0
+	if has {
+		count = 1
+	}
+	a.setSyncRemoteUpdateCount(col, has, count)
+}
+
+func (a *app) setSyncRemoteUpdateCount(col *collection, has bool, count int) {
 	if a == nil || col == nil {
 		return
 	}
 	if a.syncRemoteUpdates == nil {
 		a.syncRemoteUpdates = map[string]bool{}
 	}
+	if a.syncRemoteUpdateCounts == nil {
+		a.syncRemoteUpdateCounts = map[string]int{}
+	}
 	key := mockRootKey(col)
 	if has {
 		a.syncRemoteUpdates[key] = true
+		if count <= 0 {
+			count = 1
+		}
+		a.syncRemoteUpdateCounts[key] = count
 	} else {
 		delete(a.syncRemoteUpdates, key)
+		delete(a.syncRemoteUpdateCounts, key)
 	}
 }
 
@@ -375,20 +405,37 @@ func (a *app) manualSyncTargets() []*collection {
 }
 
 // checkSyncState asks the server for its current cursors and reports whether
-// either project-level or global-variable changes are newer than the binding.
-func (a *app) checkSyncState(col *collection) (bool, error) {
+// either project-level or global-variable changes are newer than the binding,
+// plus an approximate count of the newer items for the sidebar badge.
+func (a *app) checkSyncState(col *collection) (bool, int, error) {
 	if col == nil || !col.Binding.IsBound() {
-		return false, nil
+		return false, 0, nil
 	}
 	cl, err := a.syncClientFor(col)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	state, err := cl.State(col.Binding.ProjectID)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
-	return state.Cursor > col.Binding.Cursor || state.GlobalCursor > col.Binding.GlobalCursor, nil
+	changed := state.Cursor > col.Binding.Cursor || state.GlobalCursor > col.Binding.GlobalCursor
+	if !changed {
+		return false, 0, nil
+	}
+	// The poll stays lightweight: state already returned the cursors, so count
+	// the cursor gap instead of fetching the change list.
+	n := state.Cursor - col.Binding.Cursor
+	if n <= 0 {
+		n = state.GlobalCursor - col.Binding.GlobalCursor
+	}
+	if n <= 0 {
+		n = 1
+	}
+	if n > 999 {
+		n = 999
+	}
+	return true, int(n), nil
 }
 
 // pollManualUpdates performs the timer's state-only check for every manual
@@ -405,16 +452,17 @@ func (a *app) pollManualUpdates() {
 		key            string
 		cursor, global int64
 		changed        bool
+		count          int
 	}
 	run := func() {
 		results := make([]polled, 0, len(targets))
 		for _, col := range targets {
 			cur, glob := col.Binding.Cursor, col.Binding.GlobalCursor
-			changed, err := a.checkSyncState(col)
+			changed, count, err := a.checkSyncState(col)
 			if err != nil {
 				continue
 			}
-			results = append(results, polled{key: mockRootKey(col), cursor: cur, global: glob, changed: changed})
+			results = append(results, polled{key: mockRootKey(col), cursor: cur, global: glob, changed: changed, count: count})
 		}
 		apply := func() {
 			for _, r := range results {
@@ -432,7 +480,7 @@ func (a *app) pollManualUpdates() {
 				if live.Binding.Cursor != r.cursor || live.Binding.GlobalCursor != r.global {
 					continue
 				}
-				a.setSyncRemoteUpdate(live, r.changed)
+				a.setSyncRemoteUpdateCount(live, r.changed, r.count)
 			}
 		}
 		if a.win != nil {
@@ -465,13 +513,13 @@ func (a *app) pushOnly(col *collection) {
 		return
 	}
 	check := func() {
-		changed, err := a.checkSyncState(col)
+		changed, count, err := a.checkSyncState(col)
 		show := func() {
 			if a.syncIsRunning(col) {
 				return
 			}
 			if err == nil && changed {
-				a.setSyncRemoteUpdate(col, true)
+				a.setSyncRemoteUpdateCount(col, true, count)
 				a.confirmTitle = T("服务器有更新")
 				a.confirmText = T("服务器上有新的改动，建议先拉取再推送。仍要仅推送吗？")
 				a.confirmOK = T("继续推送")
