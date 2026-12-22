@@ -260,3 +260,24 @@ func TestSyncPollIntervalFromPanelAndSettings(t *testing.T) {
 		t.Errorf("saved poll period = %v, want 12m", got)
 	}
 }
+
+// The shared probe interval must also be reachable from the collection's sync
+// settings dialog, not only from the bottom-bar sync overview.
+func TestSyncSettingsShowsPollInterval(t *testing.T) {
+	a, tt, on, _ := syncPanelApp(t)
+	a.syncPanelOpen = false
+	a.setActiveCollection(0)
+	a.syncTargetDir = on.Dir
+	a.syncOpen = true
+	tt.Frame()
+	if !tt.HasText("定时探测间隔") {
+		t.Fatalf("sync settings dialog missing poll interval field: %v", tt.Texts())
+	}
+	if err := tt.Click("增加"); err != nil {
+		t.Fatalf("increment poll interval in sync settings: %v", err)
+	}
+	tt.Frame()
+	if a.prefs.SyncPollMinutes != 6 {
+		t.Errorf("SyncPollMinutes = %d, want 6 after increment in sync settings", a.prefs.SyncPollMinutes)
+	}
+}

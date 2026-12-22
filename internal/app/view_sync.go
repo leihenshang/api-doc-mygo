@@ -57,6 +57,7 @@ func (a *app) syncDialog(c *ui.Context) {
 		} else {
 			a.syncBindForm(c, col)
 		}
+		a.syncPollIntervalRow(c, t)
 		a.syncPassphraseForm(c)
 		a.syncReportCard(c, col)
 		a.syncConflictCard(c, col)
@@ -615,10 +616,11 @@ func formatSyncTimeShort(d time.Time) string {
 
 // syncPollIntervalRow edits the shared update-poll interval. It only changes
 // how often the server is asked whether it has updates; pulling and pushing
-// stay manual.
+// stay manual. The same control is shown in the sync overview and in each
+// collection's sync settings dialog because the timer is shared by all roots.
 func (a *app) syncPollIntervalRow(c *ui.Context, t *ui.Theme) {
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, T("定时探测间隔")).FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, T("定时探测间隔")).FontSize(11).TextColor(t.TextMuted).Tooltip(T("所有集合共用"))
 		minutes := float64(a.prefs.SyncPollMinutes)
 		if minutes <= 0 {
 			minutes = 5
