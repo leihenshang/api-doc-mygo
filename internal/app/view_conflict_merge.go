@@ -247,23 +247,22 @@ func (a *app) saveConflictAPIMerge(col *collection, ct *conflictTab) {
 		a.setStatus(T("本地已找不到这条请求，请重新拉取"), true)
 		return
 	}
-	if err := a.backupLocalBeforeOverwrite(col, ct.rec.toSyncConflict(), bindingSourceID(&col.Binding)); err != nil {
-		a.setStatus(T("备份本机版本失败，未覆盖：")+err.Error(), true)
-		return
-	}
+	// Work on a clone: a format failure below must not leave the in-memory
+	// tree holding a half-merged draft that differs from the file on disk.
+	draft := r.Clone()
 	p := ct.rec.Payload
 	if ct.apiFieldChoice("name") && p.Name != "" {
-		r.Name = p.Name
+		draft.Name = p.Name
 	}
 	if ct.apiFieldChoice("method") && p.Method != "" {
-		r.Method = strings.ToUpper(p.Method)
+		draft.Method = strings.ToUpper(p.Method)
 	}
 	if ct.apiFieldChoice("url") {
-		r.URL = p.URL
+		draft.URL = p.URL
 	}
 	// Build a payload carrying only the server fields chosen by the user, so
 	// applyRequestExtra rewrites those keys and leaves the rest local.
-	localExtra := syncExtraValues(r)
+	localExtra := syncExtraValues(draft)
 	serverExtra := map[string]any{}
 	if raw := strings.TrimSpace(p.Extra); raw != "" {
 		_ = json.Unmarshal([]byte(raw), &serverExtra)
@@ -288,11 +287,20 @@ func (a *app) saveConflictAPIMerge(col *collection, ct *conflictTab) {
 		a.setStatus(T("保存合并结果失败：")+err.Error(), true)
 		return
 	}
-	applyRequestExtra(r, string(buf))
-	if err := saveRequest(col, r); err != nil {
+	applyRequestExtra(draft, string(buf))
+	if err := validateRequestFormat(draft); err != nil {
 		a.setStatus(T("保存合并结果失败：")+err.Error(), true)
 		return
 	}
+	if err := a.backupLocalBeforeOverwrite(col, ct.rec.toSyncConflict(), bindingSourceID(&col.Binding)); err != nil {
+		a.setStatus(T("备份本机版本失败，未覆盖：")+err.Error(), true)
+		return
+	}
+	if err := saveRequest(col, draft); err != nil {
+		a.setStatus(T("保存合并结果失败：")+err.Error(), true)
+		return
+	}
+	r = draft
 	// Pick up the saved request into its collection tree (SaveRequest writes
 	// disk; reload to refresh the tree).
 	a.reloadCollectionQuiet(col)

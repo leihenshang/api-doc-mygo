@@ -95,6 +95,8 @@ var (
 	rewriteCloneUIDs             = store.RewriteCloneUIDs
 	safeFileName                 = store.SafeFileName
 	saveDoc                      = store.SaveDoc
+	validateDocFormat            = store.ValidateDocFormat
+	validateRequestFormat        = store.ValidateRequestFormat
 	saveEnvironment              = store.SaveEnvironment
 	saveGlobals                  = store.SaveGlobals
 	saveRequest                  = store.SaveRequest

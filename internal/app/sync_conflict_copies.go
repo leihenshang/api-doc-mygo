@@ -45,20 +45,25 @@ func (a *app) conflictCopyEntries(col *collection) ([]conflictCopyEntry, error) 
 }
 
 // syncConflictCopies draws the per-collection conflict copy section in the
-// sync sidebar: a count, then one expandable row per unresolved record.
+// sync sidebar: first the disk records, then the run-only conflicts. Both use
+// the same roomy row with a danger badge so a conflict stays visible instead
+// of reading as small muted text.
 func (a *app) syncConflictCopies(c *ui.Context, col *collection, t *ui.Theme) {
 	entries, err := a.conflictCopyEntries(col)
 	if err != nil {
-		ui.Text(c, T("冲突副本读取失败")).FontSize(10.5).TextColor(t.Danger).SingleLine().
+		ui.Text(c, T("冲突副本读取失败")).FontSize(11).TextColor(t.Danger).SingleLine().
 			Tooltip(err.Error())
 		return
 	}
 	if len(entries) == 0 {
-		return
+		if len(a.unpersistedConflicts(col, nil)) == 0 {
+			return
+		}
 	}
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, T("冲突副本")).FontSize(10.5).FontWeight(500).TextColor(t.Text).Shrink(0)
-		ui.Textf(c, "%d", len(entries)).FontSize(10.5).TextColor(t.Danger)
+		n := len(entries) + len(a.unpersistedConflicts(col, conflictRecordsOf(entries)))
+		ui.Text(c, T("冲突")).FontSize(11).FontWeight(600).TextColor(t.Danger).Shrink(0)
+		a.syncIssueBadge(c, n, t)
 	})
 	for _, e := range entries {
 		a.syncConflictCopyRow(c, col, e.rec, t)
@@ -80,17 +85,23 @@ func (a *app) syncConflictCopyRow(c *ui.Context, col *collection, rec conflictRe
 	open := a.syncConflictOpen == conflictCopyKey(col, rec)
 	ui.Column(c).Gap(4).Children(func() {
 		row := ui.ButtonBase(c).Label(T("冲突副本 ")+rec.Name).
-			FillWidth().Height(24).Padding(0, 4).Radius(4).Gap(4).Justify(ui.Start)
+			FillWidth().Height(34).Padding(0, 6).Radius(5).Gap(6).Justify(ui.Start).
+			Border(1, t.Danger.Alpha(0.35))
 		if open {
-			row.Background(t.Surface)
+			row.Background(t.Danger.Alpha(0.12))
 		} else if row.Hovered() {
-			row.Background(t.SurfaceHover)
+			row.Background(t.Danger.Alpha(0.08))
+		} else {
+			row.Background(t.Danger.Alpha(0.05))
 		}
 		row.Children(func() {
-			ui.Text(c, syncConflictKind(rec.Kind)).FontSize(10).TextColor(t.TextMuted).Shrink(0)
-			ui.Text(c, rec.Name).FontSize(10.5).TextColor(t.Text).SingleLine().
-				Grow(1).MinWidth(0).Tooltip(rec.Reason)
-			ui.Text(c, conflictCopySide(rec)).FontSize(10).TextColor(t.TextMuted).Shrink(0)
+			a.syncIssueBadge(c, 1, t)
+			ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
+				ui.Text(c, rec.Name).FontSize(11.5).FontWeight(500).TextColor(t.Text).SingleLine().
+					Tooltip(rec.Reason)
+				ui.Text(c, syncConflictKind(rec.Kind)+" · "+conflictCopySide(rec)).
+					FontSize(10).TextColor(t.TextMuted).SingleLine()
+			})
 		})
 		if row.Clicked() {
 			if open {

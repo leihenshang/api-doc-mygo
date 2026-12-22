@@ -325,8 +325,8 @@ func SaveDoc(c *collection, d *mdDoc) error {
 	}
 	var b strings.Builder
 	b.WriteString("---\n")
-	b.WriteString("uid: " + d.ID + "\n")
-	b.WriteString("name: " + d.Name + "\n")
+	writeYAMLScalar(&b, "uid", d.ID)
+	writeYAMLScalar(&b, "name", d.Name)
 	fmt.Fprintf(&b, "seq: %d\n", d.Seq)
 	b.WriteString("---\n")
 	b.WriteString(d.Content)
@@ -514,4 +514,40 @@ func MoveDocFile(c *collection, d *mdDoc, targetFolder string) error {
 	d.Path = newRel
 	d.Folder = targetFolder
 	return nil
+}
+
+// writeYAMLScalar writes one frontmatter key with a value quoted when YAML
+// would otherwise misparse it (colons, leading symbols, newlines). The old
+// string concatenation let a document name containing "\n" or ": " corrupt
+// the header.
+func writeYAMLScalar(b *strings.Builder, key, value string) {
+	q := yamlScalar(value)
+	b.WriteString(key + ": " + q + "\n")
+}
+
+func yamlScalar(s string) string {
+	if s == "" {
+		return `""`
+	}
+	// Reuse the YAML encoder so escaping matches the decoder exactly. A scalar
+	// that encodes to one line can be written bare; anything multiline or
+	// starting with a YAML indicator is quoted.
+	var n yaml.Node
+	n.SetString(s)
+	out, err := yaml.Marshal(&n)
+	if err != nil {
+		return fmt.Sprintf("%q", s)
+	}
+	v := strings.TrimSpace(string(out))
+	v = strings.TrimSuffix(v, "\n")
+	if v == "" {
+		return `""`
+	}
+	if strings.ContainsAny(v, "\n\r\t") || strings.HasPrefix(v, "- ") || strings.HasPrefix(v, "? ") || strings.HasPrefix(v, ": ") || strings.HasPrefix(v, "#") || strings.HasPrefix(v, "!") || strings.HasPrefix(v, "&") || strings.HasPrefix(v, "*") || strings.HasPrefix(v, "|") || strings.HasPrefix(v, ">") || strings.HasPrefix(v, "'") || strings.HasPrefix(v, `"`) || strings.HasPrefix(v, "@") || strings.HasPrefix(v, "`") || strings.HasPrefix(v, "{") || strings.HasPrefix(v, "[") || strings.HasPrefix(v, ",") || strings.HasPrefix(v, "%") {
+		b, err := yaml.Marshal(s)
+		if err == nil {
+			return strings.TrimSuffix(string(b), "\n")
+		}
+	}
+	return v
 }

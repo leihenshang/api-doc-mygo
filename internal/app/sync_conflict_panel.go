@@ -102,16 +102,21 @@ func (a *app) syncConflictRecordRow(c *ui.Context, col *collection, rec conflict
 	open := a.syncConflictOpen == conflictCopyKey(col, rec)
 	ui.Column(c).Gap(4).Children(func() {
 		row := ui.ButtonBase(c).Label(T("冲突副本 ")+rec.Name).
-			FillWidth().Height(24).Padding(0, 4).Radius(4).Gap(4).Justify(ui.Start)
+			FillWidth().Height(34).Padding(0, 6).Radius(5).Gap(6).Justify(ui.Start).
+			Border(1, t.Danger.Alpha(0.35))
 		if open {
-			row.Background(t.Surface)
+			row.Background(t.Danger.Alpha(0.12))
 		} else if row.Hovered() {
-			row.Background(t.SurfaceHover)
+			row.Background(t.Danger.Alpha(0.08))
+		} else {
+			row.Background(t.Danger.Alpha(0.05))
 		}
 		row.Children(func() {
-			ui.Text(c, syncConflictKind(rec.Kind)).FontSize(10.5).TextColor(t.TextMuted).Width(40).Shrink(0)
-			ui.Text(c, rec.Name).FontSize(11.5).Grow(1).MinWidth(0).SingleLine().Tooltip(rec.Reason)
-			ui.Text(c, conflictCopySide(rec)).FontSize(10.5).TextColor(t.TextMuted).Shrink(0)
+			a.syncIssueBadge(c, 1, t)
+			ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
+				ui.Text(c, rec.Name).FontSize(11.5).FontWeight(500).TextColor(t.Text).SingleLine().Tooltip(rec.Reason)
+				ui.Text(c, syncConflictKind(rec.Kind)+" · "+conflictCopySide(rec)).FontSize(10).TextColor(t.TextMuted).SingleLine()
+			})
 		})
 		if row.Clicked() {
 			if open {
@@ -131,9 +136,11 @@ func (a *app) syncConflictRecordRow(c *ui.Context, col *collection, rec conflict
 func (a *app) syncLiveConflictRow(c *ui.Context, col *collection, i int, cf syncConflict, t *ui.Theme) {
 	open := a.syncConflictOpen == conflictKeyFor(col, cf)
 	ui.Column(c).Gap(4).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, syncConflictKind(cf.Kind)).FontSize(10.5).TextColor(t.TextMuted).Width(40).Shrink(0)
-			ui.Text(c, cf.Name).FontSize(11.5).Grow(1).MinWidth(0).SingleLine().Tooltip(cf.Reason)
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Height(30).Padding(0, 6).Radius(5).
+			Border(1, t.Danger.Alpha(0.35)).Background(t.Danger.Alpha(0.05)).Children(func() {
+			a.syncIssueBadge(c, 1, t)
+			ui.Text(c, syncConflictKind(cf.Kind)).FontSize(10.5).TextColor(t.TextMuted).Shrink(0)
+			ui.Text(c, cf.Name).FontSize(11.5).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine().Tooltip(cf.Reason)
 			ui.Text(c, syncConflictSide(cf)).FontSize(10.5).TextColor(t.TextMuted).Shrink(0)
 			if cf.Kind == syncing.TypeAPI || cf.Kind == syncing.TypeDoc {
 				if _, isDelete := a.pendingDeleteOf(col, cf.UID); isDelete {

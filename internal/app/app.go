@@ -213,6 +213,9 @@ type app struct {
 	// syncConflictOpen is the conflict row whose diff is shown, as
 	// "<root>|kind:uid"; empty when none is expanded.
 	syncConflictOpen string
+	// syncSidebarFold holds the per-collection fold state of the sync
+	// sidebar blocks, keyed by root; only blocks with issues can fold.
+	syncSidebarFold  map[string]bool
 	syncServerDraft  string // binding form values
 	syncTokenDraft   string
 	syncProjectDraft string
@@ -321,6 +324,7 @@ func newApp(collections []*collection) *app {
 		syncLogs:          map[string][]string{},
 		lastSyncReports:   map[string]syncReport{},
 		syncRunning:       map[string]bool{},
+		syncSidebarFold:   map[string]bool{},
 		runnerSelected:    map[string]bool{},
 		exportSelected:    map[string]bool{},
 		docModes:          map[string]int{},

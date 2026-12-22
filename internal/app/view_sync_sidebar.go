@@ -1,48 +1,133 @@
 package app
 
 import (
+	"strconv"
+
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
-// syncSidebar is the activity-bar surface for sync: one block per open
-// collection, with pull / push / two-way sync and a shortcut to the full
-// settings dialog. It never changes the active collection, so a run started
-// from here leaves the request the user is editing alone.
+// syncSidebar is the activity-bar surface for sync: one block per bound
+// collection. Unbound roots have nothing to sync and are left out, so the
+// sidebar only lists roots that can actually pull or push. The header has a
+// right-aligned menu with sync actions for the active collection.
 func (a *app) syncSidebar(c *ui.Context) ui.Element {
 	t := c.Theme()
 	return ui.Column(c).Background(t.Background).Children(func() {
 		ui.Row(c).Height(30).Padding(0, 9).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, T("同步")).FontSize(11).FontWeight(500).TextColor(t.Text)
+			ui.Text(c, T("同步")).FontSize(11).FontWeight(500).TextColor(t.Text).Grow(1).SingleLine()
+			a.syncSidebarHeaderMenu(c)
 		})
 		ui.Scroll(c).Grow(1).Padding(4, 6, 10, 6).Children(func() {
 			ui.Column(c).Gap(8).Children(func() {
-				if len(a.collections) == 0 {
-					ui.Text(c, T("没有打开的集合")).FontSize(11).TextColor(t.TextMuted)
-					return
-				}
+				shown := 0
 				for _, col := range a.collections {
+					if col == nil || !col.Binding.IsBound() {
+						continue
+					}
+					shown++
 					a.syncSidebarEntry(c, col, t)
+				}
+				if shown == 0 {
+					ui.Text(c, T("没有已绑定同步的集合")).FontSize(11).TextColor(t.TextMuted)
 				}
 			})
 		})
 	})
 }
 
-// syncSidebarEntry draws one collection block. Its buttons carry the
-// collection name in their accessible label so two blocks cannot be confused
-// by assistive tech or tests.
+// syncSidebarHeaderMenu is the title-row "···" menu: it acts on the current
+// collection and mirrors the same pull / push / settings actions as its row,
+// so the sync controls live in one menu instead of loose text buttons.
+func (a *app) syncSidebarHeaderMenu(c *ui.Context) {
+	col := a.currentCollection()
+	bound := col != nil && col.Binding.IsBound()
+	b := ui.ButtonBase(c).Label(T("同步菜单")).Width(22).Height(22).Padding(2).Radius(appControlRadius).Shrink(0).
+		Tooltip(T("同步操作"))
+	b.Children(func() {
+		ui.Icon(c, iconMore).FontSize(11).TextColor(c.Theme().TextMuted)
+	})
+	b.PopoverMenuButton(func(m *ui.Menu) {
+		if !bound {
+			m.Item(T("请先绑定同步项目")).Disabled(true)
+			return
+		}
+		a.syncMenuItems(m, col)
+	}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
+}
+
+// syncMenuItems fills the sync actions for one bound collection. Both the
+// header menu and the per-row menu call it so the two can never drift.
+func (a *app) syncMenuItems(m *ui.Menu, col *collection) {
+	paused := !a.syncRootEnabled(col)
+	canRun := col.Dir != "" && !a.syncBusy
+	if m.Item(T("拉取")).Icon(syncMenuIcon(iconTransfer)).Disabled(!canRun || paused).Chosen() {
+		a.startSync(col, true, false)
+	}
+	if m.Item(T("推送")).Icon(syncMenuIcon(iconTransfer)).Disabled(!canRun || paused || col.Binding.IsReadOnly()).Chosen() {
+		a.pushOnly(col)
+	}
+	if m.Item(T("双向同步")).Icon(syncMenuIcon(iconShuffle)).Disabled(!canRun || paused).Chosen() {
+		a.startSync(col, true, !col.Binding.IsReadOnly())
+	}
+	m.Separator()
+	if m.Item(T("同步设置…")).Icon(syncMenuIcon(iconGear)).Chosen() {
+		a.openSyncDialog(col.Dir)
+	}
+	if m.Item(T("解绑…")).Icon(syncMenuIcon(iconClose)).Chosen() {
+		a.openSyncDialog(col.Dir)
+	}
+}
+
+var syncMenuIconCache = map[*ui.SVG]ui.MenuIcon{}
+
+// syncMenuIcon turns an existing UI SVG into a menu template icon once. Menus
+// draw icons through mygo.MenuIcon; creating it per frame would be wasteful.
+func syncMenuIcon(svg *ui.SVG) ui.MenuIcon {
+	if ic, ok := syncMenuIconCache[svg]; ok {
+		return ic
+	}
+	ic, err := mygo.NewMenuIconSVG(svg, true)
+	if err != nil {
+		return nil
+	}
+	if ic == nil {
+		return nil
+	}
+	syncMenuIconCache[svg] = ic
+	return ic
+}
+
+// syncSidebarEntry draws one bound collection block. Its header carries the
+// collection name, a status badge and a menu button with the sync actions;
+// clicking the header collapses the block when it contains conflict rows.
 func (a *app) syncSidebarEntry(c *ui.Context, col *collection, t *ui.Theme) {
-	if col == nil {
+	if col == nil || !col.Binding.IsBound() {
 		return
 	}
 	name := a.mockPanelLabel(col)
-	bound := col.Binding.IsBound()
 	running := a.syncIsRunning(col)
-	paused := bound && !a.syncRootEnabled(col)
-	canRun := bound && !paused && col.Dir != "" && !a.syncBusy
+	paused := !a.syncRootEnabled(col)
+	nConflicts := a.conflictBadgeCount(col)
+	issues := a.syncIssueCount(col)
 
 	ui.Column(c).Gap(4).Padding(6, 6).Border(1, t.Border).Radius(appControlRadius).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		header := ui.Row(c).FillWidth().Height(26).Gap(4).AlignItems(ui.Center)
+		header.Children(func() {
+			foldable := nConflicts+issues > 0
+			if foldable {
+				fold := ui.ButtonBase(c).Label(T("折叠 ") + name).Width(18).Height(22).Padding(2).
+					Radius(appControlRadius).Shrink(0).Tooltip(T("折叠或展开"))
+				fold.Children(func() {
+					ic := ui.Icon(c, iconChevron).FontSize(10).TextColor(t.TextMuted)
+					if !a.syncSidebarCollapsed(col) {
+						ic.Rotate(90)
+					}
+				})
+				if fold.Clicked() {
+					a.toggleSyncSidebarCollapsed(col)
+				}
+			}
 			ui.Text(c, name).FontSize(12).FontWeight(500).TextColor(t.Text).SingleLine().
 				Grow(1).MinWidth(0).Tooltip(col.Dir)
 			if running {
@@ -50,74 +135,143 @@ func (a *app) syncSidebarEntry(c *ui.Context, col *collection, t *ui.Theme) {
 			} else if a.syncHasRemoteUpdate(col) {
 				ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0)
 			}
+			if nConflicts+issues > 0 {
+				a.syncIssueBadge(c, nConflicts+issues, t)
+			}
+			a.syncCollectionMenuButton(c, col)
 		})
-
-		switch {
-		case col.Dir == "":
-			ui.Text(c, T("内置示例，无目录")).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
-		case !bound:
-			ui.Text(c, T("未绑定")).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
-		case paused:
+		if paused {
 			ui.Text(c, T("同步已暂停")).FontSize(10.5).TextColor(t.Warning).SingleLine()
-		default:
-			modeLabel := col.Binding.ModeLabel()
-			if col.Binding.IsReadOnly() {
-				modeLabel += " · " + T("只读")
-			}
-			ui.Text(c, Tf("项目 %d · %s", col.Binding.ProjectID, modeLabel)).
-				FontSize(10.5).TextColor(t.TextMuted).SingleLine()
-			ui.Text(c, Tf("同步 %s", formatSyncTimeShort(col.Binding.LastSync))).
-				FontSize(10).TextColor(t.TextMuted).SingleLine()
-			if a.syncHasRemoteUpdate(col) {
-				ui.Text(c, T("服务器有更新")).FontSize(10).TextColor(t.Warning).SingleLine()
-			}
-			if rep, ok := a.collectionSyncReport(col); ok {
-				if n := a.conflictBadgeCount(col); n > 0 {
-					ui.Text(c, Tf("冲突 %d", n)).FontSize(10).TextColor(t.Danger).SingleLine()
-				} else if rep.hasErrors() {
-					ui.Text(c, T("上次同步有错误")).FontSize(10).TextColor(t.Danger).SingleLine().Tooltip(rep.summary())
-				}
-			} else if n := a.conflictBadgeCount(col); n > 0 {
-				ui.Text(c, Tf("冲突 %d", n)).FontSize(10).TextColor(t.Danger).SingleLine()
-			}
-			if n := len(a.pendingDeletes(col)); n > 0 {
-				ui.Text(c, Tf("待删 %d", n)).FontSize(10).TextColor(t.Warning).SingleLine()
-			}
 		}
-
 		if running {
 			ui.Text(c, T("同步中…")).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
 		}
 
-		if bound && col.Dir != "" {
-			ui.Row(c).Gap(4).Wrap().Children(func() {
-				if ui.Button(c, T("拉取")).Label(Tf("拉取 %s", name)).Height(24).
-					Disabled(!canRun).Clicked() && canRun {
-					a.startSync(col, true, false)
+		if a.syncSidebarCollapsed(col) && nConflicts+issues > 0 {
+			return
+		}
+		ui.Text(c, T("项目")+" "+strconv.FormatUint(col.Binding.ProjectID, 10)+" · "+col.Binding.ModeLabel()+readOnlySuffix(col.Binding)).
+			FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+		ui.Text(c, T("同步")+" "+formatSyncTimeShort(col.Binding.LastSync)).
+			FontSize(10).TextColor(t.TextMuted).SingleLine()
+		if a.syncHasRemoteUpdate(col) {
+			ui.Text(c, T("服务器有更新")).FontSize(10).TextColor(t.Warning).SingleLine()
+		}
+		if nConflicts > 0 || issues > 0 {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				if nConflicts > 0 {
+					a.syncIssueBadge(c, nConflicts, t)
+					ui.Text(c, T("冲突副本与未处理的冲突共用一份列表；处理完会从两处一起消失。")).FontSize(10.5).TextColor(t.Danger).SingleLine().
+						Tooltip(T("冲突副本与未处理的冲突共用一份列表；处理完会从两处一起消失。"))
 				}
-				if ui.Button(c, T("推送")).Label(Tf("推送 %s", name)).Height(24).
-					Disabled(!canRun || col.Binding.IsReadOnly()).Clicked() && canRun && !col.Binding.IsReadOnly() {
-					a.pushOnly(col)
-				}
-				if ui.Button(c, T("双向同步")).Label(Tf("双向同步 %s", name)).Height(24).
-					Disabled(!canRun).Clicked() && canRun {
-					a.startSync(col, true, !col.Binding.IsReadOnly())
+				if issues > 0 {
+					a.syncIssueBadge(c, issues, t)
+					ui.Text(c, T("上次同步有错误")).FontSize(10.5).TextColor(t.Danger).SingleLine().
+						Tooltip(a.syncIssueSummary(col))
 				}
 			})
+		} else if rep, ok := a.collectionSyncReport(col); ok && rep.hasErrors() {
+			a.syncIssueBadge(c, 1, t)
+			ui.Text(c, T("上次同步有错误")).FontSize(10.5).TextColor(t.Danger).SingleLine().Tooltip(rep.summary())
 		}
-		ui.Row(c).Gap(4).Wrap().Children(func() {
-			if !bound && col.Dir != "" {
-				if ui.Button(c, T("绑定")).Label(Tf("绑定 %s", name)).Height(24).Clicked() {
-					a.openSyncDialog(col.Dir)
-				}
-			} else if col.Dir != "" {
-				if ui.Button(c, T("设置")).Label(Tf("设置 %s", name)).Height(24).Clicked() {
-					a.openSyncDialog(col.Dir)
-				}
-			}
-		})
+		if n := len(a.pendingDeletes(col)); n > 0 {
+			ui.Text(c, "待删 "+strconv.Itoa(n)).FontSize(10).TextColor(t.Warning).SingleLine()
+		}
 		if col.Dir != "" {
 			a.syncConflictCopies(c, col, t)
 		}
 	})
+}
+
+// syncIssueBadge is the compact numeric pill on a sidebar header and on
+// conflict rows that need the user's attention.
+func (a *app) syncIssueBadge(c *ui.Context, n int, t *ui.Theme) {
+	if n <= 0 {
+		return
+	}
+	text := strconv.Itoa(n)
+	b := ui.ButtonBase(c).Label(T("异常 ")+text).Shrink(0).Height(18).Padding(0, 6).Radius(9).
+		Border(1, t.Danger).Background(t.Danger).Tooltip(Tf("有 %d 项需要处理", n))
+	b.Children(func() {
+		ui.Text(c, text).FontSize(10.5).FontWeight(600).TextColor(t.AccentText).SingleLine()
+	})
+}
+
+// syncCollectionMenuButton opens the active collection's sync actions without
+// changing the work area's collection.
+func (a *app) syncCollectionMenuButton(c *ui.Context, col *collection) {
+	b := ui.ButtonBase(c).Label(Tf("同步操作 %s", a.mockPanelLabel(col))).Width(22).Height(22).Padding(2).
+		Radius(appControlRadius).Shrink(0).Tooltip(T("同步操作"))
+	b.Children(func() {
+		ui.Icon(c, iconMore).FontSize(11).TextColor(c.Theme().TextMuted)
+	})
+	b.PopoverMenuButton(func(m *ui.Menu) {
+		a.syncMenuItems(m, col)
+	}, ui.PopoverMenuButtonOptions{
+		At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd,
+	})
+}
+
+func readOnlySuffix(b syncBinding) string {
+	if b.IsReadOnly() {
+		return " · " + T("只读")
+	}
+	return ""
+}
+
+// syncIssueCount counts the conflicts and pending errors shown on a block's
+// header badge. Pending deletes are listed as text and not counted here.
+func (a *app) syncIssueCount(col *collection) int {
+	if col == nil {
+		return 0
+	}
+	n := 0
+	if rep, ok := a.collectionSyncReport(col); ok && rep.hasErrors() {
+		n++
+	}
+	if len(a.pendingDeletes(col)) > 0 {
+		n++
+	}
+	return n
+}
+
+func (a *app) syncIssueSummary(col *collection) string {
+	var parts []string
+	if n := a.conflictBadgeCount(col); n > 0 {
+		parts = append(parts, Tf("%d 个冲突", n))
+	}
+	if rep, ok := a.collectionSyncReport(col); ok && rep.hasErrors() {
+		parts = append(parts, rep.summary())
+	}
+	if n := len(a.pendingDeletes(col)); n > 0 {
+		parts = append(parts, Tf("%d 个待删", n))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	out := parts[0]
+	for _, p := range parts[1:] {
+		out += " · " + p
+	}
+	return out
+}
+
+// toggleSyncSidebarCollapsed flips the per-collection fold state keyed by the
+// collection root. A collection with no issues is never folded.
+func (a *app) toggleSyncSidebarCollapsed(col *collection) {
+	if col == nil {
+		return
+	}
+	key := "syncside:" + mockRootKey(col)
+	if a.syncSidebarFold == nil {
+		a.syncSidebarFold = map[string]bool{}
+	}
+	a.syncSidebarFold[key] = !a.syncSidebarFold[key]
+}
+
+func (a *app) syncSidebarCollapsed(col *collection) bool {
+	if a.syncSidebarFold == nil || col == nil {
+		return false
+	}
+	return a.syncSidebarFold["syncside:"+mockRootKey(col)]
 }

@@ -191,13 +191,13 @@ func (a *app) saveConflictMerge(col *collection, ct *conflictTab) {
 
 func (a *app) writeDocMerge(col *collection, rec conflictRecord, merged string) error {
 	cf := rec.toSyncConflict()
-	if err := a.backupLocalBeforeOverwrite(col, cf, bindingSourceID(&col.Binding)); err != nil {
-		return err
-	}
-	d := findDocByUID(col, rec.UID)
-	if d == nil {
+	cur := findDocByUID(col, rec.UID)
+	if cur == nil {
 		return errors.New(T("本地已找不到这篇文档，请重新拉取"))
 	}
+	// Validate the merged document on a copy before backing up or touching the
+	// in-memory tree: a malformed merge must leave both disk and memory intact.
+	d := *cur
 	if rec.Payload.Title != "" {
 		d.Name = rec.Payload.Title
 	} else if rec.Payload.Name != "" {
@@ -207,9 +207,16 @@ func (a *app) writeDocMerge(col *collection, rec conflictRecord, merged string) 
 		d.Seq = rec.Payload.DocSeq
 	}
 	d.Content = merged
-	if err := saveDoc(col, d); err != nil {
+	if err := validateDocFormat(&d); err != nil {
+		return errors.New(T("保存合并结果失败：") + err.Error())
+	}
+	if err := a.backupLocalBeforeOverwrite(col, cf, bindingSourceID(&col.Binding)); err != nil {
 		return err
 	}
+	if err := saveDoc(col, &d); err != nil {
+		return err
+	}
+	*cur = d
 	b := col.Binding
 	if b.Pushed == nil {
 		b.Pushed = map[string]string{}
@@ -218,7 +225,7 @@ func (a *app) writeDocMerge(col *collection, rec conflictRecord, merged string) 
 	if err := a.setSyncBinding(col, b); err != nil {
 		return err
 	}
-	a.saveDocBaseline(col, bindingSourceID(&col.Binding), d)
+	a.saveDocBaseline(col, bindingSourceID(&col.Binding), &d)
 	if err := markConflictResolved(conflictRecordDir(col, rec), rec.ID, "merged", rec.UID); err != nil {
 		a.setStatus(T("冲突副本状态未能保存：")+err.Error(), true)
 	}

@@ -4,6 +4,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -60,10 +61,14 @@ func TestSyncSidebarShowsEveryCollection(t *testing.T) {
 	if a := tt; !a.HasText("同步") {
 		t.Fatalf("sync sidebar heading missing: %v", tt.Texts())
 	}
-	for _, want := range []string{"同步", aCol.Name, bCol.Name, uCol.Name, "项目 7 · 云端 · 手动", "项目 8 · 云端 · 手动", "未绑定"} {
+	for _, want := range []string{"同步", aCol.Name, bCol.Name, "项目 7 · 云端 · 手动", "项目 8 · 云端 · 手动"} {
 		if !tt.HasText(want) {
 			t.Errorf("sidebar missing %q: %v", want, tt.Texts())
 		}
+	}
+	// 需求 1：未绑定云端的集合不出现在同步侧栏。
+	if tt.HasText(uCol.Name) {
+		t.Errorf("unbound collection must not be listed in the sync sidebar: %v", tt.Texts())
 	}
 	// 工作区保留原样：标签条还在，不被工具面板顶掉。
 	if !tt.HasText("概览") {
@@ -75,8 +80,13 @@ func TestSyncSidebarButtonsScopeToRow(t *testing.T) {
 	a, tt, _, _, _, srvA, srvB := syncSidebarFixture(t)
 
 	// 拉取只走本行集合对应的服务端，不推送到任何一边。
-	if err := tt.Click("拉取 甲集合"); err != nil {
-		t.Fatalf("pull button: %v", err)
+	a.setActiveCollection(0)
+	tt.Frame()
+	if err := tt.Click("同步操作 甲集合"); err != nil {
+		t.Fatalf("open row menu: %v", err)
+	}
+	if err := tt.ChooseMenuItem("拉取"); err != nil {
+		t.Fatalf("pull menu item: %v", err)
 	}
 	tt.Frame()
 	if len(srvA.pushes) != 0 || len(srvB.pushes) != 0 {
@@ -87,8 +97,11 @@ func TestSyncSidebarButtonsScopeToRow(t *testing.T) {
 	}
 
 	// 推送乙集合（空集合，服务端无新变更）直接推送并记到乙的 report 上。
-	if err := tt.Click("推送 乙集合"); err != nil {
-		t.Fatalf("push button: %v", err)
+	if err := tt.Click("同步操作 乙集合"); err != nil {
+		t.Fatalf("open row menu: %v", err)
+	}
+	if err := tt.ChooseMenuItem("推送"); err != nil {
+		t.Fatalf("push menu item: %v", err)
 	}
 	tt.Frame()
 	if _, ok := a.lastSyncReports[mockRootKey(a.collections[1])]; !ok {
@@ -99,8 +112,11 @@ func TestSyncSidebarButtonsScopeToRow(t *testing.T) {
 	}
 
 	// 双向同步甲集合：该记到甲的 report 上，且不动乙的。
-	if err := tt.Click("双向同步 甲集合"); err != nil {
-		t.Fatalf("two-way button: %v", err)
+	if err := tt.Click("同步操作 甲集合"); err != nil {
+		t.Fatalf("open row menu: %v", err)
+	}
+	if err := tt.ChooseMenuItem("双向同步"); err != nil {
+		t.Fatalf("two-way menu item: %v", err)
 	}
 	tt.Frame()
 	if _, ok := a.lastSyncReports[mockRootKey(a.collections[0])]; !ok {
@@ -108,23 +124,16 @@ func TestSyncSidebarButtonsScopeToRow(t *testing.T) {
 	}
 }
 
-func TestSyncSidebarUnboundOpensBoundDialogForThatRow(t *testing.T) {
+func TestSyncSidebarUnboundIsHidden(t *testing.T) {
 	a, tt, _, _, uCol, _, _ := syncSidebarFixture(t)
-	// 让另一个集合处于活动态：丙集合行的绑定按钮仍要打开丙集合的弹窗。
-	a.setActiveCollection(0)
+	if tt.HasText(uCol.Name) || tt.HasText("绑定 丙集合") {
+		t.Errorf("unbound collection must stay out of the sync sidebar: %v", tt.Texts())
+	}
+	// 内置示例集合没有目录也不应出现。
+	a.collections = append(a.collections, &collection{Name: "内置示例"})
 	tt.Frame()
-	if err := tt.Click("绑定 丙集合"); err != nil {
-		t.Fatalf("bind button: %v", err)
-	}
-	tt.Frame()
-	if !a.syncOpen {
-		t.Fatal("binding an unbound row did not open the sync dialog")
-	}
-	if a.syncDialogCollection() != uCol {
-		t.Errorf("dialog targets %q, want 丙集合", a.syncDialogCollection().Name)
-	}
-	if !tt.HasText("绑定项目") {
-		t.Errorf("dialog is not showing the bind form: %v", tt.Texts())
+	if tt.HasText("内置示例") {
+		t.Errorf("sample collection must stay out of the sync sidebar: %v", tt.Texts())
 	}
 }
 
@@ -133,16 +142,17 @@ func TestSyncSidebarPausedDisablesButtons(t *testing.T) {
 	a.syncRoots[mockRootKey(aCol)] = false
 	tt.Frame()
 
-	info, ok := tt.Access("拉取 甲集合")
-	if !ok {
-		t.Fatal("pull button for paused collection missing")
-	}
-	if !info.Disabled {
-		t.Error("pull button should be disabled while sync is paused")
-	}
 	if !tt.HasText("同步已暂停") {
 		t.Errorf("paused state not shown: %v", tt.Texts())
 	}
+	// 暂停时菜单项禁用。
+	if err := tt.Click("同步操作 甲集合"); err != nil {
+		t.Fatalf("open row menu: %v", err)
+	}
+	if err := tt.ChooseMenuItem("拉取"); err == nil {
+		t.Error("pull must be disabled while sync is paused")
+	}
+	tt.CloseMenu()
 }
 
 func TestSyncSidebarShowsPerCollectionConflictCount(t *testing.T) {
@@ -150,8 +160,12 @@ func TestSyncSidebarShowsPerCollectionConflictCount(t *testing.T) {
 	rep := syncReport{Conflicts: 1, ConflictsDetail: []syncConflict{{Kind: "api", UID: "u1", Name: "冲突接口"}}}
 	a.setCollectionSyncReport(mockRootKey(aCol), rep)
 	tt.Frame()
-	if !tt.HasText("冲突 1") {
-		t.Errorf("sidebar should show the conflict count: %v", tt.Texts())
+	// 需求 4：冲突以数字角标显示在集合标题旁，并带异常行。
+	if _, ok := tt.Find("异常 1"); !ok {
+		t.Errorf("sidebar should show a numeric issue badge: %v", tt.Texts())
+	}
+	if !tt.HasText("冲突") {
+		t.Errorf("sidebar should list the conflict section: %v", tt.Texts())
 	}
 }
 
@@ -198,10 +212,84 @@ func TestSyncSidebarMirrorDisablesPush(t *testing.T) {
 	aCol = a.collections[0]
 	tt.Frame()
 
-	if info, ok := tt.Access("推送 甲集合"); !ok || !info.Disabled {
-		t.Errorf("push on a read-only collection should be disabled (found=%v disabled=%v)", ok, info.Disabled)
+	if err := tt.Click("同步操作 甲集合"); err != nil {
+		t.Fatalf("open row menu: %v", err)
 	}
+	if err := tt.ChooseMenuItem("推送"); err == nil {
+		t.Error("push on a read-only collection should be disabled")
+	}
+	tt.CloseMenu()
 	if !tt.HasText("项目 7 · 云端 · 手动 · 只读") {
 		t.Errorf("read-only label missing: %v", tt.Texts())
+	}
+}
+
+// 需求 3：标题行最右侧也有同步菜单，菜单项对应同步操作。
+func TestSyncSidebarHeaderMenuOffersSyncActions(t *testing.T) {
+	a, tt, aCol, _, _, _, _ := syncSidebarFixture(t)
+	a.setActiveCollection(0)
+	tt.Frame()
+	if err := tt.Click("同步菜单"); err != nil {
+		t.Fatalf("open header menu: %v", err)
+	}
+	menu := tt.Menu()
+	for _, want := range []string{"拉取", "推送", "双向同步", "同步设置…", "解绑…"} {
+		found := false
+		for _, m := range menu {
+			if m == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("header menu missing %q: %v", want, menu)
+		}
+	}
+	tt.CloseMenu()
+	if aCol.Name != a.currentCollection().Name {
+		t.Fatalf("header menu should act on the active collection")
+	}
+}
+
+// 需求 4：有异常的集合头部显示数字角标，可点击折叠集合块；无异常不能折叠。
+func TestSyncSidebarIssueBadgeAndFold(t *testing.T) {
+	a, tt, aCol, _, _, _, _ := syncSidebarFixture(t)
+	// 无异常时点击标题不折叠。
+	if err := tt.Click(aCol.Name); err == nil {
+		tt.Frame()
+		if a.syncSidebarCollapsed(aCol) {
+			t.Error("collection without issues must not fold")
+		}
+	}
+	rep := syncReport{Conflicts: 1, ConflictsDetail: []syncConflict{{Kind: "api", UID: "u1", Name: "冲突接口"}}}
+	a.setCollectionSyncReport(mockRootKey(aCol), rep)
+	tt.Frame()
+	if _, ok := tt.Find("异常 1"); !ok {
+		t.Fatalf("issue badge missing: %v", tt.Texts())
+	}
+	if err := tt.Click("折叠 " + aCol.Name); err != nil {
+		t.Fatalf("click fold button: %v", err)
+	}
+	tt.Frame()
+	if !a.syncSidebarCollapsed(aCol) {
+		t.Fatal("clicking the fold button on a collection with issues should fold it")
+	}
+}
+
+// 需求 2：合并保存前校验请求/文档格式，非法结果不能写盘。
+func TestConflictMergeRejectsInvalidFormat(t *testing.T) {
+	a, c, _ := docConflictFixture(t)
+	recs, err := loadConflictRecords(c)
+	if err != nil || len(recs) != 1 {
+		t.Fatalf("setup: %+v / %v", recs, err)
+	}
+	// A merge whose payload sets an illegal document title with a slash must be rejected.
+	rec := recs[0]
+	rec.Payload.Title = "坏/标题"
+	if err := a.writeDocMerge(c, rec, "# 正文\n"); err == nil {
+		t.Fatal("invalid document title was accepted")
+	}
+	d := findDocByUID(c, "doc-1")
+	if d == nil || strings.Contains(d.Content, "正文") {
+		t.Errorf("document was modified despite validation failure: %+v", d)
 	}
 }
