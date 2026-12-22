@@ -115,3 +115,56 @@ func (a *app) deleteFolderForSync(col *collection, f *folder) (trash string, pro
 	}
 	return trash, empty && f.UID != "", nil
 }
+
+// deleteResponseExampleForSync removes one response example while recording the
+// pending delete intent first, replacing the old "missing from pushed" guess.
+func (a *app) deleteResponseExampleForSync(col *collection, r *Request, uid string) error {
+	name := uid
+	if ex := findResponseExample(col, r, uid); ex != nil && ex.Name != "" {
+		name = ex.Name
+	}
+	if err := a.recordPendingDelete(col, syncing.TypeExample, uid, name); err != nil {
+		return err
+	}
+	if err := deleteResponseExample(col, r, uid); err != nil {
+		_ = a.dropPendingDelete(col, uid)
+		return err
+	}
+	return nil
+}
+
+// removeRequestExamplesForDelete deletes the local response examples that
+// belong to a request being removed; the server cascades the same examples on
+// an API delete, so they must not remain orphaned locally.
+func (a *app) removeRequestExamplesForDelete(col *collection, r *Request) {
+	if col == nil || r == nil {
+		return
+	}
+	for _, ex := range loadResponseExamples(col, r) {
+		_ = deleteResponseExample(col, r, ex.UID)
+	}
+}
+
+// deleteGlobalVariableForSync removes one mirrored global variable from
+// globals.yml and records a pending server delete when it has a synced UID.
+func (a *app) deleteGlobalVariableForSync(col *collection, idx int) error {
+	if col == nil || idx < 0 || idx >= len(col.Globals) {
+		return nil
+	}
+	g := col.Globals[idx]
+	if g.UID != "" {
+		if err := a.recordPendingDelete(col, syncing.TypeVariable, g.UID, g.Name); err != nil {
+			return err
+		}
+	}
+	vars := make([]KV, 0, len(col.Globals)-1)
+	vars = append(vars, col.Globals[:idx]...)
+	vars = append(vars, col.Globals[idx+1:]...)
+	if err := saveGlobals(col, vars); err != nil {
+		if g.UID != "" {
+			_ = a.dropPendingDelete(col, g.UID)
+		}
+		return err
+	}
+	return nil
+}

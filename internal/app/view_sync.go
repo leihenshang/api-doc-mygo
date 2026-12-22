@@ -55,6 +55,7 @@ func (a *app) syncDialog(c *ui.Context) {
 		if b.IsBound() {
 			a.syncBoundPanel(c, col, b)
 			a.syncPollIntervalRow(c, col, t)
+			a.syncConflictCleanupRow(c, col, t)
 		} else {
 			a.syncBindForm(c, col)
 		}
@@ -705,5 +706,37 @@ func (a *app) syncPollIntervalRow(c *ui.Context, col *collection, t *ui.Theme) {
 		})
 		settingsUnits(c, T("分钟"))
 		ui.Text(c, T("只探测服务器是否有更新，不会拉取或推送")).FontSize(10.5).TextColor(t.TextMuted)
+	})
+}
+
+// syncConflictCleanupRow edits automatic pruning of resolved conflict copies
+// for this collection: on by default, keeping them for 30 days unless changed.
+func (a *app) syncConflictCleanupRow(c *ui.Context, col *collection, t *ui.Theme) {
+	ui.Column(c).Gap(4).Children(func() {
+		b := col.Binding
+		auto := !b.DisableConflictAutoClean
+		cb := ui.Checkbox(c, &auto, T("自动清理已处理冲突副本")).Label(T("自动清理已处理冲突副本"))
+		if cb.Changed() {
+			b.DisableConflictAutoClean = !auto
+			if err := a.setSyncBinding(col, b); err != nil {
+				a.setStatus(T("保存冲突清理设置失败：")+err.Error(), true)
+				return
+			}
+			a.setStatus(T("冲突清理设置已保存"), false)
+		}
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, T("冲突副本保留天数")).FontSize(11).TextColor(t.TextMuted)
+			days := float64(conflictRetentionDays(col.Binding))
+			a.numberStepperNamed(c, "conflict-retention-days", &days, 1, 3650, 1, func() {
+				nb := col.Binding
+				nb.ConflictRetentionDays = int(days)
+				if err := a.setSyncBinding(col, nb); err != nil {
+					a.setStatus(T("保存冲突清理设置失败：")+err.Error(), true)
+					return
+				}
+				a.setStatus(Tf("冲突副本保留 %d 天", int(days)), false)
+			}, T("增加保留天数"), T("减少保留天数"))
+			settingsUnits(c, T("天"))
+		})
 	})
 }

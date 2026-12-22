@@ -329,6 +329,12 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 	if err := a.setSyncBinding(col, b); err != nil {
 		rep.Errors = append(rep.Errors, "保存绑定失败："+err.Error())
 	}
+	// Auto-prune resolved conflict copies older than this collection's
+	// retention (default 30 days, on by default). The sync lock is still held.
+	if conflictAutoCleanEnabled(b) && col.Dir != "" {
+		cutoff := time.Now().AddDate(0, 0, -conflictRetentionDays(b))
+		_, _ = a.cleanupResolvedConflictCopiesBefore(col, cutoff)
+	}
 	if rep.hasErrors() {
 		a.setStatus(T("同步完成但有问题：")+rep.summary(), true)
 	} else {

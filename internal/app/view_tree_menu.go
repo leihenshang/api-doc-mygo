@@ -446,6 +446,7 @@ func (a *app) deleteSelected() {
 						a.setStatus(err.Error(), true)
 						return
 					}
+					a.removeRequestExamplesForDelete(col, r)
 					if err := deleteRequestFile(col, r); err != nil {
 						_ = a.dropPendingDelete(col, r.UID)
 						a.setStatus(err.Error(), true)

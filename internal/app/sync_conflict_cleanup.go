@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -110,6 +111,35 @@ func (a *app) cleanupResolvedConflictCopies(col *collection) (int, error) {
 	} else {
 		defer release()
 	}
+	return a.cleanupResolvedConflictCopiesBefore(col, time.Time{})
+}
+
+// conflictRetentionDays resolves the saved retention preference (default 30,
+// capped at ten years).
+func conflictRetentionDays(b syncBinding) int {
+	d := b.ConflictRetentionDays
+	if d <= 0 {
+		return 30
+	}
+	if d > 3650 {
+		return 3650
+	}
+	return d
+}
+
+// conflictAutoCleanEnabled reports whether resolved conflict copies are pruned
+// automatically (default on).
+func conflictAutoCleanEnabled(b syncBinding) bool {
+	return !b.DisableConflictAutoClean
+}
+
+// cleanupResolvedConflictCopiesBefore is the shared cleanup: zero cutoff means
+// delete every resolved record/copy; a non-zero cutoff keeps resolved records
+// (and unreferenced copies whose mtime is newer) newer than the cutoff.
+func (a *app) cleanupResolvedConflictCopiesBefore(col *collection, cutoff time.Time) (int, error) {
+	if col == nil || col.Dir == "" {
+		return 0, nil
+	}
 	root := filepath.Join(col.Dir, ".conflicts")
 	entries, err := os.ReadDir(root)
 	if err != nil {
@@ -131,6 +161,10 @@ func (a *app) cleanupResolvedConflictCopies(col *collection) (int, error) {
 		keep := map[string]resolvedConflict{}
 		protected := conflictUnresolvedRefs(col, dir, resolved)
 		for id, rc := range resolved {
+			if !cutoff.IsZero() && !rc.At.Before(cutoff) {
+				keep[id] = rc
+				continue
+			}
 			recPath := filepath.Join(dir, id+conflictRecordSuffix)
 			var refs []string
 			if raw, rerr := os.ReadFile(recPath); rerr == nil {
@@ -188,6 +222,11 @@ func (a *app) cleanupResolvedConflictCopies(col *collection) (int, error) {
 			name := f.Name()
 			if name == "baseline.json" || name == resolvedFileName || strings.HasSuffix(name, conflictRecordSuffix) {
 				continue
+			}
+			if !cutoff.IsZero() {
+				if info, ierr := f.Info(); ierr != nil || !info.ModTime().Before(cutoff) {
+					continue
+				}
 			}
 			full := filepath.Clean(filepath.Join(dir, name))
 			if protected[full] {

@@ -51,6 +51,12 @@ type SyncBinding struct {
 	// PollMinutes is this collection's update-poll interval in minutes; 0 means
 	// the default five minutes. It only affects probing, never pull or push.
 	PollMinutes int `json:"pollMinutes,omitempty"`
+	// DisableConflictAutoClean turns off automatic pruning of resolved conflict
+	// copies; zero value means auto-clean is on by default.
+	DisableConflictAutoClean bool `json:"conflictAutoCleanOff,omitempty"`
+	// ConflictRetentionDays is how long resolved conflict records and their
+	// copies are kept before auto-clean removes them; 0 means 30 days.
+	ConflictRetentionDays int `json:"conflictRetentionDays,omitempty"`
 	// Pushed keeps the last pushed content hash per request UID, so a sync run
 	// only sends what changed instead of the whole Collection.
 	Pushed map[string]string `json:"pushed,omitempty"`

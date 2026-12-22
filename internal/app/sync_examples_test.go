@@ -75,7 +75,7 @@ func TestSyncExamplesPushPullAndDelete(t *testing.T) {
 	// Removing a local example pushes a delete instead of leaving it on the
 	// server forever.
 	local := loadResponseExamples(c, r)
-	if err := deleteResponseExample(c, r, local[0].UID); err != nil {
+	if err := a.deleteResponseExampleForSync(c, r, local[0].UID); err != nil {
 		t.Fatal(err)
 	}
 	if rep := a.runSync(c, false, true); rep.hasErrors() {

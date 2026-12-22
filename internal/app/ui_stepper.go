@@ -43,6 +43,12 @@ func clampNum(v, lo, hi, step float64) float64 {
 // key 用于跨帧保存"正在输入"的文本：TextInput 需要一个稳定的 *string，
 // 否则每帧重新赋值会把光标和未提交的输入冲掉。
 func (a *app) numberStepper(c *ui.Context, key string, value *float64, lo, hi, step float64, onChange func()) ui.Element {
+	return a.numberStepperNamed(c, key, value, lo, hi, step, onChange, T("增加"), T("减少"))
+}
+
+// numberStepperNamed is numberStepper with explicit accessible labels so a
+// dialog can contain more than one stepper without ambiguous targets.
+func (a *app) numberStepperNamed(c *ui.Context, key string, value *float64, lo, hi, step float64, onChange func(), plusLabel, minusLabel string) ui.Element {
 	t := c.Theme()
 	if a.numTexts == nil {
 		a.numTexts = map[string]*string{}
@@ -106,7 +112,7 @@ func (a *app) numberStepper(c *ui.Context, key string, value *float64, lo, hi, s
 				commit(*value + delta)
 			}
 		}
-		stepBtn(iconMinus, T("减少"), -step)
-		stepBtn(iconPlus, T("增加"), step)
+		stepBtn(iconMinus, minusLabel, -step)
+		stepBtn(iconPlus, plusLabel, step)
 	})
 }

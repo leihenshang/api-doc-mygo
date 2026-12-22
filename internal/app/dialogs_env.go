@@ -391,17 +391,46 @@ func envDeleteVar(env *environment, i int) {
 // above and a small refresh button, not a block of its own.
 func (a *app) envGlobals(c *ui.Context, col *collection) {
 	t := c.Theme()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(9, 0, 0, 0).
-		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-		ui.Text(c, T("全局变量")).FontSize(11).Bold().Shrink(0)
-		ui.Textf(c, T("共 %d 条；优先级低于环境与请求变量，界面不会写回。"), len(col.Globals)).
-			FontSize(11).TextColor(t.TextMuted).Grow(1)
-		if ui.Button(c, T("刷新")).Label(T("刷新全局变量")).Height(24).Clicked() {
-			if err := a.reloadGlobals(col); err != nil {
-				a.setStatus(T("刷新全局变量失败：")+err.Error(), true)
-			} else {
-				a.setStatus(fmt.Sprintf(T("已刷新全局变量，共 %d 条"), len(col.Globals)), false)
+	ui.Column(c).Gap(4).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(9, 0, 0, 0).
+			BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
+			ui.Text(c, T("全局变量")).FontSize(11).Bold().Shrink(0)
+			ui.Textf(c, T("共 %d 条；优先级低于环境与请求变量，界面不会编辑值，只可删除。"), len(col.Globals)).
+				FontSize(11).TextColor(t.TextMuted).Grow(1)
+			if ui.Button(c, T("刷新")).Label(T("刷新全局变量")).Height(24).Clicked() {
+				if err := a.reloadGlobals(col); err != nil {
+					a.setStatus(T("刷新全局变量失败：")+err.Error(), true)
+				} else {
+					a.setStatus(fmt.Sprintf(T("已刷新全局变量，共 %d 条"), len(col.Globals)), false)
+				}
 			}
+		})
+		if len(col.Globals) == 0 {
+			return
+		}
+		for i, g := range col.Globals {
+			i, g := i, g
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Height(26).Children(func() {
+				ui.Text(c, g.Name).FontSize(11.5).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()
+				if g.UID != "" {
+					ui.Text(c, T("可同步删除")).FontSize(10).TextColor(t.TextMuted).Shrink(0)
+				}
+				del := ui.ButtonBase(c).Label(Tf("删除全局变量 %s", g.Name)).Width(22).Height(22).Padding(2).Radius(5).Shrink(0)
+				del.Children(func() {
+					ce := t.TextMuted
+					if del.Hovered() {
+						ce = t.Danger
+					}
+					ui.Icon(c, envIconTrash).FontSize(12).TextColor(ce)
+				})
+				if del.Clicked() {
+					if err := a.deleteGlobalVariableForSync(col, i); err != nil {
+						a.setStatus(T("删除全局变量失败：")+err.Error(), true)
+					} else {
+						a.setStatus(Tf("已删除全局变量 %s", g.Name), false)
+					}
+				}
+			})
 		}
 	})
 }

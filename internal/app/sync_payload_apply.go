@@ -67,7 +67,7 @@ func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport, b
 		return nil
 	case syncing.TypeExample:
 		if it.Op == syncing.OpDelete || it.Deleted {
-			return a.applySyncExampleDelete(col, it, rep)
+			return a.applySyncExampleDelete(col, it, rep, b)
 		}
 		return a.applySyncExample(col, it, rep)
 	default:
@@ -263,6 +263,9 @@ func (a *app) applySyncAPIDelete(col *collection, it syncing.Item, rep *syncRepo
 		_ = a.dropPendingDelete(col, it.UID)
 		rep.Skipped++
 		return nil
+	}
+	for _, ex := range loadResponseExamples(col, r) {
+		_ = deleteResponseExample(col, r, ex.UID)
 	}
 	if err := deleteRequestFile(col, r); err != nil {
 		return err

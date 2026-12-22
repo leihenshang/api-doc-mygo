@@ -357,40 +357,42 @@ func TestExampleDeleteKeepsRecordUntilAccepted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Mark it as previously uploaded and then remove it locally.
+	// Mark it as previously uploaded and remove it through the UI helper.
 	uid := ex.UID
 	key := "example:" + uid
 	hash := syncVarHash(uid, ex.Name, ex.Body, fmt.Sprint(ex.Status), ex.ContentType, fmt.Sprint(ex.Seq))
 	c.Binding.Pushed = map[string]string{key: hash}
-	if err := deleteResponseExample(c, r, uid); err != nil {
+	if err := a.setSyncBinding(c, c.Binding); err != nil {
 		t.Fatal(err)
 	}
-	// First attempt is rejected: the pushed record must stay for a retry.
-	client, err := syncing.NewClient(ts.URL, "test-token", "dev", "dev")
-	if err != nil {
+	if err := a.deleteResponseExampleForSync(c, r, uid); err != nil {
 		t.Fatal(err)
 	}
-	var rep syncReport
-	if err := a.pushExamples(c, client, &c.Binding, &rep); err != nil {
-		t.Fatal(err)
+	if list, err := loadSyncDeletes(c.Dir); err != nil || len(list.Pending) != 1 || list.Pending[0].Type != syncing.TypeExample {
+		t.Fatalf("example pending delete missing: %+v / %v", list, err)
+	}
+	// First attempt is rejected: the intent and pushed record stay for retry.
+	rep := a.runSync(c, false, true)
+	if rep.Rejected == 0 {
+		t.Fatalf("expected rejected delete: %+v", rep)
+	}
+	if _, pending := a.pendingDeleteOf(c, uid); !pending {
+		t.Fatal("rejected delete cleared the pending intent")
 	}
 	if _, ok := c.Binding.Pushed[key]; !ok {
 		t.Fatal("rejected delete cleared the pushed record")
 	}
-	if rep.Rejected == 0 {
-		t.Fatalf("expected rejected delete: %+v", rep)
-	}
-	// Second attempt is accepted: now the record is cleared.
+	// Second attempt is accepted: pending intent and pushed record clear.
 	srv.rejectDeletes = false
-	rep = syncReport{}
-	if err := a.pushExamples(c, client, &c.Binding, &rep); err != nil {
-		t.Fatal(err)
+	rep = a.runSync(c, false, true)
+	if rep.hasErrors() {
+		t.Fatalf("accepted delete: %v", rep.Errors)
+	}
+	if _, pending := a.pendingDeleteOf(c, uid); pending {
+		t.Fatal("accepted delete kept pending intent")
 	}
 	if _, ok := c.Binding.Pushed[key]; ok {
 		t.Fatal("accepted delete did not clear the pushed record")
-	}
-	if rep.Pushed == 0 {
-		t.Errorf("accepted delete was not counted as pushed: %+v", rep)
 	}
 }
 

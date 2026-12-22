@@ -217,7 +217,7 @@ func (a *app) responseExamplesMenu(c *ui.Context, tab *tab) {
 		if len(tab.Req.Examples) > 0 {
 			m.Separator()
 			if m.Item(T("删除当前示例")).Disabled(tab.exampleUID == "").Chosen() {
-				if err := deleteResponseExample(a.currentCollection(), tab.Req, tab.exampleUID); err != nil {
+				if err := a.deleteResponseExampleForSync(a.currentCollection(), tab.Req, tab.exampleUID); err != nil {
 					a.setStatus(err.Error(), true)
 				} else {
 					tab.Req.Examples = removeExample(tab.Req.Examples, tab.exampleUID)

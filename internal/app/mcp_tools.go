@@ -446,6 +446,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err := a.recordPendingDelete(c, "api", r.UID, r.Name); err != nil {
 				return "", err
 			}
+			a.removeRequestExamplesForDelete(c, r)
 			if err := deleteRequestFile(c, r); err != nil {
 				_ = a.dropPendingDelete(c, r.UID)
 				return "", err

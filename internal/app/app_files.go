@@ -584,6 +584,7 @@ func (a *app) deleteRequest(c *collection, id string) {
 		a.setStatus(err.Error(), true)
 		return
 	}
+	a.removeRequestExamplesForDelete(c, r)
 	if err := deleteRequestFile(c, r); err != nil {
 		_ = a.dropPendingDelete(c, r.UID)
 		a.setStatus(err.Error(), true)

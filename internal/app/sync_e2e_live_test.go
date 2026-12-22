@@ -611,6 +611,50 @@ func TestSyncE2ELiveServer(t *testing.T) {
 		t.Logf("[S22] PASS pushed=%d server_batch_items=%d", batchRep.Pushed, batchCount)
 	}
 
+	// S23 环境变量删除传播：保存环境时移除变量 host，待删清单推送删除，
+	// 真实服务器不再保留该环境变量。
+	col = reload(t, dir)
+	a = newApp([]*collection{col})
+	a.syncPassphrase = "e2e-passphrase"
+	if a.envNames == nil {
+		a.envNames = map[string]string{}
+	}
+	a.envNames[envKey(col)] = "dev"
+	if env := col.Envs["dev"]; env != nil {
+		kept := env.Vars[:0]
+		for _, v := range env.Vars {
+			if v.Name != "host" {
+				kept = append(kept, v)
+			}
+		}
+		env.Vars = kept
+		a.envSave(col)
+		varsBefore := admin.list("/api/v1/variable?project_id=%d&scope=2", pid)
+		var hadHost bool
+		for _, row := range varsBefore {
+			if fmt.Sprint(row["name"]) == "host" {
+				hadHost = true
+			}
+		}
+		if !hadHost {
+			t.Fatalf("[S23] setup: server variable host missing before delete")
+		}
+		delRep := a.runSync(col, false, true)
+		if delRep.hasErrors() {
+			t.Errorf("[S23] push env var delete failed: %v", delRep.Errors)
+		}
+		varsAfter := admin.list("/api/v1/variable?project_id=%d&scope=2", pid)
+		for _, row := range varsAfter {
+			if fmt.Sprint(row["name"]) == "host" {
+				t.Errorf("[S23] server still has deleted env variable host")
+			}
+		}
+		if list, _ := loadSyncDeletes(dir); len(list.Pending) != 0 {
+			t.Errorf("[S23] pending env var delete not cleared: %+v", list.Pending)
+		}
+		t.Logf("[S23] PASS env variable delete propagated to server")
+	}
+
 	t.Logf("[SUMMARY] project=%d title=%s local=%s", pid, title, dir)
 }
 

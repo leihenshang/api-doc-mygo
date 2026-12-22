@@ -146,7 +146,7 @@ func (a *app) syncSidebarEntry(c *ui.Context, col *collection, t *ui.Theme) {
 			if running {
 				ui.Spinner(c)
 			} else if a.syncHasRemoteUpdate(col) {
-				ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0).Tooltip(Tf("服务器有更新 %d 条", a.syncRemoteUpdateCount(col)))
+				ui.Box(c).Size(6, 6).Radius(3).Background(t.Accent).Shrink(0).Tooltip(T("服务器有新更新"))
 			}
 			if nConflicts+issues > 0 {
 				a.syncIssueBadge(c, nConflicts+issues, t)
@@ -177,7 +177,7 @@ func (a *app) syncSidebarEntry(c *ui.Context, col *collection, t *ui.Theme) {
 		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 			line := T("同步") + " " + formatSyncTimeShort(col.Binding.LastSync)
 			if a.syncHasRemoteUpdate(col) {
-				line += " · " + Tf("服务器有更新 %d 条", a.syncRemoteUpdateCount(col))
+				line += " · " + T("服务器有新更新")
 			}
 			ui.Text(c, line).FontSize(10).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().
 				Tooltip(line)

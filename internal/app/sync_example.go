@@ -34,7 +34,9 @@ func (a *app) applySyncExample(col *collection, it syncing.Item, rep *syncReport
 	return nil
 }
 
-func (a *app) applySyncExampleDelete(col *collection, it syncing.Item, rep *syncReport) error {
+func (a *app) applySyncExampleDelete(col *collection, it syncing.Item, rep *syncReport, b *syncBinding) error {
+	_ = a.dropPendingDelete(col, it.UID)
+	a.clearDeletedRecord(b, syncing.TypeExample, it.UID)
 	for _, r := range allRequests(col) {
 		if findResponseExample(col, r, it.UID) == nil {
 			continue

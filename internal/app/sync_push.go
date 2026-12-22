@@ -43,7 +43,7 @@ func (a *app) pushDeletes(col *collection, cl *syncing.Client, b *syncBinding, r
 	unknown := map[string]pendingDelete{}
 	for _, p := range list.Pending {
 		switch p.Type {
-		case syncing.TypeAPI, syncing.TypeDoc, syncing.TypeGroup, syncing.TypeVarEnv, syncing.TypeVariable:
+		case syncing.TypeAPI, syncing.TypeDoc, syncing.TypeGroup, syncing.TypeVarEnv, syncing.TypeVariable, syncing.TypeExample:
 		default:
 			continue
 		}
@@ -122,6 +122,8 @@ func (a *app) clearDeletedRecord(b *syncBinding, typ, uid string) {
 	case syncing.TypeVariable:
 		delete(b.Pushed, "var:"+uid)
 		delete(b.Pushed, "global:"+uid)
+	case syncing.TypeExample:
+		delete(b.Pushed, "example:"+uid)
 	}
 	delete(b.Revs, uid)
 }
@@ -347,7 +349,6 @@ func (a *app) pushExamples(col *collection, cl *syncing.Client, b *syncBinding, 
 	var ops []syncing.Op
 	hashes := map[string]string{}
 	opKeys := map[string]string{}
-	present := map[string]bool{}
 	for _, r := range allRequests(col) {
 		if r == nil || r.UID == "" {
 			continue
@@ -356,7 +357,6 @@ func (a *app) pushExamples(col *collection, cl *syncing.Client, b *syncBinding, 
 			if ex.UID == "" {
 				continue
 			}
-			present[ex.UID] = true
 			key := "example:" + ex.UID
 			hash := syncVarHash(ex.UID, ex.Name, ex.Body, strconv.Itoa(ex.Status), ex.ContentType, strconv.Itoa(ex.Seq))
 			hashes[key] = hash
@@ -379,15 +379,6 @@ func (a *app) pushExamples(col *collection, cl *syncing.Client, b *syncBinding, 
 			ops = append(ops, syncing.Op{OpID: id, Op: syncing.OpUpsert, Type: syncing.TypeExample, UID: ex.UID,
 				BaseRev: b.Revs[ex.UID], Payload: p})
 		}
-	}
-	for key := range b.Pushed {
-		uid, ok := strings.CutPrefix(key, "example:")
-		if !ok || uid == "" || present[uid] {
-			continue
-		}
-		id := syncOpID("example-del", uid, "delete")
-		opKeys[id] = key
-		ops = append(ops, syncing.Op{OpID: id, Op: syncing.OpDelete, Type: syncing.TypeExample, UID: uid})
 	}
 	if len(ops) == 0 {
 		return nil

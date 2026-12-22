@@ -373,3 +373,82 @@ func TestSyncPollDueUsesPerCollectionInterval(t *testing.T) {
 		t.Fatalf("due after 6m = %+v, want only on collection", due)
 	}
 }
+
+// Resolved conflict copies are pruned automatically only after the configured
+// retention (default 30 days), while newer resolved entries stay.
+func TestConflictAutoCleanupRetention(t *testing.T) {
+	a, c, _ := keptConflictFixture(t)
+	recs, err := loadConflictRecords(c)
+	if err != nil || len(recs) == 0 {
+		t.Fatalf("setup: %+v / %v", recs, err)
+	}
+	a.markConflictCopyHandled(c, recs[0])
+	dir := conflictSourceDir(c, recs[0].SourceID)
+	resolved, err := loadResolvedConflicts(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := resolved[recs[0].ID]
+	old.At = time.Now().AddDate(0, 0, -31)
+	resolved[recs[0].ID] = old
+	resolved["fresh-entry"] = resolvedConflict{Action: "handled", At: time.Now(), UID: "fresh"}
+	if err := saveResolvedConflicts(dir, resolved); err != nil {
+		t.Fatal(err)
+	}
+
+	removed, err := a.cleanupResolvedConflictCopiesBefore(c, time.Now().AddDate(0, 0, -30))
+	if err != nil || removed == 0 {
+		t.Fatalf("cleanup = %d / %v, want old entry removed", removed, err)
+	}
+	left, err := loadResolvedConflicts(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := left[recs[0].ID]; ok {
+		t.Error("31-day-old resolved record was not auto-cleaned")
+	}
+	if _, ok := left["fresh-entry"]; !ok {
+		t.Error("fresh resolved entry should survive auto-clean")
+	}
+	if got := conflictRetentionDays(syncBinding{}); got != 30 {
+		t.Errorf("default retention = %d, want 30", got)
+	}
+	if !conflictAutoCleanEnabled(syncBinding{}) {
+		t.Error("auto-clean should be enabled by default")
+	}
+	if conflictAutoCleanEnabled(syncBinding{DisableConflictAutoClean: true}) {
+		t.Error("disable flag should turn auto-clean off")
+	}
+}
+
+// The sync settings dialog exposes the auto-clean switch and retention days,
+// and persists both in the collection binding.
+func TestConflictCleanupSettingsInSyncDialog(t *testing.T) {
+	a, tt, on, _ := syncPanelApp(t)
+	a.syncPanelOpen = false
+	a.syncTargetDir = on.Dir
+	a.syncOpen = true
+	tt.Frame()
+	if !tt.HasText("自动清理已处理冲突副本") || !tt.HasText("冲突副本保留天数") {
+		t.Fatalf("conflict cleanup settings missing: %v", tt.Texts())
+	}
+	clickRole(t, tt, "自动清理已处理冲突副本", ui.RoleCheckBox)
+	tt.Frame()
+	if !on.Binding.DisableConflictAutoClean {
+		t.Error("unchecking auto-clean did not persist")
+	}
+	if err := tt.Click("增加保留天数"); err != nil {
+		t.Fatalf("increment retention days: %v", err)
+	}
+	tt.Frame()
+	if on.Binding.ConflictRetentionDays != 31 {
+		t.Errorf("ConflictRetentionDays = %d, want 31", on.Binding.ConflictRetentionDays)
+	}
+	reloaded, err := loadCollection(on.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reloaded.Binding.DisableConflictAutoClean || reloaded.Binding.ConflictRetentionDays != 31 {
+		t.Errorf("settings not persisted: %+v", reloaded.Binding)
+	}
+}
