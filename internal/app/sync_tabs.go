@@ -192,7 +192,7 @@ func (a *app) applyDocToTab(col *collection, tb *tab, fresh *mdDoc) {
 	split := tb.Md.splitPercent
 	tb.Md.reload(fresh.Content)
 	tb.Md.mode, tb.Md.lastMode = mode, lastMode
-	tb.Md.splitPercent = split
+	tb.Md.setSplitPercent(split)
 	if col != nil {
 		tb.Md.setImageLoader(docImageLoader(col, fresh.Path))
 	}

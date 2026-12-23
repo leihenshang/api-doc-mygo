@@ -54,7 +54,7 @@ func (a *app) toolbar() {
 // version in a chip so it reads as a stamp rather than as part of the title.
 // It was 20, which out-weighed every chip and field next to it.
 func (a *app) brandBlock() {
-	brandWidth := appActivityWidth + a.sidebarWidth - 8
+	brandWidth := appActivityWidth + a.sidebarWidth() - 8
 	// The brand row sits above both the rail and the tree; keeping its old
 	// minimum leaves the collection/environment chips their full labels even
 	// after the tree is narrowed.

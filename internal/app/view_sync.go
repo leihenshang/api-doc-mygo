@@ -105,13 +105,13 @@ func (a *app) openSyncDialog(dir string) {
 func (a *app) initSyncFormFor(col *collection) {
 	if col != nil && col.Binding.IsBound() {
 		b := col.Binding
-		a.syncServerDraft = b.ServerURL
-		a.syncProjectDraft = strconv.FormatUint(b.ProjectID, 10)
+		a.setSyncServerDraft(b.ServerURL)
+		a.setSyncProjectDraft(strconv.FormatUint(b.ProjectID, 10))
 		return
 	}
 	if a.syncServerDraft == "" && a.prefs.SyncServer != "" {
-		a.syncServerDraft = a.prefs.SyncServer
-		a.syncProjectDraft = strconv.FormatUint(a.prefs.SyncProject, 10)
+		a.setSyncServerDraft(a.prefs.SyncServer)
+		a.setSyncProjectDraft(strconv.FormatUint(a.prefs.SyncProject, 10))
 	}
 }
 
@@ -257,8 +257,7 @@ func (a *app) syncBindForm(col *collection) {
 	// caret stays where it is); what depends on them follows their signals.
 	server := ui.TextInput(a.syncServerSignal())
 	server.Placeholder("https://api-doc.example.com").Label(T("同步服务器")).Style(s.Width(420)).OnChange(func() {
-		a.syncServerDraft = a.syncServerSignal().Get()
-		a.touchSyncForm()
+		a.setSyncServerDraft(a.syncServerSignal().Get())
 	})
 	ui.Show(func() bool {
 		// Subscribe to the draft's signal, then read the draft itself: a write
@@ -273,8 +272,7 @@ func (a *app) syncBindForm(col *collection) {
 	})
 	token := ui.TextInput(a.syncTokenSignal())
 	token.Password(true).Placeholder(T("PAT 或个人访问令牌")).Label(T("同步令牌")).Style(s.Width(420)).OnChange(func() {
-		a.syncTokenDraft = a.syncTokenSignal().Get()
-		a.touchSyncForm()
+		a.setSyncTokenDraft(a.syncTokenSignal().Get())
 	})
 	// The picker is rebuilt when the drafts change: its list is fetched for
 	// them, and arriving projects replace the spinner.
@@ -584,7 +582,7 @@ func (a *app) bindSync(col *collection) {
 	}
 	a.prefs.SyncServer, a.prefs.SyncProject = base, projectID
 	a.saveSettings()
-	a.syncTokenDraft = ""
+	a.setSyncTokenDraft("")
 	a.syncBindMsg = ""
 	a.setStatus(T("已绑定项目 ")+strconv.FormatUint(projectID, 10), false)
 	a.startSync(col, true, true)

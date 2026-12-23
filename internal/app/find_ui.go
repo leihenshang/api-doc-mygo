@@ -18,8 +18,12 @@ func (a *app) findBar() {
 		matches := findMatches(text, a.findText, a.findCase, a.findRegex)
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Icon(iconSearch).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-			in := singleLineInput(&a.findText).Placeholder(T("查找内容")).Style(style.Grow(1), style.MinWidth(60)).
-				Label(T("查找内容"))
+			in := ui.TextInput(a.findTextSignal())
+			in.Placeholder(T("查找内容")).Label(T("查找内容"))
+			in.Style(style.Grow(1), style.MinWidth(60))
+			in.OnChange(func() {
+				a.setFindText(a.findTextSignal().Get())
+			})
 			// Ctrl+F asks for the caret in the field: in a view that is
 			// AutoFocus, since Focus only gives it once and returns nothing.
 			// The flag is cleared after the strip is up, so a later open asks
@@ -87,6 +91,7 @@ func findNavButton(label, a11y string) ui.Element {
 // signals so the text follows them.
 func (a *app) findCounts() (int, int) {
 	a.findTextSignal().Get()
+	a.findIndexSignal().Get()
 	matches := findMatches(a.responseSearchText(), a.findText, a.findCase, a.findRegex)
 	if len(matches) == 0 {
 		return 0, 0

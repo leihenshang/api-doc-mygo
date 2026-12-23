@@ -221,7 +221,7 @@ func (a *app) requestPaneWidth(tb *tab) float32 {
 	if winW <= 0 {
 		return 0
 	}
-	body := winW - a.sidebarWidth - 1
+	body := winW - a.sidebarWidth() - 1
 	if isHTTPRequest(tb) {
 		// The HTTP header is always full width; only its 14-DIP side padding
 		// comes off before the segment row decides where to wrap.
@@ -230,9 +230,9 @@ func (a *app) requestPaneWidth(tb *tab) float32 {
 	if winW < appNarrowWidth || tb.splitVertical {
 		return body
 	}
-	pct := tb.panePercent
+	pct := tb.panePercentValue()
 	if !tb.splitSet || pct <= 0 {
-		pct = a.panePercent
+		pct = a.panePercent()
 	}
 	if pct <= 0 {
 		pct = 54

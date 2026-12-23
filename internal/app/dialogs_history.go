@@ -34,36 +34,42 @@ func historyModal(open *ui.Signal[bool], body func()) {
 	})
 }
 
+// historyRows returns the filtered rows and keeps the selection on the same
+// record rather than the same index: filtering moves rows, and the detail pane
+// would otherwise switch to another request.
+func (a *app) historyRows() []*result {
+	rows := a.historyMatches(a.historyFilter)
+	if key := a.historySelectedKey; key != "" {
+		for i, r := range rows {
+			if historyRowKey(r) == key {
+				a.historySelected = i
+				a.historySelectedKey = historyRowKey(r)
+				break
+			}
+		}
+	}
+	if a.historySelected >= len(rows) {
+		a.historySelected = max(0, len(rows)-1)
+	}
+	if a.historySelected < 0 {
+		a.historySelected = 0
+	}
+	if a.historySelected < len(rows) {
+		a.historySelectedKey = historyRowKey(rows[a.historySelected])
+	}
+	return rows
+}
+
 func (a *app) historyDialog() {
 	c := ui.Current()
 	_ = c
 	historyModal(a.historyOpen, func() {
 		t := ui.Untrack(c.Theme)
-		rows := a.historyMatches(a.historyFilter)
-		// Keep the highlight on the same record, not the same index. Filtering
-		// shrank the list and the index was clamped in place, so the detail pane
-		// quietly switched to a different request than the one the user had
-		// selected — with no hint that it had moved.
-		if key := a.historySelectedKey; key != "" {
-			for i, r := range rows {
-				if historyRowKey(r) == key {
-					a.historySelected = i
-					a.historySelectedKey = historyRowKey(r)
-					break
-				}
-			}
-		}
-		if a.historySelected >= len(rows) {
-			a.historySelected = max(0, len(rows)-1)
-		}
-		if a.historySelected < 0 {
-			a.historySelected = 0
-		}
-		if a.historySelected < len(rows) {
-			a.historySelectedKey = historyRowKey(rows[a.historySelected])
-		}
-
-		a.historyHeader(t, len(rows))
+		// Header and body follow selection/filter changes. The filter row stays
+		// outside the dynamic part so its input is not rebuilt while typing.
+		ui.DynamicOn(a.historyRevSignal().Get, func(int) {
+			a.historyHeader(t, len(a.historyRows()))
+		})
 		a.historyFilters(t)
 
 		sz := c.Size().Peek()
@@ -86,9 +92,12 @@ func (a *app) historyDialog() {
 		}
 
 		body.Children(func() {
-			a.historyList(t, rows)
-			ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border))
-			a.historyDetail(t, rows, bodyH)
+			ui.DynamicOn(a.historyRevSignal().Get, func(int) {
+				rows := a.historyRows()
+				a.historyList(t, rows)
+				ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border))
+				a.historyDetail(t, rows, bodyH)
+			})
 		})
 	})
 }
@@ -139,10 +148,11 @@ func (a *app) historyFilters(t *ui.Theme) {
 	ui.Row().Style(s.Height(historyFilterH), s.Width(s.Fill), s.Padding(0, 12), s.Gap(10), s.Align(s.Center)).Children(func() {
 		ui.Row().Style(s.Grow(1), s.Height(appControlHeight), s.BorderWidth(1), s.BorderColor(t.Border), s.Radius(appControlRadius), s.Padding(0, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
 			ui.Icon(iconSearch).Style(s.FontSize(12), s.TextColor(t.TextMuted))
-			in := textInputField(&a.historyFilter).
-				Placeholder(T("过滤 URL / 方法 / 状态码")).Style(s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(s.Transparent), s.FontSize(12)).
-				Label(T("历史过滤"))
-			in.Style(s.Grow(1)).Style(s.MinWidth(0))
+			ui.TextInput(a.historyFilterSignal()).
+				Placeholder(T("过滤 URL / 方法 / 状态码")).Style(s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(s.Transparent), s.FontSize(12), s.Grow(1), s.MinWidth(0)).
+				Label(T("历史过滤")).OnChange(func() {
+				a.setHistoryFilter(a.historyFilterSignal().Get())
+			})
 		})
 		sel := selectField(&cur, labels).Style(s.Width(164), s.Height(appControlHeight)).Label(T("集合范围"))
 		sel.OnChange(func() {
@@ -153,7 +163,8 @@ func (a *app) historyFilters(t *ui.Theme) {
 				}
 			}
 			a.historySelected = 0
-
+			a.historySelectedKey = ""
+			a.touchHistory()
 		})
 	})
 }
@@ -183,16 +194,32 @@ func (a *app) historyList(t *ui.Theme, rows []*result) {
 			ui.Text(T("没有匹配的记录")).Style(s.FontSize(12), s.TextColor(t.TextMuted), s.Padding(32, 16))
 			return
 		}
+		type historyItem struct {
+			key      string
+			index    int
+			day      string
+			entry    *result
+			selected bool
+		}
+		items := make([]historyItem, len(rows))
 		lastDay := ""
 		for i, h := range rows {
-			i, h := i, h
-			if day := historyDayLabel(h.At); day != lastDay {
-				lastDay = day
+			day := ""
+			if d := historyDayLabel(h.At); d != lastDay {
+				lastDay = d
+				day = d
+			}
+			items[i] = historyItem{key: historyRowKey(h), index: i, day: day, entry: h, selected: i == a.historySelected}
+		}
+		ui.For(items, func(it historyItem) string { return it.key }, func(it historyItem) {
+			i, h := it.index, it.entry
+			if it.day != "" {
+				day := it.day
 				ui.Row().Style(s.Height(34), s.Width(s.Fill), s.Padding(0, 12), s.Align(s.Center)).Children(func() {
 					ui.Text(day).Style(s.FontSize(11), s.TextColor(t.TextMuted))
 				})
 			}
-			selected := i == a.historySelected
+			selected := it.selected
 			row := ui.ButtonBase().Label(fmt.Sprintf(T("历史记录 %d"), i+1)).
 				Style(s.Width(s.Fill), s.Height(72), s.Padding(12), s.Radius(0))
 			if selected {
@@ -244,8 +271,10 @@ func (a *app) historyList(t *ui.Theme, rows []*result) {
 			})
 			row.OnClick(func() {
 				a.historySelected = i
+				a.historySelectedKey = historyRowKey(h)
+				a.touchHistory()
 			})
-		}
+		})
 	})
 }
 

@@ -121,7 +121,9 @@ func (a *app) openRequest(r *Request) {
 		a.setStatus(T("已恢复草稿 ")+displayName(r), false)
 	}
 	draft.Examples = loadResponseExamples(a.currentCollection(), draft)
-	tb := &tab{Req: draft, Section: 0, Seq: a.seq, splitSet: true, splitVertical: a.splitVertical, panePercent: a.panePercent, paneVertical: a.paneVertical}
+	tb := &tab{Req: draft, Section: 0, Seq: a.seq, splitSet: true, splitVertical: a.splitVertical}
+	tb.setPanePercent(a.panePercent())
+	tb.setPaneVertical(a.paneVertical())
 	// 默认落在「有内容的那一页」：只有字段表、没有原文/示例时直接显示表格。
 	// 否则 MCP 或同步写进来的字段藏在第三个子页里，看起来像没写进去。
 	if len(draft.Fields) > 0 && strings.TrimSpace(draft.BodyRaw) == "" {
@@ -180,9 +182,9 @@ func (a *app) openDoc(d *mdDoc) {
 		ed.mode, ed.lastMode = mode, mode
 	}
 	if split, ok := a.docSplits[d.ID]; ok && split >= 10 && split <= 90 {
-		ed.splitPercent = split
+		ed.setSplitPercent(split)
 	} else if a.prefs.DocSplit >= 10 && a.prefs.DocSplit <= 90 {
-		ed.splitPercent = a.prefs.DocSplit
+		ed.setSplitPercent(a.prefs.DocSplit)
 	}
 	tb := &tab{Doc: d, Md: ed, Seq: a.seq}
 	if col := a.currentCollection(); col != nil {
@@ -359,7 +361,10 @@ func (a *app) newScratchKind(kind string) {
 	}
 	r.ID = ""
 	seedRequestDefaults(a.currentCollection(), r)
-	a.tabs = append(a.tabs, &tab{Req: r, Seq: a.seq, splitSet: true, splitVertical: a.splitVertical, panePercent: a.panePercent, paneVertical: a.paneVertical})
+	nb := &tab{Req: r, Seq: a.seq, splitSet: true, splitVertical: a.splitVertical}
+	nb.setPanePercent(a.panePercent())
+	nb.setPaneVertical(a.paneVertical())
+	a.tabs = append(a.tabs, nb)
 	a.overview = false
 	a.active = len(a.tabs) - 1
 	a.tabScrollSeq = a.seq
@@ -786,7 +791,14 @@ func (a *app) duplicateTab(i int) {
 	// The copy has no ID, so it is an unsaved draft like a new scratch request.
 	// Without Dirty, closing the window or "close all" discarded it without the
 	// unsaved-changes prompt.
-	a.tabs = append(a.tabs, &tab{Req: r, Dirty: true, Section: src.Section, Seq: a.seq, splitSet: true, splitVertical: src.splitVertical, panePercent: src.panePercent, paneVertical: src.paneVertical})
+	nb := &tab{Req: r, Dirty: true, Section: src.Section, Seq: a.seq, splitSet: true, splitVertical: src.splitVertical}
+	if p := src.panePercentValue(); p > 0 {
+		nb.setPanePercent(p)
+	}
+	if v := src.paneVerticalValue(); v > 0 {
+		nb.setPaneVertical(v)
+	}
+	a.tabs = append(a.tabs, nb)
 	a.overview = false
 	a.active = len(a.tabs) - 1
 	a.tabScrollSeq = a.seq

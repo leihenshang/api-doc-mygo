@@ -129,7 +129,7 @@ func (a *app) treeSearch() {
 		// field itself is not rebuilt, so the caret and the focus stay put.
 		in := ui.TextInput(a.filterSignal())
 		in.Placeholder(T("搜索请求…")).Label(T("过滤请求")).OnChange(func() {
-			a.filter = a.filterSignal().Get()
+			a.setFilter(a.filterSignal().Get())
 		})
 		in.Style(s.Grow(1), s.FontSize(12.5))
 		// The clear button is shown while the filter is set, so it follows the

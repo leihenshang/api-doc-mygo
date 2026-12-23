@@ -84,7 +84,7 @@ func (a *app) settingsAppearance() {
 						if tb := a.activeTab(); tb != nil && tb.isDoc() {
 							a.docSplits[tb.Doc.ID] = float32(docSplit)
 							if tb.Md != nil {
-								tb.Md.splitPercent = float32(docSplit)
+								tb.Md.setSplitPercent(float32(docSplit))
 							}
 						}
 					})

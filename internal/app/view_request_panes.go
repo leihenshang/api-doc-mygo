@@ -97,7 +97,7 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 				tab.touchEditor()
 			})
 			ui.Switch(tab.bodyTreeOnSignal(), T("树形")).Label(T("树形")).OnChange(func() {
-				tab.BodyTreeOn = tab.bodyTreeOnSignal().Get()
+				tab.setBodyTreeOn(tab.bodyTreeOnSignal().Get())
 			})
 			ui.Text(T("树形")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			ui.Spacer().Style(s.Grow(1))

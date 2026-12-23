@@ -104,6 +104,7 @@ type mdEditor struct {
 	// makes a keystroke visible on the next one.
 	syncedVersion uint64
 	splitPercent  float32
+	splitPercentS *ui.Signal[float32]
 	onLayout      func(mode int, split float32)
 	// syncScroll makes the preview follow the source's scroll in split view,
 	// and onSync remembers that choice. Both panes scroll otherwise.
@@ -162,7 +163,7 @@ func mdModeFromName(name string) int {
 }
 
 func newMDEditor(src string) *mdEditor {
-	e := &mdEditor{source: src, lastMode: mdDefaultMode, status: T("就绪"), showHints: true, splitPercent: 50, syncScroll: true, syncSig: ui.NewSignal(true), previewScroll: ui.NewScrollState(), anchorSig: ui.NewSignal("")}
+	e := &mdEditor{source: src, lastMode: mdDefaultMode, status: T("就绪"), showHints: true, splitPercent: 50, splitPercentS: ui.NewSignal(float32(50)), syncScroll: true, syncSig: ui.NewSignal(true), previewScroll: ui.NewScrollState(), anchorSig: ui.NewSignal("")}
 	// Mermaid fences render with native mygo painting; unsupported syntax
 	// falls back to the highlighted code block with an explanation. The same
 	// options serve the request-docs preview in view_request.go.
@@ -198,6 +199,26 @@ func newMDEditor(src string) *mdEditor {
 
 // setSyncScroll turns the split-view follow switch on or off. Turning it back
 // on marks the panes unsynced so the next alignment runs at once.
+// splitPercentSignal is the document split ratio as the split follows it. The
+// field above keeps the last value for persistence and tests.
+func (e *mdEditor) splitPercentSignal() *ui.Signal[float32] {
+	if e.splitPercentS == nil {
+		e.splitPercentS = ui.NewSignal(e.splitPercent)
+	}
+	return e.splitPercentS
+}
+
+func (e *mdEditor) setSplitPercent(v float32) {
+	e.splitPercent = v
+	if e.splitPercentS == nil {
+		e.splitPercentS = ui.NewSignal(v)
+		return
+	}
+	if e.splitPercentS.Peek() != v {
+		e.splitPercentS.Set(v)
+	}
+}
+
 func (e *mdEditor) setSyncScroll(on bool) {
 	if on && !e.syncScroll {
 		e.synced = false
@@ -551,12 +572,17 @@ func (e *mdEditor) splitView() {
 			})
 		})
 	}
-	before := e.splitPercent
-	ui.SplitPercent(splitSignal(&e.splitPercent), left, right).
+	sig := e.splitPercentSignal()
+	ui.SplitPercent(sig, left, right).
 		Limits(ui.SplitLimits{FirstMin: 120, SecondMin: 120}).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0))
-	if e.splitPercent != before && e.onLayout != nil {
-		e.onLayout(e.mode, e.splitPercent)
-	}
+	ui.Watch(func() float32 { return sig.Get() }, func(v, _ float32) {
+		if v != e.splitPercent {
+			e.splitPercent = v
+			if e.onLayout != nil {
+				e.onLayout(e.mode, v)
+			}
+		}
+	})
 }
 
 // mdBlock is a top-level block of the source: the line it starts on, from 0,

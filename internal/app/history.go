@@ -202,6 +202,8 @@ func (a *app) clearHistory() {
 	// The dialog clamps the index, so this never crashed, but leaving a stale
 	// number meant the next open started on a row that no longer exists.
 	a.historySelected = 0
+	a.historySelectedKey = ""
+	a.touchHistory()
 	path, err := historyFile()
 	if err == nil {
 		_ = os.Remove(path)
@@ -325,7 +327,10 @@ func (a *app) reopenHistory(h *result) {
 	r.Root = h.Root
 	r.Name = T("历史 ") + h.Method + " " + h.URL
 	a.seq++
-	a.tabs = append(a.tabs, &tab{Req: r, Seq: a.seq, splitSet: true, splitVertical: a.splitVertical, panePercent: a.panePercent, paneVertical: a.paneVertical})
+	nb := &tab{Req: r, Seq: a.seq, splitSet: true, splitVertical: a.splitVertical}
+	nb.setPanePercent(a.panePercent())
+	nb.setPaneVertical(a.paneVertical())
+	a.tabs = append(a.tabs, nb)
 	a.overview = false
 	a.active = len(a.tabs) - 1
 	a.historyOpen.Set(false)

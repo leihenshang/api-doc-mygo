@@ -27,12 +27,13 @@ func (a *app) saveRootUI() {
 
 func (a *app) restoreRootUI() {
 	if a.activeCol < 0 || a.activeCol >= len(a.collections) {
-		a.filter, a.selected = "", ""
+		a.setFilter("")
+		a.selected = ""
 		a.tabs, a.active, a.overview = nil, -1, false
 		return
 	}
 	st := a.rootUI[collectionKey(a.collections[a.activeCol])]
-	a.filter = st.Filter
+	a.setFilter(st.Filter)
 	a.tabs, a.active = st.Tabs, st.Active
 	if len(a.tabs) == 0 {
 		// The overview is a normal tab now: a root with no saved tabs opens

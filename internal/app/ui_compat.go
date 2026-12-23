@@ -10,17 +10,6 @@ import (
 // keeps a signal for the widget and writes the user's changes back into the
 // field through OnChange (for input widgets) or an Effect (for splits).
 
-func splitSignal(p *float32) *ui.Signal[float32] {
-	sig := ui.NewSignal(*p)
-	ui.Effect(func() {
-		v := sig.Get()
-		if v != *p {
-			*p = v
-		}
-	})
-	return sig
-}
-
 // appInput keeps the chained methods of a text input after the app's own
 // Style/Placeholder/Label calls, which the 1.0 element API returns as a plain
 // ui.Element.

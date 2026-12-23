@@ -100,13 +100,57 @@ type tab struct {
 	Seq            int
 	splitSet       bool
 	splitVertical  bool
-	panePercent    float32
-	paneVertical   float32
+	panePercentS   *ui.Signal[float32]
+	paneVerticalS  *ui.Signal[float32]
 	// tableWidths keeps the draggable name-column width of each request table
 	// (query/header/form/fields…), in DIPs, for this tab. colSigs holds the same
 	// widths as the signals the column splits follow (see tableColSignal).
 	tableWidths map[string]*float32
 	colSigs     map[string]*ui.Signal[float32]
+}
+
+// panePercentValue, panePercentSignal, paneVerticalValue and paneVerticalSignal
+// hold the request/response split ratio as signals. The splitter writes the
+// signal directly; methods below read it. The value passed to the signal
+// constructor is only used the first time the tab builds its split.
+func (t *tab) panePercentValue() float32 {
+	if t.panePercentS == nil {
+		return 0
+	}
+	return t.panePercentS.Peek()
+}
+
+func (t *tab) panePercentSignal(initial float32) *ui.Signal[float32] {
+	if t.panePercentS == nil {
+		t.panePercentS = ui.NewSignal(initial)
+	}
+	return t.panePercentS
+}
+
+func (t *tab) setPanePercent(v float32) {
+	t.panePercentS = ui.NewSignal(v)
+}
+
+func (t *tab) paneVerticalValue() float32 {
+	if t.paneVerticalS == nil {
+		return 0
+	}
+	return t.paneVerticalS.Peek()
+}
+
+func (t *tab) paneVerticalSignal(initial float32) *ui.Signal[float32] {
+	if t.paneVerticalS == nil {
+		t.paneVerticalS = ui.NewSignal(initial)
+	}
+	return t.paneVerticalS
+}
+
+func (t *tab) setPaneVertical(v float32) {
+	if t.paneVerticalS == nil {
+		t.paneVerticalS = ui.NewSignal(v)
+	} else {
+		t.paneVerticalS.Set(v)
+	}
 }
 
 // sectionSignal is the request section the tab shows, as a signal: the segment

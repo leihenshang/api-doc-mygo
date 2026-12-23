@@ -72,13 +72,13 @@ func (a *app) workspace() {
 		a.httpWorkspace(tb, pad, gap, narrow)
 		return
 	}
-	pct := tb.panePercent
+	pct := tb.panePercentValue()
 	if !tb.splitSet || pct <= 0 {
-		pct = a.panePercent
+		pct = a.panePercent()
 	}
-	verticalPct := tb.paneVertical
+	verticalPct := tb.paneVerticalValue()
 	if verticalPct <= 0 {
-		verticalPct = a.paneVertical
+		verticalPct = a.paneVertical()
 	}
 	request := func() {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0), style.Padding(pad, 14), style.Gap(gap)).Children(func() {
@@ -91,7 +91,7 @@ func (a *app) workspace() {
 		})
 	}
 	if tb.splitVertical || narrow {
-		v := tb.paneVertical
+		v := tb.paneVerticalValue()
 		if v <= 0 {
 			v = verticalPct
 		}
@@ -101,13 +101,11 @@ func (a *app) workspace() {
 		if narrow && v == 50 {
 			v = 45
 		}
-		tb.paneVertical = v
-		ui.SplitVerticalPercent(splitSignal(&tb.paneVertical), request, response).
+		ui.SplitVerticalPercent(tb.paneVerticalSignal(v), request, response).
 			Limits(ui.SplitLimits{FirstMin: 120, SecondMin: 160}).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0))
 		return
 	}
-	tb.panePercent = pct
-	ui.SplitPercent(splitSignal(&tb.panePercent), request, response).
+	ui.SplitPercent(tb.panePercentSignal(pct), request, response).
 		Limits(ui.SplitLimits{FirstMin: 260, SecondMin: 240}).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0))
 }
 
@@ -116,16 +114,16 @@ func (a *app) workspace() {
 // In the side-by-side layout the response therefore starts below the tabs
 // instead of occupying a full-height right column beside the URL row.
 func (a *app) httpWorkspace(tb *tab, pad, gap float32, narrow bool) {
-	pct := tb.panePercent
+	pct := tb.panePercentValue()
 	if !tb.splitSet || pct <= 0 {
-		pct = a.panePercent
+		pct = a.panePercent()
 	}
 	if pct <= 0 {
 		pct = 54
 	}
-	v := tb.paneVertical
+	v := tb.paneVerticalValue()
 	if v <= 0 {
-		v = a.paneVertical
+		v = a.paneVertical()
 	}
 	request := func() {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0), style.Padding(8, 14)).Children(func() {
@@ -145,13 +143,11 @@ func (a *app) httpWorkspace(tb *tab, pad, gap float32, narrow bool) {
 			if narrow && v == 50 {
 				v = 45
 			}
-			tb.paneVertical = v
-			ui.SplitVerticalPercent(splitSignal(&tb.paneVertical), request, response).
+			ui.SplitVerticalPercent(tb.paneVerticalSignal(v), request, response).
 				Limits(ui.SplitLimits{FirstMin: 100, SecondMin: 120}).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0))
 			return
 		}
-		tb.panePercent = pct
-		ui.SplitPercent(splitSignal(&tb.panePercent), request, response).
+		ui.SplitPercent(tb.panePercentSignal(pct), request, response).
 			Limits(ui.SplitLimits{FirstMin: 260, SecondMin: 240}).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0))
 	})
 }
@@ -163,7 +159,7 @@ func (a *app) applySplitSettings() {
 	if w < appSidebarMin || w > appSidebarMax {
 		w = appSidebarWidth
 	}
-	a.sidebarWidth = w
+	a.sidebarWidthSignal().Set(w)
 	a.prefs.SidebarWidth = w
 	a.splitVertical = !a.prefs.SplitSideBySide
 	for _, tb := range a.tabs {
@@ -179,8 +175,8 @@ func (a *app) toggleSplit() {
 	if tb := a.activeTab(); tb != nil {
 		tb.splitSet = true
 		tb.splitVertical = a.splitVertical
-		if tb.splitVertical && tb.paneVertical <= 0 {
-			tb.paneVertical = a.paneVertical
+		if tb.splitVertical && tb.paneVerticalValue() <= 0 {
+			tb.setPaneVertical(a.paneVertical())
 		}
 	}
 	a.prefs.SplitSideBySide = !a.splitVertical

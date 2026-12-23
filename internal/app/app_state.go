@@ -25,6 +25,69 @@ func (a *app) uiRevSignal() *ui.Signal[int] {
 	return a.uiRev
 }
 
+// sidebarWidthSignal, panePercentSignal and paneVerticalSignal are the
+// splitters' widths as signals: dragging writes the signal directly, and the
+// methods below read it without keeping a separate field in step.
+func (a *app) sidebarWidthSignal() *ui.Signal[float32] {
+	if a.sidebarWidthS == nil {
+		a.sidebarWidthS = ui.NewSignal(appSidebarWidth)
+	}
+	return a.sidebarWidthS
+}
+
+func (a *app) sidebarWidth() float32 { return a.sidebarWidthSignal().Peek() }
+
+func (a *app) panePercentSignal() *ui.Signal[float32] {
+	if a.panePercentS == nil {
+		a.panePercentS = ui.NewSignal(float32(54))
+	}
+	return a.panePercentS
+}
+
+func (a *app) panePercent() float32 { return a.panePercentSignal().Peek() }
+
+func (a *app) paneVerticalSignal() *ui.Signal[float32] {
+	if a.paneVerticalS == nil {
+		a.paneVerticalS = ui.NewSignal(float32(50))
+	}
+	return a.paneVerticalS
+}
+
+func (a *app) paneVertical() float32 { return a.paneVerticalSignal().Peek() }
+
+// historyFilterSignal is the history filter as the input follows it: the
+// filter text stays the source of truth, while the input updates it as a
+// signal so the field is not rebuilt while the user types.
+func (a *app) historyFilterSignal() *ui.Signal[string] {
+	if a.historyFilterSig == nil {
+		a.historyFilterSig = ui.NewSignal(a.historyFilter)
+	}
+	return a.historyFilterSig
+}
+
+func (a *app) setHistoryFilter(v string) {
+	a.historyFilter = v
+	if a.historyFilterSig != nil && a.historyFilterSig.Peek() != v {
+		a.historyFilterSig.Set(v)
+	}
+	a.touchHistory()
+}
+
+// historyRevSignal rebuilds the history dialog's header, list and detail when
+// the selection or filter changes; the filter row itself stays outside so its
+// input keeps the caret while typing.
+func (a *app) historyRevSignal() *ui.Signal[int] {
+	if a.historyRev == nil {
+		a.historyRev = ui.NewSignal(0)
+	}
+	return a.historyRev
+}
+
+func (a *app) touchHistory() {
+	rev := a.historyRevSignal()
+	rev.Set(rev.Peek() + 1)
+}
+
 // boolInt is 1 for true and 0 for false, so a bool can be part of a rebuild
 // key: DynamicOn keys must be comparable and comparable keys read well.
 func boolInt(v bool) int {

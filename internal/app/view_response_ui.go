@@ -181,7 +181,7 @@ func (a *app) responseExamplesMenu(tab *tab) {
 			m.Item(label).Checked(ex.UID == tab.exampleUID).OnClick(func() {
 				tab.exampleName, tab.exampleUID = ex.Name, ex.UID
 				tab.Res = exampleResult(ex)
-				tab.Raw = false
+				tab.setRaw(false)
 				tab.touchResp()
 			})
 		}
@@ -194,7 +194,7 @@ func (a *app) responseExamplesMenu(tab *tab) {
 				m.Item(recentResponseLabel(h)).OnClick(func() {
 					tab.Res = h
 					tab.setRespSection(0)
-					tab.Raw = false
+					tab.setRaw(false)
 					tab.exampleName, tab.exampleUID = "", ""
 					tab.touchResp()
 				})

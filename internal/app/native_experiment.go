@@ -164,7 +164,7 @@ func (a *app) handleWindowClose(e *mygo.CloseEvent) {
 
 func (a *app) shutdown() {
 	a.stopFileWatch()
-	a.prefs.SidebarWidth = a.sidebarWidth
+	a.prefs.SidebarWidth = a.sidebarWidth()
 	// saveSettings only marks the debounce; quitting must not race it.
 	a.saveSettings()
 	a.flushSettingsNow()

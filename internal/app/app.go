@@ -124,9 +124,11 @@ type app struct {
 	mockPanelOpen *ui.Signal[bool]
 	mockRoots     map[string]bool
 
-	history         []*result
-	historyFilter   string
-	historySelected int
+	history          []*result
+	historyFilter    string
+	historyFilterSig *ui.Signal[string]
+	historyRev       *ui.Signal[int]
+	historySelected  int
 	// historySelectedKey is the identity of the selected row, so filtering can
 	// keep the highlight on the same record instead of the same index.
 	historySelectedKey string
@@ -348,14 +350,14 @@ type app struct {
 	toolOutput    string
 	toolMsg       string
 	toolErr       bool
-	randomTool    randomTool      // 随机工具的选项：类型与长度
-	sidebarWidth  float32         // collection tree width, draggable via the splitter
-	sidebarSaveAt time.Time       // debounce for persisting sidebarWidth
-	panePercent   float32         // request pane width, draggable via the splitter
-	paneVertical  float32         // request pane height in vertical split
-	splitVertical bool            // request above response instead of side by side
-	tray          *mygo.Tray      // native notification-area icon, toggled from the toolbar
-	treeOpen      map[string]bool // tree branches the user collapsed (absent = open)
+	randomTool    randomTool          // 随机工具的选项：类型与长度
+	sidebarWidthS *ui.Signal[float32] // collection tree width, draggable via the splitter
+	sidebarSaveAt time.Time           // debounce for persisting sidebar width
+	panePercentS  *ui.Signal[float32] // request pane width, draggable via the splitter
+	paneVerticalS *ui.Signal[float32] // request pane height in vertical split
+	splitVertical bool                // request above response instead of side by side
+	tray          *mygo.Tray          // native notification-area icon, toggled from the toolbar
+	treeOpen      map[string]bool     // tree branches the user collapsed (absent = open)
 	// treeMenuOpen is which rows have their "···" popover menu showing, keyed
 	// by collection/folder/request/document. The menu belongs to the button
 	// node, so the row must stay lit and keep its buttons while it is up.
@@ -417,9 +419,9 @@ func newApp(collections []*collection) *app {
 		scopeExpanded:          map[string]bool{},
 		urlHighlight:           true,
 		themeSource:            mygo.Theme.Source(),
-		sidebarWidth:           appSidebarWidth,
-		panePercent:            54,
-		paneVertical:           50,
+		sidebarWidthS:          ui.NewSignal(appSidebarWidth),
+		panePercentS:           ui.NewSignal(float32(54)),
+		paneVerticalS:          ui.NewSignal(float32(50)),
 		zoom:                   1.1, // a little larger than 100% on a default 1120px window
 		treeOpen:               map[string]bool{},
 		treeMenuOpen:           map[string]*ui.Signal[bool]{},
@@ -519,7 +521,7 @@ func (a *app) view() {
 			a.toolbar()
 			ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Children(func() {
 				a.activityBar().Style(style.Width(appActivityWidth), style.Height(style.Percent(100)), style.NoShrink(true))
-				split := ui.Split(splitSignal(&a.sidebarWidth), func() {
+				split := ui.Split(a.sidebarWidthSignal(), func() {
 					// The sidebar and the work area are rebuilt whenever the app's
 					// revision moves: everything they show — which collection is
 					// selected, which tabs are open, which row is lit — lives in plain
@@ -554,7 +556,7 @@ func (a *app) view() {
 					FirstMin: appSidebarMin, FirstMax: appSidebarMax, SecondMin: 360,
 				}).Reset(appSidebarWidth).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Label(T("调整集合侧栏宽度"))
 				split.OnChange(func() {
-					a.prefs.SidebarWidth = a.sidebarWidth
+					a.prefs.SidebarWidth = a.sidebarWidth()
 					a.sidebarSaveAt = time.Now().Add(600 * time.Millisecond)
 
 				})
@@ -607,21 +609,6 @@ func (a *app) uiBridge() {
 		if tb == nil {
 			continue
 		}
-		if tb.sectionSig != nil && tb.sectionSig.Peek() != tb.Section {
-			tb.sectionSig.Set(tb.Section)
-		}
-		if tb.respSectionSig != nil && tb.respSectionSig.Peek() != tb.RespSection {
-			tb.respSectionSig.Set(tb.RespSection)
-		}
-		if tb.rawSig != nil && tb.rawSig.Peek() != tb.Raw {
-			tb.rawSig.Set(tb.Raw)
-		}
-		if tb.bodyTreeSig != nil && tb.bodyTreeSig.Peek() != tb.BodyTreeOn {
-			tb.bodyTreeSig.Set(tb.BodyTreeOn)
-		}
-		if tb.respSampleTreeSig != nil && tb.respSampleTreeSig.Peek() != tb.RespSampleTreeOn {
-			tb.respSampleTreeSig.Set(tb.RespSampleTreeOn)
-		}
 		// A column width written into the tab's map (it is replaced wholesale by
 		// a restore, and by a test) reaches the dividers the same way.
 		for k, sig := range tb.colSigs {
@@ -643,15 +630,6 @@ func (a *app) uiBridge() {
 			tb.tableWidths[k] = &w
 		}
 	}
-	if a.settingsSectionSig != nil && a.settingsSectionSig.Peek() != a.settingsSection {
-		a.settingsSectionSig.Set(a.settingsSection)
-	}
-	if a.filterSig != nil && a.filterSig.Peek() != a.filter {
-		a.filterSig.Set(a.filter)
-	}
-	if a.envShowSecretS != nil && a.envShowSecretS.Peek() != a.envShowSecret {
-		a.envShowSecretS.Set(a.envShowSecret)
-	}
 	for key, sig := range a.envSel {
 		if sig == nil {
 			continue
@@ -659,23 +637,6 @@ func (a *app) uiBridge() {
 		if v, ok := a.envNames[key]; ok && sig.Peek() != v {
 			sig.Set(v)
 		}
-	}
-	if a.findOpenSig != nil && a.findOpenSig.Peek() != a.findOpen {
-		a.findOpenSig.Set(a.findOpen)
-	}
-	if a.findTextSig != nil && a.findTextSig.Peek() != a.findText {
-		a.findTextSig.Set(a.findText)
-	}
-	if a.findIndexSig != nil && a.findIndexSig.Peek() != a.findIndex {
-		a.findIndexSig.Set(a.findIndex)
-	}
-	if a.syncServerSig != nil && a.syncServerSig.Peek() != a.syncServerDraft {
-		a.syncServerSig.Set(a.syncServerDraft)
-		a.touchSyncForm()
-	}
-	if a.syncTokenSig != nil && a.syncTokenSig.Peek() != a.syncTokenDraft {
-		a.syncTokenSig.Set(a.syncTokenDraft)
-		a.touchSyncForm()
 	}
 	if a.insecureSig != nil && a.insecureSig.Peek() != a.prefs.InsecureSSL {
 		a.insecureSig.Set(a.prefs.InsecureSSL)
