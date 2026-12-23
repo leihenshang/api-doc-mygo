@@ -32,6 +32,10 @@ func (a *app) openSettings() {
 	snap.LastCollections = append([]settings.Collection(nil), a.prefs.LastCollections...)
 	snap.RecentCollections = append([]string(nil), a.prefs.RecentCollections...)
 	a.settingsSnapshot = &snap
+	// The controls bind the form's signals, so the values the dialog opens
+	// with are put there first: the prefs as they stand now (which the snapshot
+	// holds), the zoom, the appearance and the language.
+	a.seedSettingsForm()
 	a.settingsOpen.Set(true)
 }
 
@@ -71,6 +75,9 @@ func (a *app) restoreSettings(snap settings.Settings) {
 		}
 		a.cookies.SetPersist(!a.prefs.NoCookiePersist, cookiesPath())
 	}
+	// The dialog's controls hold the form's signals: roll them back too, so a
+	// reopen shows the restored values and not the abandoned edits.
+	a.seedSettingsForm()
 }
 
 func copyStringMap(in map[string]string) map[string]string {

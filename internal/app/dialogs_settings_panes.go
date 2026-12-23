@@ -28,44 +28,35 @@ var iconGitHub = ui.MustParseSVG([]byte(`<svg viewBox="0 0 16 16"><path d="M8 0C
 
 func (a *app) settingsAppearance() {
 	c := ui.Current()
-	_ = c
+	f := &a.form
 	settingsStack(func() {
 		settingsPage(T("外观"), T("语言、主题与显示比例"))
 
 		settingsGroup(T("显示"), func() {
 			settingsGrid(func() {
 				settingsField(T("语言"), func() {
-					lang := 0
-					if langIsEN() {
-						lang = 1
-					}
-					// Segmented is a selector, not an input: its selected state is the
-					// contrast between the t.Surface track and the white selected chip.
-					// Whitening the whole track makes both #ffffff and hides the choice.
-					compactSegmented(&lang, "中文", "English").Label(T("语言")).OnChange(func() {
-						if lang == 1 {
+					// The picker binds the form's signal: picking a language
+					// writes it there and switches the interface, and the
+					// segment shows the language in force when the dialog opens.
+					compactSegmentedSignal(&f.lang, "中文", "English").Label(T("语言")).OnChange(func() {
+						if f.lang.Get() == 1 {
 							a.setLanguage(langEN)
 						} else {
 							a.setLanguage(langZH)
 						}
-
 					})
 				})
 				settingsField(T("界面缩放"), func() {
-					zoom := zoomLabel(a.zoom)
-					selectField(&zoom, zoomLabels).Style(s.Height(appControlHeight), s.FontSize(12), s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("界面缩放"))
-					if zoom != zoomLabel(a.zoom) {
-						a.zoom = zoomValue(zoom)
+					ui.Select(&f.zoom, zoomLabels).Style(s.Height(appControlHeight), s.FontSize(12), s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("界面缩放")).OnChange(func() {
+						a.zoom = zoomValue(f.zoom.Get())
 						a.remember()
 						c.SetZoom(a.zoom)
-					}
+					})
 				})
 			}, func() {
 				settingsField(T("外观"), func() {
-					mode := themeIndex(a.themeSource)
-					compactSegmented(&mode, T("跟随系统"), T("浅色"), T("深色")).Label(T("外观")).OnChange(func() {
-						a.applyThemeIndex(mode)
-
+					compactSegmentedSignal(&f.theme, T("跟随系统"), T("浅色"), T("深色")).Label(T("外观")).OnChange(func() {
+						a.applyThemeIndex(f.theme.Get())
 					})
 				})
 			})
@@ -78,13 +69,13 @@ func (a *app) settingsAppearance() {
 			// the pale band belongs to the group title alone.
 			settingsField(T("文档分屏比例"), func() {
 				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-					docSplit := float64(a.prefs.DocSplit)
-					a.numberStepper("settings-docsplit", &docSplit, 10, 90, 1, func() {
-						a.prefs.DocSplit = float32(docSplit)
+					a.numberStepperSignal("settings-docsplit", &f.docSplit, 10, 90, 1, func() {
+						v := float32(f.docSplit.Get())
+						a.prefs.DocSplit = v
 						if tb := a.activeTab(); tb != nil && tb.isDoc() {
-							a.docSplits[tb.Doc.ID] = float32(docSplit)
+							a.docSplits[tb.Doc.ID] = v
 							if tb.Md != nil {
-								tb.Md.setSplitPercent(float32(docSplit))
+								tb.Md.setSplitPercent(v)
 							}
 						}
 					})
@@ -93,10 +84,14 @@ func (a *app) settingsAppearance() {
 			})
 			settingsCheckRow(
 				func() {
-					checkboxField(&a.prefs.StartWindowed, T("启动时窗口化"))
+					ui.Checkbox(&f.startWindowed, T("启动时窗口化")).OnChange(func() {
+						a.prefs.StartWindowed = f.startWindowed.Get()
+					})
 				},
 				func() {
-					checkboxField(&a.prefs.CloseToTray, T("关闭到托盘"))
+					ui.Checkbox(&f.closeToTray, T("关闭到托盘")).OnChange(func() {
+						a.prefs.CloseToTray = f.closeToTray.Get()
+					})
 				},
 				func() {
 					ui.Checkbox(&a.lineNumbers, T("编辑器行号"))
@@ -113,21 +108,16 @@ func (a *app) settingsAppearance() {
 			// keeps its height so nothing is pushed below the fold. Spec §3.6, A.
 			settingsGrid(func() {
 				settingsField(T("Markdown 默认模式"), func() {
-					mdMode := a.prefs.MdEditorMode
-					if mdMode == "" || mdMode == "rich" {
-						mdMode = "preview"
-					}
-					selectField(&mdMode, []string{"source", "preview", "split"}).Style(s.Height(appControlHeight), s.FontSize(12), s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("Markdown 默认模式"))
-					if mdMode != a.prefs.MdEditorMode {
-						a.prefs.MdEditorMode = mdMode
-						mdDefaultMode = mdModeFromName(mdMode)
-					}
+					ui.Select(&f.mdMode, []string{"source", "preview", "split"}).Style(s.Height(appControlHeight), s.FontSize(12), s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("Markdown 默认模式")).OnChange(func() {
+						mode := f.mdMode.Get()
+						a.prefs.MdEditorMode = mode
+						mdDefaultMode = mdModeFromName(mode)
+					})
 				})
 				settingsField(T("响应读取上限"), func() {
 					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-						capMiB := float64(a.prefs.MaxResponseMB())
-						a.numberStepper("settings-maxresponse", &capMiB, 1, 200, 1, func() {
-							a.prefs.MaxResponseMiB = int(capMiB)
+						a.numberStepperSignal("settings-maxresponse", &f.maxMiB, 1, 200, 1, func() {
+							a.prefs.MaxResponseMiB = int(f.maxMiB.Get())
 							setMaxResponseMiB(a.prefs.MaxResponseMiB)
 						})
 						settingsUnits("MB")
@@ -135,19 +125,29 @@ func (a *app) settingsAppearance() {
 				})
 			}, func() {
 				settingsField(T("PDF 导出字体（.ttf）"), func() {
-					singleLineInput(&a.prefs.PDFFont).Placeholder(T("留空自动查找系统中文字体")).Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("PDF 导出字体（.ttf）"))
+					singleLineInputSignal(&f.pdfFont).Placeholder(T("留空自动查找系统中文字体")).Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("PDF 导出字体（.ttf）")).OnChange(func() {
+						a.prefs.PDFFont = f.pdfFont.Get()
+						// The lookup reads the file system, so it runs when the
+						// path changes rather than on every frame.
+						f.pdfStatus.Set(pdfFontStatusFor(a.prefs.PDFFont))
+					})
 				})
-				if font, ferr := findPDFFont(a.prefs.PDFFont); ferr == nil {
-					ui.Text(Tf("当前字体：%s", font)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted)).Selectable()
-				} else {
-					ui.Text(ferr.Error()).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
-				}
+				// The line under the field names the font the export would use
+				// (or why there is none); it follows the field's signal.
+				ui.Text(func() string { return f.pdfStatus.Get().Text }).Style(s.FontSize(11),
+					s.TextColor(func() s.Color {
+						if f.pdfStatus.Get().Err {
+							return s.Palette.Danger
+						}
+						return s.Palette.TextMuted
+					})).Selectable()
 			})
 		})
 	})
 }
 
 func (a *app) settingsNetwork() {
+	f := &a.form
 	settingsStack(func() {
 		settingsPage(T("网络"), T("代理、超时与客户端证书"))
 
@@ -155,16 +155,17 @@ func (a *app) settingsNetwork() {
 			settingsGrid(func() {
 				settingsField(T("默认超时"), func() {
 					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-						timeout := float64(a.prefs.TimeoutSec)
-						a.numberStepper("settings-timeout", &timeout, 0, 300, 1, func() {
-							a.prefs.TimeoutSec = int(timeout)
+						a.numberStepperSignal("settings-timeout", &f.timeout, 0, 300, 1, func() {
+							a.prefs.TimeoutSec = int(f.timeout.Get())
 						})
 						settingsUnits(T("秒"))
 					})
 				})
 			}, func() {
 				settingsField(T("代理"), func() {
-					singleLineInput(&a.prefs.Proxy).Placeholder("http://127.0.0.1:7890").Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("代理"))
+					singleLineInputSignal(&f.proxy).Placeholder("http://127.0.0.1:7890").Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("代理")).OnChange(func() {
+						a.prefs.Proxy = f.proxy.Get()
+					})
 				})
 			})
 		})
@@ -172,21 +173,31 @@ func (a *app) settingsNetwork() {
 		settingsGroup(T("mTLS 与请求行为"), func() {
 			settingsGrid(func() {
 				settingsField(T("mTLS 证书"), func() {
-					singleLineInput(&a.prefs.ClientCert).Placeholder(T("客户端证书路径")).Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("mTLS 证书"))
+					singleLineInputSignal(&f.clientCert).Placeholder(T("客户端证书路径")).Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("mTLS 证书")).OnChange(func() {
+						a.prefs.ClientCert = f.clientCert.Get()
+					})
 				})
 			}, func() {
 				settingsField(T("mTLS 私钥"), func() {
-					singleLineInput(&a.prefs.ClientKey).Placeholder(T("客户端私钥路径")).Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("mTLS 私钥"))
+					singleLineInputSignal(&f.clientKey).Placeholder(T("客户端私钥路径")).Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("mTLS 私钥")).OnChange(func() {
+						a.prefs.ClientKey = f.clientKey.Get()
+					})
 				})
 			})
 			settingsGrid(func() {
-				checkboxField(&a.prefs.NoFollowRedirects, T("不跟随重定向"))
-				checkboxField(&a.prefs.NoCookiePersist, T("不持久化 Cookie"))
-			}, func() {
-				checkboxField(&a.prefs.InsecureSSL, T("忽略证书校验")).OnChange(func() {
-					a.setInsecureSSL(a.prefs.InsecureSSL)
+				ui.Checkbox(&f.noFollowRedirects, T("不跟随重定向")).OnChange(func() {
+					a.prefs.NoFollowRedirects = f.noFollowRedirects.Get()
 				})
-				checkboxField(&a.prefs.NoSealSecrets, T("不加密敏感值"))
+				ui.Checkbox(&f.noCookiePersist, T("不持久化 Cookie")).OnChange(func() {
+					a.prefs.NoCookiePersist = f.noCookiePersist.Get()
+				})
+			}, func() {
+				ui.Checkbox(&f.insecureSSL, T("忽略证书校验")).OnChange(func() {
+					a.setInsecureSSL(f.insecureSSL.Get())
+				})
+				ui.Checkbox(&f.noSealSecrets, T("不加密敏感值")).OnChange(func() {
+					a.prefs.NoSealSecrets = f.noSealSecrets.Get()
+				})
 			})
 			settingsNote(T("修改后点「保存」，新的发送任务会使用新的客户端。"))
 		})
@@ -194,14 +205,17 @@ func (a *app) settingsNetwork() {
 }
 
 func (a *app) settingsLocal() {
+	f := &a.form
 	settingsStack(func() {
 		settingsPage(T("本地"), T("自动保存、集合与 Mock 服务"))
 
 		settingsGroup(T("AI 提示信息"), func() {
 			settingsField(T("复制提示信息模板"), func() {
-				singleLineInput(&a.prefs.CopyPromptTemplate).
+				singleLineInputSignal(&f.copyPrompt).
 					Placeholder(settings.DefaultCopyPromptTemplate).
-					Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("复制提示信息模板"))
+					Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("复制提示信息模板")).OnChange(func() {
+					a.prefs.CopyPromptTemplate = f.copyPrompt.Get()
+				})
 			})
 			// 占位符是给用户看的清单，不是可翻译的句子片段：模板正文属于用户数据，
 			// 只有这行说明走 T()。
@@ -216,19 +230,22 @@ func (a *app) settingsLocal() {
 						// the hint both say what turning it on turns off: an
 						// inverted local copy would make the switch disagree with
 						// the word beside it.
-						switchField(&a.prefs.NoAutoSave).Label(T("关闭自动保存"))
+						ui.Switch(&f.noAutoSave, "").Label(T("关闭自动保存")).OnChange(func() {
+							a.prefs.NoAutoSave = f.noAutoSave.Get()
+						})
 						ui.Text(T("关闭自动保存")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 					})
 				})
 				settingsField(T("默认集合根"), func() {
-					singleLineInput(&a.prefs.CollectionRoot).Placeholder(T("新建集合默认根目录")).Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("默认集合根"))
+					singleLineInputSignal(&f.collectionRoot).Placeholder(T("新建集合默认根目录")).Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("默认集合根")).OnChange(func() {
+						a.prefs.CollectionRoot = f.collectionRoot.Get()
+					})
 				})
 			}, func() {
 				settingsField(T("自动保存间隔"), func() {
 					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-						autoSave := float64(a.prefs.AutoSaveSec)
-						a.numberStepper("settings-autosave", &autoSave, 1, 600, 1, func() {
-							a.prefs.AutoSaveSec = int(autoSave)
+						a.numberStepperSignal("settings-autosave", &f.autoSaveSec, 1, 600, 1, func() {
+							a.prefs.AutoSaveSec = int(f.autoSaveSec.Get())
 						})
 						settingsUnits(T("秒"))
 					})
@@ -238,9 +255,8 @@ func (a *app) settingsLocal() {
 					// also has its own toggle on the toolbar, which is the one
 					// that changes what is already on screen; writing only this
 					// preference used to look like a switch that did nothing.
-					sortMode := float64(a.prefs.SortMode)
-					a.numberStepper("settings-sortmode", &sortMode, 0, 2, 1, func() {
-						a.prefs.SortMode = int(sortMode)
+					a.numberStepperSignal("settings-sortmode", &f.sortMode, 0, 2, 1, func() {
+						a.prefs.SortMode = int(f.sortMode.Get())
 					})
 				})
 			})
@@ -250,13 +266,17 @@ func (a *app) settingsLocal() {
 			settingsGrid(func() {
 				settingsField(T("Mock 开关"), func() {
 					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-						switchField(&a.prefs.MockEnabled).Label(T("启动 Mock"))
+						ui.Switch(&f.mockEnabled, "").Label(T("启动 Mock")).OnChange(func() {
+							a.prefs.MockEnabled = f.mockEnabled.Get()
+						})
 						ui.Text(T("启动 Mock")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 					})
 				})
 			}, func() {
 				settingsField(T("Mock 地址"), func() {
-					singleLineInput(&a.prefs.MockAddr).Placeholder(channel.DefaultMockAddr()).Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("Mock 地址"))
+					singleLineInputSignal(&f.mockAddr).Placeholder(channel.DefaultMockAddr()).Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("Mock 地址")).OnChange(func() {
+						a.prefs.MockAddr = f.mockAddr.Get()
+					})
 				})
 			})
 			ui.Row().Style(s.Gap(8)).Children(func() {

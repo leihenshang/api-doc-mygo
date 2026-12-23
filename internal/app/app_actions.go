@@ -139,6 +139,9 @@ func (a *app) toggleMock() {
 		}
 		a.mockOn = false
 		a.prefs.MockEnabled = false
+		// The settings dialog's switch holds the form's signal: keep it in step
+		// when the service is toggled from here.
+		a.form.mockEnabled.Set(false)
 		a.saveSettings()
 		a.setStatus(T("本地 Mock 服务已停止"), false)
 		return
@@ -161,6 +164,8 @@ func (a *app) toggleMock() {
 	a.mockOn = true
 	a.prefs.MockAddr = addr
 	a.prefs.MockEnabled = true
+	a.form.mockEnabled.Set(true)
+	a.form.mockAddr.Set(addr)
 	a.saveSettings()
 	a.setStatus(T("本地 Mock 服务已启动：")+addr, false)
 }

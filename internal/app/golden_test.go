@@ -81,7 +81,7 @@ func goldenCases() []goldenCase {
 			}
 		}},
 		// Settings: the tallest dialog, most likely to overflow a short window.
-		{name: "settings", setup: func(a *app) { a.settingsOpen.Set(true) }},
+		{name: "settings", setup: func(a *app) { a.openSettings() }},
 		// Sync panel in its unbound state (the form).
 		{name: "sync", setup: func(a *app) { a.syncOpen.Set(true) }},
 		// History with the three shapes a row can take: 界面手动、MCP 单发、批量汇总。

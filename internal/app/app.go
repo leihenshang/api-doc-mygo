@@ -97,9 +97,10 @@ type app struct {
 	// block is open, keyed by collection. nil-safe reads: a missing key falls
 	// back to "expanded when configured".
 	scopeExpanded map[string]bool
-	numTexts      map[string]*string // 步进器输入框的跨帧文本（key -> 正在输入的字符串）
-	numLast       map[string]float64 // 步进器上次提交的值（只在外部改值时重置文本，不打断输入）
-	docSplits     map[string]float32 // document ID -> split position
+	numTexts      map[string]*string        // 步进器输入框的跨帧文本（key -> 正在输入的字符串）
+	numLast       map[string]float64        // 步进器上次提交的值（只在外部改值时重置文本，不打断输入）
+	numSigSteps   map[string]*signalStepper // 信号版步进器（设置页）的输入缓冲，同上，按 key 保留
+	docSplits     map[string]float32        // document ID -> split position
 	filter        string
 	rootUI        map[string]rootUIState // per-root filter/selected snapshot
 	status        string
@@ -215,6 +216,10 @@ type app struct {
 	// settingsSnapshot is the prefs from when the dialog opened; nil after a
 	// save. Closing without saving restores it.
 	settingsSnapshot *settings.Settings
+	// form is the settings dialog's editable state: a signal per control, seeded
+	// from the app when the dialog opens and kept in step with a.prefs while it
+	// is up (see settings_form.go).
+	form settingsForm
 	// lineNumbers is the editor line-number switch: the settings check box
 	// binds it and the editors read it, so a tick numbers the lines.
 	lineNumbers     ui.Signal[bool]
@@ -306,6 +311,25 @@ type app struct {
 	syncIndexes      map[string]*syncindex.Index
 	syncNextPoll     map[string]time.Time // per-collection next update-poll time
 	syncInterval     time.Duration        // global poll period override; tests shorten it
+	// syncAutoPoll turns on the window's timer loop that polls manual-sync
+	// collections for server updates (main.go sets it before the window is
+	// made; tests leave it off unless they exercise the loop).
+	syncAutoPoll bool
+	// syncNowFn reads the clock the poll loop and its due times use: nil is
+	// time.Now, a Tester's Now in tests so due times follow its virtual clock.
+	syncNowFn func() time.Time
+	// syncPollCtx is the window context the loop was started on: its After
+	// schedules the next wakeup and its Post brings a probe's results back to
+	// the main thread (a Tester has no a.win).
+	syncPollCtx *ui.Context
+	// syncPollCancel stops the armed wakeup; nil while none is armed.
+	syncPollCancel func()
+	// syncPollInFlight is whether a probe batch is on its way, and
+	// syncPollPending holds the collections that came due meanwhile: one more
+	// batch runs when the batch in flight lands, however often it was asked
+	// (coalesced), so slow probes never storm the server.
+	syncPollInFlight bool
+	syncPollPending  []*collection
 	watchCancel      context.CancelFunc
 	mcpGrants        map[string]time.Time // group -> 15-minute grant expiry
 	mcpConfirmGroup  string
@@ -484,7 +508,9 @@ func (a *app) view() {
 		a.undoActive()
 	})
 	a.autoSaveTick()
-	a.autoSyncTick()
+	// The update poll is a timer loop on the window, not a call in the view
+	// body: the view runs once, so a call here would only ever run at startup.
+	a.startSyncPoll(c)
 	ui.Shortcut(ui.Cmd, ui.KeyS, func() {
 		a.saveActive()
 	})
@@ -583,6 +609,10 @@ func (a *app) view() {
 	if !a.langHooked {
 		a.langHooked = true
 		i18n.OnLangChange(func() {
+			// The language picker in the settings dialog must show the language
+			// now in force even when something else (an -lang flag, a test)
+			// switched it: a segment already chosen would not report a change.
+			a.form.lang.Set(boolInt(langIsEN()))
 			a.appearanceSignal().Set(a.appearanceKey())
 		})
 	}
@@ -638,6 +668,12 @@ func (a *app) uiBridge() {
 	}
 	if key := a.appearanceKey(); a.appearanceSig != nil && a.appearanceSig.Peek() != key {
 		a.appearanceSig.Set(key)
+	}
+	// While the settings dialog is up its controls hold the form's signals: a
+	// change made elsewhere (the Mock button, the toolbar's theme toggle, a test
+	// writing a.prefs) is mirrored into them so they show what the app holds.
+	if a.settingsOpen != nil && a.settingsOpen.Peek() {
+		a.syncSettingsForm()
 	}
 }
 

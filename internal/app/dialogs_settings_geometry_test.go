@@ -590,7 +590,7 @@ func TestSettingsGeometryBilingual(t *testing.T) {
 
 	const w, h = 1120, 760
 	a := testApp()
-	a.settingsOpen.Set(true) // 英文下触发文案已变，不依赖 Click("设置") 找中文按钮
+	a.openSettings() // 英文下触发文案已变，不依赖 Click("设置") 找中文按钮
 	tt := ui.NewTester(a.view, float32(w), float32(h))
 	tt.Frame()
 

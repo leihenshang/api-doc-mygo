@@ -142,7 +142,7 @@ func ctrlScenes() []ctrlScene {
 			name: "设置·本地", bandOf: "自动保存间隔 / 集合排序模式 / Mock 地址",
 			build: func() *app {
 				a := testApp()
-				a.settingsOpen.Set(true)
+				a.openSettings()
 				return a
 			},
 			anchor: "默认集合根", above: 60, below: 200,

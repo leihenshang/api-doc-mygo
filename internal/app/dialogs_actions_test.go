@@ -5,6 +5,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -82,8 +83,15 @@ func TestDialogCloseCrossClosesTitledDialogs(t *testing.T) {
 
 // TestSettingsCloseCross: 设置页的 X 与底栏「完成」是两个出口，二者都能关窗。
 func TestSettingsCloseCross(t *testing.T) {
+	// Closing the dialog restores the appearance snapshot, which hands the
+	// theme back to mygo: the real setter waits for the main loop, so the test
+	// takes it over the way the other settings tests do.
+	prev := setThemeSource
+	setThemeSource = func(mygo.ThemeSource) {}
+	t.Cleanup(func() { setThemeSource = prev })
+
 	a := testApp()
-	a.settingsOpen.Set(true)
+	a.openSettings()
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 	if err := tt.Click("关闭设置窗口"); err != nil {

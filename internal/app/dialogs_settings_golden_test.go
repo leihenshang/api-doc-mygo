@@ -65,7 +65,7 @@ func TestSettingsSectionGolden(t *testing.T) {
 				name := fmt.Sprintf("settings-%s-%s-%s", sec.name, size.name, theme)
 				t.Run(name, func(t *testing.T) {
 					a := testApp()
-					a.settingsOpen.Set(true)
+					a.openSettings()
 					a.setSettingsSection(sec.idx)
 					tt := ui.NewTesterWith(a.view, float32(size.w), float32(size.h), ui.TesterOptions{Dark: dark})
 					img := tt.Image()

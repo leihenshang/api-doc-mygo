@@ -446,5 +446,8 @@ func (a *app) toggleTheme() {
 		a.themeSource = mygo.ThemeDark
 	}
 	setThemeSource(a.themeSource)
+	// The settings dialog's appearance picker holds the form's signal: keep
+	// it in step when the toolbar flips the theme.
+	a.form.theme.Set(themeIndex(a.themeSource))
 	a.remember()
 }

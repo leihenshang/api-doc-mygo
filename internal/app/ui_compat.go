@@ -10,12 +10,14 @@ import (
 // keeps a signal for the widget and writes the user's changes back into the
 // field through OnChange (for input widgets) or an Effect (for splits).
 //
-// The find strip's options, the response 原文 and sample 树形 switches and the
-// editor's line-number check box hold their signals directly (ui.Checkbox /
-// ui.SelectNamed / ui.Switch) instead of going through these helpers; what
-// remains here covers state that is still a plain field: the settings'
-// persisted prefs, the environment tables, and the request fields edited in
-// place (text inputs, selects, segmented controls and check boxes).
+// The find strip's options, the response 原文 and sample 树形 switches, the
+// editor's line-number check box and every settings-dialog control hold their
+// signals directly — the settings dialog's live on its settingsForm (see
+// settings_form.go), bound with ui.Checkbox / ui.Switch / ui.TextInput /
+// ui.Select / ui.Segmented / numberStepperSignal — instead of going through
+// these helpers. What remains here covers state that is still a plain field:
+// the environment tables, and the request fields edited in place (text inputs,
+// selects, segmented controls and check boxes).
 
 // appInput keeps the chained methods of a text input after the app's own
 // Style/Placeholder/Label calls, which the 1.0 element API returns as a plain

@@ -280,5 +280,7 @@ func (a *app) applyThemeIndex(i int) {
 		a.themeSource = mygo.ThemeSystem
 	}
 	setThemeSource(a.themeSource)
+	// The settings dialog's appearance picker holds the form's signal.
+	a.form.theme.Set(i)
 	a.remember()
 }

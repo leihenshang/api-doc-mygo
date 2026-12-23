@@ -21,7 +21,7 @@
 | 视图只构建一次 | 每帧重建整棵控件树，状态一多就全量重画 | `func()` 视图只跑一次，`ui.Signal`、`Memo`、`Store` 驱动更新 | 已接入；部分导航与树仍用 `uiRev` 整块重建（见第四节） |
 | 只重建变化区域 | 条件、循环每帧重新执行，无法只更新局部 | `ui.Show`、`ui.For`、`ui.Dynamic`、`ui.DynamicOn` | 弹窗、响应区、同步面板等已使用；树与部分列表仍是整块重建 |
 | 状态样式（悬停/按下/焦点/禁用） | 必须每帧判断 `Hovered()`、`Pressed()` 再临时改样式 | `s.Hover(…)`、`s.Pressed(…)`、`s.Focused(…)`、`s.Disabled(…)`、`s.Checked(…)` 直接写在样式里 | 本轮清理了迁移遗留的 25 处 `if false` 旧判断，改成原生状态样式 |
-| 输入控件直接跟随信号 | 控件绑定普通变量指针，再轮询 `Changed()` | `ui.TextInput(sig)`、`ui.Checkbox(sig)`、`ui.Select(sig)`、`ui.Segmented(sig)` 直接接收信号 | 查找选项、响应原文、示例树形、编辑器行号已直接绑定信号；设置页持久化偏好与请求表格字段仍通过 `ui_compat.go` 的指针转信号封装 |
+| 输入控件直接跟随信号 | 控件绑定普通变量指针，再轮询 `Changed()` | `ui.TextInput(sig)`、`ui.Checkbox(sig)`、`ui.Select(sig)`、`ui.Segmented(sig)` 直接接收信号 | 查找选项、响应原文、示例树形、编辑器行号与整个设置页已直接绑定信号；请求参数表格字段仍通过 `ui_compat.go` 的指针转信号封装 |
 | 列表、表格、树的原生数据驱动与复用 | 手写循环逐行创建控件，行无法按 key 复用，也难虚拟化 | `ui.List`、`ui.Table`、`ui.Tree`、`ui.GridView` 按数据与 key 生成行；树用 `Expanded(*ui.Set[K])` 保存展开状态，支持虚拟化、选择、悬停行样式 | 集合树用原生 `ui.TreeBase`，历史左列与 MCP 审计表用 `ui.List`，同步侧栏列表、环境变量表、环境列表与概览最近使用用 `ui.For` |
 | 滚动控制 | `ScrollState` 是普通结构体字段，偏移在每帧源码里手动同步 | `ui.ScrollState` 提供 `X()/Y()/MaxX()/MaxY()`、`ScrollTo`、`TrackScroll`、`ScrollIntoView`；beta.15 修复 `ScrollTo` 落点并新增 `Target()`，滚轮滑到尽头会缓停 | 页签条、查找列表、MD 预览已使用；MD 预览模式与分屏共享滚动位置，分屏回顶用 `Target()` 判断未落地滚动 |
 | 指针/滚轮/触摸/拖拽事件 | 用 `HandleInput` 读 `InputEvent` 轮询判断种类与按键 | `OnPointer`、`OnScroll`、`OnPinch`、`OnTouch`、`OnDrop`、`OnDragOver` 分开处理 | 已用于页签条横向滚轮、JSON 编辑器拖高度、列宽拖拽、树拖拽、图片/文件拖入 |
@@ -29,7 +29,7 @@
 | 布局百分比 | 百分比只按父容器算 | beta.15 支持相对 `ScrollView` 视口解析百分比宽度/高度，适合「内容较窄时铺满、较宽时横向滚动」 | 本项目未专门使用；适合以后重做宽表格或长图预览 |
 | 主题与调色板 | 每帧读 `c.Theme()` 取颜色 | 样式直接用 `s.Palette`，需要随主题变化时给属性函数或信号；窗口值也可以按绑定读取 | 已大量使用 `s.Palette`；少数构建时需要主题对象的地方用 `ui.Untrack(c.Theme)` 明确「只读一次」 |
 | Markdown 链接回调 | 无法控制链接是否交给系统打开 | beta.15 的 `markdown.Options.OnLink` 改为 `func(url string) bool`，返回 `false` 可交回视图处理 | 本项目未使用 `OnLink`，无需改造 |
-| 后台异步与合并刷新 | 多个请求同时完成时容易重复触发整页重建 | `ui.Async`、`ui.AsyncSource`、`RefreshCoalesced` 可合并突发刷新，并有进度/错误状态 | 同步绑定表单的项目列表用 `ui.NewAsync` + `ui.Loading` / `ui.Errored`，刷新按钮用 `ui.RefreshCoalesced`；其它同步推拉仍由 `syncRev` 版本信号驱动 |
+| 后台异步与合并刷新 | 多个请求同时完成时容易重复触发整页重建 | `ui.Async`、`ui.AsyncSource`、`RefreshCoalesced` 可合并突发刷新，并有进度/错误状态 | 同步绑定表单的项目列表用 `ui.NewAsync` + `ui.Loading` / `ui.Errored`，刷新按钮用 `ui.RefreshCoalesced`；同步更新轮询由窗口定时器驱动，在途探测合并为一批 |
 | 原生测试与截图 | 界面每帧重建，测试依赖帧循环与旧版树 API | `ui.Tester` 支持 `AccessNamed`/`AccessAll`、固定时钟 `Now/Advance`、`Image()` 截图；`mygo vet` 可查信号误用 | 已有 92 张截图基线，`mygo vet` 清零 |
 | 输入框输入法控制 | 只能在旧控件上统一关或开 | beta.15 拆成 `TextInput(v).InputMethod(on)` 与 `TextArea(v).InputMethod(on)`，自绘编辑器也可声明不启用输入法 | 本项目未单独使用输入法控制，无迁移成本 |
 | 编辑器与文本细节 | 文本测量、换行、编辑器滚动等由调用方逐帧处理 | beta.15 重写文本栈，增加撤销步骤、字距/行高缓存、编辑器 gutter 图标提示、长文本查找批量处理等 | 项目已有的 Markdown 预览、代码编辑器、JSON 树直接受益，无需业务代码改造 |
@@ -145,7 +145,7 @@
 - 查找条的「区分大小写」「正则」与搜索范围改为直接绑定信号：`findCase`、`findRegex` 是 `ui.Signal[bool]`，`findScope` 是保存稳定值 `body` / `headers` / `all` 的 `ui.Signal[string]`；范围下拉用 `ui.SelectNamed` 显示当前语言的文案。响应区的重建键包含这三项，勾选或切换范围后命中数与高亮立即刷新。
 - 响应工具栏的「原文」开关绑定 `tab.rawSignal()`，示例区的「树形」开关绑定 `tab.respSampleTreeOnSignal()`，都用 `ui.Switch` 直接绑定并在变化时调用对应 setter。
 - 编辑器行号 `lineNumbers` 改为 `ui.Signal[bool]`，设置页用 `ui.Checkbox` 直接绑定；请求体与响应示例编辑器所在分段跟随该信号重建，响应代码区按当前值决定是否画行号。
-- `ui_compat.go` 保留给仍是普通字段的状态：持久化设置项、环境变量表与请求字段等；文件头写明了分工。
+- `ui_compat.go` 保留给仍是普通字段的状态：环境变量表与请求字段等（设置页在第五轮改为直接绑定信号）；文件头写明了分工。
 - 涉及文件：`app.go`、`find.go`、`find_ui.go`、`app_state.go`、`view_response.go`、`view_response_ui.go`、`view_request_respdoc.go`、`view_request_panes.go`、`view_request.go`、`dialogs_settings_panes.go`、`ui_compat.go`；测试：`signal_controls_test.go` 的 `TestFindOptionsDriveMatches`、`TestResponseRawSwitchBindsSignal`、`TestRespSampleTreeSwitchBindsSignal`、`TestLineNumbersSettingBindsEditors`、`TestLineNumbersSettingShowsSignalState`。
 
 ### 3. `ui.Async` 与合并刷新
@@ -162,13 +162,29 @@
 - 树拿到的展开集合由 `ui.WatchFunc` 监听：比较这次与上次的键列表，只把新增与移除的分支键（集合与分组）写回 `treeOpen`，与 `branchOpen` 当前值相同时不写、不触发整体重绘；首次运行只记录基线。搜索过滤期间的临时展开不写 `treeOpen`。
 - 涉及文件：`view_tree_native.go`；测试：`tree_keyboard_native_test.go` 的 `TestTreeKeyboardExpandWritesBackToTreeOpen`、`TestTreeKeyboardWithFilterDoesNotWriteTreeOpen`。
 
-## 七、后续仍可继续
+## 七、第五轮优化（设置页与同步轮询）
 
-- 设置页的持久化偏好项（启动窗口化、关闭到托盘、代理、超时、mTLS 等）和请求参数表格的字段仍以普通模型字段为唯一来源，通过 `ui_compat.go` 封装读写；彻底改成信号需要同时改持久化与同步读写，放在后续。
+### 1. 设置页表单改用信号
+
+- 新增 `settings_form.go`：设置页每个控件持有一个信号（`settingsForm`），`openSettings` 从 `a.prefs`、界面缩放、主题来源和语言播种，`restoreSettings` 回滚后重新播种；对话框打开期间 `uiBridge` 把外部写入的 `a.prefs` 同步回表单，Mock、主题、语言等外部入口也直接更新对应信号。
+- 外观、网络、本地三页的复选框、开关、文本输入、下拉、分段与步进器全部直接绑定表单信号，去掉 `ui_compat.go` 的局部信号封装；每组控件在 `OnChange` 里写回 `a.prefs` 并执行原有副作用（忽略证书校验同步提示信号、Markdown 默认模式更新全局默认、缩放与主题在事件中应用而不是构建时比较）。
+- 新增信号版步进器 `numberStepperSignal`：输入框文本缓冲按 key 保留，模型值变化时重排文本，输入中途不被模型覆盖；加减按钮的禁用状态跟随信号。PDF 字体状态行在播种与输入变化时计算，渲染绑定该状态，不在每帧读文件系统。
+- `ui_compat.go` 的兼容封装保留给环境变量表与请求字段编辑。涉及文件：`settings_form.go`、`dialogs_settings_panes.go`、`ui_controls.go`、`ui_stepper.go`、`settings_draft.go`、`app.go`、`app_actions.go`、`app_state.go`、`app_topbar.go`、`ui_compat.go`；测试：`settings_form_test.go` 的 `TestSettingsFormControlsWriteThrough`、`TestSettingsFormRollsBackOnClose`、`TestSettingsFormSaveKeepsEdits`、`TestSettingsFormFollowsExternalPrefsWrite`、`TestSettingsFormLanguageSwitch`。
+
+### 2. 同步轮询改窗口定时器与在途合并
+
+- 视图只构建一次，原来在 `view()` 里调用一次的 `autoSyncTick` 改为由窗口定时器驱动的循环：`startSyncPoll` 保存窗口上下文，按各集合最近到期时间与 15 秒心跳挂下一次 `c.After` 唤醒，窗口关闭后定时器自动停止。真实窗口由 `main.go` 开启自动轮询；测试默认关闭，轮询用例显式开启。
+- 轮询使用统一的可注入时钟 `syncNow`，默认系统时间，测试使用 Tester 虚拟时钟；`setSyncPollMinutes` 用同一时钟重算下次探测时间并立即重挂唤醒，间隔改短后无需等旧时间到达。
+- 同一时刻只跑一批探测：到期集合在主线程快照探测输入（客户端、项目号、游标），网络请求放到工作 goroutine，结果通过窗口上下文的 `Post` 回到主线程应用；在途期间再次到期的集合只并入一个待跑批次，当前批次落地后最多补跑一批，慢网络下不会堆积请求。未到期、未绑定或已暂停的集合不会被探测。
+- 拆出 `sync_poll.go` 保存轮询调度与探测代码，`sync_engine.go` 保留同步引擎主体。涉及文件：`sync_poll.go`、`sync_engine.go`、`app.go`、`main.go`；测试：`sync_poll_test.go` 的 `TestSyncPollTimerRepeats`、`TestSyncPollCoalescesInFlight`、`TestSyncPollIntervalChangeRearms`。
+
+## 八、后续仍可继续
+
+- 请求参数表格的字段仍以普通模型字段为唯一来源，通过 `ui_compat.go` 封装读写；彻底改成信号需要同时改持久化与同步读写，放在后续。
 - 环境变量单元格目前每行持有一个局部信号再写回 `env.Vars`，等环境模型本身信号化时可以一起收敛。
-- 同步轮询与侧栏刷新仍由 `syncRev` 版本信号驱动；后续其它请求密集页面接入 `ui.Async` 时，可沿用项目列表的 `Loading` / `Errored` / `RefreshCoalesced` 组合。
+- `autoSaveTick` 同样只在 `view()` 构建时调用一次，保留式界面下自动保存不会周期运行；可沿用本轮同步轮询的定时器方式单独处理。
 
-## 八、验收
+## 九、验收
 
-- `FORCE=1 bash scripts/check.sh`：静态检查、构建、`go vet`、全量测试（810 个 `internal/app` 测试 + 其余包）、race、`mygo vet` 全部通过。
-- 截图基线未变（树、列表与同步面板的静止外观保持一致）。
+- `FORCE=1 bash scripts/check.sh`：静态检查、构建、`go vet`、全量测试（818 个 `internal/app` 测试 + 其余包）、race、`mygo vet` 全部通过。
+- 截图基线未变（设置页、树、列表与同步面板的静止外观保持一致）。

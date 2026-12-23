@@ -23,6 +23,15 @@ func singleLineInput(value *string) *appInput {
 	return el
 }
 
+// singleLineInputSignal is singleLineInput for a value the caller holds in a
+// signal: the field binds that signal and nothing is written back through a
+// pointer. The settings dialog binds its form's signals this way.
+func singleLineInputSignal(value *ui.Signal[string]) *appInput {
+	el := &appInput{TextInputElement: ui.TextInput(value)}
+	el.Style(s.Padding(appControlPadY, appControlPadX), s.FontSize(12))
+	return el
+}
+
 // controlButton and controlPrimaryButton are the two button flavours at the
 // shared control height.
 //
@@ -49,8 +58,26 @@ func controlPrimaryButton(label, a11y string) ui.Element {
 // The width is measured, not guessed: 中文 / English and 跟随系统 / 浅色 / 深色
 // have very different text widths, and the English table swaps every label.
 func compactSegmented(selected *int, labels ...string) ui.Element {
-	c := ui.Current()
-	_ = c
+	return segmentedField(selected, labels...).
+		FillEqually().Style(s.FontSize(12), s.Height(appControlHeight), s.Width(compactSegmentedWidth(ui.Current(), labels)), s.MaxWidth(s.Percent(100)), s.AlignSelf(s.Start))
+}
+
+// compactSegmentedSignal is compactSegmented for a value the caller holds in a
+// signal: the segmented control binds that signal directly, with the same
+// measured width and the same look.
+func compactSegmentedSignal(selected *ui.Signal[int], labels ...string) ui.Element {
+	return ui.Segmented(selected, labels...).
+		FillEqually().Style(s.FontSize(12), s.Height(appControlHeight), s.Width(compactSegmentedWidth(ui.Current(), labels)), s.MaxWidth(s.Percent(100)), s.AlignSelf(s.Start))
+}
+
+// compactSegmentedWidth measures the track a compact segmented control needs
+// for its labels: the widest label sets the width every chip shares.
+//
+// MaxWidth keeps the measured track from running past the column it sits in:
+// the measurement over-estimates a little, and a track wider than its column
+// gets clipped at the column's end, which made the last chip (深色) impossible
+// to press in the settings dialog's right column.
+func compactSegmentedWidth(c *ui.Context, labels []string) float32 {
 	const labelPad, breathing = 14, 8 // per side, plus room so a chip is not tight
 	var textW float32
 	for _, label := range labels {
@@ -62,13 +89,7 @@ func compactSegmented(selected *int, labels ...string) ui.Element {
 	n := float32(len(labels))
 	// Track: 2 DIP padding each side, 1 DIP border each side, 2 DIP between
 	// segments. MeasureText runs a little narrow, so keep 6% back.
-	width := (n*(textW+2*labelPad+breathing) + 2*(n-1) + 6) * 1.06
-	// MaxWidth keeps the measured track from running past the column it sits
-	// in: the measurement over-estimates a little, and a track wider than its
-	// column gets clipped at the column's end, which made the last chip (深色)
-	// impossible to press in the settings dialog's right column.
-	return segmentedField(selected, labels...).
-		FillEqually().Style(s.FontSize(12), s.Height(appControlHeight), s.Width(width), s.MaxWidth(s.Percent(100)), s.AlignSelf(s.Start))
+	return (n*(textW+2*labelPad+breathing) + 2*(n-1) + 6) * 1.06
 }
 
 // dialogField stacks a label over its control. Label on top (11 muted) rather

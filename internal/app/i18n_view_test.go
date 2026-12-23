@@ -16,7 +16,7 @@ func TestUILanguageSwitchesInPlace(t *testing.T) {
 	defer setUILang(langZH)
 	setUILang(langZH)
 	a := testApp()
-	a.settingsOpen.Set(true)
+	a.openSettings()
 	tt := ui.NewTester(a.view, 1120, 760)
 	if !tt.HasText("外观") || !tt.HasText("语言") {
 		t.Fatalf("Chinese settings missing labels: %q", tt.Texts())
