@@ -60,8 +60,14 @@ func controlPrimaryButton(label, a11y string) ui.Element {
 // The width is measured, not guessed: 中文 / English and 跟随系统 / 浅色 / 深色
 // have very different text widths, and the English table swaps every label.
 func compactSegmentedSignal(selected *ui.Signal[int], labels ...string) ui.Element {
-	return ui.Segmented(selected, labels...).
-		FillEqually().Style(s.FontSize(12), s.Height(appControlHeight), s.Width(compactSegmentedWidth(ui.Current(), labels)), s.MaxWidth(s.Percent(100)), s.AlignSelf(s.Start))
+	ch := ui.Segmented(selected, labels...)
+	// A 9 DIP side padding instead of the theme's 12 keeps the three-way
+	// 跟随系统 / 浅色 / 深色 track inside the settings column even at 150% UI
+	// zoom, where the default padding cut the first label to "跟随…".
+	for i := range labels {
+		ch.Choice(i).Style(s.Padding(4, 9))
+	}
+	return ch.FillEqually().Style(s.FontSize(12), s.Height(appControlHeight), s.Width(compactSegmentedWidth(ui.Current(), labels)), s.MaxWidth(s.Percent(100)), s.AlignSelf(s.Start))
 }
 
 // compactSegmentedWidth measures the track a compact segmented control needs
@@ -116,7 +122,9 @@ func dialogCloseButtonSized(a11y string, size float32, onClose func()) {
 		s.Pressed(s.Background(s.Palette.Accent.Alpha(0.16))),
 		s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
-		ui.Icon(iconClose).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)), s.Pressed(s.TextColor(s.Palette.Accent)))
+		// The close path spans half its 24 viewBox; an icon at three quarters of
+		// the button draws a glyph about as tall as the title's text.
+		ui.Icon(iconClose).Style(s.FontSize(size*0.75), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)), s.Pressed(s.TextColor(s.Palette.Accent)))
 	})
 	if onClose != nil {
 		b.OnClick(onClose)

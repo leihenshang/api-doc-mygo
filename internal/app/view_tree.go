@@ -110,7 +110,7 @@ func treeIconButton(icon *ui.SVG, label string) ui.Element {
 	b := ui.ButtonBase().Label(label).Style(s.Width(24), s.Height(24), s.Padding(3), s.Radius(5), s.NoShrink(true)).Tooltip(label)
 	b.Style(s.Pressed(s.Background(s.Palette.SurfacePressed)), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
-		ui.Icon(icon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+		ui.Icon(icon).Style(s.FontSize(17), s.TextColor(s.Palette.TextMuted))
 	})
 	return b
 }

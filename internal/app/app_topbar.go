@@ -14,6 +14,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// appBrandNarrowWidth is the mark and its inset when the window is too narrow
+// for the brand block to match the sidebar.
+const appBrandNarrowWidth float32 = 44
+
+// appBrandHideWidth is where even the mark is dropped: at a large UI zoom on
+// the minimum window the row's chips, search field and window buttons alone
+// fill the bar, and keeping the mark would push 关闭窗口 past the edge. 637 is
+// where the fixed bar still leaves the normal chip labels their 56+24 room
+// once the 44-DIP mark and its gap return, so widening the window never makes
+// the default names shrink before growing again.
+const appBrandHideWidth float32 = 637
+
 func (a *app) toolbar() {
 	c := ui.Current()
 	bar := c.TitleBar().Peek()
@@ -56,33 +68,127 @@ func (a *app) toolbar() {
 // version in a chip so it reads as a stamp rather than as part of the title.
 // It was 20, which out-weighed every chip and field next to it.
 func (a *app) brandBlock() {
-	brandWidth := appActivityWidth + a.sidebarWidth() - 8
-	// The brand row sits above both the rail and the tree; keeping its old
-	// minimum leaves the collection/environment chips their full labels even
-	// after the tree is narrowed.
-	if brandWidth < 120 {
-		brandWidth = 120
+	size := ui.Current().Size()
+	sidebar := a.sidebarWidthSignal()
+	// The sidebar-wide brand block leaves the chips, the search field and the
+	// window buttons no room at the 800 DIP minimum window, or when the tree
+	// is dragged wide enough that the block would take a third of the bar. It
+	// follows the window and the sidebar as signals, so resizing the window or
+	// dragging the tree switches the bar without reopening it.
+	narrow := func() bool {
+		w := size.Get().Width
+		bw := appActivityWidth + sidebar.Get() - 8
+		if bw < 120 {
+			bw = 120
+		}
+		return w > 0 && (w < 900 || bw > w/3)
 	}
-	ui.Row().Style(style.Width(brandWidth), style.PaddingStart(13), style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-		if appIcon != nil {
-			ui.Image(appIcon).Style(style.Width(20), style.Height(20), style.NoShrink(true))
-		} else {
-			ui.Icon(iconBrand).Style(style.FontSize(15), style.TextColor(style.Palette.Accent), style.NoShrink(true))
+	brandWidth := func() float32 {
+		bw := appActivityWidth + sidebar.Get() - 8
+		if bw < 120 {
+			bw = 120
 		}
-		ui.Text(appBrand).Style(style.FontSize(16), style.FontWeight(600), style.SingleLine(true))
-		// At a narrow tree the version chip would squeeze the name into an
-		// ellipsis; drop the chip rather than the product name.
-		if brandWidth >= 236 {
-			ui.Row().Style(style.Padding(1, 5), style.Radius(4), style.Background(style.Palette.Surface), style.NoShrink(true)).Children(func() {
-				ui.Text(appVersion).Style(style.FontSize(10.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+		if narrow() {
+			return appBrandNarrowWidth
+		}
+		return bw
+	}
+	ui.Show(func() bool {
+		w := size.Get().Width
+		return w <= 0 || w >= appBrandHideWidth
+	}, func() {
+		ui.Row().Style(style.Width(brandWidth), style.PaddingStart(13), style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+			if appIcon != nil {
+				ui.Image(appIcon).Style(style.Width(20), style.Height(20), style.NoShrink(true))
+			} else {
+				ui.Icon(iconBrand).Style(style.FontSize(15), style.TextColor(style.Palette.Accent), style.NoShrink(true))
+			}
+			// The narrow bar drops the product name: the mark alone already
+			// identifies the window, and the name is what pushed the buttons out.
+			ui.Show(func() bool { return !narrow() }, func() {
+				ui.Text(appBrand).Style(style.FontSize(16), style.FontWeight(600), style.SingleLine(true))
+				// At a narrow tree the version chip would squeeze the name into an
+				// ellipsis; drop the chip rather than the product name.
+				ui.Show(func() bool { return brandWidth() >= 236 }, func() {
+					ui.Row().Style(style.Padding(1, 5), style.Radius(4), style.Background(style.Palette.Surface), style.NoShrink(true)).Children(func() {
+						ui.Text(appVersion).Style(style.FontSize(10.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+					})
+				}, func() {
+					if channel.IsDev() {
+						// The default 190 tree leaves no room for the chip, but a
+						// dev run must still show which channel it is.
+						ui.Text(appVersion).Style(style.FontSize(10), style.TextColor(style.Palette.Accent), style.SingleLine(true), style.NoShrink(true))
+					}
+				})
 			})
-		} else if channel.IsDev() {
-			// The default 190 tree leaves no room for the chip, but a dev run
-			// must still show which channel it is.
-			ui.Text(appVersion).Style(style.FontSize(10), style.TextColor(style.Palette.Accent), style.SingleLine(true), style.NoShrink(true))
-		}
-		ui.Spacer().Style(style.Grow(1))
+			ui.Spacer().Style(style.Grow(1))
+		})
 	})
+}
+
+// topbarChipTextMax is the widest each chip's name may be so the bar fits:
+// the chips keep their icons and chevrons, the search field keeps its 110 DIP
+// minimum and the window buttons stay on screen. A long collection or
+// environment name gives way instead of pushing the buttons out; with normal
+// names the 150/120 design caps apply unchanged.
+func (a *app) topbarChipTextMax() (collection, environment float32) {
+	c := ui.Current()
+	w := c.Size().Get().Width
+	if w <= 0 {
+		return 150, 120
+	}
+	bar := c.TitleBar().Peek()
+	pad := 12 + bar.Left + bar.Right
+	brand := float32(0)
+	bw := appActivityWidth + a.sidebarWidthSignal().Get() - 8
+	if bw < 120 {
+		bw = 120
+	}
+	if w >= appBrandHideWidth {
+		if w < 900 || bw > w/3 {
+			brand = appBrandNarrowWidth
+		} else {
+			brand = bw
+		}
+	}
+	children := float32(11)
+	if brand > 0 {
+		children++
+	}
+	icons := float32(90) + 2 + 90 // 设置/分栏/主题 + window spacer + three window buttons
+	if a.titlebarMode == "default" {
+		icons = 90
+	}
+	const chipOverhead = 57 + 56 // padding, border, icons and gaps of both chips
+	fixed := pad + (children-1)*8 + brand + icons + 110 + chipOverhead + 8
+	room := w - fixed
+	if room < 20 {
+		room = 20
+	}
+	// The normal names (示例集合 / dev) need about 50 and 22 layout DIP. Below
+	// that, both labels share the room; above it the extra goes to whichever
+	// long name is there until the 150/120 design caps, so a long collection
+	// and a long environment both keep as much as the bar can spare.
+	const baseCollection, baseEnvironment float32 = 56, 24
+	collection, environment = 150, 120
+	if room < baseCollection+baseEnvironment {
+		collection = room * baseCollection / (baseCollection + baseEnvironment)
+		environment = room - collection
+		if collection < 8 {
+			collection = 8
+		}
+		if environment < 8 {
+			environment = 8
+		}
+	} else {
+		extra := room - (baseCollection + baseEnvironment)
+		collection = min(collection, baseCollection+extra*0.5)
+		environment = min(environment, baseEnvironment+extra*0.5)
+		if collection+environment > room {
+			environment = room - collection
+		}
+	}
+	return collection, environment
 }
 
 // chipBase is the bordered control shared by the collection, environment and
@@ -105,8 +211,8 @@ func (a *app) collectionChip() {
 	b := a.chipBase(T("切换集合")).Style(style.NoShrink(true))
 	b.Children(func() {
 		ui.Icon(iconLayers).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-		ui.Text(name).Style(style.FontSize(12.5), style.SingleLine(true), style.MaxWidth(150)).Tooltip(name)
-		ui.Icon(iconChevron).Style(style.FontSize(10), style.TextColor(style.Palette.TextMuted), style.NoShrink(true)).Style(style.Rotate(90))
+		ui.Text(name).Style(style.FontSize(12.5), style.SingleLine(true), style.MaxWidth(func() float32 { m, _ := a.topbarChipTextMax(); return m })).Tooltip(name)
+		ui.Icon(iconChevron).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted), style.NoShrink(true)).Style(style.Rotate(90))
 	})
 	b.PopoverMenuButton(func(m *ui.Menu) {
 		for i, col := range a.collections {
@@ -158,8 +264,8 @@ func (a *app) envChip() {
 	b := a.chipBase(T("环境设置")).Style(style.NoShrink(true))
 	b.Children(func() {
 		ui.Icon(iconGlobe).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-		ui.Text(name).Style(style.FontSize(12.5), style.SingleLine(true), style.MaxWidth(120)).Tooltip(name)
-		ui.Icon(iconChevron).Style(style.FontSize(10), style.TextColor(style.Palette.TextMuted), style.NoShrink(true)).Style(style.Rotate(90))
+		ui.Text(name).Style(style.FontSize(12.5), style.SingleLine(true), style.MaxWidth(func() float32 { _, m := a.topbarChipTextMax(); return m })).Tooltip(name)
+		ui.Icon(iconChevron).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted), style.NoShrink(true)).Style(style.Rotate(90))
 	})
 	b.PopoverMenuButton(func(m *ui.Menu) {
 		col := a.currentCollection()
@@ -186,13 +292,15 @@ func (a *app) envChip() {
 // searchChip mirrors chipBase's height: the search field is the third control in
 // the same row and must not be a head taller than the two chips flanking it.
 func (a *app) searchChip() {
-	b := ui.ButtonBase().Label(T("打开命令面板")).Style(style.Width(480), style.MinWidth(160), style.Height(appTopbarChipHeight), style.Padding(0, 7), style.Radius(6), style.Gap(6), style.BorderWidth(1), style.BorderColor(style.Palette.
+	// MinWidth leaves the chips and window buttons their room on a narrow
+	// window; the search field gives width up first.
+	b := ui.ButtonBase().Label(T("打开命令面板")).Style(style.Width(480), style.MinWidth(110), style.Height(appTopbarChipHeight), style.Padding(0, 7), style.Radius(6), style.Gap(6), style.BorderWidth(1), style.BorderColor(style.Palette.
 		Border), style.Background(style.Palette.
 		Surface), style.Shrink(1))
 	b.Style(style.Pressed(style.Background(style.Palette.SurfacePressed)), style.Hover(style.Background(style.Palette.SurfaceHover)))
 	b.Children(func() {
 		ui.Icon(iconSearch).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-		ui.Text(T("搜索已打开集合的请求、文档与命令")).Style(style.FontSize(12.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Grow(1))
+		ui.Text(T("搜索已打开集合的请求、文档与命令")).Style(style.FontSize(12.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 		kbdChip(modKey())
 		kbdChip("K")
 	})

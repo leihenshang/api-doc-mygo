@@ -43,13 +43,15 @@ func (a *app) settingsAppearance() {
 					// segment shows the language in force when the dialog opens.
 					compactSegmentedSignal(&f.lang, "中文", "English").Label(T("语言"))
 				})
+			}, func() {
 				settingsField(T("界面缩放"), func() {
 					ui.Select(&f.zoom, zoomLabels).Style(s.Height(appControlHeight), s.FontSize(12), s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("界面缩放"))
 				})
-			}, func() {
-				settingsField(T("外观"), func() {
-					compactSegmentedSignal(&f.theme, T("跟随系统"), T("浅色"), T("深色")).Label(T("外观"))
-				})
+			})
+			// The three-way appearance switch needs the full field width: in
+			// the half column its labels were cut to "跟随…" at 125–150% zoom.
+			settingsField(T("外观"), func() {
+				compactSegmentedSignal(&f.theme, T("跟随系统"), T("浅色"), T("深色")).Label(T("外观"))
 			})
 		})
 

@@ -18,7 +18,10 @@ func (a *app) findBar() {
 		matches := findMatches(text, a.findText, a.findCase.Peek(), a.findRegex.Peek())
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Icon(iconSearch).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-			in := ui.TextInput(a.findTextSignal())
+			// The same single-line frame as every form field, so the find
+			// input keeps the app control height instead of the raw
+			// TextInput's slightly taller frame.
+			in := singleLineInputSignal(a.findTextSignal())
 			in.Placeholder(T("查找内容")).Label(T("查找内容"))
 			in.Style(style.Grow(1), style.MinWidth(60))
 			// Ctrl+F asks for the caret in the field: in a view that is

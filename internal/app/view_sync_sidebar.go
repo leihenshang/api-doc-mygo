@@ -154,9 +154,9 @@ func (a *app) syncSidebarEntry(col *collection, t *ui.Theme) {
 		header.Children(func() {
 			foldable := nConflicts+issues > 0
 			if foldable {
-				fold := ui.ButtonBase().Label(T("折叠 ")+name).Style(s.Width(18), s.Height(22), s.Padding(2), s.Radius(appControlRadius), s.NoShrink(true)).Tooltip(T("折叠或展开"))
+				fold := ui.ButtonBase().Label(T("折叠 ")+name).Style(s.Width(20), s.Height(22), s.Padding(2), s.Radius(appControlRadius), s.NoShrink(true)).Tooltip(T("折叠或展开"))
 				fold.Children(func() {
-					ic := ui.Icon(iconChevron).Style(s.FontSize(10), s.TextColor(t.TextMuted))
+					ic := ui.Icon(iconChevron).Style(s.FontSize(14), s.TextColor(t.TextMuted))
 					if !a.syncSidebarCollapsed(col) {
 						ic.Style(s.Rotate(90))
 					}

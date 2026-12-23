@@ -534,7 +534,7 @@ func (a *app) overviewScopeSettings(col *collection) {
 			row.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
 		}
 		row.Children(func() {
-			arrow := ui.Icon(iconChevron).Style(style.FontSize(10), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+			arrow := ui.Icon(iconChevron).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 			if open {
 				arrow.Style(style.Rotate(90))
 			}

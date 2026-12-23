@@ -314,7 +314,7 @@ func (a *app) setTreeNodeOpen(key string, r ui.TreeRow, open bool) {
 }
 
 func (a *app) treeBranchArrow(key string, r ui.TreeRow) ui.Element {
-	arrow := ui.Icon(iconChevron).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true),
+	arrow := ui.Icon(iconChevron).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.NoShrink(true),
 		s.Rotate(func() float32 {
 			if r.Expanded() {
 				return 90

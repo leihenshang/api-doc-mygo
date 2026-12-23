@@ -9,6 +9,51 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// envPanelWidth is the dialog's width in layout units: the design's 900, or
+// what the window holds. The smallest supported window is 800, and the panel
+// keeps 32 DIP of margin there rather than pushing 保存 past the right edge.
+func envPanelWidth(w float32) float32 {
+	return dialogPanelWidth(envDesignWidth, w)
+}
+
+// envColumns are the two column widths the dialog places against each other:
+// the list of environments and the variable name field. The rest of the table
+// is either fixed or takes what is left.
+type envColumns struct {
+	list, name float32
+}
+
+// envColumnsFor keeps the design's list and name column while the value column
+// still gets room to read and edit. A narrower panel hands their room over to
+// it: at the 800 DIP minimum window the design's pair leaves the value field
+// about five characters.
+func envColumnsFor() envColumns {
+	panelW := envPanelWidth(ui.Current().Size().Peek().Width)
+	design := envColumns{list: envListWidth, name: envColName}
+	if envValueWidth(panelW, design) >= envValueMin {
+		return design
+	}
+	return envColumns{list: envListCompact, name: envColCompact}
+}
+
+// envValueWidth is what the value column gets of the panel: everything the
+// list, the pane's padding, the table's padding, the gaps and the fixed
+// columns leave behind.
+func envValueWidth(panelW float32, cols envColumns) float32 {
+	rest := cols.list + envColEnabled + cols.name + envColSecret + envTailWidth +
+		2*envPanePadX + 2*envRowPadX + 4*envColGap
+	return panelW - rest
+}
+
+// envPanelHeight is the panel's ceiling in a window of height h: 88% of it so
+// a footer stays reachable, and never more than the design's own height.
+func envPanelHeight(h float32) float32 {
+	if h <= 0 {
+		return envDesignMaxHeight
+	}
+	return min(h*0.88, envDesignMaxHeight)
+}
+
 // appModal is the one shell every dialog uses. It bounds height so a footer
 // stays reachable in an 800x520 window; ui.Modal keeps Escape and focus trap.
 //
@@ -21,22 +66,23 @@ import (
 // list of environments beside a five-column table of their variables, and that
 // pair does not fit in 720. appModal is shared with the other dialogs, so this
 // shell asks for its own width rather than widening all of them.
+//
+// Width and height follow the window as it resizes: the dialog is opened once
+// and stays, so a size read here as a number would keep the first window's
+// clamp — shrink the window with the dialog open and the panel is wider than
+// the screen, pushing 保存 off it.
 func envModal(open *ui.Signal[bool], body func()) {
-	c := ui.Current()
-	sz := c.Size().Peek()
-	w, h := sz.Width, sz.Height
-	// The design fixes 900, but the smallest supported window is 800: drawing at
-	// the design width there pushed the value column and the footer's 保存 past
-	// the right edge. Clamp to the window and let the value column absorb it.
-	width := envDesignWidth
-	if w > 0 && width > w-32 {
-		width = w - 32
-	}
+	size := ui.Current().Size()
 	ui.Dialog(open, func(panel ui.Element) {
-		panel.Style(s.Width(width), s.Padding(0, 0), s.Gap(0))
-		if h > 0 {
-			panel.Style(s.MaxHeight(min(h*0.88, envDesignMaxHeight)))
-		}
+		// mygo's Dialog styles its panel with MaxWidth(560) in layout units; the
+		// design's 900 has to say so again or the panel is clamped there and the
+		// value column of the table is squeezed to a sliver. MaxWidth carries the
+		// same clamped number as Width: a panel wider than the window would push
+		// 保存 past its right edge.
+		panel.Style(s.Width(func() float32 { return envPanelWidth(size.Get().Width) }),
+			s.MaxWidth(func() float32 { return envPanelWidth(size.Get().Width) }),
+			s.MaxHeight(func() float32 { return envPanelHeight(size.Get().Height) }),
+			s.Padding(0, 0), s.Gap(0))
 		ui.Column().Style(s.Gap(0)).Children(body)
 	})
 }
@@ -102,7 +148,28 @@ const (
 	envFooterHeight    float32 = 52
 	envListWidth       float32 = 196
 	envRowHeight       float32 = 34
-	envHeadHeight      float32 = 30
+	// The trash at the end of an environment row: 24 square inside the 34 DIP
+	// row, wide enough to hit without crowding the name beside it.
+	envDeleteBox  float32 = 24
+	envHeadHeight float32 = 30
+	// The fixed columns of the variable table: the 启用 box, the name field and
+	// the 敏感值 box. The value column takes what is left of the width.
+	envColEnabled float32 = 46
+	envColName    float32 = 180
+	envColSecret  float32 = 64
+	// What the list and the name field draw at while a narrow window clamps the
+	// panel: they give the difference to the value column, which the clamp
+	// otherwise leaves too narrow to read.
+	envListCompact float32 = 168
+	envColCompact  float32 = 140
+	// The value column's floor, in the width it needs to show about ten
+	// characters, and the spacing that decides how much of the panel is left
+	// for it: the pane's side padding, a table row's, and the gap between two
+	// columns.
+	envValueMin float32 = 100
+	envPanePadX float32 = 18
+	envRowPadX  float32 = 10
+	envColGap   float32 = 8
 	// The tail of a variable row: the two sort buttons and the delete cross.
 	// They keep their room while hidden, so the columns do not shift under the
 	// pointer as it crosses a row.
@@ -114,7 +181,6 @@ const (
 var envIconTrash = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M10 11v6M14 11v6"/></svg>`))
 
 func (a *app) envDialog() {
-	c := ui.Current()
 	envModal(a.envOpen, func() {
 		col := a.currentCollection()
 		if col == nil {
@@ -124,27 +190,31 @@ func (a *app) envDialog() {
 		if a.envNames[envKey(col)] == "" && len(col.EnvOrder) > 0 {
 			a.setEnvSelected(col, col.EnvOrder[0])
 		}
-		// A definite body height: the title bar and the footer keep their
-		// places, and a long list or a long table scrolls inside rather than
-		// pushing the footer past the window.
-		panelH := envDesignHeight
-		if sz := c.Size().Peek(); sz.Height > 0 {
-			winH := sz.Height
-			panelH = min(panelH, winH*0.88)
-		}
-		bodyH := max(panelH-envTitleHeight-envFooterHeight, 180)
-		a.envHeader()
-		ui.Row().Style(s.Height(bodyH), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
-			// The left column is rebuilt when an environment is added or
-			// removed: the list of names lives on the collection, which is not a
-			// signal, so the dialog's own revision counter tells the view.
-			ui.Dynamic(func() {
-				a.envRevSignal().Get()
-				a.envList(col)
+		// The body height and the column widths are the panel's to keep in step
+		// with the window: the dialog opens once and stays, so both are read
+		// again whenever the window resizes.
+		ui.Dynamic(func() {
+			sz := ui.Current().Size().Get()
+			// A definite body height: the title bar and the footer keep their
+			// places, and a long list or a long table scrolls inside rather
+			// than pushing the footer past the window.
+			panelH := min(envDesignHeight, envPanelHeight(sz.Height))
+			bodyH := max(panelH-envTitleHeight-envFooterHeight, 180)
+			cols := envColumnsFor()
+			a.envHeader()
+			ui.Row().Style(s.Height(bodyH), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
+				// The left column is rebuilt when an environment is added or
+				// removed: the list of names lives on the collection, which is
+				// not a signal, so the dialog's own revision counter tells the
+				// view.
+				ui.Dynamic(func() {
+					a.envRevSignal().Get()
+					a.envList(col, cols)
+				})
+				a.envPane(col, cols)
 			})
-			a.envPane(col)
+			a.envFooter(col)
 		})
-		a.envFooter(col)
 	})
 }
 
@@ -163,14 +233,15 @@ func (a *app) envHeader() {
 	})
 }
 
-// envList is the 196 DIP column of environments. The chosen one is the only
-// tinted row: the accent at 12% says where the table on the right reads from.
-func (a *app) envList(col *collection) {
+// envList is the column of environments, 196 DIP at the design width. The
+// chosen one is the only tinted row: the accent at 12% says where the table on
+// the right reads from.
+func (a *app) envList(col *collection, cols envColumns) {
 	// The chosen environment is a signal: clicking a row moves the tint, the
 	// bold label and the editing pane, none of which the once-run view would
 	// otherwise see.
 	cur := a.envSelSignal(envKey(col))
-	ui.Column().Style(s.Width(envListWidth), s.Padding(10, 8), s.Gap(2), s.MinHeight(0), s.BorderColor(s.Palette.
+	ui.Column().Style(s.Width(cols.list), s.Padding(10, 8), s.Gap(2), s.MinHeight(0), s.BorderColor(s.Palette.
 		Border), s.BorderWidth(0, 0, 0, 1)).Children(func() {
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 			// Keyed by the environment's name: the rows of the environments that
@@ -180,7 +251,7 @@ func (a *app) envList(col *collection) {
 				// Stretch, not Center: the button inside is as tall as the row, so
 				// the whole row is one target, not a band of text with gaps above
 				// and below it.
-				row := ui.Row().Style(s.Height(envRowHeight), s.Padding(0, 8), s.Gap(6), s.Radius(6), s.Align(s.Stretch),
+				row := ui.Row().Style(s.Height(envRowHeight), s.Padding(0, 6), s.Gap(4), s.Radius(6), s.Align(s.Stretch),
 					s.Hover(s.Background(s.Palette.SurfaceHover)),
 					s.Background(func() s.Color {
 						if cur.Get() == name {
@@ -213,13 +284,29 @@ func (a *app) envList(col *collection) {
 						a.setEnvSelected(col, name)
 						a.remember()
 					})
-					del := ui.ButtonBase().Label(T("删除环境 ")+name).Style(s.Width(20), s.Height(20), s.Radius(5), s.Justify(s.Center), s.Align(s.Center))
-					del.Style(s.Hover(s.Background(s.Palette.Accent.Alpha(0.12))))
+					del := ui.ButtonBase().Label(T("删除环境 ")+name).Style(s.Width(envDeleteBox), s.Height(envDeleteBox), s.Radius(5), s.Justify(s.Center), s.Align(s.Center), s.AlignSelf(s.Center))
+					del.Style(s.Hover(s.Background(s.Palette.Danger.Alpha(0.12))))
+					// The last environment stays: the button says so on hover
+					// and to assistive technology, since the status line that
+					// carries the reason is behind this modal. Both read the
+					// revision a delete bumps, so the row that stays refuses
+					// the press the moment it becomes the last one.
+					onlyOne := func() bool {
+						a.envRevSignal().Get()
+						return len(col.EnvOrder) <= 1
+					}
+					del.Disabled(onlyOne)
+					del.Tooltip(func() string {
+						if onlyOne() {
+							return T("至少保留一个环境")
+						}
+						return ""
+					})
 					del.Children(func() {
-						ui.Icon(envIconTrash).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
+						ui.Icon(envIconTrash).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
 					})
 					del.OnClick(func() {
-						a.envDelete(col, name)
+						a.envDeleteConfirm(col, name)
 					})
 				})
 			})
@@ -250,20 +337,20 @@ func (a *app) envList(col *collection) {
 
 // envPane is the editing side: the name, where the secrets go, the table of
 // variables and the read-only mirror of the collection's globals.
-func (a *app) envPane(col *collection) {
+func (a *app) envPane(col *collection, cols envColumns) {
 	// The pane is rebuilt when the selected environment changes or when the
 	// variable list is edited: both live in plain fields the once-run view
 	// could not follow, so they are read here as signals.
 	ui.Dynamic(func() {
 		env := col.Envs[a.envSelSignal(envKey(col)).Get()]
 		a.envRevSignal().Get()
-		a.envPaneBody(col, env)
+		a.envPaneBody(col, env, cols)
 	})
 }
 
 // envPaneBody draws the editing column for env (nil when the collection has
 // no environment yet).
-func (a *app) envPaneBody(col *collection, env *environment) {
+func (a *app) envPaneBody(col *collection, env *environment, cols envColumns) {
 	// The variable table state kept per environment follows the ones this
 	// collection still has: a reload builds new objects, a delete drops one.
 	a.pruneEnvCells(col)
@@ -272,7 +359,7 @@ func (a *app) envPaneBody(col *collection, env *environment) {
 	// pane scrolls as a whole when a table grows past it. A scrolling table with
 	// the link below it left the link floating at the bottom of the empty space.
 	ui.ScrollView().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-		ui.Column().Style(s.Grow(1), s.Padding(14, 18), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Padding(14, envPanePadX), s.Gap(10)).Children(func() {
 			if env == nil {
 				ui.Text(T("这个集合还没有环境；可在左侧新建。")).
 					Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
@@ -305,7 +392,7 @@ func (a *app) envPaneBody(col *collection, env *environment) {
 			if env.SecretsErr != "" {
 				ui.Text(T("敏感值解密失败：")+env.SecretsErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
 			}
-			a.envVarTable(env)
+			a.envVarTable(env, cols)
 			ui.Row().Children(func() {
 				add := ui.ButtonBase().Label(T("添加变量")).Style(s.Height(22), s.Padding(0, 4), s.Radius(5))
 				add.Children(func() {
@@ -329,16 +416,16 @@ func (a *app) envPaneBody(col *collection, env *environment) {
 // framed as one box. The inputs inside carry no border until the pointer is on
 // their row, which is what makes it read as a table rather than as a column of
 // fields.
-func (a *app) envVarTable(env *environment) {
+func (a *app) envVarTable(env *environment, cols envColumns) {
 	cells := a.envCellTable(env)
 	ui.Column().Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10), s.Overflow(s.Clip)).Children(func() {
-		ui.Row().Style(s.Height(envHeadHeight), s.Padding(0, 10), s.Gap(8), s.Align(s.Center), s.Background(s.Palette.
+		ui.Row().Style(s.Height(envHeadHeight), s.Padding(0, envRowPadX), s.Gap(envColGap), s.Align(s.Center), s.Background(s.Palette.
 			Surface), s.BorderColor(s.Palette.
 			Border), s.BorderWidth(0, 0, 1, 0)).Children(func() {
-			envHeadCell(T("启用"), 46, false, s.Center)
-			envHeadCell(T("变量名"), 180, false, s.Start)
+			envHeadCell(T("启用"), envColEnabled, false, s.Center)
+			envHeadCell(T("变量名"), cols.name, false, s.Start)
 			envHeadCell(T("值"), 0, true, s.Start)
-			envHeadCell(T("敏感值"), 64, false, s.Center)
+			envHeadCell(T("敏感值"), envColSecret, false, s.Center)
 			ui.Row().Style(s.Width(envTailWidth))
 		})
 		if len(env.Vars) == 0 {
@@ -354,7 +441,7 @@ func (a *app) envVarTable(env *environment) {
 			if cell == nil {
 				return
 			}
-			a.envVarRow(env, cell, it)
+			a.envVarRow(env, cell, it, cols)
 		})
 	})
 }
@@ -380,13 +467,13 @@ func envHeadCell(label string, w float32, grow bool, align s.Alignment) {
 // stays the source for saving and sending, and a slice appended to (a new
 // array) or reordered is followed by index at the moment of the write, with
 // bounds checked.
-func (a *app) envVarRow(env *environment, cell *envVarRowCells, it envVarItem) {
+func (a *app) envVarRow(env *environment, cell *envVarRowCells, it envVarItem, cols envColumns) {
 	t := ui.Untrack(ui.Current().Theme)
 	i := it.idx
 	if i < 0 || i >= len(env.Vars) {
 		return
 	}
-	row := ui.Row().Style(s.Height(envRowHeight), s.Padding(0, 10), s.Gap(8), s.Align(s.Center),
+	row := ui.Row().Style(s.Height(envRowHeight), s.Padding(0, envRowPadX), s.Gap(envColGap), s.Align(s.Center),
 		s.Hover(s.Background(s.Palette.Surface)))
 	if i < len(env.Vars)-1 {
 		row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
@@ -398,11 +485,11 @@ func (a *app) envVarRow(env *environment, cell *envVarRowCells, it envVarItem) {
 	hovered := ui.NewSignal(false)
 	row.OnHover(func(in bool) { hovered.Set(in) })
 	row.Children(func() {
-		ui.Row().Style(s.Width(46), s.Justify(s.Center)).Children(func() {
+		ui.Row().Style(s.Width(envColEnabled), s.Justify(s.Center)).Children(func() {
 			on := envCheck(env, i, cell.enabled, func(v *KV) *bool { return &v.Enabled }, func(v bool) { cell.mEnabled = v }, "")
 			on.Label(fmt.Sprintf(T("环境变量启用 %d"), i+1))
 		})
-		envCellField(env, i, cell.name, func(v *KV) *string { return &v.Name }, func(v string) { cell.mName = v }, fmt.Sprintf(T("环境变量名 %d"), i+1), 180, t)
+		envCellField(env, i, cell.name, func(v *KV) *string { return &v.Name }, func(v string) { cell.mName = v }, fmt.Sprintf(T("环境变量名 %d"), i+1), cols.name, t)
 		// A secret value shows its dots until the dialog's "show secrets"
 		// switch is on, and then the field itself: the branch reads the row's
 		// own secret signal, so ticking the secret box or the dialog's switch
@@ -415,7 +502,7 @@ func (a *app) envVarRow(env *environment, cell *envVarRowCells, it envVarItem) {
 		}, func() {
 			envCellField(env, i, cell.value, func(v *KV) *string { return &v.Value }, func(v string) { cell.mValue = v }, fmt.Sprintf(T("环境变量值 %d"), i+1), 0, t)
 		})
-		ui.Row().Style(s.Width(64), s.Justify(s.Center)).Children(func() {
+		ui.Row().Style(s.Width(envColSecret), s.Justify(s.Center)).Children(func() {
 			sec := envCheck(env, i, cell.secret, func(v *KV) *bool { return &v.Secret }, func(v bool) { cell.mSecret = v }, "")
 			sec.Label(fmt.Sprintf(T("环境变量敏感 %d"), i+1))
 		})
@@ -571,7 +658,7 @@ func (a *app) envGlobals(col *collection) {
 				}
 				del := ui.ButtonBase().Label(Tf("删除全局变量 %s", g.Name)).Style(s.Width(22), s.Height(22), s.Padding(2), s.Radius(5), s.NoShrink(true))
 				del.Children(func() {
-					ui.Icon(envIconTrash).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
+					ui.Icon(envIconTrash).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
 				})
 				del.OnClick(func() {
 					if err := a.deleteGlobalVariableForSync(col, i); err != nil {
@@ -661,6 +748,29 @@ func (a *app) envCreate(col *collection) {
 	a.envTouch()
 	a.remember()
 	a.setStatus(T("已新建环境 ")+env.Name, false)
+}
+
+// envDeleteConfirm asks before an environment goes: the row's trash sits one
+// press from the environment file, every variable in it and their secrets, and
+// a bound collection queues all of them for deletion on the server.
+func (a *app) envDeleteConfirm(col *collection, name string) {
+	// The list can outlive the environment it names, when something else
+	// reloaded or removed it: then there is nothing to ask about.
+	env := col.Envs[name]
+	if env == nil {
+		return
+	}
+	a.confirmTitle = T("删除环境")
+	a.confirmText = Tf("将删除环境「%s」及其 %d 个变量，无法撤销。", name, len(env.Vars))
+	if col.Binding.IsBound() {
+		a.confirmText += T("下次同步会从服务器删除它。")
+	}
+	// The confirm panel clears itself on its close cross only: an Escape or a
+	// press on the backdrop leaves confirmOK as the previous confirmation set
+	// it, so this one says 「删除」 again or it would ask to 初始化.
+	a.confirmOK = ""
+	a.confirmRun = func() { a.envDelete(col, name) }
+	a.confirmOpen.Set(true)
 }
 
 // envDelete removes an environment, keeping the last one: a collection with no

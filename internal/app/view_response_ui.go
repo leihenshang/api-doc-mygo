@@ -169,7 +169,7 @@ func (a *app) responseExamplesMenu(tab *tab) {
 			label = T("响应历史")
 		}
 		ui.Text(label).Style(s.FontSize(11.5), s.TextColor(s.Palette.Text), s.SingleLine(true), s.MaxWidth(180))
-		ui.Icon(iconChevron).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+		ui.Icon(iconChevron).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
 	})
 	b.PopoverMenuButton(func(m *ui.Menu) {
 		if tab.Req == nil {

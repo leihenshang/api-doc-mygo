@@ -269,7 +269,7 @@ func (a *app) exportScopeTree(col *collection) {
 			ui.Row().Style(s.Height(26), s.Gap(5), s.PaddingStart(8+exportIndent*float32(depth)), s.Align(s.Center)).Children(func() {
 				a.exportGuides(depth, open, hasChildren, 26)
 				if hasChildren {
-					arrow := ui.Icon(iconChevron).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+					arrow := ui.Icon(iconChevron).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 					if open {
 						arrow.Style(s.Rotate(90))
 					}

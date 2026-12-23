@@ -711,15 +711,17 @@ func (a *app) mcpConfirmDialog() {
 // eight group cards cost two columns to stay on one screen, and appModal is
 // shared with the dialogs that must stay narrow.
 func mcpModal(open *ui.Signal[bool], body func()) {
-	c := ui.Current()
-	sz := c.Size().Peek()
-	_, h := sz.Width, sz.Height
+	size := ui.Current().Size()
 	ui.Dialog(open, func(panel ui.Element) {
-		panel.Style(style.Width(900))
-		if h > 0 {
-			panel.Style(style.MaxHeight(min(h*0.92, 860)))
-		}
+		width := func() float32 { return dialogPanelWidth(900, size.Get().Width) }
+		panel.Style(style.Width(width), style.MaxWidth(width))
+		panel.Style(style.MaxHeight(func() float32 {
+			h := size.Get().Height
+			if h <= 0 {
+				return 860
+			}
+			return min(h*0.92, 860)
+		}))
 		ui.Column().Style(style.Gap(10)).Children(body)
 	})
-	_ = h
 }

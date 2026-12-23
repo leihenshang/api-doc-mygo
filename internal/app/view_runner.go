@@ -175,15 +175,20 @@ func (a *app) runnerTable(t *ui.Theme) {
 	})
 	// The dialog's 88% cap leaves about 276 DIP for its chrome; the table
 	// scrolls inside what this leaves rather than pushing 关闭 out at 520 tall.
-	sz := c.Size().Peek()
-	maxScroll := float32(360)
-	if winH := sz.Height; winH > 0 {
-		if v := winH*0.88 - 276; v < maxScroll {
-			maxScroll = v
+	// Bound to the window height so shrinking an open dialog shrinks the table
+	// instead of leaving its footer outside the resized card.
+	size := c.Size()
+	maxScroll := func() float32 {
+		max := float32(360)
+		if winH := size.Get().Height; winH > 0 {
+			if v := winH*0.88 - 276; v < max {
+				max = v
+			}
 		}
-	}
-	if maxScroll < 140 {
-		maxScroll = 140
+		if max < 140 {
+			max = 140
+		}
+		return max
 	}
 	table.Style(s.Width(s.Fill), s.MinHeight(120), s.MaxHeight(maxScroll))
 }

@@ -19,18 +19,51 @@ import (
 // 高度上限的推导与 appModal 一致，不要改成百分比——见 appModal 的注释。
 func historyModal(open *ui.Signal[bool], body func()) {
 	c := ui.Current()
-	sz := c.Size().Peek()
-	_, h := sz.Width, sz.Height
+	size := c.Size()
 	ui.Dialog(open, func(panel ui.Element) {
-		panel.Style(s.Width(960), s.Gap(0))
-		col := ui.Column().Style(s.Gap(0))
-		if h > 0 {
-			col = col.Style(s.MaxHeight(h * 0.88))
-		} else {
-			col = col.Style(s.MaxHeight(s.Percent(88)))
-		}
+		width := func() float32 { return dialogPanelWidth(960, size.Get().Width) }
+		panel.Style(s.Width(width), s.MaxWidth(width), s.Gap(0))
+		col := ui.Column().Style(s.Gap(0),
+			s.MaxHeight(func() float32 { return dialogMaxHeight(size.Get().Height) }))
 		col.Children(body)
 	})
+}
+
+// historyListWidth keeps the detail pane readable when the dialog is clamped
+// to a narrow window: the list gives up width before the detail's controls
+// spill past the card edge. 392 is the design's list width at 960.
+func historyListWidth(panelW float32) float32 {
+	if panelW <= 0 {
+		panelW = 960
+	}
+	w := panelW * 0.42
+	if w > 392 {
+		w = 392
+	}
+	// Keep the detail pane at least 240 DIP; the list gives up width before
+	// the detail's action row spills past the card under a large UI zoom.
+	if maxList := panelW - 240; w > maxList {
+		w = maxList
+	}
+	if w < 120 {
+		w = 120
+	}
+	return w
+}
+
+// historyBodyHeight is the list/detail row's height for a window: the modal's
+// 88% ceiling less the fixed header bands and chrome, floored at 200. A window
+// whose size is not known yet falls back to a concrete height, since Height(0)
+// collapses the row rather than leaving it auto-sized.
+func historyBodyHeight(winH float32) float32 {
+	if winH <= 0 {
+		return 560
+	}
+	h := winH*0.88 - (historyHeaderH + historyFilterH + historyChromeH)
+	if h < 200 {
+		h = 200
+	}
+	return h
 }
 
 // historyRows returns the filtered rows and keeps the selection on the same
@@ -70,29 +103,18 @@ func (a *app) historyDialog() {
 		})
 		a.historyFilters(t)
 
-		sz := c.Size().Peek()
-		winW, winH := sz.Width, sz.Height
-		bodyH := float32(0)
-		if winH > 0 {
-			// The two fixed bands plus the modal's own vertical padding. Written
-			// as constants: the bare 122 did not match 56+54, and nobody could
-			// tell whether the extra 12 was intentional or drift.
-			bodyH = winH*0.88 - (historyHeaderH + historyFilterH + historyChromeH)
-			if bodyH < 200 {
-				bodyH = 200
-			}
+		size := c.Size()
+		listW := func() float32 {
+			return historyListWidth(dialogPanelWidth(960, size.Get().Width))
 		}
-		_ = winW
+		bodyH := func() float32 { return historyBodyHeight(size.Get().Height) }
 
-		body := ui.Row().Style(s.Grow(1), s.MinHeight(0))
-		if bodyH > 0 {
-			body = body.Style(s.Height(bodyH))
-		}
+		body := ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Height(bodyH))
 
 		body.Children(func() {
 			ui.DynamicOn(a.historyRevSignal().Get, func(int) {
 				rows := a.historyRows()
-				a.historyList(t, rows)
+				a.historyList(t, rows, listW)
 				ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border))
 				a.historyDetail(t, rows, bodyH)
 			})
@@ -201,9 +223,9 @@ type historyItem struct {
 }
 
 // historyList draws the left column: day headers plus one 72-high row per entry.
-func (a *app) historyList(t *ui.Theme, rows []*result) {
+func (a *app) historyList(t *ui.Theme, rows []*result, listW func() float32) {
 	if len(rows) == 0 {
-		ui.Column().Style(s.Width(392), s.MinHeight(120), s.Height(s.Fill), s.Background(t.Surface)).Children(func() {
+		ui.Column().Style(s.Width(listW), s.MinHeight(120), s.Height(s.Fill), s.Background(t.Surface)).Children(func() {
 			ui.Text(T("没有匹配的记录")).Style(s.FontSize(12), s.TextColor(t.TextMuted), s.Padding(32, 16))
 		})
 		return
@@ -282,12 +304,12 @@ func (a *app) historyList(t *ui.Theme, rows []*result) {
 			a.touchHistory()
 		})
 	})
-	list.Style(s.Width(392), s.MinHeight(120), s.Height(s.Fill), s.Background(t.Surface), s.Overflow(s.Scroll))
+	list.Style(s.Width(listW), s.MinHeight(120), s.Height(s.Fill), s.Background(t.Surface), s.Overflow(s.Scroll))
 }
 
 // historyDetail draws the right column: status line, URL, meta, then the
 // request info / body / headers sections and a bottom-pinned action row.
-func (a *app) historyDetail(t *ui.Theme, rows []*result, paneH float32) {
+func (a *app) historyDetail(t *ui.Theme, rows []*result, paneH func() float32) {
 	if len(rows) == 0 {
 		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			ui.Text(T("暂无记录")).Style(s.FontSize(13), s.TextColor(t.TextMuted))
@@ -298,10 +320,7 @@ func (a *app) historyDetail(t *ui.Theme, rows []*result, paneH float32) {
 	// Actions are a fixed footer of a height-bounded column: long details scroll
 	// above them, and the footer can never be pushed past the card edge (where
 	// it used to draw over the status bar).
-	detail := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))
-	if paneH > 0 {
-		detail = detail.Style(s.Height(paneH))
-	}
+	detail := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Height(paneH))
 	detail.Children(func() {
 		ui.ScrollView().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 			ui.Column().Style(s.Padding(24), s.Gap(18), s.Width(s.Fill)).Children(func() {
@@ -315,7 +334,10 @@ func (a *app) historyDetail(t *ui.Theme, rows []*result, paneH float32) {
 			})
 		})
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Border))
-		ui.Row().Style(s.Width(s.Fill), s.Height(52), s.Padding(0, 24)).Children(func() {
+		// The action row keeps its 52 DIP band when the buttons fit on one
+		// line; at a large UI zoom on a narrow window they wrap inside it
+		// rather than spilling past the card's right edge.
+		ui.Row().Style(s.Width(s.Fill), s.MinHeight(52), s.Padding(8, 24), s.Align(s.Center)).Children(func() {
 			a.historyDetailActions(t, h)
 		})
 	})
@@ -525,7 +547,7 @@ func (a *app) historyDetailHeaders(t *ui.Theme, h *result) {
 }
 
 func (a *app) historyDetailActions(t *ui.Theme, h *result) {
-	ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Gap(8), s.Justify(s.End), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Wrap(true), s.Justify(s.End), s.Align(s.Center)).Children(func() {
 		if h.ReqID != "" {
 			controlButton(T("定位原请求"), T("定位原请求")).OnClick(func() {
 				if !a.locateHistoryRequest(h) {

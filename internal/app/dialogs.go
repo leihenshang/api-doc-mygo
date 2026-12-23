@@ -17,6 +17,32 @@ const (
 	appDialogWide   float32 = 720 // tables, multi-column lists
 )
 
+// dialogPanelWidth keeps a dialog at its design width while the window holds
+// it, with 32 DIP of margin. mygo's ui.Dialog caps its panel at MaxWidth(560)
+// unless the shell says otherwise, so every shell has to set both Width and
+// MaxWidth to this number: setting Width alone clamps wide dialogs to 560 and
+// squeezes their tables.
+func dialogPanelWidth(design, winW float32) float32 {
+	if winW > 0 && design > winW-32 {
+		w := winW - 32
+		if w < 0 {
+			w = 0
+		}
+		return w
+	}
+	return design
+}
+
+// dialogMaxHeight bounds a dialog's body to 88% of the window so its footer
+// stays reachable in an 800x520 window. Applied as a binding on the window's
+// height signal, so a dialog left open while the window shrinks follows it.
+func dialogMaxHeight(winH float32) float32 {
+	if winH <= 0 {
+		return 800
+	}
+	return winH * 0.88
+}
+
 // appModal is the inset shell for panels that draw their own header inside the
 // body (runner, trash, palette and friends). It bounds height so a footer stays
 // reachable in an 800x520 window; ui.Modal keeps Escape and focus trap.
@@ -31,15 +57,12 @@ const (
 // (doc/api-doc-mygo设计文档/ui设计/01).
 func appModal(open *ui.Signal[bool], body func()) {
 	c := ui.Current()
-	h := c.Size().Peek().Height
+	size := c.Size()
 	ui.Dialog(open, func(panel ui.Element) {
-		panel.Style(style.Width(appDialogWide))
-		col := ui.Column().Style(style.Gap(10))
-		if h > 0 {
-			col = col.Style(style.MaxHeight(h * 0.88))
-		} else {
-			col = col.Style(style.MaxHeight(style.Percent(88)))
-		}
+		panel.Style(style.Width(func() float32 { return dialogPanelWidth(appDialogWide, size.Get().Width) }),
+			style.MaxWidth(func() float32 { return dialogPanelWidth(appDialogWide, size.Get().Width) }))
+		col := ui.Column().Style(style.Gap(10),
+			style.MaxHeight(func() float32 { return dialogMaxHeight(size.Get().Height) }))
 		col.Children(body)
 	})
 }
@@ -66,15 +89,12 @@ func appModalAtClose(open *ui.Signal[bool], width float32, title string, onClose
 // dialog was given its subject.
 func appModalAtCloseT[V ui.StringValue](open *ui.Signal[bool], width float32, title V, onClosed func(), body func()) {
 	c := ui.Current()
-	h := c.Size().Peek().Height
+	size := c.Size()
 	ui.Dialog(open, func(panel ui.Element) {
-		panel.Style(style.Width(width), style.Padding(0), style.Gap(0))
-		col := ui.Column().Style(style.Gap(0))
-		if h > 0 {
-			col = col.Style(style.MaxHeight(h * 0.88))
-		} else {
-			col = col.Style(style.MaxHeight(style.Percent(88)))
-		}
+		panelWidth := func() float32 { return dialogPanelWidth(width, size.Get().Width) }
+		panel.Style(style.Width(panelWidth), style.MaxWidth(panelWidth), style.Padding(0), style.Gap(0))
+		col := ui.Column().Style(style.Gap(0),
+			style.MaxHeight(func() float32 { return dialogMaxHeight(size.Get().Height) }))
 		col.Children(func() {
 			// Title bar: full bleed, hairline under it, one exit on the right.
 			ui.Row().Style(style.Height(appDialogTitleHeight), style.Padding(0, appDialogBodyPadH), style.Gap(8), style.Align(style.Center), style.BorderColor(style.Palette.

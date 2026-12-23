@@ -78,7 +78,7 @@ func errToastIconButton(icon *ui.SVG, a11y, tip string, size float32) ui.Element
 		s.Pressed(s.Background(s.Palette.Accent.Alpha(0.16))),
 		s.Hover(s.Background(s.Palette.SurfaceHover))).Tooltip(tip)
 	b.Children(func() {
-		ui.Icon(icon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)), s.Pressed(s.TextColor(s.Palette.Accent)))
+		ui.Icon(icon).Style(s.FontSize(size-5), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)), s.Pressed(s.TextColor(s.Palette.Accent)))
 	})
 	return b
 }

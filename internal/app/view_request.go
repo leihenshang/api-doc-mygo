@@ -370,20 +370,20 @@ func (a *app) httpRequestHead(tab *tab) {
 		if dirty {
 			saveColor, saveBg, saveBorder = s.Palette.AccentText, s.Palette.Accent, s.Palette.Accent
 		}
-		save := ui.ButtonBase().Label(T("保存")).Tooltip(T("保存")).Style(s.Width(appControlHeight), s.Height(appControlHeight), s.Padding(4), s.Radius(t.Radius), s.Background(saveBg), s.BorderWidth(1), s.BorderColor(saveBorder), s.NoShrink(true))
+		save := ui.ButtonBase().Label(T("保存")).Tooltip(T("保存")).Style(s.Width(appControlHeight), s.Height(appControlHeight), s.Padding(0), s.Radius(t.Radius), s.Background(saveBg), s.BorderWidth(1), s.BorderColor(saveBorder), s.NoShrink(true))
 		if !dirty {
 			save.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 		}
 		save.Children(func() {
-			ui.Icon(iconSaveDisk).Style(s.FontSize(13), s.TextColor(saveColor))
+			ui.Icon(iconSaveDisk).Style(s.FontSize(15), s.TextColor(saveColor))
 		})
 		save.OnClick(func() {
 			a.saveActive()
 		})
-		more := ui.ButtonBase().Label(T("请求更多")).Style(s.Width(30), s.Height(30), s.Radius(appControlRadius), s.Justify(s.Center), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Palette.
+		more := ui.ButtonBase().Label(T("请求更多")).Style(s.Width(appControlHeight), s.Height(appControlHeight), s.Radius(appControlRadius), s.Justify(s.Center), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Palette.
 			Border), s.NoShrink(true))
 		more.Children(func() {
-			ui.Icon(iconMore).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)))
+			ui.Icon(iconMore).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)))
 		})
 		more.PopoverMenuButton(func(m *ui.Menu) {
 			m.Item(T("导入 CURL")).OnClick(func() {

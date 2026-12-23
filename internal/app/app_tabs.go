@@ -553,7 +553,7 @@ func tabCloseButton(label string, run func()) {
 	b := ui.ButtonBase().Label(label).Style(s.Width(20), s.Height(20), s.Padding(2), s.Radius(3), s.NoShrink(true)).Tooltip(T("关闭"))
 	b.Style(s.Pressed(s.Background(s.Palette.SurfacePressed)), s.Hover(s.Background(s.Palette.Danger.Alpha(0.14))))
 	b.Children(func() {
-		ui.Icon(iconClose).Style(s.FontSize(11), s.Margin(-2, 0, 0, 0), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
+		ui.Icon(iconClose).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
 	})
 	b.OnClick(func() {
 		if run != nil {
@@ -573,7 +573,7 @@ func (a *app) tabStepButton(delta int) {
 	// 留白供误点，交互逻辑（循环切换下一个/上一个）保持不变。
 	b := ui.ButtonBase().Label(label).Style(s.Width(25), s.Height(appTabHeight), s.Padding(0), s.Radius(0), s.NoShrink(true), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
-		el := ui.Icon(icon).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+		el := ui.Icon(icon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
 		if delta < 0 {
 			el.Style(s.Rotate(180))
 		}

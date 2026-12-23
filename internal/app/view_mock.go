@@ -178,7 +178,18 @@ func (a *app) mockCollectionBody(t *ui.Theme) {
 					ui.Text(T("来源")).Style(style.Width(96), style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 					ui.Text(T("状态 / 延迟")).Style(style.Width(110), style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 				})
-				ui.ScrollView().Style(style.MinHeight(120), style.MaxHeight(220)).Children(func() {
+				// The short window gives up route-list height first: the footer's
+				// two buttons otherwise hang a few DIP below the card, over the
+				// dimmed status bar. Bound to the window height so resizing an
+				// open dialog keeps the footer inside the card.
+				size := ui.Current().Size()
+				routeListMax := func() float32 {
+					if h := size.Get().Height; h > 0 && h < 600 {
+						return 180
+					}
+					return 220
+				}
+				ui.ScrollView().Style(style.MinHeight(120), style.MaxHeight(routeListMax)).Children(func() {
 					for _, r := range routes {
 						r := r
 						row := ui.ButtonBase().Label(T("Mock 路由 ")+r.Method+" "+r.Path).
