@@ -19,7 +19,7 @@ func TestSaveShortcutOnDemoRequestOpensSaveAs(t *testing.T) {
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Key(ui.Cmd, ui.KeyS)
 	tt.Frame()
-	if !a.saveAsOpen {
+	if !a.saveAsOpen.Get() {
 		t.Fatalf("另存为没有打开：status=%q", a.status)
 	}
 	if !tt.HasText("另存为请求") {
@@ -56,7 +56,7 @@ func TestSaveAsDialogPicksCollectionAndFolder(t *testing.T) {
 	a.activeTab().Req.URL = "https://example.test/saved"
 	a.saveActive()
 
-	if !a.saveAsOpen {
+	if !a.saveAsOpen.Get() {
 		t.Fatalf("另存为没有打开：status=%q", a.status)
 	}
 	if a.saveAsCol != c.Dir {
@@ -69,7 +69,7 @@ func TestSaveAsDialogPicksCollectionAndFolder(t *testing.T) {
 	a.saveAsFolder = "用户/子组"
 	a.saveAsName = "存下来的"
 	a.saveAs(a.saveAsName)
-	if a.saveAsOpen {
+	if a.saveAsOpen.Get() {
 		t.Errorf("保存成功但弹窗还开着：err=%q status=%q", a.saveAsErr, a.status)
 	}
 	path := filepath.Join(dir, "用户", "子组", "存下来的.yml")
@@ -135,7 +135,7 @@ func TestSaveAsEmptyNameStaysOpen(t *testing.T) {
 	a.saveActive()
 	a.saveAsName = "   "
 	a.saveAs(a.saveAsName)
-	if !a.saveAsOpen {
+	if !a.saveAsOpen.Get() {
 		t.Error("空名称把弹窗关掉了")
 	}
 	if a.saveAsErr == "" {
@@ -174,7 +174,7 @@ func TestSaveAsDialogSavesThroughUI(t *testing.T) {
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Key(ui.Cmd, ui.KeyS)
 	tt.Frame()
-	if !a.saveAsOpen {
+	if !a.saveAsOpen.Get() {
 		t.Fatalf("另存为没有打开：status=%q", a.status)
 	}
 	if err := tt.Click("另存为名称"); err != nil {
@@ -186,7 +186,7 @@ func TestSaveAsDialogSavesThroughUI(t *testing.T) {
 		t.Fatalf("保存按钮：%v", err)
 	}
 	tt.Frame()
-	if a.saveAsOpen {
+	if a.saveAsOpen.Get() {
 		t.Fatalf("保存后弹窗还开着：err=%q status=%q", a.saveAsErr, a.status)
 	}
 	if got := a.activeTab(); got == nil || got.Req == nil || got.Req.ID != "界面保存.yml" {

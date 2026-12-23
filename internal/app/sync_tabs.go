@@ -217,7 +217,7 @@ func (a *app) promptOverwriteDirtyTabs(dirty []*tab) {
 		seqs = append(seqs, tb.Seq)
 	}
 	a.confirmRun = func() { a.overwriteDirtyTabs(seqs) }
-	a.confirmOpen = true
+	a.confirmOpen.Set(true)
 }
 
 // overwriteDirtyTabs applies the server version to the listed dirty tabs. A

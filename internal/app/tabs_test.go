@@ -17,7 +17,7 @@ func TestTabBarAddAndCloseLeft(t *testing.T) {
 	if err := tt.Click("新建请求"); err != nil {
 		t.Fatalf("click tab plus: %v", err)
 	}
-	if err := tt.ChooseMenuItem("新建请求"); err != nil {
+	if err := chooseMenuItem(tt, "新建请求"); err != nil {
 		t.Fatalf("choose new HTTP request: %v", err)
 	}
 	if len(a.tabs) != 2 || a.active != 1 {
@@ -46,7 +46,7 @@ func TestTabContextMenuCloseOthers(t *testing.T) {
 	if err := tt.RightClick("标签：" + target.title()); err != nil {
 		t.Fatalf("right click tab: %v", err)
 	}
-	menu := strings.Join(tt.Menu(), ",")
+	menu := strings.Join(menuLabels(tt), ",")
 	for _, item := range []string{"关闭", "关闭其他", "关闭左侧", "关闭右侧", "复制新建", "全部关闭"} {
 		if !strings.Contains(menu, item) {
 			t.Errorf("tab menu %q missing %q", menu, item)
@@ -55,7 +55,7 @@ func TestTabContextMenuCloseOthers(t *testing.T) {
 	if a.active != 1 {
 		t.Errorf("right click should activate the tab, active=%d", a.active)
 	}
-	if err := tt.ChooseMenuItem("关闭其他"); err != nil {
+	if err := chooseMenuItem(tt, "关闭其他"); err != nil {
 		t.Fatalf("choose close others: %v", err)
 	}
 	if len(a.tabs) != 1 || a.tabs[0] != target || a.active != 0 {
@@ -108,12 +108,12 @@ func TestTabDragReorder(t *testing.T) {
 	}
 	fx, fy := from.X+from.W/2, from.Y+from.H/2
 	tx, ty := to.X+to.W/2, to.Y+to.H/2
-	tt.Press(fx, fy)
+	tt.Press(ui.Point{X: fx, Y: fy}, 0)
 	for k := 1; k <= 4; k++ {
 		f := float32(k) / 4
-		tt.Move(fx+(tx-fx)*f+10, fy+(ty-fy)*f)
+		tt.MoveTo(ui.Point{X: fx + (tx-fx)*f + 10, Y: fy + (ty-fy)*f})
 	}
-	tt.Release(tx, ty)
+	tt.Release(ui.Point{X: tx, Y: ty})
 	tt.Frame()
 
 	if a.tabs[0] != active || len(a.tabs) != 2 {
@@ -190,7 +190,7 @@ func TestTabAddCreatesGRPCRequest(t *testing.T) {
 	if err := tt.Click("新建请求"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("新建 gRPC 请求"); err != nil {
+	if err := chooseMenuItem(tt, "新建 gRPC 请求"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -232,12 +232,12 @@ func TestTabBarWheelScrollsHorizontally(t *testing.T) {
 		t.Fatalf("first tab not found; texts %q", tt.Texts())
 	}
 	// 从条首开始，避免活动页签的 ScrollIntoView 已把它推到末尾。
-	a.tabScroll.X = 0
+	a.tabScroll.ScrollTo(0, 0)
 	tt.Frame()
-	before := a.tabScroll.X
-	tt.Wheel(r.X+r.W/2, r.Y+r.H/2, 0, 120)
-	if a.tabScroll.X <= before {
-		t.Fatalf("wheel did not scroll the strip: X %v -> %v", before, a.tabScroll.X)
+	before := a.tabScroll.X()
+	tt.Wheel(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0, 120, false, 0)
+	if a.tabScroll.X() <= before {
+		t.Fatalf("wheel did not scroll the strip: X %v -> %v", before, a.tabScroll.X())
 	}
 }
 
@@ -252,7 +252,7 @@ func TestPrevTabButtonAfterOverview(t *testing.T) {
 
 	// 上一个标签、标签列表、下一个标签都是 ButtonBase，没有显式 Role，
 	// 可访问名以「上一个标签 / 标签列表 / 下一个标签」区分。
-	prev, ok := tt.Access(T("上一个标签"))
+	prev, ok := tt.AccessNamed(T("上一个标签"))
 	if !ok {
 		t.Fatal("previous tab button not found")
 	}
@@ -263,7 +263,7 @@ func TestPrevTabButtonAfterOverview(t *testing.T) {
 	}
 
 	// 概览是滚动区内的第一个页签，「上一个标签」在其左侧（页签条左端）。
-	ov, ok := tt.Access("标签：概览")
+	ov, ok := tt.AccessNamed("标签：概览")
 	if !ok {
 		t.Fatal("overview tab not found")
 	}
@@ -281,7 +281,7 @@ func TestTabAddCreatesWebSocketRequest(t *testing.T) {
 	if err := tt.Click("新建请求"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("新建 WebSocket 请求"); err != nil {
+	if err := chooseMenuItem(tt, "新建 WebSocket 请求"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

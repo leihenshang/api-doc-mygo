@@ -44,13 +44,24 @@ type app struct {
 	overview     bool            // overview tab selected instead of activeTab
 	tabScrollSeq int             // tab to reveal in the strip on the next build
 	tabScroll    *ui.ScrollState // horizontal offset of the tab strip (wheel-mapped)
-	tabAction    func()          // close/reorder requested while the strip is built
-	seq          int
-	selected     string                 // ID of the request selected in the tree
-	selectedIDs  map[string]bool        // multi-select keys: req|id / doc|path
-	envNames     map[string]string      // collection name -> selected env
-	docModes     map[string]int         // document ID -> editor mode
-	scopeStates  map[string]*ScopeState // collection/folder path -> scope settings tab state
+	// uiRev is the revision the sidebar and the work area rebuild from; see
+	// uiRevSignal. filterSig mirrors a.filter for the tree's own rebuild, so
+	// typing in the filter does not rebuild the field the user is typing in.
+	uiRev       *ui.Signal[int]
+	filterSig   *ui.Signal[string]
+	tabAction   func() // close/reorder requested while the strip is built
+	seq         int
+	selected    string            // ID of the request selected in the tree
+	selectedIDs map[string]bool   // multi-select keys: req|id / doc|path
+	envNames    map[string]string // collection name -> selected env
+	// envSel mirrors envNames for the env dialog's view, and envRev counts the
+	// dialog's edits to a variable list kept in a plain slice; both are made on
+	// first use (see dialogs_env.go).
+	envSel         map[string]*ui.Signal[string]
+	envRev         *ui.Signal[int]
+	envShowSecretS *ui.Signal[bool]
+	docModes       map[string]int         // document ID -> editor mode
+	scopeStates    map[string]*ScopeState // collection/folder path -> scope settings tab state
 	// scopeExpanded remembers whether the overview's inline collection settings
 	// block is open, keyed by collection. nil-safe reads: a missing key falls
 	// back to "expanded when configured".
@@ -76,7 +87,7 @@ type app struct {
 	mock          *mockServer
 	mockOn        bool
 	mockErr       string
-	mockPanelOpen bool
+	mockPanelOpen *ui.Signal[bool]
 	mockRoots     map[string]bool
 
 	history         []*result
@@ -86,13 +97,13 @@ type app struct {
 	// keep the highlight on the same record instead of the same index.
 	historySelectedKey string
 	historyRootFilter  string // "" shows every collection; otherwise a collection root
-	envOpen            bool
-	envNewOpen         bool // the left column's inline "new environment" field
+	envOpen            *ui.Signal[bool]
+	envNewOpen         *ui.Signal[bool] // the left column's inline "new environment" field
 	envNewName         string
 	envShowSecret      bool
-	historyOpen        bool
-	trashOpen          bool
-	transferOpen       bool
+	historyOpen        *ui.Signal[bool]
+	trashOpen          *ui.Signal[bool]
+	transferOpen       *ui.Signal[bool]
 	transferMode       string
 	exportOpen         map[string]bool // export tree groups the user collapsed
 	transferPath       string
@@ -105,7 +116,7 @@ type app struct {
 	importFormat     string
 	transferFolder   string
 	transferMsg      string
-	runnerOpen       bool
+	runnerOpen       *ui.Signal[bool]
 	runnerSelected   map[string]bool
 	runnerRecords    []runnerRecord
 	runnerRunning    bool
@@ -114,30 +125,30 @@ type app struct {
 	runnerDone       int
 	runnerCancel     context.CancelFunc
 	newColName       string
-	saveAsOpen       bool
+	saveAsOpen       *ui.Signal[bool]
 	saveAsName       string
 	saveAsCol        string // 目标集合的目录；空表示按当前集合推断
 	saveAsFolder     string // 目标分组；空是集合根
 	saveAsErr        string
 	saveAsTab        *tab // Save As target tab; nil means the active one
-	exampleOpen      bool
+	exampleOpen      *ui.Signal[bool]
 	exampleUID       string // empty = save new, non-empty = rename
 	exampleNameDraft string
 	exampleNoteDraft string
 	exampleErr       string
-	newDocOpen       bool
+	newDocOpen       *ui.Signal[bool]
 	newDocName       string
 	newDocFolder     string
 	newDocLoc        string // dialog's selected location label (maps back to folder)
-	aboutOpen        bool
+	aboutOpen        *ui.Signal[bool]
 	aboutStatus      string
-	shortcutsOpen    bool
+	shortcutsOpen    *ui.Signal[bool]
 
-	newFolderOpen   bool
+	newFolderOpen   *ui.Signal[bool]
 	newFolderName   string
 	newFolderParent string // "" = collection root
 
-	renameOpen bool
+	renameOpen *ui.Signal[bool]
 	renameKind string // request / doc / folder
 	renameID   string
 	renameName string
@@ -148,7 +159,7 @@ type app struct {
 
 	folderDel folderDeleteChoice
 
-	confirmOpen  bool
+	confirmOpen  *ui.Signal[bool]
 	confirmTitle string
 	confirmText  string
 	confirmRun   func()
@@ -162,21 +173,24 @@ type app struct {
 	findLastQuery string
 	findFocus     bool // focus the find field on this frame (magnifier, Ctrl+F)
 
-	settingsOpen bool
+	settingsOpen *ui.Signal[bool]
 	// settingsSnapshot is the prefs from when the dialog opened; nil after a
 	// save. Closing without saving restores it.
 	settingsSnapshot *settings.Settings
 	lineNumbers      bool
 	settingsSection  int // left nav: 0 appearance, 1 network, 2 local, 3 sync, 4 about
-	panelOpen        bool
-	panel            string // startup panel: "" or "mcp"
-	mcpSrv           *mcp.Server
-	mcpHTTP          *http.Server
-	mcpListener      net.Listener
-	mcpOn            bool
-	mcpErr           string
-	mcpRoots         []string
-	mcpWritable      bool
+	// settingsSectionSig mirrors settingsSection for the view: the dialog's
+	// navigation and body follow it, and it is made from the field on first use.
+	settingsSectionSig *ui.Signal[int]
+	panelOpen          *ui.Signal[bool]
+	panel              string // startup panel: "" or "mcp"
+	mcpSrv             *mcp.Server
+	mcpHTTP            *http.Server
+	mcpListener        net.Listener
+	mcpOn              bool
+	mcpErr             string
+	mcpRoots           []string
+	mcpWritable        bool
 	// mcpReadOnly 是「开了写入也不许写」的集合（名字或目录）。空 = 全部可写。
 	mcpReadOnly []string
 	// 集合级 Mock 设置弹窗：底栏只做开关，细节都在这里（概览「Mock 设置」进入）。
@@ -184,14 +198,14 @@ type app struct {
 	syncRoots              map[string]bool
 	syncRemoteUpdates      map[string]bool // collection key -> server has newer changes (poll result)
 	syncRemoteUpdateCounts map[string]int  // collection key -> approximate count of new server changes
-	syncPanelOpen          bool
-	mockColOpen            bool
+	syncPanelOpen          *ui.Signal[bool]
+	mockColOpen            *ui.Signal[bool]
 	mockCol                *collection
 	mockSelID              string // 正在编辑的请求
 	mockEditCode           string
 	mockEditDelay          string
 	mockEditBody           string
-	mcpConfirmOpen         bool
+	mcpConfirmOpen         *ui.Signal[bool]
 	mcpConfirmTool         string
 	mcpConfirmArgs         string
 	mcpConfirmCh           chan bool
@@ -199,14 +213,14 @@ type app struct {
 	// concurrently, and the dialog state below holds one request at a time.
 	mcpConfirmMu       sync.Mutex
 	mcpConfirmDeadline time.Time
-	placeholderOpen    bool
+	placeholderOpen    *ui.Signal[bool]
 	// 只读分享：session 持有当前打开的链接，输入框与错误跨帧保留。
 	share        *shareSession
-	shareOpen    bool
+	shareOpen    *ui.Signal[bool]
 	shareInput   string
 	shareErr     string
 	shareSection int
-	syncOpen     bool
+	syncOpen     *ui.Signal[bool]
 	// syncTargetDir names the collection the sync dialog edits; empty = active.
 	syncTargetDir  string
 	syncLastCheck  time.Time
@@ -227,6 +241,11 @@ type app struct {
 	// syncConflictOpen is the conflict row whose diff is shown, as
 	// "<root>|kind:uid"; empty when none is expanded.
 	syncConflictOpen string
+	// syncRev is bumped whenever something the sync sidebar shows changes (a
+	// run starting or ending, a conflict handled, a block folded): the sidebar
+	// is rebuilt from it, because the collections, reports and conflict lists it
+	// reads are plain fields a once-run view cannot follow.
+	syncRev *ui.Signal[int]
 	// syncSidebarFold holds the per-collection fold state of the sync
 	// sidebar blocks, keyed by root; only blocks with issues can fold.
 	syncSidebarFold  map[string]bool
@@ -253,21 +272,21 @@ type app struct {
 	updateURL        string
 	grpcMethods      []string
 	grpcSchemaMsg    string
-	docGenOpen       bool
+	docGenOpen       *ui.Signal[bool]
 	docGenReq        *Request
 	docGenText       string
 	placeholderTitle string
 	placeholderBody  string
-	codeOpen         bool
+	codeOpen         *ui.Signal[bool]
 	codeLang         string
 	codeText         string
-	curlOpen         bool
+	curlOpen         *ui.Signal[bool]
 	curlText         string
-	bulkOpen         bool   // the key/value batch editor
-	bulkKey          string // which table it writes back: query / header
+	bulkOpen         *ui.Signal[bool] // the key/value batch editor
+	bulkKey          string           // which table it writes back: query / header
 	bulkTitle        string
 	bulkText         string
-	paletteOpen      bool
+	paletteOpen      *ui.Signal[bool]
 	paletteQuery     string
 	paletteSelected  int
 	// paletteTotal is how many rows matched before the display cap (shows "12 of N").
@@ -296,7 +315,7 @@ type app struct {
 	// treeMenuOpen is which rows have their "···" popover menu showing, keyed
 	// by collection/folder/request/document. The menu belongs to the button
 	// node, so the row must stay lit and keep its buttons while it is up.
-	treeMenuOpen map[string]bool
+	treeMenuOpen map[string]*ui.Signal[bool]
 	// matchCache memoizes "does anything inside this folder match the filter"
 	// for one tree build. It is cleared at the start of each build, so it never
 	// holds a stale answer after the tree or the filter changes.
@@ -309,13 +328,13 @@ type app struct {
 	prefs        settings.Settings // settings.json, loaded by main or defaults in tests
 	client       *http.Client      // shared cookie jar, proxy and mTLS settings
 	cookies      *cookieJar
-	cookieOpen   bool
+	cookieOpen   *ui.Signal[bool]
 	// 历史响应对比：两条记录与算好的行级差异。差异在打开时算一次，
 	// 不在每帧重算 —— 大响应体上的 LCS 不适合放进渲染循环。
 	// 搜索范围：0 正文、1 响应头、2 全部。搜索文本随之拼接，正文高亮只在
 	// 范围含正文时启用（否则偏移对不上渲染出来的字符串）。
 	findScope int
-	diffOpen  bool
+	diffOpen  *ui.Signal[bool]
 	diffFrom  *result
 	diffTo    *result
 	diffRows  []diffLine
@@ -359,7 +378,7 @@ func newApp(collections []*collection) *app {
 		paneVertical:           50,
 		zoom:                   1.1, // a little larger than 100% on a default 1120px window
 		treeOpen:               map[string]bool{},
-		treeMenuOpen:           map[string]bool{},
+		treeMenuOpen:           map[string]*ui.Signal[bool]{},
 		rootUI:                 map[string]rootUIState{},
 		selectedIDs:            map[string]bool{},
 		prefs:                  settings.Default(),
@@ -368,6 +387,20 @@ func newApp(collections []*collection) *app {
 		randomTool:             randomDefaults(),
 		tabScroll:              ui.NewScrollState(),
 	}
+	// Every dialog's open state is a signal, so ui.Dialog and ui.Popover
+	// follow the handlers that open and close them: the view runs once, so a
+	// plain bool could never bring a dialog on screen.
+	for _, sig := range []**ui.Signal[bool]{
+		&a.settingsOpen, &a.envOpen, &a.envNewOpen, &a.historyOpen, &a.trashOpen,
+		&a.transferOpen, &a.syncOpen, &a.syncPanelOpen, &a.mockPanelOpen, &a.mockColOpen,
+		&a.aboutOpen, &a.shortcutsOpen, &a.diffOpen, &a.cookieOpen, &a.runnerOpen,
+		&a.saveAsOpen, &a.exampleOpen, &a.newDocOpen, &a.newFolderOpen, &a.renameOpen,
+		&a.paletteOpen, &a.codeOpen, &a.curlOpen, &a.bulkOpen, &a.docGenOpen,
+		&a.shareOpen, &a.placeholderOpen, &a.panelOpen, &a.mcpConfirmOpen, &a.confirmOpen,
+	} {
+		*sig = ui.NewSignal(false)
+	}
+	a.folderDel.Open = ui.NewSignal(false)
 	a.client, _ = newHTTPClient(clientOptions(a.prefs))
 	setMaxResponseMiB(a.prefs.MaxResponseMB())
 	mdDefaultMode = mdModeFromName(a.prefs.MdEditorMode)
@@ -389,6 +422,45 @@ func newApp(collections []*collection) *app {
 	// collections open, and the state is never persisted across launches.
 	a.collapseAtStartup()
 	return a
+}
+
+// uiRevSignal is the app-wide revision the sidebar and the work area rebuild
+// from. The migration moved the state that drives them (selection, open tabs,
+// filters, fold state) out of a per-frame render loop and into plain fields,
+// so a handler that changes them has to say so: uiBump is that notice.
+//
+// The long-term shape is per-field signals (the dialogs, the settings sections
+// and the env manager already work that way); this revision is the bridge that
+// keeps navigation working until the tree, tab strip and panes are converted.
+func (a *app) uiRevSignal() *ui.Signal[int] {
+	if a.uiRev == nil {
+		a.uiRev = ui.NewSignal(0)
+	}
+	return a.uiRev
+}
+
+// filterSignal mirrors a.filter for the tree body. The filter field itself
+// keeps its own input element alive, so a keystroke rebuilds only the rows
+// under it rather than the field with the caret in it.
+func (a *app) filterSignal() *ui.Signal[string] {
+	if a.filterSig == nil {
+		a.filterSig = ui.NewSignal(a.filter)
+	}
+	return a.filterSig
+}
+
+// setFilter changes the tree's filter in the field and in the signal the tree
+// body follows.
+func (a *app) setFilter(v string) {
+	a.filter = v
+	a.filterSignal().Set(v)
+}
+
+// uiBump tells the sidebar and the work area that what they show has changed.
+// Call it from handlers, on the window's thread.
+func (a *app) uiBump() {
+	rev := a.uiRevSignal()
+	rev.Set(rev.Peek() + 1)
 }
 
 func (a *app) currentCollection() *collection {
@@ -584,7 +656,7 @@ func (a *app) view() {
 		a.saveActive()
 	})
 	ui.Shortcut(ui.Cmd, ui.KeyK, func() {
-		if !a.paletteOpen {
+		if !a.paletteOpen.Peek() {
 			a.openPalette()
 		}
 	})
@@ -611,24 +683,34 @@ func (a *app) view() {
 			// TODO(mygo 1.0): SplitReset is a split's .Reset in 1.0, called before Style
 			// TODO(mygo 1.0): SplitLimits is a split's .Limits in 1.0, called before Style
 			split := ui.Split(splitSignal(&a.sidebarWidth), func() {
-				switch a.activity {
-				case activityTools:
-					a.toolsSidebar().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
-				case activitySync:
-					a.syncSidebar().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
-				default:
-					a.tree().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
-				}
+				// The sidebar and the work area are rebuilt whenever the app's
+				// revision moves: everything they show — which collection is
+				// selected, which tabs are open, which row is lit — lives in plain
+				// fields the once-run view cannot follow (see app.uiBump).
+				ui.Dynamic(func() {
+					a.uiRevSignal().Get()
+					switch a.activity {
+					case activityTools:
+						a.toolsSidebar().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
+					case activitySync:
+						a.syncSidebar().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
+					default:
+						a.tree().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
+					}
+				})
 			}, func() {
 				// Fill the pane's height: without this the column centers its
 				// children vertically, leaving a blank band above the tab bar.
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0)).Children(func() {
-					if a.activity == activityTools {
-						a.toolWorkspace()
-						return
-					}
-					a.tabBar()
-					a.workspace()
+					ui.Dynamic(func() {
+						a.uiRevSignal().Get()
+						if a.activity == activityTools {
+							a.toolWorkspace()
+							return
+						}
+						a.tabBar()
+						a.workspace()
+					})
 				})
 			}).Limits(ui.SplitLimits{
 				FirstMin: appSidebarMin, FirstMax: appSidebarMax, SecondMin: 360,

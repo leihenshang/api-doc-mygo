@@ -74,7 +74,7 @@ func clickRole(t *testing.T, tt *ui.Tester, name string, role ui.AccessRole) {
 		if ai.Name != name || ai.Offscreen || ai.Bounds.W <= 1 || ai.Role != role {
 			continue
 		}
-		tt.ClickAt(ai.Bounds.X+ai.Bounds.W/2, ai.Bounds.Y+ai.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: ai.Bounds.X + ai.Bounds.W/2, Y: ai.Bounds.Y + ai.Bounds.H/2})
 		return
 	}
 	t.Fatalf("找不到控件 %q（角色 %v）", name, role)

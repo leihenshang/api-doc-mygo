@@ -290,6 +290,7 @@ func pickUndoSnapshot(revs []syncing.Revision, entry overwriteUndo) uint64 {
 // undoOverwrite puts the server back to the version an overwrite replaced and
 // writes that version into the local file again, so both sides match.
 func (a *app) undoOverwrite(col *collection, entry overwriteUndo) {
+	defer a.syncUIBump()
 	if col == nil {
 		return
 	}
@@ -379,6 +380,7 @@ func (a *app) undoOverwrite(col *collection, entry overwriteUndo) {
 // dismissOverwriteUndo drops one record without touching the server: the user
 // decided the overwrite was intended.
 func (a *app) dismissOverwriteUndo(col *collection, entry overwriteUndo) {
+	defer a.syncUIBump()
 	if col == nil {
 		return
 	}

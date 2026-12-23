@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestFormatJSONAndXML(t *testing.T) {
@@ -163,7 +165,17 @@ func TestPickUploadPath(t *testing.T) {
 	a.openRequest(a.collections[0].Requests[0])
 	tab := a.activeTab()
 	value := ""
-	pickUploadPath(nil, &value, tab)
+	// 1.0: mygo's view step asks ui.Current (old c.Invalidate is gone), which
+	// only answers inside a view or a handler; run the pick in a view as the
+	// upload button's click handler does, instead of bare in the test.
+	called := false
+	tt := ui.NewTester(func() {
+		if !called {
+			called = true
+			pickUploadPath(&value, tab)
+		}
+	}, 800, 600)
+	tt.Frame()
 	if value != file {
 		t.Errorf("value = %q, want %q", value, file)
 	}

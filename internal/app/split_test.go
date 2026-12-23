@@ -23,9 +23,9 @@ func TestRequestResponseSplitDrag(t *testing.T) {
 	// There are two dividers now (collection sidebar + request/response), so
 	// target the request one by its known position instead of "the first".
 	x, y := requestDividerX(a, 1120, before), float32(400)
-	tt.Press(x, y)
-	tt.Move(x+120, y)
-	tt.Release(x+120, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 120, Y: y})
+	tt.Release(ui.Point{X: x + 120, Y: y})
 	tt.Frame()
 
 	after := pane()
@@ -36,7 +36,7 @@ func TestRequestResponseSplitDrag(t *testing.T) {
 		t.Errorf("dragged percent out of range: %v", after)
 	}
 
-	tt.SetSize(960, 700)
+	tt.Resize(960, 700)
 	tt.Frame()
 	tt.Frame()
 	if pane() != after {
@@ -45,9 +45,9 @@ func TestRequestResponseSplitDrag(t *testing.T) {
 
 	// Dragging far past the divider's limit must leave both panes usable.
 	x2, y2 := requestDividerX(a, 960, pane()), float32(380)
-	tt.Press(x2, y2)
-	tt.Move(x2+1000, y2)
-	tt.Release(x2+1000, y2)
+	tt.Press(ui.Point{X: x2, Y: y2}, 0)
+	tt.MoveTo(ui.Point{X: x2 + 1000, Y: y2})
+	tt.Release(ui.Point{X: x2 + 1000, Y: y2})
 	tt.Frame()
 	if pane() > 80 || pane() < 20 {
 		t.Errorf("ratio not clamped to usable range: %v", pane())
@@ -80,9 +80,9 @@ func TestRequestResponseVerticalSplit(t *testing.T) {
 		t.Fatal("horizontal request/response splitter not found")
 	}
 	x, y := split.X+split.W/2, split.Y+split.H/2
-	tt.Press(x, y)
-	tt.Move(x, y+80)
-	tt.Release(x, y+80)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x, Y: y + 80})
+	tt.Release(ui.Point{X: x, Y: y + 80})
 	tt.Frame()
 	if tb.paneVertical <= before {
 		t.Errorf("vertical drag did not grow request pane: before=%v after=%v", before, tb.paneVertical)
@@ -110,9 +110,9 @@ func TestSidebarResizeDrag(t *testing.T) {
 	// The label sits on the split container, so target the divider by its
 	// position: the first pane is a.sidebarWidth wide, zoomed by the tester.
 	x, y := (appActivityWidth+a.sidebarWidth)*a.zoom, float32(400)
-	tt.Press(x, y)
-	tt.Move(x+90, y)
-	tt.Release(x+90, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 90, Y: y})
+	tt.Release(ui.Point{X: x + 90, Y: y})
 	tt.Frame()
 	wide := a.sidebarWidth
 	if wide <= before+40 {
@@ -125,9 +125,9 @@ func TestSidebarResizeDrag(t *testing.T) {
 	// Dragging far past the left limit must stop at the minimum, not hide the
 	// tree or push the content off screen.
 	x2, y2 := (appActivityWidth+a.sidebarWidth)*a.zoom, float32(400)
-	tt.Press(x2, y2)
-	tt.Move(x2-1000, y2)
-	tt.Release(x2-1000, y2)
+	tt.Press(ui.Point{X: x2, Y: y2}, 0)
+	tt.MoveTo(ui.Point{X: x2 - 1000, Y: y2})
+	tt.Release(ui.Point{X: x2 - 1000, Y: y2})
 	tt.Frame()
 	if a.sidebarWidth < appSidebarMin {
 		t.Errorf("sidebar below min: %v", a.sidebarWidth)

@@ -30,7 +30,7 @@ func syncPanelApp(t *testing.T) (*app, *ui.Tester, *collection, *collection) {
 	y := mk("乙集合", 22, time.Time{})
 	a := newApp([]*collection{x, y})
 	a.syncRoots[mockRootKey(y)] = false
-	a.syncPanelOpen = true
+	a.syncPanelOpen.Set(true)
 	tt := ui.NewTester(a.view, 1440, 900)
 	tt.Frame()
 	return a, tt, a.collections[0], a.collections[1]
@@ -97,7 +97,7 @@ func TestSyncDetailPausedDisablesRun(t *testing.T) {
 	a, tt, on, _ := syncPanelApp(t)
 	a.syncRoots[mockRootKey(on)] = false
 	a.setActiveCollection(0)
-	a.syncOpen = true
+	a.syncOpen.Set(true)
 	tt.Frame()
 
 	if !tt.HasText("这个集合的同步已暂停（在底栏「同步」总览里重新开启后才能执行）。") {
@@ -113,13 +113,13 @@ func TestSyncDetailPausedDisablesRun(t *testing.T) {
 // TestSyncStatusBarOpensPanel 底栏「同步」打开总览，而不是直接跑同步。
 func TestSyncStatusBarOpensPanel(t *testing.T) {
 	a, tt, _, _ := syncPanelApp(t)
-	a.syncPanelOpen = false
+	a.syncPanelOpen.Set(false)
 	tt.Frame()
 
 	// 概览页的同步卡片标题也叫「同步」，按角色定位到底栏那个按钮。
 	clickRole(t, tt, "同步", ui.RoleButton)
 	tt.Frame()
-	if !a.syncPanelOpen {
+	if !a.syncPanelOpen.Get() {
 		t.Fatal("底栏同步没有打开总览")
 	}
 	if !tt.HasText("同步总览") {
@@ -134,7 +134,7 @@ func TestSyncStatusBarOpensPanel(t *testing.T) {
 // 而不是继续显示绑定模式（那会让人以为它还在跑）。
 func TestSyncBadgeShowsPaused(t *testing.T) {
 	a, _, on, _ := syncPanelApp(t)
-	a.syncPanelOpen = false
+	a.syncPanelOpen.Set(false)
 
 	if label, _ := a.syncBadgeFor(on); label != "云端" {
 		t.Logf("绑定徽标当前为 %q（模式标签随绑定而定）", label)

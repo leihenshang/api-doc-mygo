@@ -13,7 +13,7 @@ func TestDirtyTabCloseNeedsConfirmation(t *testing.T) {
 	a.openRequest(r)
 	a.tabs[0].Dirty = true
 	a.requestCloseTab(0)
-	if !a.confirmOpen || a.confirmOK != "关闭标签" {
+	if !a.confirmOpen.Get() || a.confirmOK != "关闭标签" {
 		t.Fatalf("dirty close did not confirm: %+v", a)
 	}
 	if a.confirmRun != nil {
@@ -42,7 +42,7 @@ func TestDuplicateTabTitlesAndOverflowList(t *testing.T) {
 	if err := tt.Click("标签列表"); err != nil {
 		t.Fatal(err)
 	}
-	menu := strings.Join(tt.Menu(), ",")
+	menu := strings.Join(menuLabels(tt), ",")
 	if !strings.Contains(menu, "同名 ·1") || !strings.Contains(menu, "全部关闭") {
 		t.Fatalf("overflow menu = %q", menu)
 	}

@@ -553,7 +553,7 @@ func TestSyncBoundPanelHTTPWarning(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	a.syncOpen = true
+	a.syncOpen.Set(true)
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 	if !tt.HasText("当前服务器地址使用 http（明文传输）") {
@@ -757,7 +757,7 @@ func TestSyncBindFormListsProjects(t *testing.T) {
 	a := newAppForTest(t, c)
 	a.syncServerDraft = ts.URL
 	a.syncTokenDraft = "test-token"
-	a.syncOpen = true
+	a.syncOpen.Set(true)
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 
@@ -801,7 +801,7 @@ func TestSyncBindFormProjectListFailureFallsBackToID(t *testing.T) {
 	a := newAppForTest(t, c)
 	a.syncServerDraft = ts.URL
 	a.syncTokenDraft = "bad-token"
-	a.syncOpen = true
+	a.syncOpen.Set(true)
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 

@@ -126,19 +126,12 @@ func (h *jsonHighlight) view(height *float32) {
 				_ = ev
 			}
 		})
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-		active := false || false
+		// The grip lights up on hover: 1.0 draws that with the hover state of
+		// the element itself instead of reading Hovered()/Pressed() per frame.
 		grip.Children(func() {
-			col := mygostyle.Palette.Border
-			if active {
-				col = mygostyle.Palette.Accent
-			}
-			w := float32(24)
-			if active {
-				w = 36
-			}
-			ui.Box().Style(mygostyle.Width(w), mygostyle.Height(3), mygostyle.Radius(2), mygostyle.Background(col))
+			ui.Box().Style(mygostyle.Width(36), mygostyle.Height(3), mygostyle.Radius(2),
+				mygostyle.Background(mygostyle.Palette.Border),
+				mygostyle.Hover(mygostyle.Background(mygostyle.Palette.Accent)))
 		})
 	})
 }

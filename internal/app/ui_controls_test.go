@@ -142,7 +142,7 @@ func ctrlScenes() []ctrlScene {
 			name: "设置·本地", bandOf: "自动保存间隔 / 集合排序模式 / Mock 地址",
 			build: func() *app {
 				a := testApp()
-				a.settingsOpen = true
+				a.settingsOpen.Set(true)
 				return a
 			},
 			anchor: "默认集合根", above: 60, below: 200,
@@ -181,7 +181,7 @@ func ctrlScenes() []ctrlScene {
 			name: "弹窗·另存为", bandOf: "取消 + 确认并排的 footer",
 			build: func() *app {
 				a := testApp()
-				a.saveAsOpen = true
+				a.saveAsOpen.Set(true)
 				return a
 			},
 			anchor: "确认另存为", above: 8, below: 8, withButtons: true,
@@ -190,7 +190,7 @@ func ctrlScenes() []ctrlScene {
 			name: "弹窗·新建分组", bandOf: "取消 + 确认并排的 footer",
 			build: func() *app {
 				a := testApp()
-				a.newFolderOpen = true
+				a.newFolderOpen.Set(true)
 				return a
 			},
 			anchor: "确认新建分组", above: 8, below: 8, withButtons: true,
@@ -199,7 +199,7 @@ func ctrlScenes() []ctrlScene {
 			name: "弹窗·分享", bandOf: "取消 + 打开并排的 footer",
 			build: func() *app {
 				a := testApp()
-				a.shareOpen = true
+				a.shareOpen.Set(true)
 				return a
 			},
 			anchor: "打开分享", above: 8, below: 8, withButtons: true,
@@ -360,7 +360,7 @@ func TestControlHeights(t *testing.T) {
 			a := sc.build()
 			// 设置页要切到「本地」分区，那里输入框最密
 			if sc.name == "设置·本地" {
-				tt := ui.NewTester(a.view, size.w, size.h)
+				tt := ui.NewTester(a.view, float32(size.w), float32(size.h))
 				tt.Frame()
 				if err := tt.Click("设置分区：本地"); err == nil {
 					tt.Frame()
@@ -370,7 +370,7 @@ func TestControlHeights(t *testing.T) {
 				}
 				continue
 			}
-			tt := ui.NewTester(a.view, size.w, size.h)
+			tt := ui.NewTester(a.view, float32(size.w), float32(size.h))
 			tt.Frame()
 			for _, d := range collectCtrlHeightDiffs(tt, sc) {
 				diffs = append(diffs, fmt.Sprintf("[%s] %s", size.name, d))

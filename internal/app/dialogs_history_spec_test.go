@@ -51,7 +51,7 @@ func histTestApp(t *testing.T) (*app, *ui.Tester) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a := testApp()
 	a.history = histRows()
-	a.historyOpen = true
+	a.historyOpen.Set(true)
 	tt := ui.NewTester(a.view, 1440, 900)
 	tt.Frame()
 	return a, tt
@@ -200,8 +200,8 @@ func TestHistorySpec(t *testing.T) {
 	}{{"desktop", 1180, 800}, {"wide", 1440, 900}} {
 		a := testApp()
 		a.history = histRows()
-		a.historyOpen = true
-		tt := ui.NewTester(a.view, size.w, size.h)
+		a.historyOpen.Set(true)
+		tt := ui.NewTester(a.view, float32(size.w), float32(size.h))
 		tt.Frame()
 		for _, d := range collectHistSpecDiffs(t, tt, a) {
 			diffs = append(diffs, fmt.Sprintf("[%s] %s", size.name, d))

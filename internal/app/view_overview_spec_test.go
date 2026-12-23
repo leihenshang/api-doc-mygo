@@ -166,7 +166,7 @@ func TestOverviewSpec(t *testing.T) {
 		w, h int
 	}{{"desktop", 1180, 760}, {"wide", 1440, 900}} {
 		a := overviewTestApp()
-		tt := ui.NewTester(a.view, size.w, size.h)
+		tt := ui.NewTester(a.view, float32(size.w), float32(size.h))
 		tt.Frame()
 		for _, d := range collectOverviewSpecDiffs(tt, a.currentCollection().Name) {
 			diffs = append(diffs, fmt.Sprintf("[%s] %s", size.name, d))

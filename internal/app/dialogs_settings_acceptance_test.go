@@ -47,7 +47,7 @@ func TestSettingsAcceptance(t *testing.T) {
 		{"wide", 1440, 900},
 	} {
 		a := testApp()
-		tt := ui.NewTester(a.view, size.w, size.h)
+		tt := ui.NewTester(a.view, float32(size.w), float32(size.h))
 		if err := tt.Click("设置"); err != nil {
 			t.Fatalf("open settings at %s: %v", size.name, err)
 		}
@@ -67,7 +67,7 @@ func TestSettingsAcceptance(t *testing.T) {
 		{"wide", 1440, 900},
 	} {
 		a := testApp()
-		tt := ui.NewTester(a.view, size.w, size.h)
+		tt := ui.NewTester(a.view, float32(size.w), float32(size.h))
 		if err := tt.Click("设置"); err != nil {
 			t.Fatalf("open settings at %s: %v", size.name, err)
 		}

@@ -152,7 +152,7 @@ func TestViewCreateDocFromTree(t *testing.T) {
 	if err := tt.Click("新建文档"); err != nil {
 		t.Fatalf("tree new-doc button: %v", err)
 	}
-	if !a.newDocOpen {
+	if !a.newDocOpen.Get() {
 		t.Fatal("new-document dialog should open")
 	}
 	if err := tt.Click("文档名称"); err != nil {

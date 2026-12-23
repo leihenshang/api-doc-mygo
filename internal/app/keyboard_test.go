@@ -22,12 +22,12 @@ func TestKeyboardPaletteAndSendShortcuts(t *testing.T) {
 
 	tt.Key(ui.Cmd, ui.KeyK)
 	tt.Frame()
-	if !a.paletteOpen {
+	if !a.paletteOpen.Get() {
 		t.Fatal("Cmd+K did not open the command palette")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if a.paletteOpen {
+	if a.paletteOpen.Get() {
 		t.Fatal("Escape did not close the command palette")
 	}
 
@@ -55,7 +55,7 @@ func TestCommandPaletteArrowAndEnter(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if !a.settingsOpen {
+	if !a.settingsOpen.Get() {
 		t.Fatalf("Enter on second match did not open settings (selected=%d)", a.paletteSelected)
 	}
 }
@@ -76,10 +76,10 @@ func TestGlobalShortcutsForNewCloseSettingsFind(t *testing.T) {
 	}
 	tt.Key(ui.Cmd, ui.KeyComma)
 	tt.Frame()
-	if !a.settingsOpen {
+	if !a.settingsOpen.Get() {
 		t.Fatal("Cmd+, did not open settings")
 	}
-	a.settingsOpen = false
+	a.settingsOpen.Set(false)
 	r := a.collections[0].Requests[0]
 	a.openRequest(r)
 	a.activeTab().Res = &result{Status: 200}

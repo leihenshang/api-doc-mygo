@@ -10,17 +10,6 @@ import (
 // keeps a signal for the widget and writes the user's changes back into the
 // field through OnChange (for input widgets) or an Effect (for splits).
 
-func dialogSignal(p *bool) *ui.Signal[bool] {
-	sig := ui.NewSignal(*p)
-	ui.Effect(func() {
-		v := sig.Get()
-		if v != *p {
-			*p = v
-		}
-	})
-	return sig
-}
-
 func splitSignal(p *float32) *ui.Signal[float32] {
 	sig := ui.NewSignal(*p)
 	ui.Effect(func() {
@@ -154,8 +143,8 @@ func segmentedField(p *int, labels ...string) *ui.ChoiceElement {
 
 // modalPanel is the old ui.Modal(open, body) shell: the dialog body is built
 // inside ui.Dialog, whose panel is styled by the caller afterwards.
-func modalPanel(open *bool, body func(panel ui.Element)) {
-	ui.Dialog(dialogSignal(open), body)
+func modalPanel(open *ui.Signal[bool], body func(panel ui.Element)) {
+	ui.Dialog(open, body)
 }
 
 // treeCompat is a local, non-virtualized stand-in for the pre-1.0

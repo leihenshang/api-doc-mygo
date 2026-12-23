@@ -151,8 +151,9 @@ func requestSectionTab(tab *tab, i int) {
 	label := requestSectionLabels()[i]
 	sectionTab(sectionTabOpts{
 		label: label, a11y: T("请求分段：") + label,
-		selected: tab.Section == i, dotted: requestSectionHasContent(tab, i),
-		onPick: func() { tab.Section = i },
+		selected: func() bool { return tab.sectionSignal().Get() == i },
+		dotted:   requestSectionHasContent(tab, i),
+		onPick:   func() { tab.setSection(i) },
 	})
 }
 
@@ -407,7 +408,8 @@ func (a *app) httpRequestHead(tab *tab) {
 		more.PopoverMenuButton(func(m *ui.Menu) {
 			// TODO(mygo 1.0): this handler changes a.curlOpen, a.curlText, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			m.Item(T("导入 CURL")).OnClick(func() {
-				a.curlOpen, a.curlText = true, ""
+				a.curlOpen.Set(true)
+				a.curlText = ""
 			})
 			m.Item(T("导出 CURL")).OnClick(func() {
 				a.openCodeGen(tab)
@@ -436,28 +438,32 @@ func (a *app) httpRequestHead(tab *tab) {
 // without any of the header chrome above it.
 func (a *app) httpRequestSection(tab *tab) {
 	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Padding(8, 2)).Children(func() {
-		switch tab.Section {
-		case 0:
-			a.paramsPane(tab)
-		case 1:
-			a.bodyEditor(tab)
-		case 2:
-			a.headersPane(tab)
-		case 3:
-			a.authEditor(tab)
-		case 4:
-			a.responseFieldsPane(tab)
-		case 5:
-			a.varsPane(tab)
-		case 6:
-			a.scriptPane(tab)
-		case 7:
-			a.assertEditor(tab)
-		case 8:
-			a.requestDocs(tab)
-		case 9:
-			a.requestSettingsPane(tab)
-		}
+		// The pane is rebuilt when another segment is picked: each one binds the
+		// request fields it edits when it is made, so it has to be made again.
+		ui.Dynamic(func() {
+			switch tab.sectionSignal().Get() {
+			case 0:
+				a.paramsPane(tab)
+			case 1:
+				a.bodyEditor(tab)
+			case 2:
+				a.headersPane(tab)
+			case 3:
+				a.authEditor(tab)
+			case 4:
+				a.responseFieldsPane(tab)
+			case 5:
+				a.varsPane(tab)
+			case 6:
+				a.scriptPane(tab)
+			case 7:
+				a.assertEditor(tab)
+			case 8:
+				a.requestDocs(tab)
+			case 9:
+				a.requestSettingsPane(tab)
+			}
+		})
 	})
 }
 

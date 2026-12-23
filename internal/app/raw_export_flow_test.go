@@ -29,7 +29,7 @@ func rawExportTestApp(t *testing.T) (*app, *collection) {
 
 func TestRawExportFormatsInDialog(t *testing.T) {
 	a, _ := rawExportTestApp(t)
-	a.transferOpen = true
+	a.transferOpen.Set(true)
 	a.transferMode = transferExport
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()

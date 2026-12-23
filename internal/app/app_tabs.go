@@ -88,6 +88,7 @@ func (a *app) followRoot(r *Request, d *mdDoc) {
 }
 
 func (a *app) openRequest(r *Request) {
+	defer a.uiBump()
 	if r.ReadOnly {
 		if a.share != nil {
 			a.share.Sel, a.share.SelD = r, nil
@@ -143,6 +144,7 @@ func (a *app) openRequest(r *Request) {
 // openDoc opens a markdown document in a tab. An already-open document is
 // reused rather than duplicated, matching how request tabs work.
 func (a *app) openDoc(d *mdDoc) {
+	defer a.uiBump()
 	if d == nil {
 		return
 	}
@@ -235,6 +237,7 @@ func (a *app) trimInactiveResponseCaches(active *tab) {
 }
 
 func (a *app) closeTab(i int) {
+	defer a.uiBump()
 	if i < 0 || i >= len(a.tabs) {
 		return
 	}
@@ -266,6 +269,7 @@ func (a *app) closeTab(i int) {
 // openOverview activates the overview as a normal tab, reusing an existing
 // one. It is the only way back to the aggregate view once a request is open.
 func (a *app) openOverview() {
+	defer a.uiBump()
 	for i, t := range a.tabs {
 		if t.isOverview() {
 			a.activateTab(i)
@@ -281,6 +285,7 @@ func (a *app) openOverview() {
 // tree's selection follows the tab: switching tabs in the strip has to move the
 // highlighted row, or the tree keeps pointing at the tab left behind.
 func (a *app) activateTab(i int) {
+	defer a.uiBump()
 	if i < 0 || i >= len(a.tabs) {
 		return
 	}
@@ -338,6 +343,7 @@ func (a *app) newScratch() { a.newScratchKind("http") }
 // newScratchKind opens an unsaved request of the given protocol. HTTP keeps
 // the existing label; gRPC starts with a unary config so its pane is ready.
 func (a *app) newScratchKind(kind string) {
+	defer a.uiBump()
 	a.seq++
 	r := newRequest()
 	r.Kind = kind
@@ -363,6 +369,7 @@ func (a *app) newScratchKind(kind string) {
 
 // dropTabs removes every tab keep rejects and keeps the active index valid.
 func (a *app) dropTabs(keep func(*tab) bool) {
+	defer a.uiBump()
 	out := a.tabs[:0]
 	for _, t := range a.tabs {
 		if keep(t) {
@@ -385,6 +392,7 @@ func (a *app) dropTabs(keep func(*tab) bool) {
 // to drop the tab instead, which silently discarded unsaved edits on the very
 // file the user had open.
 func (a *app) retargetTabs(match func(*tab) bool, apply func(*tab)) {
+	defer a.uiBump()
 	for _, t := range a.tabs {
 		if match(t) {
 			apply(t)
@@ -723,7 +731,7 @@ func (a *app) requestCloseTab(i int) {
 			}
 		}
 	}
-	a.confirmOpen = true
+	a.confirmOpen.Set(true)
 }
 
 // confirmBatchClose asks before dropping unsaved edits, counting only the tabs
@@ -749,7 +757,7 @@ func (a *app) confirmBatchClose(label string, willClose func(int) bool, run func
 	a.confirmText = fmt.Sprintf(T("有 %d 个标签未保存，继续会丢弃这些修改。"), dirty)
 	a.confirmOK = label
 	a.confirmRun = run
-	a.confirmOpen = true
+	a.confirmOpen.Set(true)
 }
 
 func (a *app) tabDisplayTitle(tb *tab, index int) string {
@@ -776,6 +784,7 @@ func (a *app) tabDisplayTitle(tb *tab, index int) string {
 // moveTab moves the tab with fromSeq before the one with toSeq, keeping the
 // active tab active.
 func (a *app) moveTab(fromSeq, toSeq int) {
+	defer a.uiBump()
 	if fromSeq == toSeq || len(a.tabs) < 2 {
 		return
 	}
@@ -809,6 +818,7 @@ func (a *app) moveTab(fromSeq, toSeq int) {
 }
 
 func (a *app) duplicateTab(i int) {
+	defer a.uiBump()
 	if i < 0 || i >= len(a.tabs) || a.tabs[i].Req == nil {
 		return
 	}
@@ -835,6 +845,7 @@ func (a *app) duplicateTab(i int) {
 // wrong: it always activated index 0, so cleaning up the tabs to the left moved
 // the user off the request they were editing even though it was not closed.
 func (a *app) closeTabsExcept(keep func(i int) bool) {
+	defer a.uiBump()
 	if len(a.tabs) == 0 {
 		return
 	}
@@ -891,6 +902,7 @@ func (a *app) closeTabsAfter(i int) {
 }
 
 func (a *app) closeAllTabs() {
+	defer a.uiBump()
 	a.tabs = nil
 	a.active = -1
 	a.overview = false

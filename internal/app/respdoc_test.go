@@ -158,7 +158,7 @@ func TestSaveResponseSample(t *testing.T) {
 	if err := tt.Click("响应示例菜单"); err != nil {
 		t.Fatalf("open examples menu: %v", err)
 	}
-	if err := tt.ChooseMenuItem("存为文档样例"); err != nil {
+	if err := chooseMenuItem(tt, "存为文档样例"); err != nil {
 		t.Fatalf("choose save doc sample: %v", err)
 	}
 	doc := tab.Req.RespDoc

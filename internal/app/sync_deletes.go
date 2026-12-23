@@ -235,6 +235,7 @@ func (a *app) recordMissingGlobalDeletes(col *collection, b *syncBinding) {
 // to 0, which is the server's "no baseline, overwrite" case, so the teammate's
 // later edit loses and the item is removed.
 func (a *app) confirmPendingDelete(col *collection, cf syncConflict) {
+	defer a.syncUIBump()
 	if release, ok := a.lockForAction(col); !ok {
 		return
 	} else {
@@ -281,6 +282,7 @@ func (a *app) confirmPendingDelete(col *collection, cf syncConflict) {
 // the file stays in the trash, nothing is sent, and a delete conflict for the
 // same item is dropped with the intent.
 func (a *app) cancelPendingDelete(col *collection, p pendingDelete) {
+	defer a.syncUIBump()
 	if col == nil || p.UID == "" {
 		return
 	}
@@ -327,6 +329,7 @@ func (a *app) cancelPendingDelete(col *collection, p pendingDelete) {
 // back, which is what "use the server" means when the local file is already
 // gone.
 func (a *app) revokePendingDelete(col *collection, cf syncConflict) {
+	defer a.syncUIBump()
 	_ = a.dropPendingDelete(col, cf.UID)
 	a.resolveDeleteConflictRecords(col, cf.UID, "server")
 	a.dropConflict(col, a.indexOfConflict(col, cf.UID))

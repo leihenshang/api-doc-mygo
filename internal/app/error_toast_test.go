@@ -151,7 +151,7 @@ func TestErrorToastTextIsSelectableAndCopyable(t *testing.T) {
 	}
 	// Click into the message, select all of it and copy: it must be selectable
 	// text, not a plain label.
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Key(ui.Cmd, ui.KeyC)
 	if got := tt.Clipboard(); !strings.Contains(got, "服务端返回 34") {

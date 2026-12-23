@@ -149,8 +149,8 @@ func TestCopyPromptItemInEveryMenu(t *testing.T) {
 			t.Errorf("right click %s: %v", row, err)
 			continue
 		}
-		menu := tt.Menu()
-		tt.CloseMenu()
+		menu := menuLabels(tt)
+		closeMenu(tt)
 		if !containsItem(menu, "复制提示信息") {
 			t.Errorf("%s menu has no 复制提示信息: %v", row, menu)
 		}
@@ -171,8 +171,8 @@ func TestSampleCollectionCopyPromptIsDisabled(t *testing.T) {
 	if err := tt.RightClick("集合行 " + sample.Name); err != nil {
 		t.Fatalf("right click: %v", err)
 	}
-	menu := tt.Menu()
-	tt.CloseMenu()
+	menu := menuLabels(tt)
+	closeMenu(tt)
 	if !containsItem(menu, "复制提示信息") {
 		t.Fatalf("item missing from the sample collection menu: %v", menu)
 	}
@@ -181,7 +181,7 @@ func TestSampleCollectionCopyPromptIsDisabled(t *testing.T) {
 	orig := writeClipboard
 	writeClipboard = func(s string) { copied = s }
 	t.Cleanup(func() { writeClipboard = orig })
-	if err := tt.ChooseMenuItem("复制提示信息"); err == nil && copied != "" {
+	if err := chooseMenuItem(tt, "复制提示信息"); err == nil && copied != "" {
 		t.Errorf("disabled item copied %q, want nothing", copied)
 	}
 }

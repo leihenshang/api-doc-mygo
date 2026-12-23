@@ -113,7 +113,7 @@ func TestReqVisual(t *testing.T) {
 			r = a.collections[0].Requests[0]
 		}
 		a.openRequest(r)
-		tt := ui.NewTester(a.view, size.w, size.h)
+		tt := ui.NewTester(a.view, float32(size.w), float32(size.h))
 		tt.Frame()
 		for _, d := range collectReqVisualDiffs(tt) {
 			diffs = append(diffs, fmt.Sprintf("[%s] %s", size.name, d))

@@ -17,34 +17,34 @@ func TestTransferEntriesOpenDialog(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.transferOpen || a.transferMode != transferImport {
-		t.Fatalf("overview entry: open=%v mode=%q", a.transferOpen, a.transferMode)
+	if !a.transferOpen.Get() || a.transferMode != transferImport {
+		t.Fatalf("overview entry: open=%v mode=%q", a.transferOpen.Get(), a.transferMode)
 	}
 	if !tt.HasText("导入 / 导出") || !tt.HasText("开始导入") {
 		t.Errorf("transfer dialog not shown: %q", tt.Texts())
 	}
-	a.transferOpen = false
+	a.transferOpen.Set(false)
 	tt.Frame()
 	if err := tt.Click("导入 / 导出"); err != nil {
 		t.Fatalf("tree toolbar entry: %v", err)
 	}
 	tt.Frame()
-	if !a.transferOpen || a.transferMode != transferImport {
-		t.Fatalf("toolbar entry: open=%v mode=%q", a.transferOpen, a.transferMode)
+	if !a.transferOpen.Get() || a.transferMode != transferImport {
+		t.Fatalf("toolbar entry: open=%v mode=%q", a.transferOpen.Get(), a.transferMode)
 	}
-	a.transferOpen = false
+	a.transferOpen.Set(false)
 	tt.Frame()
 
 	hoverRow(t, tt, "集合行 示例集合")
 	if err := tt.Click("集合菜单 示例集合"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("导出集合…"); err != nil {
+	if err := chooseMenuItem(tt, "导出集合…"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.transferOpen || a.transferMode != transferExport {
-		t.Fatalf("collection export entry: open=%v mode=%q", a.transferOpen, a.transferMode)
+	if !a.transferOpen.Get() || a.transferMode != transferExport {
+		t.Fatalf("collection export entry: open=%v mode=%q", a.transferOpen.Get(), a.transferMode)
 	}
 	if !tt.HasText("导出格式") {
 		t.Errorf("export controls not shown: %q", tt.Texts())
@@ -55,7 +55,7 @@ func TestTransferEntriesOpenDialog(t *testing.T) {
 // root checkbox drives every group.
 func TestExportScopeUsesCheckboxTree(t *testing.T) {
 	a := testApp()
-	a.transferOpen = true
+	a.transferOpen.Set(true)
 	a.transferMode = transferExport
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
@@ -89,7 +89,7 @@ func TestExportScopeUsesCheckboxTree(t *testing.T) {
 // own rows.
 func TestExportTreeGroupsCollapse(t *testing.T) {
 	a := testApp()
-	a.transferOpen = true
+	a.transferOpen.Set(true)
 	a.transferMode = transferExport
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
@@ -127,7 +127,7 @@ func TestExportTreeGroupsCollapse(t *testing.T) {
 // footer next to 取消 (ui设计/01 §2.1: the body never carries the submit).
 func TestExportFormatAndActionInFooter(t *testing.T) {
 	a := testApp()
-	a.transferOpen = true
+	a.transferOpen.Set(true)
 	a.transferMode = transferExport
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
@@ -168,7 +168,7 @@ func TestImportPathUsesPickers(t *testing.T) {
 	t.Cleanup(func() { pickImportFile, pickDirectory = origFile, origDir })
 
 	a := testApp()
-	a.transferOpen = true
+	a.transferOpen.Set(true)
 	a.transferMode = transferImport
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
@@ -190,7 +190,7 @@ func TestImportPathUsesPickers(t *testing.T) {
 // The import/export segmented control must actually switch tabs.
 func TestTransferTabsSwitch(t *testing.T) {
 	a := testApp()
-	a.transferOpen = true
+	a.transferOpen.Set(true)
 	a.transferMode = transferImport
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()

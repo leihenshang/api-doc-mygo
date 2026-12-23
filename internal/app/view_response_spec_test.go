@@ -58,7 +58,7 @@ func respTestApp(t *testing.T, section, w, h int) (*app, *ui.Tester) {
 		tb.Res = respRows()
 		tb.RespSection = section
 	}
-	tt := ui.NewTester(a.view, w, h)
+	tt := ui.NewTester(a.view, float32(w), float32(h))
 	tt.Frame()
 	return a, tt
 }
@@ -257,7 +257,7 @@ func respTestAppDark(t *testing.T, section, w, h int, dark bool) (*app, *ui.Test
 		tb.Res = respRows()
 		tb.RespSection = section
 	}
-	tt := ui.NewTesterWith(a.view, w, h, ui.TesterOptions{Dark: dark})
+	tt := ui.NewTesterWith(a.view, float32(w), float32(h), ui.TesterOptions{Dark: dark})
 	tt.Frame()
 	return a, tt
 }

@@ -26,13 +26,13 @@ func TestCollectionContextMenu(t *testing.T) {
 	if err := tt.RightClick("集合行 示例集合"); err != nil {
 		t.Fatalf("right click collection: %v", err)
 	}
-	menu := tt.Menu()
+	menu := menuLabels(tt)
 	for _, want := range []string{"新建请求", "新建 MD 文档", "刷新集合", "在文件管理器中打开", "关闭集合"} {
 		if !hasItem(menu, want) {
 			t.Errorf("context menu %q missing %q", menu, want)
 		}
 	}
-	tt.CloseMenu()
+	closeMenu(tt)
 }
 
 // The ⋯ button opens the very same menu; choosing from it acts on the app. It
@@ -45,11 +45,11 @@ func TestCollectionMoreButtonMenu(t *testing.T) {
 	if err := tt.Click("集合菜单 示例集合"); err != nil {
 		t.Fatalf("click collection menu: %v", err)
 	}
-	menu := tt.Menu()
+	menu := menuLabels(tt)
 	if !hasItem(menu, "刷新集合") || !hasItem(menu, "新建请求") {
 		t.Fatalf("more menu %q lacks the collection actions", menu)
 	}
-	if err := tt.ChooseMenuItem("新建请求"); err != nil {
+	if err := chooseMenuItem(tt, "新建请求"); err != nil {
 		t.Fatalf("choose new request: %v", err)
 	}
 	tt.Frame()
@@ -73,7 +73,7 @@ func TestOpenCollectionUsesDirectoryPicker(t *testing.T) {
 	if err := tt.Click("切换集合"); err != nil {
 		t.Fatalf("open collection chip: %v", err)
 	}
-	if err := tt.ChooseMenuItem("打开集合…"); err != nil {
+	if err := chooseMenuItem(tt, "打开集合…"); err != nil {
 		t.Fatalf("choose open collection: %v", err)
 	}
 	if len(a.collections) != 2 {
@@ -96,7 +96,7 @@ func TestOpenCollectionPickerError(t *testing.T) {
 	if err := tt.Click("切换集合"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("打开集合…"); err != nil {
+	if err := chooseMenuItem(tt, "打开集合…"); err != nil {
 		t.Fatal(err)
 	}
 	if len(a.collections) != 1 {
@@ -120,7 +120,7 @@ func TestOpenCollectionAsksToInitPlainFolder(t *testing.T) {
 	if err := tt.Click("切换集合"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("打开集合…"); err != nil {
+	if err := chooseMenuItem(tt, "打开集合…"); err != nil {
 		t.Fatal(err)
 	}
 	if len(a.collections) != 1 {
@@ -129,8 +129,8 @@ func TestOpenCollectionAsksToInitPlainFolder(t *testing.T) {
 	// The plain folder now leads to a question rather than an error: it is the
 	// one outcome the user can act on. See TestConfirmingInitCreatesManifestAndOpens
 	// for the yes path and TestDecliningInitLeavesDirectoryUntouched for the no path.
-	if !a.confirmOpen || a.confirmOK != "初始化" {
-		t.Errorf("want an initialise confirmation, got open=%v ok=%q status=%q", a.confirmOpen, a.confirmOK, a.status)
+	if !a.confirmOpen.Get() || a.confirmOK != "初始化" {
+		t.Errorf("want an initialise confirmation, got open=%v ok=%q status=%q", a.confirmOpen.Get(), a.confirmOK, a.status)
 	}
 	if a.statusErr {
 		t.Errorf("status %q marked as error; a missing manifest is a question, not a failure", a.status)
@@ -271,7 +271,7 @@ func TestOpenCollectionCancelled(t *testing.T) {
 	if err := tt.Click("切换集合"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("打开集合…"); err != nil {
+	if err := chooseMenuItem(tt, "打开集合…"); err != nil {
 		t.Fatal(err)
 	}
 	if len(a.collections) != 1 {
@@ -298,18 +298,18 @@ func TestFolderMenuStaysOpenAndCreatesGRPC(t *testing.T) {
 	if !ok {
 		t.Fatal("folder row missing")
 	}
-	tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	tt.Frame()
 	if err := tt.Click("分组菜单 用户"); err != nil {
 		t.Fatal(err)
 	}
 	// Leaving the row must not close the menu: the ··· node stays alive.
-	tt.Move(760, 480)
+	tt.MoveTo(ui.Point{X: 760, Y: 480})
 	tt.Frame()
-	if len(tt.Menu()) == 0 {
+	if len(menuLabels(tt)) == 0 {
 		t.Fatal("folder menu closed when the pointer left the row")
 	}
-	if err := tt.ChooseMenuItem("在此新建 gRPC 请求"); err != nil {
+	if err := chooseMenuItem(tt, "在此新建 gRPC 请求"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

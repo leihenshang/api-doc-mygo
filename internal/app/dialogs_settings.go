@@ -46,6 +46,24 @@ var settingsNavIcons = []*ui.SVG{
 // one), a body of a flat navigation column whose chosen item is the accent, a
 // hairline, and the scrolling section, then a footer of just the two actions.
 // The cross only closes; 完成 stays the primary exit.
+// settingsSectionSignal is the section the dialog shows, as a signal so the
+// navigation chip, its label colour and the section body all follow a click:
+// the view runs once, so a plain int read there could never change again. The
+// plain field stays the source of truth for the rest of the app, and is seeded
+// from it the first time the signal is made.
+func (a *app) settingsSectionSignal() *ui.Signal[int] {
+	if a.settingsSectionSig == nil {
+		a.settingsSectionSig = ui.NewSignal(a.settingsSection)
+	}
+	return a.settingsSectionSig
+}
+
+// setSettingsSection switches the dialog's section from a handler.
+func (a *app) setSettingsSection(i int) {
+	a.settingsSection = i
+	a.settingsSectionSignal().Set(i)
+}
+
 func (a *app) settingsDialog() {
 	// The design measures this window's frame in the window's own DIPs. mygo
 	// scales everything in the view by the app's content zoom, so the frame is
@@ -61,13 +79,14 @@ func (a *app) settingsDialog() {
 		}
 		return v / a.zoom
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.settingsOpen in a *ui.Signal and pass it
 	// TODO(mygo 1.0): .Width(frame(960)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .Height(frame(760)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Dialog(dialogSignal(&a.settingsOpen), func(panel ui.Element) {
+	ui.Dialog(a.settingsOpen, func(panel ui.Element) {
 		panel.Style(style.Width(frame(960)), style.Height(frame(760)), style.Padding(0, 20), style.Gap(0))
 		t := c.Theme()
+		// The section the dialog shows, as a signal: the navigation chip, the
+		// section body and the pane it builds all follow it.
+		section := a.settingsSectionSignal()
 		// Title band with the "设置" heading centred across it.
 		// TODO(mygo 1.0): .Height(frame(appSettingsTitleBar)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Row().Style(style.Height(frame(appSettingsTitleBar)), style.Align(style.Center)).Children(func() {
@@ -82,30 +101,32 @@ func (a *app) settingsDialog() {
 			// TODO(mygo 1.0): .Width(frame(148)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			// TODO(mygo 1.0): .Padding(frame(8)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Column().Style(style.Width(frame(148)), style.Padding(0, frame(8)), style.Gap(2)).Children(func() {
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+				// The labels are fixed, so the loop is the same set of elements
+				// every time: only the chosen-chip styling follows the section
+				// signal, so a click repaints this column in place.
 				for i, label := range settingsSectionLabels {
 					i, label := i, label
 					// Left aligned, not the base's centered text: a menu reads
 					// as a list.
 					// TODO(mygo 1.0): .Padding(frame(8)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					b := ui.ButtonBase().Label(T("设置分区：")+T(label)).Style(style.Height(appControlHeight), style.Padding(0, frame(8)), style.Radius(appControlRadius), style.Gap(8), style.Justify(style.Start))
-					sel := a.settingsSection == i
-					if sel {
-						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-						b.Style(style.Background(style.Palette.Accent))
-					}
+					b := ui.ButtonBase().Label(T("设置分区：")+T(label)).Style(style.Height(appControlHeight), style.Padding(0, frame(8)), style.Radius(appControlRadius), style.Gap(8), style.Justify(style.Start),
+						style.When(func() bool { return section.Get() == i }, style.Background(style.Palette.Accent)))
 					b.Children(func() {
-						col := style.Palette.Text
-						if sel {
-							col = style.Palette.AccentText
+						// The icon and the label take the accent's on-colour while
+						// the item is the chosen one, and the ordinary text colour
+						// otherwise; both follow the section signal.
+						col := func() style.Color {
+							if section.Get() == i {
+								return style.Palette.AccentText
+							}
+							return style.Palette.Text
 						}
 						// TODO(mygo 1.0): .Size(frame(15)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Icon(settingsNavIcons[i]).Style(style.Width(frame(15)), style.Height(frame(15)), style.TextColor(col), style.NoShrink(true))
 						ui.Text(T(label)).Style(style.FontSize(12.5), style.TextColor(col))
 					})
-					// TODO(mygo 1.0): this handler changes a.settingsSection, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 					b.OnClick(func() {
-						a.settingsSection = i
+						a.setSettingsSection(i)
 					})
 				}
 			})
@@ -131,16 +152,21 @@ func (a *app) settingsDialog() {
 				scroll = scroll.Style(style.MaxHeight(bodyH))
 			}
 			scroll.Children(func() {
-				switch a.settingsSection {
-				case 0:
-					a.settingsAppearance()
-				case 1:
-					a.settingsNetwork()
-				case 2:
-					a.settingsLocal()
-				case 3:
-					a.settingsAbout()
-				}
+				// The section body is rebuilt when the section changes: each pane
+				// binds the prefs it edits when it is made, so it has to be made
+				// again for the new section's controls to appear.
+				ui.Dynamic(func() {
+					switch section.Get() {
+					case 0:
+						a.settingsAppearance()
+					case 1:
+						a.settingsNetwork()
+					case 2:
+						a.settingsLocal()
+					case 3:
+						a.settingsAbout()
+					}
+				})
 			})
 		})
 		// 54 DIP footer: no rule, no status line, just the two actions.

@@ -214,7 +214,7 @@ func (a *app) confirmMCP(tool string, args map[string]any) bool {
 	raw, _ := json.MarshalIndent(args, "", "  ")
 	ch := make(chan bool, 1)
 	a.win.Update(func() {
-		a.mcpConfirmOpen = true
+		a.mcpConfirmOpen.Set(true)
 		a.mcpConfirmTool = tool
 		a.mcpConfirmGroup = a.mcpToolGroup(tool)
 		a.mcpConfirmArgs = string(raw)
@@ -226,7 +226,7 @@ func (a *app) confirmMCP(tool string, args map[string]any) bool {
 		return ok
 	case <-time.After(60 * time.Second):
 		a.win.Update(func() {
-			a.mcpConfirmOpen = false
+			a.mcpConfirmOpen.Set(false)
 			a.mcpConfirmCh = nil
 		})
 		return false
@@ -240,7 +240,7 @@ func (a *app) answerMCPConfirm(ok bool) {
 		default:
 		}
 	}
-	a.mcpConfirmOpen = false
+	a.mcpConfirmOpen.Set(false)
 	a.mcpConfirmCh = nil
 }
 

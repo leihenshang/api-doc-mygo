@@ -128,7 +128,7 @@ func TestSyncKeepsDirtyTabAndPromptsOverwrite(t *testing.T) {
 	if reqTab.Req.URL != "https://api.example.com/local-edit" {
 		t.Errorf("dirty tab was overwritten without asking: %q", reqTab.Req.URL)
 	}
-	if !a.confirmOpen {
+	if !a.confirmOpen.Get() {
 		t.Fatal("dirty tab should raise an overwrite prompt")
 	}
 	if !strings.Contains(a.confirmText, "丢失") {
@@ -169,7 +169,7 @@ func TestSyncKeepsDirtyDocTabAndOverwrites(t *testing.T) {
 	if docTab.Md.currentSource() != "# 本地草稿\n" {
 		t.Fatalf("dirty doc tab was overwritten: %q", docTab.Md.currentSource())
 	}
-	if !a.confirmOpen || a.confirmRun == nil {
+	if !a.confirmOpen.Get() || a.confirmRun == nil {
 		t.Fatal("dirty doc tab should raise an overwrite prompt")
 	}
 	a.confirmRun()
@@ -222,13 +222,13 @@ func TestServerDeletedTabStaysAndCanSaveAs(t *testing.T) {
 	}
 
 	a.openSaveAs(reqTab)
-	if !a.saveAsOpen {
+	if !a.saveAsOpen.Get() {
 		t.Fatal("Save As dialog should open for a deleted tab")
 	}
 	a.saveAsName = "找回的请求"
 	a.saveAsFolder = ""
 	a.saveAs(a.saveAsName)
-	if a.saveAsOpen {
+	if a.saveAsOpen.Get() {
 		t.Errorf("Save As failed: %q", a.saveAsErr)
 	}
 	if _, err := os.Stat(filepath.Join(c.Dir, "找回的请求.yml")); err != nil {

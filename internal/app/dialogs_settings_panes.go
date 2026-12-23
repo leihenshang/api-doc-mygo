@@ -288,12 +288,11 @@ func (a *app) settingsLocal() {
 				controlButton(tray, T("切换托盘")).OnClick(func() {
 					a.toggleTray()
 				})
-				// TODO(mygo 1.0): this handler changes a.shortcutsOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				controlButton(T("快捷键"), T("快捷键")).OnClick(func() {
 					// Leaving for another dialog counts as closing without saving:
 					// unsaved edits must not survive as the running config.
 					a.closeSettings()
-					a.shortcutsOpen = true
+					a.shortcutsOpen.Set(true)
 				})
 			})
 			ui.Textf(T("最近集合：%d 个 · 环境覆盖：%d 个 · Mock 目录：%d 个"),

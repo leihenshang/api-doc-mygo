@@ -297,9 +297,9 @@ func TestEmptyDialogsKeepCloseButton(t *testing.T) {
 		name string
 		open func(a *app)
 	}{
-		{"同步", func(a *app) { a.syncOpen = true }},
-		{"回收站", func(a *app) { a.trashOpen = true }},
-		{"接口文档", func(a *app) { a.docGenOpen = true }},
+		{"同步", func(a *app) { a.syncOpen.Set(true) }},
+		{"回收站", func(a *app) { a.trashOpen.Set(true) }},
+		{"接口文档", func(a *app) { a.docGenOpen.Set(true) }},
 	}
 	for _, c := range cases {
 		a := testApp()
@@ -324,7 +324,9 @@ func TestViewOpensDialogsAndTabs(t *testing.T) {
 	a.openRequest(a.collections[0].Requests[0])
 	tt := ui.NewTester(a.view, 1120, 760)
 	closeDialogs := func() {
-		a.envOpen, a.historyOpen, a.shortcutsOpen = false, false, false
+		a.envOpen.Set(false)
+		a.historyOpen.Set(false)
+		a.shortcutsOpen.Set(false)
 		tt.Frame()
 	}
 	// The three-dot menu is gone; the command palette is the one list of
@@ -332,7 +334,8 @@ func TestViewOpensDialogsAndTabs(t *testing.T) {
 	// name and press Enter, as a user does.
 	openMore := func(item string) {
 		t.Helper()
-		a.paletteOpen, a.paletteQuery = true, item
+		a.paletteOpen.Set(true)
+		a.paletteQuery = item
 		tt.Frame()
 		tt.Key(0, ui.KeyEnter)
 		tt.Frame()
@@ -343,7 +346,7 @@ func TestViewOpensDialogsAndTabs(t *testing.T) {
 	if err := tt.Click("环境设置"); err != nil {
 		t.Fatalf("click env chip: %v", err)
 	}
-	if err := tt.ChooseMenuItem("管理环境…"); err != nil {
+	if err := chooseMenuItem(tt, "管理环境…"); err != nil {
 		t.Fatalf("choose env dialog: %v", err)
 	}
 	if !tt.HasText("环境变量") {
@@ -382,7 +385,7 @@ func TestViewOpensDialogsAndTabs(t *testing.T) {
 	if len(a.tabs) != 1 {
 		t.Errorf("tabs %d", len(a.tabs))
 	}
-	a.shortcutsOpen = false
+	a.shortcutsOpen.Set(false)
 	tt.Frame()
 	if err := tt.Click("关闭 临时请求"); err != nil {
 		t.Fatal(err)
@@ -460,7 +463,7 @@ func TestViewSectionsAndEnvEdit(t *testing.T) {
 	if err := tt.Click("环境设置"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("管理环境…"); err != nil {
+	if err := chooseMenuItem(tt, "管理环境…"); err != nil {
 		t.Fatal(err)
 	}
 	// The table edits in place: "添加变量" appends a blank row, and its name and

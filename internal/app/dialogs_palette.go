@@ -13,7 +13,7 @@ import (
 func (a *app) paletteDialog() {
 	c := ui.Current()
 	_ = c
-	appModalAt(&a.paletteOpen, appDialogWide, T("命令"), func() {
+	appModalAt(a.paletteOpen, appDialogWide, T("命令"), func() {
 		t := c.Theme()
 		before := a.paletteQuery
 		in := singleLineInput(&a.paletteQuery). // The placeholder promised environment search, but environments have never
@@ -108,9 +108,8 @@ func (a *app) paletteDialog() {
 				hint = Tf("共 %d 条，显示前 %d 条 · ", a.paletteTotal, len(actions)) + hint
 			}
 			ui.Text(hint).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
-			// TODO(mygo 1.0): this handler changes a.paletteOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			controlButton(T("关闭"), T("关闭命令面板")).OnClick(func() {
-				a.paletteOpen = false
+				a.paletteOpen.Set(false)
 			})
 		})
 	})

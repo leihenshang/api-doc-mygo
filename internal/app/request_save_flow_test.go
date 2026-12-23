@@ -102,7 +102,7 @@ func TestScratchSaveShortcutOpensSaveAs(t *testing.T) {
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Key(ui.Cmd, ui.KeyS)
 	tt.Frame()
-	if !a.saveAsOpen {
+	if !a.saveAsOpen.Get() {
 		t.Fatalf("save-as did not open: status=%q", a.status)
 	}
 	if a.saveAsName == "" {

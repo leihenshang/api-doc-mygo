@@ -52,19 +52,24 @@ type tab struct {
 	colDir string
 	// 地址栏与参数表互相跟随：两个指纹记录上一次画帧看到的样子，
 	// 谁的指纹变了就朝另一侧同步（见 syncURLAndParams）。
-	paramsSig      string
-	urlSig         string
-	syncSeeded     bool // 是否已经为 paramSig 播过基线（首次画帧不改 URL）
-	undo           []*Request
-	redo           []*Request
-	undoBase       *Request
-	undoAt         time.Time
-	lastEdit       time.Time
-	lastDraft      time.Time
-	Sending        bool
-	sendCancel     context.CancelFunc
-	StreamEvents   []StreamEvent
-	Section        int
+	paramsSig    string
+	urlSig       string
+	syncSeeded   bool // 是否已经为 paramSig 播过基线（首次画帧不改 URL）
+	undo         []*Request
+	redo         []*Request
+	undoBase     *Request
+	undoAt       time.Time
+	lastEdit     time.Time
+	lastDraft    time.Time
+	Sending      bool
+	sendCancel   context.CancelFunc
+	StreamEvents []StreamEvent
+	Section      int
+	// sectionSig and respSectionSig mirror Section/RespSection for the view: the
+	// segment row's chosen chip and the pane it shows follow them, and each is
+	// seeded from its field the first time the view asks.
+	sectionSig     *ui.Signal[int]
+	respSectionSig *ui.Signal[int]
 	DocsMode       int // request docs segment: 0 rendered, 1 Markdown source
 	BodyMode       int // request body segment: 0 source, 1 field table
 	RespFieldsMode int // response fields segment: 0 sample, 1 headers, 2 field table
@@ -78,6 +83,34 @@ type tab struct {
 	// tableWidths keeps the draggable name-column width of each request table
 	// (query/header/form/fields…), in DIPs, for this tab.
 	tableWidths map[string]*float32
+}
+
+// sectionSignal is the request section the tab shows, as a signal: the segment
+// row and the pane below it both follow a click. The plain Section field stays
+// the source of truth and seeds the signal on first use.
+func (t *tab) sectionSignal() *ui.Signal[int] {
+	if t.sectionSig == nil {
+		t.sectionSig = ui.NewSignal(t.Section)
+	}
+	return t.sectionSig
+}
+
+func (t *tab) setSection(i int) {
+	t.Section = i
+	t.sectionSignal().Set(i)
+}
+
+// respSectionSignal is the response segment (body, headers, cookies, asserts).
+func (t *tab) respSectionSignal() *ui.Signal[int] {
+	if t.respSectionSig == nil {
+		t.respSectionSig = ui.NewSignal(t.RespSection)
+	}
+	return t.respSectionSig
+}
+
+func (t *tab) setRespSection(i int) {
+	t.RespSection = i
+	t.respSectionSignal().Set(i)
 }
 
 func (t *tab) isDoc() bool      { return t != nil && t.Doc != nil }

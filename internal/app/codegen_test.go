@@ -93,11 +93,11 @@ func TestExportCurlOpensCodeDialogWithResolvedValues(t *testing.T) {
 	if err := tt.Click("请求更多"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem(T("导出 CURL")); err != nil {
+	if err := chooseMenuItem(tt, T("导出 CURL")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.codeOpen {
+	if !a.codeOpen.Get() {
 		t.Fatal("导出 CURL did not open the code dialog")
 	}
 	if a.codeLang != "curl" {

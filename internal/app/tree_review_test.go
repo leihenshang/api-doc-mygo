@@ -309,17 +309,20 @@ func TestPruneTreeMenuOpenDropsDeadRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := newApp([]*collection{c})
-	a.treeMenuOpen = map[string]bool{
-		requestMenuKey(findRequestByName(c, "留下")): true,
-		requestMenuKey(findRequestByName(c, "删掉")): true,
-		"reqmenu:早就没了的.yml":                        true,
+	// 1.0: each row's menu state is a *ui.Signal[bool] in the map, made by
+	// menuSignal; the prune drops the keys of rows that are gone.
+	live := requestMenuKey(findRequestByName(c, "留下"))
+	dead := requestMenuKey(findRequestByName(c, "删掉"))
+	gone := "reqmenu:早就没了的.yml"
+	for _, k := range []string{live, dead, gone} {
+		a.menuSignal(k).Set(true)
 	}
 	a.pruneTreeMenuOpen()
 
-	if !a.treeMenuOpen[requestMenuKey(findRequestByName(c, "留下"))] {
+	if !a.menuSignal(live).Peek() {
 		t.Error("a live row's menu state was pruned")
 	}
-	if a.treeMenuOpen["reqmenu:早就没了的.yml"] {
+	if a.menuSignal(gone).Peek() {
 		t.Error("a dead row's key survived the prune")
 	}
 }

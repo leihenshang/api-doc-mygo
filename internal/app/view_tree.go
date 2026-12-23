@@ -66,14 +66,19 @@ func (a *app) tree() ui.Element {
 				emptyState(T("没有打开的集合"), T("点「打开集合」选一个目录；没有 opencollection.yml 的目录可以初始化成集合。"))
 				return
 			}
-			tree := newCompatTree()
-			tree.Root.Children(func() {
-				// One match cache per build: the filter answer for a folder is
-				// the same for every level above it in this frame.
-				a.matchCache = map[*folder]bool{}
-				for i, col := range a.collections {
-					a.collectionNode(tree, col, i)
-				}
+			// The rows follow the filter's own signal: a keystroke in the search
+			// field rebuilds them, while the field itself stays mounted above.
+			ui.Dynamic(func() {
+				a.filterSignal().Get()
+				tree := newCompatTree()
+				tree.Root.Children(func() {
+					// One match cache per build: the filter answer for a folder is
+					// the same for every level above it in this frame.
+					a.matchCache = map[*folder]bool{}
+					for i, col := range a.collections {
+						a.collectionNode(tree, col, i)
+					}
+				})
 			})
 		})
 	})
@@ -110,7 +115,9 @@ func (a *app) treeToolbar() {
 			// TODO(mygo 1.0): this handler changes col.SortMode, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			treeIconButton(iconSort, T("排序：")+label).OnClick(func() {
 				col.SortMode = (mode + 1) % 3
-				// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
+				// The tree is rebuilt from the revision, so the new order and
+				// the button's own label both follow.
+				a.uiBump()
 			})
 		}
 	})
@@ -120,14 +127,20 @@ func (a *app) treeSearch() {
 	c := ui.Current()
 	_ = c
 	ui.Row().Style(s.Padding(0, 10, 6, 10), s.Gap(4), s.Align(s.Center)).Children(func() {
-		singleLineInput(&a.filter).Placeholder(T("搜索请求…")).Label(T("过滤请求")).Style(s.Grow(1), s.FontSize(12.5))
-		if a.filter != "" {
-			// TODO(mygo 1.0): this handler changes a.filter, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		// Typing drives the filter's own signal, which the tree rows follow; the
+		// field itself is not rebuilt, so the caret and the focus stay put.
+		in := ui.TextInput(a.filterSignal())
+		in.Placeholder(T("搜索请求…")).Label(T("过滤请求")).OnChange(func() {
+			a.filter = a.filterSignal().Get()
+		})
+		in.Style(s.Grow(1), s.FontSize(12.5))
+		// The clear button is shown while the filter is set, so it follows the
+		// signal rather than the once-read field.
+		ui.Show(func() bool { return a.filterSignal().Get() != "" }, func() {
 			treeIconButton(iconClose, T("清空过滤")).OnClick(func() {
-				a.filter = ""
-				// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
+				a.setFilter("")
 			})
-		}
+		})
 	})
 }
 
@@ -211,6 +224,8 @@ func (a *app) setBranchOpen(key string, open bool) {
 		a.treeOpen = map[string]bool{}
 	}
 	a.treeOpen[key] = open
+	// The tree is rebuilt from the revision: a collapsed branch has to be told.
+	a.uiBump()
 }
 
 // commitBranchOpen writes back a branch state the tree changed on its own.
@@ -266,23 +281,31 @@ func (a *app) pruneTreeMenuOpen() {
 
 func docMenuKey(d *mdDoc) string { return "docmenu:" + d.Path }
 
+// menuSignal is the popover-open signal of the row keyed key, made the first
+// time the row asks for it. The menu's own signal is what ui.Popover follows,
+// so the map holds signals rather than bools: the view runs once, and a bool
+// copied out of the map could never close the menu again.
+func (a *app) menuSignal(key string) *ui.Signal[bool] {
+	if a.treeMenuOpen == nil {
+		a.treeMenuOpen = map[string]*ui.Signal[bool]{}
+	}
+	sig := a.treeMenuOpen[key]
+	if sig == nil {
+		sig = ui.NewSignal(false)
+		a.treeMenuOpen[key] = sig
+	}
+	return sig
+}
+
 // menuShown reports whether the row keyed key currently shows its "···" menu.
 // Read it before the row's background is picked: the row stays lit while the
 // menu is up even though the pointer has left it.
-func (a *app) menuShown(key string) bool { return a.treeMenuOpen[key] }
+func (a *app) menuShown(key string) bool { return a.menuSignal(key).Peek() }
 
-// treeMenuButton draws a row's "···" and records its open state, so the next
-// frame knows the menu is still up. The map holds a bool, which cannot be taken
-// the address of, so the button writes into a local that is copied back — the
-// same round trip ui.Segmented needs.
+// treeMenuButton draws a row's "···" whose popover follows the row's own open
+// signal.
 func (a *app) treeMenuButton(label, key string, menu func(*ui.Menu)) ui.Element {
-	open := a.treeMenuOpen[key]
-	b := rowMoreButton(label, &open, menu)
-	if a.treeMenuOpen == nil {
-		a.treeMenuOpen = map[string]bool{}
-	}
-	a.treeMenuOpen[key] = open
-	return b
+	return rowMoreButton(label, a.menuSignal(key), menu)
 }
 
 // rowActionVisible is the one visibility rule all four row kinds follow: a

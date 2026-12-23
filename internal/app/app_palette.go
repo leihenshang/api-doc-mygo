@@ -17,13 +17,13 @@ type command struct {
 }
 
 func (a *app) openPalette() {
-	a.paletteOpen = true
+	a.paletteOpen.Set(true)
 	a.paletteQuery = ""
 	a.paletteSelected = 0
 }
 
 func (a *app) runCommand(cmd command) {
-	a.paletteOpen = false
+	a.paletteOpen.Set(false)
 	a.paletteQuery = ""
 	if cmd.run != nil {
 		cmd.run()
@@ -155,22 +155,22 @@ func (a *app) paletteActions() []command {
 		{T("新建 SSE 请求"), T("临时 SSE 请求，保存时另存为"), cmdKindAction, func() { a.newScratchKind("sse") }},
 		{T("新建文档"), T("集合根或当前分组"), cmdKindAction, func() { a.openNewDoc("") }},
 		{T("新建分组"), T("写入 folder.yml"), cmdKindAction, func() {
-			a.newFolderOpen = true
+			a.newFolderOpen.Set(true)
 			a.newFolderName = ""
 			a.newFolderParent = ""
 		}},
 		{T("打开集合…"), T("选择含 opencollection.yml 的目录"), cmdKindAction, func() { a.chooseCollectionDir() }},
 		{T("导入 / 导出…"), "Postman / OpenAPI / Markdown", cmdKindAction, func() { a.openTransfer(transferImport) }},
-		{T("打开分享链接…"), T("只读浏览服务端分享的项目"), cmdKindAction, func() { a.shareOpen = true; a.shareErr = "" }},
-		{"Runner…", T("批量顺序执行与 JUnit"), cmdKindAction, func() { a.runnerOpen = true; a.initRunnerSelection() }},
+		{T("打开分享链接…"), T("只读浏览服务端分享的项目"), cmdKindAction, func() { a.shareOpen.Set(true); a.shareErr = "" }},
+		{"Runner…", T("批量顺序执行与 JUnit"), cmdKindAction, func() { a.runnerOpen.Set(true); a.initRunnerSelection() }},
 		{hl, "地址栏 {{var}} 行内高亮", cmdKindAction, func() { a.urlHighlight = !a.urlHighlight }},
 		{mock, a.prefs.MockAddr, cmdKindAction, a.toggleMock},
-		{T("Mock 面板…"), T("集合开关、端口、路由"), cmdKindAction, func() { a.mockPanelOpen = true }},
-		{T("环境设置"), T("环境与变量"), cmdKindAction, func() { a.envOpen = true }},
-		{T("请求历史"), T("本次会话最近 100 条"), cmdKindAction, func() { a.historyOpen = true }},
+		{T("Mock 面板…"), T("集合开关、端口、路由"), cmdKindAction, func() { a.mockPanelOpen.Set(true) }},
+		{T("环境设置"), T("环境与变量"), cmdKindAction, func() { a.envOpen.Set(true) }},
+		{T("请求历史"), T("本次会话最近 100 条"), cmdKindAction, func() { a.historyOpen.Set(true) }},
 		{tray, "系统托盘图标", cmdKindAction, a.toggleTray},
-		{T("快捷键"), T("查看快捷键"), cmdKindAction, func() { a.shortcutsOpen = true }},
+		{T("快捷键"), T("查看快捷键"), cmdKindAction, func() { a.shortcutsOpen.Set(true) }},
 		{T("设置…"), T("外观与顶栏"), cmdKindAction, func() { a.openSettings() }},
-		{T("关于"), T("版本与验证范围"), cmdKindAction, func() { a.aboutOpen = true }},
+		{T("关于"), T("版本与验证范围"), cmdKindAction, func() { a.aboutOpen.Set(true) }},
 	}
 }

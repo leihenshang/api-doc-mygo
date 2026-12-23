@@ -42,17 +42,22 @@ func toolIcon(id string) *ui.SVG {
 func (a *app) activityBar() ui.Element {
 	return ui.Column().Style(s.Background(s.Palette.Background), s.BorderColor(s.Palette.
 		Border), s.Align(s.Center), s.Padding(6, 0), s.Gap(4), s.BorderWidth(0, 1, 0, 0)).Children(func() {
+		// Switching activities swaps the whole sidebar and work area, which
+		// rebuild from the app's revision: the handlers bump it.
 		a.activityAction(iconbutton.Folder, T("集合"), a.activity == activityCollection, func() {
 			a.activity = activityCollection
+			a.uiBump()
 		})
 		a.activityAction(iconbutton.Code, T("工具"), a.activity == activityTools, func() {
 			a.activity = activityTools
 			if a.activeTool == "" {
 				a.activeTool = toolJSON
 			}
+			a.uiBump()
 		})
 		a.activityActionBadge(iconbutton.Layers, T("同步管理"), a.activity == activitySync, a.syncPendingRemoteCount(), func() {
 			a.activity = activitySync
+			a.uiBump()
 		})
 	})
 }

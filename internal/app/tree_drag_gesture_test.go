@@ -57,16 +57,16 @@ func TestTreeDragGestureMovesRequest(t *testing.T) {
 
 	// Press, then walk the pointer to the folder: the first move crosses the
 	// drag threshold, the later ones let the target see a drag-over.
-	tt.Press(sx, sy)
-	tt.Move(sx, sy-8)
-	tt.Move(sx, sy-20)
-	tt.Move((sx+dx)/2, (sy+dy)/2)
-	tt.Move(dx, dy)
+	tt.Press(ui.Point{X: sx, Y: sy}, 0)
+	tt.MoveTo(ui.Point{X: sx, Y: sy - 8})
+	tt.MoveTo(ui.Point{X: sx, Y: sy - 20})
+	tt.MoveTo(ui.Point{X: (sx + dx) / 2, Y: (sy + dy) / 2})
+	tt.MoveTo(ui.Point{X: dx, Y: dy})
 	tt.Frame()
 	if a.dragHoverKey == "" {
 		t.Fatal("the pointer never entered a drop target")
 	}
-	tt.Release(dx, dy)
+	tt.Release(ui.Point{X: dx, Y: dy})
 	tt.Frame()
 
 	reloaded, err := loadCollection(c.Dir)
@@ -105,11 +105,11 @@ func TestTreeDragOntoSameFolderIsNoop(t *testing.T) {
 		t.Fatalf("folder not found: %q", tt.Texts())
 	}
 	before := len(allRequests(col))
-	tt.Press(src.X+src.W/2, src.Y+src.H/2)
-	tt.Move(src.X+src.W/2, src.Y-12)
-	tt.Move(dst.X+dst.W/2, dst.Y+dst.H/2)
+	tt.Press(ui.Point{X: src.X + src.W/2, Y: src.Y + src.H/2}, 0)
+	tt.MoveTo(ui.Point{X: src.X + src.W/2, Y: src.Y - 12})
+	tt.MoveTo(ui.Point{X: dst.X + dst.W/2, Y: dst.Y + dst.H/2})
 	tt.Frame()
-	tt.Release(dst.X+dst.W/2, dst.Y+dst.H/2)
+	tt.Release(ui.Point{X: dst.X + dst.W/2, Y: dst.Y + dst.H/2})
 	tt.Frame()
 
 	if got := len(allRequests(a.currentCollection())); got != before {

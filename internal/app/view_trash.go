@@ -9,10 +9,7 @@ import (
 )
 
 func (a *app) trashDialog() {
-	if !a.trashOpen {
-		return
-	}
-	appModalAt(&a.trashOpen, appDialogWide, T("回收站"), func() {
+	appModalAt(a.trashOpen, appDialogWide, T("回收站"), func() {
 		col := a.currentCollection()
 		// Same as the sync panel: the empty state used to return before the
 		// footer, so there was nothing to click to close it.
@@ -31,12 +28,11 @@ func (a *app) trashDialog() {
 								a.setStatus(T("已清空回收站"), false)
 							}
 						}
-						a.confirmOpen = true
+						a.confirmOpen.Set(true)
 					}
 				})
-				// TODO(mygo 1.0): this handler changes a.trashOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				controlButton(T("关闭"), T("关闭回收站")).OnClick(func() {
-					a.trashOpen = false
+					a.trashOpen.Set(false)
 				})
 			})
 		}
@@ -83,7 +79,7 @@ func (a *app) trashDialog() {
 								a.setStatus(T("已彻底删除回收站条目"), false)
 							}
 						}
-						a.confirmOpen = true
+						a.confirmOpen.Set(true)
 					})
 				})
 			}

@@ -74,8 +74,8 @@ func TestDocGenDialogWritesFile(t *testing.T) {
 	a := newApp([]*collection{c})
 	a.openRequest(r)
 	a.openDocGen()
-	if !a.docGenOpen || !strings.Contains(a.docGenText, "导出用") {
-		t.Fatalf("docgen not prepared: open=%v text=%q", a.docGenOpen, a.docGenText)
+	if !a.docGenOpen.Get() || !strings.Contains(a.docGenText, "导出用") {
+		t.Fatalf("docgen not prepared: open=%v text=%q", a.docGenOpen.Get(), a.docGenText)
 	}
 	a.saveDocGen()
 	b, err := os.ReadFile(filepath.Join(c.Dir, "导出用.md"))
@@ -197,7 +197,7 @@ func TestMCPGrantScopes(t *testing.T) {
 
 	// The scope answer records the grant and answers the waiting call.
 	ch := make(chan bool, 1)
-	a.mcpConfirmOpen = true
+	a.mcpConfirmOpen.Set(true)
 	a.mcpConfirmCh = ch
 	a.mcpConfirmGroup = "write"
 	a.mcpConfirmTool = "update_request"
@@ -209,7 +209,7 @@ func TestMCPGrantScopes(t *testing.T) {
 	if !a.mcpGroupTrusted("write") {
 		t.Error("15m scope did not record the grant")
 	}
-	if a.mcpConfirmOpen {
+	if a.mcpConfirmOpen.Get() {
 		t.Error("dialog should close")
 	}
 }

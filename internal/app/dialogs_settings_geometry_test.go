@@ -301,7 +301,7 @@ func collectSettingsGeometryDiffs(tt *ui.Tester, w, h int) []string {
 		if section != "关于" {
 			var xs []float32
 			for _, field := range fields {
-				ai, ok := tt.Access(field)
+				ai, ok := tt.AccessNamed(field)
 				if !ok || ai.Offscreen || ai.Bounds.W <= 0 || ai.Bounds.H <= 0 {
 					continue // 缺失字段由 spec 测试报告，避免重复噪音
 				}
@@ -326,7 +326,7 @@ func collectSettingsGeometryDiffs(tt *ui.Tester, w, h int) []string {
 		// 800×520 是极限小窗，允许滚动，此处只查越界不查可见。
 		if w >= 1100 {
 			for _, field := range []string{fields[0], fields[len(fields)-1]} {
-				ai, ok := tt.Access(field)
+				ai, ok := tt.AccessNamed(field)
 				if !ok {
 					continue
 				}
@@ -393,7 +393,7 @@ func TestSettingsGeometry(t *testing.T) {
 		{name: "wide", w: 1440, h: 900},
 	} {
 		a := testApp()
-		tt := ui.NewTester(a.view, size.w, size.h)
+		tt := ui.NewTester(a.view, float32(size.w), float32(size.h))
 		if err := tt.Click("设置"); err != nil {
 			t.Fatalf("open settings at %s: %v", size.name, err)
 		}
@@ -431,7 +431,7 @@ func TestSettingsGeometryCompact(t *testing.T) {
 
 	const w, h = 800, 520
 	a := testApp()
-	tt := ui.NewTester(a.view, w, h)
+	tt := ui.NewTester(a.view, float32(w), float32(h))
 	if err := tt.Click("设置"); err != nil {
 		t.Fatalf("open settings: %v", err)
 	}
@@ -493,7 +493,7 @@ func TestSettingsGeometrySmallScreen(t *testing.T) {
 	} {
 		a := testApp()
 		a.zoom = tc.zoom
-		tt := ui.NewTester(a.view, tc.w, tc.h)
+		tt := ui.NewTester(a.view, float32(tc.w), float32(tc.h))
 		if err := tt.Click("设置"); err != nil {
 			add("[%s] 无法打开设置: %v", tc.name, err)
 			continue
@@ -546,12 +546,12 @@ func TestSettingsGeometrySmallScreen(t *testing.T) {
 
 		// 末尾字段在压缩后的小窗会被裁掉；必须能滚到，而不是永远不可达。
 		const lastField = "PDF 导出字体（.ttf）"
-		field, ok := tt.Access(lastField)
+		field, ok := tt.AccessNamed(lastField)
 		if !ok || (field.Offscreen || field.Bounds.H <= 0) {
 			// MyGo 的 Scroll 正值 dy 把内容往上滚；确认可达性而非初始可见性。
-			tt.Scroll(modal.X+modal.W*0.6, modal.Y+modal.H*0.5, 0, 400)
+			tt.Scroll(ui.Point{X: modal.X + modal.W*0.6, Y: modal.Y + modal.H*0.5}, 0, 400)
 			tt.Frame()
-			field, ok = tt.Access(lastField)
+			field, ok = tt.AccessNamed(lastField)
 		}
 		if !ok || field.Offscreen || field.Bounds.H <= 0 || !insideWindow(field.Bounds, tc.w, tc.h) {
 			add("[%s] 末尾字段 %q 滚动后仍不可见: ok=%v offscreen=%v %+v",
@@ -590,8 +590,8 @@ func TestSettingsGeometryBilingual(t *testing.T) {
 
 	const w, h = 1120, 760
 	a := testApp()
-	a.settingsOpen = true // 英文下触发文案已变，不依赖 Click("设置") 找中文按钮
-	tt := ui.NewTester(a.view, w, h)
+	a.settingsOpen.Set(true) // 英文下触发文案已变，不依赖 Click("设置") 找中文按钮
+	tt := ui.NewTester(a.view, float32(w), float32(h))
 	tt.Frame()
 
 	// 英文文案由实现方补全，名称不可预测；只断言"左侧仍有 6 个对齐的按钮"。

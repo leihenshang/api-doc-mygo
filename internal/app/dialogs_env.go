@@ -21,7 +21,7 @@ import (
 // list of environments beside a five-column table of their variables, and that
 // pair does not fit in 720. appModal is shared with the other dialogs, so this
 // shell asks for its own width rather than widening all of them.
-func envModal(open *bool, body func()) {
+func envModal(open *ui.Signal[bool], body func()) {
 	c := ui.Current()
 	_ = c
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
@@ -34,14 +34,64 @@ func envModal(open *bool, body func()) {
 	if w > 0 && width > w-32 {
 		width = w - 32
 	}
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Dialog(dialogSignal(open), func(panel ui.Element) {
+	ui.Dialog(open, func(panel ui.Element) {
 		panel.Style(s.Width(width), s.Padding(0, 0), s.Gap(0))
 		if h > 0 {
 			panel.Style(s.MaxHeight(min(h*0.88, envDesignMaxHeight)))
 		}
 		ui.Column().Style(s.Gap(0)).Children(body)
 	})
+}
+
+// envSelSignal mirrors the selected environment of a collection for the view:
+// the dialog's list, its tinted row and the editing pane all follow it. The
+// map stays the source of truth for the rest of the app (send, remember), and
+// the signal is seeded from it the first time the dialog asks.
+func (a *app) envSelSignal(key string) *ui.Signal[string] {
+	if a.envSel == nil {
+		a.envSel = map[string]*ui.Signal[string]{}
+	}
+	sig := a.envSel[key]
+	if sig == nil {
+		sig = ui.NewSignal(a.envNames[key])
+		a.envSel[key] = sig
+	}
+	return sig
+}
+
+// setEnvSelected picks the environment an env dialog edits, in the map and in
+// the signal the dialog follows.
+func (a *app) setEnvSelected(col *collection, name string) {
+	if col == nil {
+		return
+	}
+	key := envKey(col)
+	a.envNames[key] = name
+	a.envSelSignal(key).Set(name)
+}
+
+// envShowSecretSig is the dialog's "show secrets" switch: it mirrors the plain
+// field, so the table's cells can follow a tick.
+func (a *app) envShowSecretSig() *ui.Signal[bool] {
+	if a.envShowSecretS == nil {
+		a.envShowSecretS = ui.NewSignal(a.envShowSecret)
+	}
+	return a.envShowSecretS
+}
+
+// envRevSignal is a revision counter for the editing pane: the variable list
+// lives in a plain slice on the environment, so adding, removing or reordering
+// a row bumps this and the pane rebuilds.
+func (a *app) envRevSignal() *ui.Signal[int] {
+	if a.envRev == nil {
+		a.envRev = ui.NewSignal(0)
+	}
+	return a.envRev
+}
+
+func (a *app) envTouch() {
+	rev := a.envRevSignal()
+	rev.Set(rev.Peek() + 1)
 }
 
 // The environment manager is drawn at the size the design fixes, so every band
@@ -68,7 +118,7 @@ var envIconTrash = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" 
 func (a *app) envDialog() {
 	c := ui.Current()
 	_ = c
-	envModal(&a.envOpen, func() {
+	envModal(a.envOpen, func() {
 		col := a.currentCollection()
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if col == nil {
@@ -76,7 +126,7 @@ func (a *app) envDialog() {
 			return
 		}
 		if a.envNames[envKey(col)] == "" && len(col.EnvOrder) > 0 {
-			a.envNames[envKey(col)] = col.EnvOrder[0]
+			a.setEnvSelected(col, col.EnvOrder[0])
 		}
 		// A definite body height: the title bar and the footer keep their
 		// places, and a long list or a long table scrolls inside rather than
@@ -91,7 +141,13 @@ func (a *app) envDialog() {
 		a.envHeader()
 		// TODO(mygo 1.0): .Height(bodyH) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Row().Style(s.Height(bodyH), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
-			a.envList(col)
+			// The left column is rebuilt when an environment is added or
+			// removed: the list of names lives on the collection, which is not a
+			// signal, so the dialog's own revision counter tells the view.
+			ui.Dynamic(func() {
+				a.envRevSignal().Get()
+				a.envList(col)
+			})
 			a.envPane(col)
 		})
 		a.envFooter(col)
@@ -108,7 +164,7 @@ func (a *app) envHeader() {
 		// Flat, as the design draws it: a cross in the corner, not a second
 		// button competing with the footer.
 		dialogCloseButton(T("关闭环境变量"), func() {
-			a.envOpen = false
+			a.envOpen.Set(false)
 		})
 	})
 }
@@ -116,27 +172,27 @@ func (a *app) envHeader() {
 // envList is the 196 DIP column of environments. The chosen one is the only
 // tinted row: the accent at 12% says where the table on the right reads from.
 func (a *app) envList(col *collection) {
-	cur := a.envNames[envKey(col)]
+	// The chosen environment is a signal: clicking a row moves the tint, the
+	// bold label and the editing pane, none of which the once-run view would
+	// otherwise see.
+	cur := a.envSelSignal(envKey(col))
 	ui.Column().Style(s.Width(envListWidth), s.Padding(10, 8), s.Gap(2), s.MinHeight(0), s.BorderColor(s.Palette.
 		Border), s.BorderWidth(0, 0, 0, 1)).Children(func() {
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, name := range col.EnvOrder {
 				name := name
-				sel := name == cur
 				// Stretch, not Center: the button inside is as tall as the row, so
 				// the whole row is one target, not a band of text with gaps above
 				// and below it.
-				row := ui.Row().Style(s.Height(envRowHeight), s.Padding(0, 8), s.Gap(6), s.Radius(6), s.Align(s.Stretch))
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-				switch {
-				case sel:
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					row.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
-				case false:
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					row.Style(s.Background(s.Palette.Surface))
-				}
+				row := ui.Row().Style(s.Height(envRowHeight), s.Padding(0, 8), s.Gap(6), s.Radius(6), s.Align(s.Stretch),
+					s.Hover(s.Background(s.Palette.SurfaceHover)),
+					s.Background(func() s.Color {
+						if cur.Get() == name {
+							return s.Palette.Accent.Alpha(0.12)
+						}
+						return s.Palette.Surface
+					}))
 				row.Children(func() {
 					// The row's name is the button's label, not its child text:
 					// MyGo folds a button's texts into its name, and assistive
@@ -144,29 +200,28 @@ func (a *app) envList(col *collection) {
 					// found.
 					b := ui.ButtonBase().Label(T("环境：")+name).Style(s.Grow(1), s.Justify(s.Start), s.Gap(6))
 					b.Children(func() {
-						c2 := s.Palette.Text
-						if sel {
-							c2 = s.Palette.Accent
+						c2 := func() s.Color {
+							if cur.Get() == name {
+								return s.Palette.Accent
+							}
+							return s.Palette.Text
 						}
-						txt := ui.Text(name).Style(s.FontSize(12.5), s.SingleLine(true), s.Grow(1), s.TextColor(c2)).Tooltip(name)
-						if sel {
-							// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
-							txt.Style(s.FontWeight(s.Bold))
-						}
+						ui.Text(name).Style(s.FontSize(12.5), s.SingleLine(true), s.Grow(1), s.TextColor(c2),
+							s.FontWeight(func() s.Weight {
+								if cur.Get() == name {
+									return s.Bold
+								}
+								return s.Regular
+							})).Tooltip(name)
 					})
-					// TODO(mygo 1.0): this handler changes a.envNames[envKey(col)], which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 					b.OnClick(func() {
-						a.envNames[envKey(col)] = name
+						a.setEnvSelected(col, name)
 						a.remember()
 					})
 					del := ui.ButtonBase().Label(T("删除环境 ")+name).Style(s.Width(20), s.Height(20), s.Radius(5), s.Justify(s.Center), s.Align(s.Center))
+					del.Style(s.Hover(s.Background(s.Palette.Accent.Alpha(0.12))))
 					del.Children(func() {
-						c2 := s.Palette.TextMuted
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-						if false {
-							c2 = s.Palette.Danger
-						}
-						ui.Icon(envIconTrash).Style(s.FontSize(12), s.TextColor(c2))
+						ui.Icon(envIconTrash).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
 					})
 					del.OnClick(func() {
 						a.envDelete(col, name)
@@ -174,27 +229,26 @@ func (a *app) envList(col *collection) {
 				})
 			}
 			ui.Spacer().Style(s.Height(6))
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if a.envNewOpen {
+			// The inline field and the button are the two branches of the same
+			// signal, so the button really swaps for the field it opens.
+			ui.Show(a.envNewOpen, func() {
 				in := singleLineInput(&a.envNewName).
 					Placeholder(T("环境名，回车创建")).Label(T("新建环境"))
-				// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
 				in.Style(s.Grow(1))
 				in.OnSubmit(func() {
 					a.envCreate(col)
 				})
-			} else {
+			}, func() {
 				b := ui.ButtonBase().Label(T("新建环境")).Style(s.Height(32), s.Radius(6), s.Gap(5), s.Justify(s.Center), s.BorderWidth(1), s.BorderColor(s.Palette.
 					Border))
 				b.Children(func() {
 					ui.Text(T("+ 新建环境")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				})
-				// TODO(mygo 1.0): this handler changes a.envNewOpen, a.envNewName, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				b.OnClick(func() {
-					a.envNewOpen = true
+					a.envNewOpen.Set(true)
 					a.envNewName = ""
 				})
-			}
+			})
 		})
 	})
 }
@@ -202,14 +256,25 @@ func (a *app) envList(col *collection) {
 // envPane is the editing side: the name, where the secrets go, the table of
 // variables and the read-only mirror of the collection's globals.
 func (a *app) envPane(col *collection) {
-	env := col.Envs[a.envNames[envKey(col)]]
+	// The pane is rebuilt when the selected environment changes or when the
+	// variable list is edited: both live in plain fields the once-run view
+	// could not follow, so they are read here as signals.
+	ui.Dynamic(func() {
+		env := col.Envs[a.envSelSignal(envKey(col)).Get()]
+		a.envRevSignal().Get()
+		a.envPaneBody(col, env)
+	})
+}
+
+// envPaneBody draws the editing column for env (nil when the collection has
+// no environment yet).
+func (a *app) envPaneBody(col *collection, env *environment) {
 	// One scroll for the pane, not one for the table: the design stacks the name,
 	// the hint, the table, the add link and the globals from the top, and the
 	// pane scrolls as a whole when a table grows past it. A scrolling table with
 	// the link below it left the link floating at the bottom of the empty space.
 	ui.ScrollView().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.Padding(14, 18), s.Gap(10)).Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if env == nil {
 				ui.Text(T("这个集合还没有环境；可在左侧新建。")).
 					Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
@@ -221,8 +286,9 @@ func (a *app) envPane(col *collection) {
 				singleLineInput(&env.Name).Style(s.Width(280)).
 					Label(T("环境名"))
 				ui.Spacer().Style(s.Grow(1))
-				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.envShowSecret in a *ui.Signal and pass it
-				checkboxField(&a.envShowSecret, T("显示敏感值")).Label(T("显示敏感值"))
+				ui.Checkbox(a.envShowSecretSig(), T("显示敏感值")).Label(T("显示敏感值")).OnChange(func() {
+					a.envShowSecret = a.envShowSecretSig().Get()
+				})
 			})
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if env.SecretsErr != "" {
@@ -234,14 +300,10 @@ func (a *app) envPane(col *collection) {
 				add.Children(func() {
 					ui.Text(T("添加变量")).Style(s.FontSize(12), s.TextColor(s.Palette.Accent))
 				})
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-				if false {
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					add.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
-				}
-				// TODO(mygo 1.0): this handler changes env.Vars, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				add.Style(s.Hover(s.Background(s.Palette.Accent.Alpha(0.12))))
 				add.OnClick(func() {
 					env.Vars = append(env.Vars, KV{Enabled: true})
+					a.envTouch()
 				})
 			})
 			a.envGlobals(col)
@@ -326,13 +388,15 @@ func (a *app) envVarRow(env *environment, i int, delAt *int) {
 			checkboxField(&v.Enabled, "").Label(fmt.Sprintf(T("环境变量启用 %d"), i+1))
 		})
 		envCellField(&v.Name, fmt.Sprintf(T("环境变量名 %d"), i+1), 180, t)
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if v.Secret && !a.envShowSecret {
+		// A secret value shows its dots until the dialog's "show secrets"
+		// switch is on, and then the field itself: the branch follows a
+		// signal, so ticking the box swaps the cell in place.
+		ui.Show(func() bool { return v.Secret && !a.envShowSecretSig().Get() }, func() {
 			ui.Text("••••••").Style(s.Grow(1), s.FontSize(12), s.TextColor(s.Palette.TextMuted)).
 				Label(fmt.Sprintf(T("环境变量值 %d（已隐藏）"), i+1))
-		} else {
+		}, func() {
 			envCellField(&v.Value, fmt.Sprintf(T("环境变量值 %d"), i+1), 0, t)
-		}
+		})
 		ui.Row().Style(s.Width(64), s.Justify(s.Center)).Children(func() {
 			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep v.Secret in a *ui.Signal and pass it
 			checkboxField(&v.Secret, "").Label(fmt.Sprintf(T("环境变量敏感 %d"), i+1))
@@ -344,6 +408,7 @@ func (a *app) envVarRow(env *environment, i int, delAt *int) {
 				up := envRowAction(iconChevron, fmt.Sprintf(T("上移环境变量 %d"), i+1), hovered, -90)
 				up.OnClick(func() {
 					rowMoveUp(env.Vars, i)
+					a.envTouch()
 				})
 			} else {
 				ui.Box().Style(s.Width(20))
@@ -353,6 +418,7 @@ func (a *app) envVarRow(env *environment, i int, delAt *int) {
 				down := envRowAction(iconChevron, fmt.Sprintf(T("下移环境变量 %d"), i+1), hovered, 90)
 				down.OnClick(func() {
 					rowMoveDown(env.Vars, i)
+					a.envTouch()
 				})
 			} else {
 				ui.Box().Style(s.Width(20))
@@ -361,6 +427,7 @@ func (a *app) envVarRow(env *environment, i int, delAt *int) {
 			// TODO(mygo 1.0): this handler changes *delAt, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			del.OnClick(func() {
 				*delAt = i
+				a.envTouch()
 			})
 		})
 	})
@@ -477,10 +544,9 @@ func (a *app) envGlobals(col *collection) {
 func (a *app) envFooter(col *collection) {
 	ui.Row().Style(s.Height(envFooterHeight), s.Padding(0, 18), s.Gap(8), s.Align(s.Center), s.Justify(s.End), s.BorderColor(s.Palette.
 		Border), s.BorderWidth(1, 0, 0, 0)).Children(func() {
-		// TODO(mygo 1.0): this handler changes a.envNewOpen, a.envOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		controlButton(T("取消"), T("取消")).OnClick(func() {
-			a.envNewOpen = false
-			a.envOpen = false
+			a.envNewOpen.Set(false)
+			a.envOpen.Set(false)
 		})
 		// The label is "保存", not "保存环境变量": the dialog saves the one
 		// environment it shows, and the shorter word is what the design puts
@@ -498,7 +564,7 @@ func (a *app) envSave(col *collection) {
 	key := a.envNames[envKey(col)]
 	env := col.Envs[key]
 	if env == nil {
-		a.envOpen = false
+		a.envOpen.Set(false)
 		return
 	}
 	oldNames, _ := envVarNamesOnDisk(col, key)
@@ -516,14 +582,14 @@ func (a *app) envSave(col *collection) {
 			fail(err)
 			return
 		}
-		a.envNames[envKey(col)] = env.Name
+		a.setEnvSelected(col, env.Name)
 		// Renaming already moved the files and the map key. If the save that
 		// follows fails, put the rename back: leaving it done means the dialog
 		// shows the new name while the variables were never written to it, and
 		// the next open reads an environment that is only half saved.
 		if err := saveEnvironment(col, env); err != nil {
 			if undoErr := renameEnvironment(col, env.Name, key); undoErr == nil {
-				a.envNames[envKey(col)] = key
+				a.setEnvSelected(col, key)
 			}
 			fail(err)
 			return
@@ -532,8 +598,8 @@ func (a *app) envSave(col *collection) {
 		fail(err)
 		return
 	}
-	a.envNewOpen = false
-	a.envOpen = false
+	a.envNewOpen.Set(false)
+	a.envOpen.Set(false)
 	a.remember()
 	a.setStatus(T("已保存环境 ")+env.Name, false)
 }
@@ -545,9 +611,10 @@ func (a *app) envCreate(col *collection) {
 		a.setStatus(err.Error(), true)
 		return
 	}
-	a.envNames[envKey(col)] = env.Name
+	a.setEnvSelected(col, env.Name)
 	a.envNewName = ""
-	a.envNewOpen = false
+	a.envNewOpen.Set(false)
+	a.envTouch()
 	a.remember()
 	a.setStatus(T("已新建环境 ")+env.Name, false)
 }
@@ -565,12 +632,14 @@ func (a *app) envDelete(col *collection, name string) {
 		return
 	}
 	if a.envNames[envKey(col)] == name {
-		a.envNames[envKey(col)] = ""
+		next := ""
 		if len(col.EnvOrder) > 0 {
-			a.envNames[envKey(col)] = col.EnvOrder[0]
+			next = col.EnvOrder[0]
 		}
+		a.setEnvSelected(col, next)
 	}
-	a.envNewOpen = false
+	a.envNewOpen.Set(false)
+	a.envTouch()
 	a.remember()
 	a.setStatus(T("已删除环境 ")+name, false)
 }

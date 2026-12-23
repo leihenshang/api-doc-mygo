@@ -19,10 +19,7 @@ import (
 func (a *app) syncDialog() {
 	c := ui.Current()
 	_ = c
-	if !a.syncOpen {
-		return
-	}
-	appModalAtClose(&a.syncOpen, appDialogMedium, T("同步"), func() {
+	appModalAtClose(a.syncOpen, appDialogMedium, T("同步"), func() {
 		a.syncTargetDir = ""
 	}, func() {
 		t := c.Theme()
@@ -40,7 +37,7 @@ func (a *app) syncDialog() {
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				// TODO(mygo 1.0): this handler changes a.syncOpen, a.syncTargetDir, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				controlButton(T("关闭"), T("关闭同步面板")).OnClick(func() {
-					a.syncOpen = false
+					a.syncOpen.Set(false)
 					a.syncTargetDir = ""
 				})
 			})
@@ -93,7 +90,7 @@ func (a *app) syncDialogCollection() *collection {
 // back to the active collection.
 func (a *app) openSyncDialog(dir string) {
 	a.syncTargetDir = dir
-	a.syncOpen = true
+	a.syncOpen.Set(true)
 }
 
 // initSyncFormFor fills the binding form from settings and the saved binding,
@@ -184,7 +181,7 @@ func (a *app) syncBoundPanel(col *collection, b syncBinding) {
 				col.Binding = syncBinding{}
 				a.setStatus(T("已解除同步绑定"), false)
 			}
-			a.confirmOpen = true
+			a.confirmOpen.Set(true)
 		})
 	})
 }
@@ -536,11 +533,16 @@ func (a *app) startSync(col *collection, pull, push bool) {
 		return
 	}
 	a.setSyncRunning(col, true)
+	// The sidebar's spinner and the run buttons follow the running state.
+	a.syncUIBump()
 	a.refreshIndex(col)
 	run := func() {
 		rep := a.runSync(col, pull, push)
 		done := func() {
 			a.setSyncRunning(col, false)
+			// Runs on the window's thread: this is where the sidebar learns the
+			// run is over, with its report and its conflicts.
+			a.syncUIBump()
 			if pull && !rep.pullFailed {
 				a.setSyncRemoteUpdate(col, false)
 			}
@@ -633,10 +635,7 @@ func formatSyncTime(t time.Time) string {
 func (a *app) syncPanel() {
 	c := ui.Current()
 	_ = c
-	if !a.syncPanelOpen {
-		return
-	}
-	appModalAt(&a.syncPanelOpen, appDialogWide, T("同步总览"), func() {
+	appModalAt(a.syncPanelOpen, appDialogWide, T("同步总览"), func() {
 		t := c.Theme()
 		ui.Text(T("这里只管每个集合是否参与同步；服务器、项目与令牌在集合概览的「同步设置」里。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 
@@ -658,9 +657,8 @@ func (a *app) syncPanel() {
 		ui.Textf(T("参与同步 %d 个集合 · 其中已绑定 %d 个"), len(a.collections)-len(mustOff(a)), bound).
 			Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.syncPanelOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			controlButton(T("关闭"), T("关闭同步总览")).OnClick(func() {
-				a.syncPanelOpen = false
+				a.syncPanelOpen.Set(false)
 			})
 		})
 	})

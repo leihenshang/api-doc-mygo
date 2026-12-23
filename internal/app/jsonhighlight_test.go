@@ -110,7 +110,7 @@ func TestBodyAndSampleEditorsAreInTheUI(t *testing.T) {
 	if tb.BodyHL == nil || tb.BodyHL.state.Buffer.String() != r.BodyRaw {
 		t.Fatalf("request body editor missing or out of sync: %+v", tb.BodyHL)
 	}
-	if _, ok := tt.Access("请求体内容"); !ok {
+	if _, ok := tt.AccessNamed("请求体内容"); !ok {
 		t.Fatal("请求体内容 editor not found")
 	}
 
@@ -119,7 +119,7 @@ func TestBodyAndSampleEditorsAreInTheUI(t *testing.T) {
 	if tb.RespSampleHL == nil || tb.RespSampleHL.state.Buffer.String() != r.EnsureRespDoc().Sample {
 		t.Fatalf("response sample editor missing or out of sync: %+v", tb.RespSampleHL)
 	}
-	if _, ok := tt.Access("响应数据"); !ok {
+	if _, ok := tt.AccessNamed("响应数据"); !ok {
 		t.Fatal("响应数据 editor not found")
 	}
 }
@@ -147,14 +147,14 @@ func TestJSONEditorDragResizesHeight(t *testing.T) {
 			tb.Section = tc.section
 			tt.Frame()
 
-			grip, ok := tt.Access("拖动调整编辑器高度")
+			grip, ok := tt.AccessNamed("拖动调整编辑器高度")
 			if !ok {
 				t.Fatal("resize grip not found")
 			}
 			x, y := grip.Bounds.X+grip.Bounds.W/2, grip.Bounds.Y+grip.Bounds.H/2
-			tt.Press(x, y)
-			tt.Move(x, y+90)
-			tt.Release(x, y+90)
+			tt.Press(ui.Point{X: x, Y: y}, 0)
+			tt.MoveTo(ui.Point{X: x, Y: y + 90})
+			tt.Release(ui.Point{X: x, Y: y + 90})
 			tt.Frame()
 
 			got := *tc.height(tb)

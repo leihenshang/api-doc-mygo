@@ -16,10 +16,7 @@ import (
 func (a *app) runnerDialog() {
 	c := ui.Current()
 	_ = c
-	if !a.runnerOpen {
-		return
-	}
-	appModalAt(&a.runnerOpen, appDialogWide, "Runner", func() {
+	appModalAt(a.runnerOpen, appDialogWide, "Runner", func() {
 		t := c.Theme()
 		a.initRunnerSelection()
 		ui.Textf(T("已选 %d / 共 %d 个请求；顺序执行，失败即停。"), len(a.runnerSelectedRequests()), len(a.runnerRequests())).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
@@ -50,9 +47,8 @@ func (a *app) runnerDialog() {
 			if a.runnerStopped {
 				ui.Text(T("已在失败项停止")).Style(s.FontSize(11), s.TextColor(s.Palette.Warning))
 			}
-			// TODO(mygo 1.0): this handler changes a.runnerOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			controlButton(T("关闭"), T("关闭 Runner")).OnClick(func() {
-				a.runnerOpen = false
+				a.runnerOpen.Set(false)
 			})
 		})
 	})

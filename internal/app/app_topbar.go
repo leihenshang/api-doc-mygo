@@ -185,9 +185,8 @@ func (a *app) envChip() {
 			})
 		}
 		m.Separator()
-		// TODO(mygo 1.0): this handler changes a.envOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		m.Item(T("管理环境…")).OnClick(func() {
-			a.envOpen = true
+			a.envOpen.Set(true)
 		})
 	})
 }

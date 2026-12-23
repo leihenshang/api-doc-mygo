@@ -73,11 +73,11 @@ func TestUnsentResponseHistorySwitcher(t *testing.T) {
 	if err := tt.Click("响应示例菜单"); err != nil {
 		t.Fatal(err)
 	}
-	menu := tt.Menu()
+	menu := menuLabels(tt)
 	if len(menu) == 0 || menu[0] == "-" {
 		t.Fatalf("history menu empty: %q", menu)
 	}
-	if err := tt.ChooseMenuItem(menu[0]); err != nil {
+	if err := chooseMenuItem(tt, menu[0]); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

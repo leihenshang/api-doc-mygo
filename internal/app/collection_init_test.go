@@ -19,7 +19,7 @@ func TestOpeningDirectoryWithoutManifestAsksBeforeInit(t *testing.T) {
 
 	a.addCollection(dir)
 
-	if !a.confirmOpen {
+	if !a.confirmOpen.Get() {
 		t.Fatalf("opening %q should ask whether to initialise, got status %q", dir, a.status)
 	}
 	if a.confirmOK != "初始化" {
@@ -47,12 +47,13 @@ func TestDecliningInitLeavesDirectoryUntouched(t *testing.T) {
 	}
 	a := newApp(nil)
 	a.addCollection(dir)
-	if !a.confirmOpen {
+	if !a.confirmOpen.Get() {
 		t.Fatal("confirmation not shown")
 	}
 
 	// What the dialog's cancel button does: clear the state, run nothing.
-	a.confirmOpen, a.confirmRun, a.confirmOK = false, nil, ""
+	a.confirmOpen.Set(false)
+	a.confirmRun, a.confirmOK = nil, ""
 
 	after, err := os.ReadDir(dir)
 	if err != nil {
@@ -75,7 +76,7 @@ func TestConfirmingInitCreatesManifestAndOpens(t *testing.T) {
 	dir := t.TempDir()
 	a := newApp(nil)
 	a.addCollection(dir)
-	if !a.confirmOpen || a.confirmRun == nil {
+	if !a.confirmOpen.Get() || a.confirmRun == nil {
 		t.Fatal("confirmation not shown")
 	}
 
@@ -109,7 +110,7 @@ func TestInitKeepsExistingRequests(t *testing.T) {
 
 	a := newApp(nil)
 	a.addCollection(dir)
-	if !a.confirmOpen {
+	if !a.confirmOpen.Get() {
 		t.Fatal("confirmation not shown")
 	}
 	a.confirmRun()

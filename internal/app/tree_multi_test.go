@@ -25,7 +25,7 @@ func TestMultiSelectDeleteToTrash(t *testing.T) {
 		selectionKey(c, "req", c.Requests[1].ID): true,
 	}
 	a.confirmDeleteSelected()
-	if !a.confirmOpen || a.confirmOK != "删除所选" {
+	if !a.confirmOpen.Get() || a.confirmOK != "删除所选" {
 		t.Fatalf("confirm not prepared: %+v", a)
 	}
 	if a.confirmRun != nil {

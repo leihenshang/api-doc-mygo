@@ -106,7 +106,7 @@ func TestPersistedVariableConflictIsListedWithoutWriteActions(t *testing.T) {
 	if cf.RecordID == "" {
 		t.Fatal("variable conflict was not persisted")
 	}
-	a.syncOpen = true
+	a.syncOpen.Set(true)
 	a.syncTargetDir = c.Dir
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
@@ -144,7 +144,7 @@ func TestBindFormTestsConnection(t *testing.T) {
 	c := syncTestCollection(t)
 	a := newAppForTest(t, c)
 	tt := ui.NewTester(a.view, 960, 700)
-	a.syncOpen = true
+	a.syncOpen.Set(true)
 	a.syncTargetDir = c.Dir
 	tt.Frame()
 	if !tt.HasText("测试连接") {

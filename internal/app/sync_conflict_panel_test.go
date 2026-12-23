@@ -136,7 +136,7 @@ func TestSyncConflictCardRenders(t *testing.T) {
 	if err != nil || len(recs) != 1 {
 		t.Fatalf("setup: %+v / %v", recs, err)
 	}
-	a.syncOpen = true
+	a.syncOpen.Set(true)
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
 
@@ -163,7 +163,7 @@ func TestSyncConflictRowOmitsActionsForVariables(t *testing.T) {
 	a.lastSyncReport.ConflictsDetail = []syncConflict{
 		{Kind: "variable", UID: "env-1:host", Name: "host", Reason: "base_rev stale"},
 	}
-	a.syncOpen = true
+	a.syncOpen.Set(true)
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
 

@@ -43,6 +43,7 @@ func (s *ScopeState) title() string { return s.Title }
 // an in-memory collection opens it read-only in effect: the editor is there, and
 // save reports that it has no directory to write to instead of doing nothing.
 func (a *app) openFolderScope(f *folder) {
+	defer a.uiBump()
 	col := a.currentCollection()
 	if col == nil || f == nil {
 		return
@@ -146,6 +147,7 @@ func (a *app) openCollectionScope() {
 
 // openScopeTab opens (or focuses) a scope-settings tab.
 func (a *app) openScopeTab(s *ScopeState) {
+	defer a.uiBump()
 	for i, t := range a.tabs {
 		if t.Scope == s {
 			a.activateTab(i)

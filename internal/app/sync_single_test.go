@@ -64,7 +64,7 @@ func TestSyncPanelHasNoMultiSourceUI(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	a.syncOpen = true
+	a.syncOpen.Set(true)
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 	if !tt.HasText("已绑定") {
@@ -79,7 +79,7 @@ func TestSyncPanelHasNoMultiSourceUI(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.confirmOpen {
+	if !a.confirmOpen.Get() {
 		t.Error("unbind did not ask for confirmation")
 	}
 }
@@ -159,22 +159,22 @@ func TestUnbindConfirmDrawsAboveSyncDialog(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	a.syncOpen = true
+	a.syncOpen.Set(true)
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 	if err := tt.Click("解绑…"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.confirmOpen || !a.syncOpen {
-		t.Fatalf("confirmOpen=%v syncOpen=%v, want both true", a.confirmOpen, a.syncOpen)
+	if !a.confirmOpen.Get() || !a.syncOpen.Get() {
+		t.Fatalf("confirmOpen=%v syncOpen=%v, want both true", a.confirmOpen.Get(), a.syncOpen.Get())
 	}
 	// The confirm card must be the top layer: its action button has to receive
 	// the click while the sync dialog stays open behind it.
 	if err := tt.Click("确认解绑"); err != nil {
 		t.Fatalf("confirm button unreachable: %v", err)
 	}
-	if a.confirmOpen {
+	if a.confirmOpen.Get() {
 		t.Error("confirm dialog still open after confirming")
 	}
 	if col.Binding.IsBound() {

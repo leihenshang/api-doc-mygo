@@ -20,7 +20,7 @@ func TestStatusBarEntriesAndPlaceholders(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.cookieOpen {
+	if !a.cookieOpen.Get() {
 		t.Fatalf("cookie panel did not open: %+v", a)
 	}
 	if !tt.HasText("Cookie Jar") {
@@ -36,12 +36,15 @@ func TestStatusBarEntriesOpenTheirPanels(t *testing.T) {
 		check func() bool
 		text  string
 	}{
-		{"请求历史", func() bool { return a.historyOpen }, "请求历史"},
-		{"回收站", func() bool { return a.trashOpen }, "回收站"},
-		{"MCP", func() bool { return a.panelOpen && a.panel == "mcp" }, "MCP 服务"},
+		{"请求历史", func() bool { return a.historyOpen.Get() }, "请求历史"},
+		{"回收站", func() bool { return a.trashOpen.Get() }, "回收站"},
+		{"MCP", func() bool { return a.panelOpen.Get() && a.panel == "mcp" }, "MCP 服务"},
 	}
 	for _, tc := range cases {
-		a.historyOpen, a.envOpen, a.trashOpen, a.panelOpen = false, false, false, false
+		a.historyOpen.Set(false)
+		a.envOpen.Set(false)
+		a.trashOpen.Set(false)
+		a.panelOpen.Set(false)
 		tt.Frame()
 		if err := tt.Click(tc.label); err != nil {
 			t.Fatalf("click %s: %v", tc.label, err)
@@ -84,9 +87,9 @@ func TestStatusBarCookieOpensDialogWithResponse(t *testing.T) {
 	if !found {
 		t.Fatal("status bar Cookie button missing")
 	}
-	tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	tt.Frame()
-	if !a.cookieOpen {
+	if !a.cookieOpen.Get() {
 		t.Fatalf("Cookie dialog did not open with a response on screen (RespSection=%d)", tb.RespSection)
 	}
 	if !tt.HasText("Cookie Jar") || !tt.HasText("sid") {

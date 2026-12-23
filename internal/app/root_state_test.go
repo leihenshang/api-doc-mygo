@@ -40,7 +40,7 @@ func TestCloseCollectionNeedsConfirmation(t *testing.T) {
 	a := newApp([]*collection{first, second})
 
 	a.askCloseCollection(first)
-	if !a.confirmOpen || a.confirmOK != "关闭集合" {
+	if !a.confirmOpen.Get() || a.confirmOK != "关闭集合" {
 		t.Fatalf("close confirmation not prepared: %+v", a)
 	}
 	if len(a.collections) != 2 {

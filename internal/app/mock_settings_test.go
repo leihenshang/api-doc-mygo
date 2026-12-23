@@ -60,10 +60,10 @@ func TestMockSettingsFromOverview(t *testing.T) {
 		t.Fatalf("点概览 Mock 设置：%v", err)
 	}
 	tt.Frame()
-	if !a.mockColOpen {
+	if !a.mockColOpen.Get() {
 		t.Fatal("没有打开集合 Mock 设置")
 	}
-	if a.mockPanelOpen {
+	if a.mockPanelOpen.Get() {
 		t.Error("概览按钮不该打开全局服务面板")
 	}
 	if a.mockCol != col {
@@ -233,7 +233,7 @@ func TestMockRuleClear(t *testing.T) {
 // TestMockPanelOnlyHasSwitches 底栏面板只管开关：固定端点清单与规则编辑都不在这里。
 func TestMockPanelOnlyHasSwitches(t *testing.T) {
 	a, tt, col := mockSettingsApp(t)
-	a.mockPanelOpen = true
+	a.mockPanelOpen.Set(true)
 	tt.Frame()
 
 	if !tt.HasText("Mock 启用 " + col.Name) {
@@ -332,7 +332,7 @@ func mockPanelTwoCollections(t *testing.T) (*app, *ui.Tester, *collection, *coll
 	b1 := mk("乙集合", "b1")
 	a := newApp([]*collection{a1, b1})
 	a.mockRoots[mockRootKey(b1)] = false // 乙默认停用，覆盖「默认启用」
-	a.mockPanelOpen = true
+	a.mockPanelOpen.Set(true)
 	tt := ui.NewTester(a.view, 1440, 900)
 	tt.Frame()
 	return a, tt, a.collections[0], a.collections[1]
@@ -416,7 +416,7 @@ func TestMockPanelDisambiguatesSameName(t *testing.T) {
 	}
 	x, y := mk(), mk()
 	a := newApp([]*collection{x, y})
-	a.mockPanelOpen = true
+	a.mockPanelOpen.Set(true)
 	tt := ui.NewTester(a.view, 1440, 900)
 	tt.Frame()
 
@@ -442,12 +442,12 @@ func TestMockPanelDisambiguatesSameName(t *testing.T) {
 // 早先它绑的是 toggleMock：「点一下以为自己要看设置，结果把服务关了」。
 func TestMockStatusBarOpensOverview(t *testing.T) {
 	a, tt, _, _ := mockPanelTwoCollections(t)
-	a.mockPanelOpen = false
+	a.mockPanelOpen.Set(false)
 	// 让「没有顺手启停」这条断言有意义：服务标记为运行中，若按钮还是 toggle
 	// 逻辑就会被切成 false。
 	a.mockOn = true
 	tt.Frame()
-	if a.mockPanelOpen {
+	if a.mockPanelOpen.Get() {
 		t.Fatal("前提：面板应先关着")
 	}
 	wasOn := a.mockOn
@@ -456,7 +456,7 @@ func TestMockStatusBarOpensOverview(t *testing.T) {
 		t.Fatalf("点底栏 Mock：%v", err)
 	}
 	tt.Frame()
-	if !a.mockPanelOpen {
+	if !a.mockPanelOpen.Get() {
 		t.Fatal("点底栏 Mock 没有打开总览")
 	}
 	if a.mockOn != wasOn {
@@ -471,7 +471,7 @@ func TestMockStatusBarOpensOverview(t *testing.T) {
 		t.Fatalf("关闭面板：%v", err)
 	}
 	tt.Frame()
-	if a.mockPanelOpen {
+	if a.mockPanelOpen.Get() {
 		t.Error("面板没关掉")
 	}
 	if a.mockOn != wasOn {

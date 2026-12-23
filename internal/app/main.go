@@ -160,7 +160,7 @@ func Main() {
 	a.applySplitSettings()
 	if *panelFlag != "" {
 		a.panel = *panelFlag
-		a.panelOpen = true
+		a.panelOpen.Set(true)
 	}
 	if client, err := newHTTPClient(clientOptions(prefs)); err != nil {
 		log.Println("HTTP 客户端设置：", redact.Error(err))

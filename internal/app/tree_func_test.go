@@ -291,7 +291,7 @@ func TestTreeNewDocFromToolbar(t *testing.T) {
 		t.Fatalf("点新建文档：%v", err)
 	}
 	tt.Frame()
-	if !a.newDocOpen {
+	if !a.newDocOpen.Get() {
 		t.Fatal("弹窗没打开")
 	}
 	clickInput(t, tt, "文档名称")
@@ -333,11 +333,11 @@ func TestTreeRenameRequestUI(t *testing.T) {
 	if err := tt.RightClick("创建用户"); err != nil {
 		t.Fatalf("右键请求：%v", err)
 	}
-	if err := tt.ChooseMenuItem("重命名…"); err != nil {
+	if err := chooseMenuItem(tt, "重命名…"); err != nil {
 		t.Fatalf("选重命名：%v", err)
 	}
 	tt.Frame()
-	if !a.renameOpen {
+	if !a.renameOpen.Get() {
 		t.Fatal("重命名弹窗没打开")
 	}
 	clickInput(t, tt, "新名称")
@@ -371,7 +371,7 @@ func TestTreeDeleteRequestToTrash(t *testing.T) {
 	if err := tt.RightClick("用户列表"); err != nil {
 		t.Fatalf("右键请求：%v", err)
 	}
-	if err := tt.ChooseMenuItem("删除…"); err != nil {
+	if err := chooseMenuItem(tt, "删除…"); err != nil {
 		t.Fatalf("选删除：%v", err)
 	}
 	tt.Frame()
@@ -488,11 +488,11 @@ func TestTreeMultiSelectViaCtrlClick(t *testing.T) {
 	a, tt := treeFixture(t)
 	col := a.collections[0]
 
-	if err := tt.ClickWith(ui.Ctrl, "请求行 创建用户"); err != nil {
+	if err := clickWith(tt, ui.Ctrl, "请求行 创建用户"); err != nil {
 		t.Fatalf("ctrl 点第一行：%v", err)
 	}
 	tt.Frame()
-	if err := tt.ClickWith(ui.Ctrl, "请求行 用户列表"); err != nil {
+	if err := clickWith(tt, ui.Ctrl, "请求行 用户列表"); err != nil {
 		t.Fatalf("ctrl 点第二行：%v", err)
 	}
 	tt.Frame()

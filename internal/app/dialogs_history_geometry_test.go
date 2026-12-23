@@ -129,8 +129,8 @@ func TestHistoryGeometry(t *testing.T) {
 	}{{"desktop", 1180, 800}, {"wide", 1440, 900}} {
 		a := testApp()
 		a.history = histRows()
-		a.historyOpen = true
-		tt := ui.NewTester(a.view, size.w, size.h)
+		a.historyOpen.Set(true)
+		tt := ui.NewTester(a.view, float32(size.w), float32(size.h))
 		tt.Frame()
 		for _, d := range collectHistGeomDiffs(tt, size.w, size.h, a.zoom) {
 			diffs = append(diffs, fmt.Sprintf("[%s] %s", size.name, d))

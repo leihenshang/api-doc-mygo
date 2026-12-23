@@ -63,9 +63,9 @@ func (a *app) responsePane(tab *tab) {
 			i, label := i, label
 			sectionTab(sectionTabOpts{
 				label: label, a11y: T("响应分段：") + label,
-				selected: tab.RespSection == i,
+				selected: func() bool { return tab.respSectionSignal().Get() == i },
 				count:    a.respSectionCount(tab, i),
-				onPick:   func() { tab.RespSection = i },
+				onPick:   func() { tab.setRespSection(i) },
 			})
 		}
 		ui.Spacer().Style(style.Grow(1))
@@ -140,99 +140,103 @@ func (a *app) responsePane(tab *tab) {
 		}
 	}
 	ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.Radius(8), style.Padding(10)).Children(func() {
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		switch tab.RespSection {
-		case 0:
-			if res.Err != nil {
-				ui.Text(res.Err.Error()).Style(style.TextColor(style.Palette.Danger)).Selectable()
-				return
-			}
-			if res.Binary || responseLooksBinary(res) {
-				ui.Column().Style(style.Gap(8), style.Padding(12)).Children(func() {
-					ui.Text(T("文件类响应")).Style(style.FontWeight(style.Bold))
-					ui.Textf("%s · %s", res.ContentType, formatBytes(res.Size)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-					if res.Truncated {
-						ui.Textf(T("内容超过 %s，已截断；保存文件不完整。"), formatBytes(int(maxResponseBytes()))).
-							Style(style.FontSize(11), style.TextColor(style.Palette.Warning))
-					}
-					ui.Text(T("以 base64 预览前 4 KB：")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-					// 保存响应… lives in the status row's ⋯ menu now; the inline
-					// copy drew as a full-width bar and offered the same action twice.
-					ui.Text(base64Preview(res.Body, 4096)).Style(style.Font("monospace"), style.FontSize(11)).Selectable()
-				})
-				return
-			}
-			body := res.Body
-			if tab.formattedBody != "" && tab.formattedSrc == res.Body {
-				body = tab.formattedBody
-			}
-			if strings.TrimSpace(body) == "" {
-				ui.Text(T("响应体为空")).Style(style.TextColor(style.Palette.TextMuted))
-				return
-			}
-			var doc *jsonDoc
-			var highlighted bool
-			if !tab.Raw {
-				doc, highlighted = tab.jsonTokens(body)
-			}
-			text := body
-			if highlighted {
-				text = doc.Text
-			}
-			if highlighted {
-				spans := doc.Spans(c.Theme().Dark)
-				if a.findOpen && a.findScope == 0 && len(matches) > 0 && current < len(matches) {
-					ls, le := lineRangeAt(text, matches[current][0])
-					spans = tintLine(spans, ls, le, style.Palette.Accent.Alpha(0.10))
+		// The response body follows the chosen segment: headers, cookies and
+		// assertions are different elements, so the block is made again when the
+		// segment changes.
+		ui.Dynamic(func() {
+			switch tab.respSectionSignal().Get() {
+			case 0:
+				if res.Err != nil {
+					ui.Text(res.Err.Error()).Style(style.TextColor(style.Palette.Danger)).Selectable()
+					return
 				}
-				a.codeWithGutter(text, func() {
-					ui.Spans(spans).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
-				})
-				return
-			}
-			if !tab.Raw {
-				if xdoc, ok := tab.xmlTokens(body); ok {
-					xspans := xdoc.Spans(c.Theme().Dark)
-					if a.findOpen && a.findScope == 0 && len(matches) > 0 && current < len(matches) {
-						ls, le := lineRangeAt(xdoc.Text, matches[current][0])
-						xspans = tintLine(xspans, ls, le, style.Palette.Accent.Alpha(0.10))
-					}
-					a.codeWithGutter(xdoc.Text, func() {
-						ui.Spans(xspans).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
+				if res.Binary || responseLooksBinary(res) {
+					ui.Column().Style(style.Gap(8), style.Padding(12)).Children(func() {
+						ui.Text(T("文件类响应")).Style(style.FontWeight(style.Bold))
+						ui.Textf("%s · %s", res.ContentType, formatBytes(res.Size)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+						if res.Truncated {
+							ui.Textf(T("内容超过 %s，已截断；保存文件不完整。"), formatBytes(int(maxResponseBytes()))).
+								Style(style.FontSize(11), style.TextColor(style.Palette.Warning))
+						}
+						ui.Text(T("以 base64 预览前 4 KB：")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+						// 保存响应… lives in the status row's ⋯ menu now; the inline
+						// copy drew as a full-width bar and offered the same action twice.
+						ui.Text(base64Preview(res.Body, 4096)).Style(style.Font("monospace"), style.FontSize(11)).Selectable()
 					})
 					return
 				}
-			}
-			if len(matches) > 0 {
+				body := res.Body
+				if tab.formattedBody != "" && tab.formattedSrc == res.Body {
+					body = tab.formattedBody
+				}
+				if strings.TrimSpace(body) == "" {
+					ui.Text(T("响应体为空")).Style(style.TextColor(style.Palette.TextMuted))
+					return
+				}
+				var doc *jsonDoc
+				var highlighted bool
+				if !tab.Raw {
+					doc, highlighted = tab.jsonTokens(body)
+				}
+				text := body
+				if highlighted {
+					text = doc.Text
+				}
+				if highlighted {
+					spans := doc.Spans(c.Theme().Dark)
+					if a.findOpen && a.findScope == 0 && len(matches) > 0 && current < len(matches) {
+						ls, le := lineRangeAt(text, matches[current][0])
+						spans = tintLine(spans, ls, le, style.Palette.Accent.Alpha(0.10))
+					}
+					a.codeWithGutter(text, func() {
+						ui.Spans(spans).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
+					})
+					return
+				}
+				if !tab.Raw {
+					if xdoc, ok := tab.xmlTokens(body); ok {
+						xspans := xdoc.Spans(c.Theme().Dark)
+						if a.findOpen && a.findScope == 0 && len(matches) > 0 && current < len(matches) {
+							ls, le := lineRangeAt(xdoc.Text, matches[current][0])
+							xspans = tintLine(xspans, ls, le, style.Palette.Accent.Alpha(0.10))
+						}
+						a.codeWithGutter(xdoc.Text, func() {
+							ui.Spans(xspans).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
+						})
+						return
+					}
+				}
+				if len(matches) > 0 {
+					a.codeWithGutter(body, func() {
+						ui.Spans(highlightRanges(body, matches, current, style.Palette.Accent, style.Palette.Text)).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
+					})
+					return
+				}
 				a.codeWithGutter(body, func() {
-					ui.Spans(highlightRanges(body, matches, current, style.Palette.Accent, style.Palette.Text)).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
+					ui.Text(body).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
 				})
-				return
+			case 1:
+				respKVTable(res.Headers, func() {
+					mygo.Clipboard.WriteText(copyHeaders(res.Headers))
+					a.setStatus(T("已复制响应头"), false)
+				})
+				// gRPC splits metadata into headers (sent before the body) and
+				// trailers (sent at the end); showing both is what makes a failed
+				// call diagnosable, since servers put the reason in trailers.
+				if len(res.RespHeaders) > 0 {
+					ui.Text(T("gRPC 响应头")).Style(style.FontSize(11), style.FontWeight(style.Bold), style.Padding(4, 0, 4, 0))
+					respKVTable(res.RespHeaders, nil)
+				}
+				if len(res.Trailers) > 0 {
+					ui.Text("gRPC Trailer").Style(style.FontSize(11), style.FontWeight(style.Bold), style.Padding(4, 0, 4, 0))
+					respKVTable(res.Trailers, nil)
+				}
+			case 2:
+				a.cookieTable()
+			case 3:
+				assertTable(res)
 			}
-			a.codeWithGutter(body, func() {
-				ui.Text(body).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
-			})
-		case 1:
-			respKVTable(res.Headers, func() {
-				mygo.Clipboard.WriteText(copyHeaders(res.Headers))
-				a.setStatus(T("已复制响应头"), false)
-			})
-			// gRPC splits metadata into headers (sent before the body) and
-			// trailers (sent at the end); showing both is what makes a failed
-			// call diagnosable, since servers put the reason in trailers.
-			if len(res.RespHeaders) > 0 {
-				ui.Text(T("gRPC 响应头")).Style(style.FontSize(11), style.FontWeight(style.Bold), style.Padding(4, 0, 4, 0))
-				respKVTable(res.RespHeaders, nil)
-			}
-			if len(res.Trailers) > 0 {
-				ui.Text("gRPC Trailer").Style(style.FontSize(11), style.FontWeight(style.Bold), style.Padding(4, 0, 4, 0))
-				respKVTable(res.Trailers, nil)
-			}
-		case 2:
-			a.cookieTable()
-		case 3:
-			assertTable(res)
-		}
+		})
 	})
 }
 

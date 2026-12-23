@@ -27,7 +27,7 @@ func TestTopbarHeightAndVerticalCentering(t *testing.T) {
 	var centres []float32
 	// The bar is chips + 设置 + 分栏 + 主题; every control shares the midline.
 	for _, name := range []string{"切换集合", "环境设置", "打开命令面板", "设置", "分栏", "深色模式"} {
-		ai, ok := tt.Access(name)
+		ai, ok := tt.AccessNamed(name)
 		if !ok {
 			t.Errorf("%q not found in the top bar", name)
 			continue
@@ -56,7 +56,7 @@ func TestTopbarHeightAndVerticalCentering(t *testing.T) {
 
 	// The tab strip must start at or below the bar: a shorter bar may never
 	// overlap the row it sits on.
-	if tabs, ok := tt.Access("标签：概览"); ok {
+	if tabs, ok := tt.AccessNamed("标签：概览"); ok {
 		if tabs.Bounds.Y < barH-1 {
 			t.Errorf("tab strip Y %.1f overlaps the %.1f tall bar", tabs.Bounds.Y, barH)
 		}
@@ -81,7 +81,7 @@ func TestTopbarChipsAreDecimallyShorter(t *testing.T) {
 	// amount for all three, so compare their frames to each other.
 	var heights []float32
 	for _, name := range []string{"切换集合", "环境设置", "打开命令面板"} {
-		ai, ok := tt.Access(name)
+		ai, ok := tt.AccessNamed(name)
 		if !ok {
 			t.Errorf("%q not found", name)
 			continue
@@ -129,7 +129,7 @@ func TestTopbarCollectionChipAndPalette(t *testing.T) {
 	if err := tt.Click("切换集合"); err != nil {
 		t.Fatalf("open collection menu: %v", err)
 	}
-	if err := tt.ChooseMenuItem("第二个集合"); err != nil {
+	if err := chooseMenuItem(tt, "第二个集合"); err != nil {
 		t.Fatalf("choose second collection: %v", err)
 	}
 	if a.currentCollection() != second {
@@ -220,11 +220,11 @@ func TestSettingsGearOnTopbar(t *testing.T) {
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 
-	gear, ok := tt.Access("设置")
+	gear, ok := tt.AccessNamed("设置")
 	if !ok {
 		t.Fatal("settings gear not found")
 	}
-	split, ok := tt.Access("分栏")
+	split, ok := tt.AccessNamed("分栏")
 	if !ok {
 		t.Fatal("分栏 icon not found")
 	}
@@ -241,7 +241,7 @@ func TestSettingsGearOnTopbar(t *testing.T) {
 		t.Fatalf("click gear: %v", err)
 	}
 	tt.Frame()
-	if !a.settingsOpen {
+	if !a.settingsOpen.Get() {
 		t.Fatal("gear did not open the settings dialog")
 	}
 	if !tt.HasText("界面缩放") {
@@ -256,11 +256,11 @@ func TestTopbarIconsShiftRightAfterGearMove(t *testing.T) {
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 
-	gear, ok := tt.Access("设置")
+	gear, ok := tt.AccessNamed("设置")
 	if !ok {
 		t.Fatal("设置 icon missing")
 	}
-	split, ok := tt.Access("分栏")
+	split, ok := tt.AccessNamed("分栏")
 	if !ok {
 		t.Fatal("分栏 icon missing")
 	}
@@ -268,7 +268,7 @@ func TestTopbarIconsShiftRightAfterGearMove(t *testing.T) {
 	if a.themeSource == mygo.ThemeDark {
 		themeName = "浅色模式"
 	}
-	theme, ok := tt.Access(themeName)
+	theme, ok := tt.AccessNamed(themeName)
 	if !ok {
 		t.Fatalf("%q icon missing", themeName)
 	}

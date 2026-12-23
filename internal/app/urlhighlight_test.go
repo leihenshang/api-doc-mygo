@@ -98,7 +98,7 @@ func TestURLHighlightEnterSends(t *testing.T) {
 	tb := a.activeTab()
 	h := tb.URLHL
 	h.state.Buffer.Set("{{host}}/echo?from=hl")
-	if !h.state.OnInput(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEnter}) {
+	if !h.state.OnInput(editor.InputEvent{Kind: editor.InputKeyDown, Key: ui.KeyEnter}) {
 		t.Fatal("Enter should be consumed by the URL field")
 	}
 	if tb.Req.URL != "{{host}}/echo?from=hl" {
@@ -225,14 +225,16 @@ func TestURLVariableHoverShowsWinningScope(t *testing.T) {
 func TestViewToggleURLHighlight(t *testing.T) {
 	a := testApp()
 	tt := ui.NewTester(a.view, 1120, 760)
-	a.paletteOpen, a.paletteQuery = true, "变量高亮"
+	a.paletteOpen.Set(true)
+	a.paletteQuery = "变量高亮"
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 	if a.urlHighlight {
 		t.Error("toggle should turn highlighting off")
 	}
-	a.paletteOpen, a.paletteQuery = true, "变量高亮"
+	a.paletteOpen.Set(true)
+	a.paletteQuery = "变量高亮"
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()

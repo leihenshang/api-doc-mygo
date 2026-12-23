@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"api-doc-mygo/internal/syncing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // syncReport is one run's outcome, shown in the sync panel and kept in the
@@ -203,6 +205,24 @@ func (a *app) syncIsRunning(col *collection) bool {
 		}
 	}
 	return a.syncBusy && len(a.syncRunning) == 0
+}
+
+// syncRevSignal is the revision counter the sync sidebar and conflict surfaces
+// rebuild from. Made on first use so an app built by a test needs no setup.
+func (a *app) syncRevSignal() *ui.Signal[int] {
+	if a.syncRev == nil {
+		a.syncRev = ui.NewSignal(0)
+	}
+	return a.syncRev
+}
+
+// syncUIBump tells the sync surfaces that something they show has changed.
+// Call it from UI handlers and from the main-thread callbacks of a run, never
+// from the run's own goroutine: setting a signal off the window's thread is a
+// race.
+func (a *app) syncUIBump() {
+	rev := a.syncRevSignal()
+	rev.Set(rev.Peek() + 1)
 }
 
 // setSyncRunning marks one collection as running or idle while keeping the
@@ -685,7 +705,7 @@ func (a *app) pushOnly(col *collection) {
 				a.confirmText = T("服务器上有新的改动，建议先拉取再推送。仍要仅推送吗？")
 				a.confirmOK = T("继续推送")
 				a.confirmRun = func() { a.startSync(col, false, true) }
-				a.confirmOpen = true
+				a.confirmOpen.Set(true)
 				return
 			}
 			a.startSync(col, false, true)

@@ -14,7 +14,7 @@ func (a *app) openCodeGen(tab *tab) {
 	}
 	a.codeLang = "curl"
 	a.codeText = codeSnippet(a.codeRequest(tab), a.codeLang)
-	a.codeOpen = true
+	a.codeOpen.Set(true)
 }
 
 // codeRequest is the request with {{variables}} substituted, so the generated
@@ -114,7 +114,7 @@ func mergeCodeHeaders(inherited, own []KV) []KV {
 }
 
 func (a *app) codeDialog() {
-	appModalAt(&a.codeOpen, appDialogWide, T("代码生成"), func() {
+	appModalAt(a.codeOpen, appDialogWide, T("代码生成"), func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Text(T("语言")).Style(style.FontSize(12))
 			langs := []string{"curl", "fetch", "axios", "go", "python"}
@@ -135,23 +135,21 @@ func (a *app) codeDialog() {
 				mygo.Clipboard.WriteText(a.codeText)
 				a.setStatus(T("已复制生成代码"), false)
 			})
-			// TODO(mygo 1.0): this handler changes a.codeOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			controlPrimaryButton(T("完成"), T("关闭代码生成")).OnClick(func() {
-				a.codeOpen = false
+				a.codeOpen.Set(false)
 			})
 		})
 	})
 }
 
 func (a *app) curlImportDialog() {
-	appModalAt(&a.curlOpen, appDialogWide, T("从 cURL 导入"), func() {
+	appModalAt(a.curlOpen, appDialogWide, T("从 cURL 导入"), func() {
 		ui.Text(T("支持 -X、-H、-d/--data、--data-raw、-u 与 URL；导入到当前请求草稿。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.curlText in a *ui.Signal and pass it
 		textAreaField(&a.curlText).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(160), style.Font("monospace")).Label(T("cURL 命令"))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.curlOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			controlButton(T("取消"), T("取消 cURL 导入")).OnClick(func() {
-				a.curlOpen = false
+				a.curlOpen.Set(false)
 			})
 			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
 			controlPrimaryButton(T("导入"), T("确认 cURL 导入")).OnClick(func() {
@@ -168,7 +166,7 @@ func (a *app) curlImportDialog() {
 				r.ID, r.Name, r.Folder, r.Seq = tb.Req.ID, tb.Req.Name, tb.Req.Folder, tb.Req.Seq
 				*tb.Req = *r
 				tb.Dirty = true
-				a.curlOpen = false
+				a.curlOpen.Set(false)
 				a.setStatus(T("已从 cURL 导入"), false)
 
 			})

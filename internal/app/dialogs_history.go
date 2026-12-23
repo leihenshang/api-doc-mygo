@@ -17,14 +17,13 @@ import (
 
 // historyModal 是历史弹窗专用外壳：比共享的 appModal 宽 240 DIP。
 // 高度上限的推导与 appModal 一致，不要改成百分比——见 appModal 的注释。
-func historyModal(open *bool, body func()) {
+func historyModal(open *ui.Signal[bool], body func()) {
 	c := ui.Current()
 	_ = c
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	sz := c.Size().Get()
 	_, h := sz.Width, sz.Height
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Dialog(dialogSignal(open), func(panel ui.Element) {
+	ui.Dialog(open, func(panel ui.Element) {
 		panel.Style(s.Width(960), s.Gap(0))
 		col := ui.Column().Style(s.Gap(0))
 		if h > 0 {
@@ -39,7 +38,7 @@ func historyModal(open *bool, body func()) {
 func (a *app) historyDialog() {
 	c := ui.Current()
 	_ = c
-	historyModal(&a.historyOpen, func() {
+	historyModal(a.historyOpen, func() {
 		t := c.Theme()
 		rows := a.historyMatches(a.historyFilter)
 		// Keep the highlight on the same record, not the same index. Filtering
@@ -124,7 +123,7 @@ func (a *app) historyHeader(t *ui.Theme, n int) {
 			a.clearHistory()
 		})
 		dialogCloseButtonSized(T("关闭"), 28, func() {
-			a.historyOpen = false
+			a.historyOpen.Set(false)
 		})
 	})
 }
@@ -720,26 +719,24 @@ func (a *app) openHistoryDiff(h *result) {
 	}
 	a.diffFrom, a.diffTo = prev, h
 	a.diffRows = lineDiff(diffBody(prev), diffBody(h))
-	a.diffOpen = true
+	a.diffOpen.Set(true)
 }
 
 // historyDiffDialog shows the line diff between two recorded responses.
 func (a *app) historyDiffDialog() {
 	c := ui.Current()
 	_ = c
-	if !a.diffOpen {
-		return
-	}
-	appModalAt(&a.diffOpen, appDialogWide, T("对比响应"), func() {
+	// The dialog's own signal decides whether it shows; the view runs once, so
+	// an early return on the open flag here would build nothing at all.
+	appModalAt(a.diffOpen, appDialogWide, T("对比响应"), func() {
 		t := c.Theme()
 		from, to := a.diffFrom, a.diffTo
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if from == nil || to == nil {
 			ui.Text(T("没有可对比的记录。")).Style(s.TextColor(s.Palette.TextMuted))
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-				// TODO(mygo 1.0): this handler changes a.diffOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				controlButton(T("关闭"), T("关闭对比")).OnClick(func() {
-					a.diffOpen = false
+					a.diffOpen.Set(false)
 				})
 			})
 			return
@@ -760,7 +757,7 @@ func (a *app) historyDiffDialog() {
 			ui.Text(T("两次响应的正文完全相同。")).Style(s.FontSize(11), s.TextColor(s.Palette.Success))
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				controlButton(T("关闭"), T("关闭对比")).OnClick(func() {
-					a.diffOpen = false
+					a.diffOpen.Set(false)
 				})
 			})
 			return
@@ -787,7 +784,7 @@ func (a *app) historyDiffDialog() {
 		})
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			controlButton(T("关闭"), T("关闭对比")).OnClick(func() {
-				a.diffOpen = false
+				a.diffOpen.Set(false)
 			})
 		})
 	})

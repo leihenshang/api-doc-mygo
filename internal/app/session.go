@@ -127,6 +127,7 @@ func (a *app) remember() {
 
 // setActiveCollection switches the root shown by the top bar and remembers it.
 func (a *app) setActiveCollection(i int) {
+	defer a.uiBump()
 	if i < 0 || i >= len(a.collections) || i == a.activeCol {
 		return
 	}

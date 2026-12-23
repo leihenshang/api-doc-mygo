@@ -15,7 +15,7 @@ func (a *app) openBulkEdit(key string, rows *[]KV, title string) {
 	a.bulkKey = key
 	a.bulkTitle = title
 	a.bulkText = kvToText(*rows)
-	a.bulkOpen = true
+	a.bulkOpen.Set(true)
 }
 
 // kvToText writes rows as "name: value" lines, the shape the editor parses
@@ -69,14 +69,11 @@ func textToKV(text string) []KV {
 // bulkEditDialog is the batch editor: a text area of one row per line, applied
 // to the table it was opened from.
 func (a *app) bulkEditDialog() {
-	if !a.bulkOpen {
-		return
-	}
 	title := a.bulkTitle
 	if title == "" {
 		title = T("批量编辑")
 	}
-	appModalAt(&a.bulkOpen, appDialogWide, title, func() {
+	appModalAt(a.bulkOpen, appDialogWide, title, func() {
 		ui.Text(T("每行一条：名称: 值；以 # 开头的行不启用。应用后整表替换。")).
 			Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.bulkText in a *ui.Signal and pass it
@@ -84,9 +81,8 @@ func (a *app) bulkEditDialog() {
 			Placeholder(T("token: {{token}}  ·  以 # 开头的行不启用")).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(260), s.Font("monospace")).
 			Label(T("批量编辑内容"))
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.bulkOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			controlButton(T("取消"), T("取消批量编辑")).OnClick(func() {
-				a.bulkOpen = false
+				a.bulkOpen.Set(false)
 			})
 			controlPrimaryButton(T("应用"), T("应用批量编辑")).OnClick(func() {
 				a.applyBulkEdit()
@@ -100,7 +96,7 @@ func (a *app) bulkEditDialog() {
 func (a *app) applyBulkEdit() {
 	tb := a.activeTab()
 	if tb == nil || tb.Req == nil {
-		a.bulkOpen = false
+		a.bulkOpen.Set(false)
 		return
 	}
 	rows := textToKV(a.bulkText)
@@ -119,10 +115,10 @@ func (a *app) applyBulkEdit() {
 		}
 	default:
 		a.setStatus(fmt.Sprintf(T("未知的表格 %q"), a.bulkKey), true)
-		a.bulkOpen = false
+		a.bulkOpen.Set(false)
 		return
 	}
 	tb.Dirty = true
-	a.bulkOpen = false
+	a.bulkOpen.Set(false)
 	a.setStatus(fmt.Sprintf(T("已应用 %d 行"), len(rows)), false)
 }

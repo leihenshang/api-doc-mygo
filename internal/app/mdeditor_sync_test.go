@@ -40,8 +40,8 @@ func newSplitTester(t *testing.T, src string) (*mdEditor, *ui.Tester) {
 	// MaxY, which the second already has.
 	tt.Frame()
 	tt.Frame()
-	if e.previewScroll.MaxY <= 0 {
-		t.Fatalf("预览没有超出视口，MaxY=%v，测试文档不够长", e.previewScroll.MaxY)
+	if e.previewScroll.MaxY() <= 0 {
+		t.Fatalf("预览没有超出视口，MaxY=%v，测试文档不够长", e.previewScroll.MaxY())
 	}
 	return e, tt
 }
@@ -114,15 +114,15 @@ func TestMDAnchorUnchangedWithoutSourceMove(t *testing.T) {
 
 	e.code.SetScrollY(sourceSpan(e) / 3)
 	tt.Frame()
-	before := e.previewScroll.Y
+	before := e.previewScroll.Y()
 	anchorBefore := e.anchor
 
 	tt.Frame()
 	if e.anchor != anchorBefore {
 		t.Errorf("源码未动时锚点变了：%q → %q", anchorBefore, e.anchor)
 	}
-	if e.previewScroll.Y != before {
-		t.Errorf("源码未动时预览被移动：%v → %v", before, e.previewScroll.Y)
+	if e.previewScroll.Y() != before {
+		t.Errorf("源码未动时预览被移动：%v → %v", before, e.previewScroll.Y())
 	}
 }
 
@@ -136,8 +136,8 @@ func TestMDAnchorOff(t *testing.T) {
 	if e.anchor != "" {
 		t.Errorf("关闭同步后仍设置了锚点：%q", e.anchor)
 	}
-	if e.previewScroll.Y != 0 {
-		t.Errorf("关闭同步后预览仍被移动：Y=%v", e.previewScroll.Y)
+	if e.previewScroll.Y() != 0 {
+		t.Errorf("关闭同步后预览仍被移动：Y=%v", e.previewScroll.Y())
 	}
 }
 
@@ -153,7 +153,7 @@ func TestMDAnchorRealignsWhenTurnedOn(t *testing.T) {
 	if e.anchor == "" {
 		t.Error("重新打开同步后没有立即对齐")
 	}
-	if e.previewScroll.Y == 0 {
+	if e.previewScroll.Y() == 0 {
 		t.Error("重新打开同步后预览仍停在顶部")
 	}
 }
@@ -168,9 +168,9 @@ func TestMDAnchorResetOnReload(t *testing.T) {
 	}
 
 	e.reload("# 新文档\n")
-	if e.anchor != "" || e.synced || e.anchorLine != 0 || e.previewScroll.Y != 0 {
+	if e.anchor != "" || e.synced || e.anchorLine != 0 || e.previewScroll.Y() != 0 {
 		t.Errorf("reload 未重置同步状态：anchor=%q synced=%v line=%v Y=%v",
-			e.anchor, e.synced, e.anchorLine, e.previewScroll.Y)
+			e.anchor, e.synced, e.anchorLine, e.previewScroll.Y())
 	}
 }
 

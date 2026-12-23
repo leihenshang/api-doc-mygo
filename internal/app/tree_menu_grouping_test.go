@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// menuGroups splits tt.Menu() into the blocks between separators, so a test can
+// menuGroups splits menuLabels(tt) into the blocks between separators, so a test can
 // assert which actions share a group rather than only that they exist.
 func menuGroups(menu []string) [][]string {
 	var out [][]string
@@ -71,8 +71,8 @@ func TestCollectionMenuGrouped(t *testing.T) {
 	if err := tt.RightClick("集合行 示例集合"); err != nil {
 		t.Fatalf("right click collection: %v", err)
 	}
-	menu := tt.Menu()
-	tt.CloseMenu()
+	menu := menuLabels(tt)
+	closeMenu(tt)
 
 	assertSameGroup(t, menuGroups(menu), "集合菜单", "概览", "集合设置")
 	assertSameGroup(t, menuGroups(menu), "集合菜单", "新建请求", "新建分组")
@@ -115,8 +115,8 @@ func TestFolderMenuGrouped(t *testing.T) {
 	if err := tt.RightClick("分组行 " + f.Name); err != nil {
 		t.Fatalf("right click folder: %v", err)
 	}
-	menu := tt.Menu()
-	tt.CloseMenu()
+	menu := menuLabels(tt)
+	closeMenu(tt)
 
 	groups := menuGroups(menu)
 	assertSameGroup(t, groups, "分组菜单", "新建子分组", "在此新建 MD 文档")
@@ -138,8 +138,8 @@ func TestRequestMenuGrouped(t *testing.T) {
 	if err := tt.RightClick("请求行 " + r.Name); err != nil {
 		t.Fatalf("right click request: %v", err)
 	}
-	menu := tt.Menu()
-	tt.CloseMenu()
+	menu := menuLabels(tt)
+	closeMenu(tt)
 
 	groups := menuGroups(menu)
 	assertSameGroup(t, groups, "请求菜单", "打开", "复制 URL")
@@ -174,7 +174,7 @@ func TestTreeMenuItemsStillAct(t *testing.T) {
 	if err := tt.RightClick("分组行 " + f.Name); err != nil {
 		t.Fatalf("right click folder: %v", err)
 	}
-	if err := tt.ChooseMenuItem("在文件管理器中打开"); err != nil {
+	if err := chooseMenuItem(tt, "在文件管理器中打开"); err != nil {
 		t.Fatalf("choose 在文件管理器中打开: %v", err)
 	}
 	tt.Frame()
@@ -189,7 +189,7 @@ func TestTreeMenuItemsStillAct(t *testing.T) {
 	if err := tt.RightClick("分组行 " + f.Name); err != nil {
 		t.Fatalf("right click folder again: %v", err)
 	}
-	if err := tt.ChooseMenuItem("分组设置"); err != nil {
+	if err := chooseMenuItem(tt, "分组设置"); err != nil {
 		t.Fatalf("choose 分组设置: %v", err)
 	}
 	tt.Frame()

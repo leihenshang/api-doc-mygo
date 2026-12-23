@@ -154,7 +154,7 @@ func TestKeptLocalConflictIsProminentInSidebarAndPanel(t *testing.T) {
 	}
 
 	a.syncTargetDir = c.Dir
-	a.syncOpen = true
+	a.syncOpen.Set(true)
 	tt.Frame()
 	if !tt.HasText("1 条冲突由拉取保留了本地，需要你选边（采用本机版本或服务端版本）") {
 		t.Errorf("sync panel missing kept-local warning: %v", tt.Texts())
@@ -304,10 +304,10 @@ func TestSyncPollIntervalPerCollectionFromSyncSettings(t *testing.T) {
 		t.Fatalf("off collection default poll period = %v, want 5m", got)
 	}
 
-	a.syncPanelOpen = false
+	a.syncPanelOpen.Set(false)
 	a.setActiveCollection(0)
 	a.syncTargetDir = on.Dir
-	a.syncOpen = true
+	a.syncOpen.Set(true)
 	tt.Frame()
 	if !tt.HasText("定时探测间隔") {
 		t.Fatalf("sync settings dialog missing poll interval field: %v", tt.Texts())
@@ -425,9 +425,9 @@ func TestConflictAutoCleanupRetention(t *testing.T) {
 // and persists both in the collection binding.
 func TestConflictCleanupSettingsInSyncDialog(t *testing.T) {
 	a, tt, on, _ := syncPanelApp(t)
-	a.syncPanelOpen = false
+	a.syncPanelOpen.Set(false)
 	a.syncTargetDir = on.Dir
-	a.syncOpen = true
+	a.syncOpen.Set(true)
 	tt.Frame()
 	if !tt.HasText("自动清理已处理冲突副本") || !tt.HasText("冲突副本保留天数") {
 		t.Fatalf("conflict cleanup settings missing: %v", tt.Texts())

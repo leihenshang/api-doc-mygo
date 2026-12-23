@@ -20,10 +20,7 @@ func shareSectionLabels() []string {
 // shareDialog asks for the link. The input keeps what was typed so a failed
 // fetch can be corrected instead of retyped.
 func (a *app) shareDialog() {
-	if !a.shareOpen {
-		return
-	}
-	appModalAt(&a.shareOpen, appDialogMedium, T("打开只读分享"), func() {
+	appModalAt(a.shareOpen, appDialogMedium, T("打开只读分享"), func() {
 		ui.Text(T("粘贴服务端生成的分享链接（/api/share/<token> 或 /#/share/<token>）。分享内容只在内存里浏览：不落盘、不入同步、发送不写历史。")).
 			Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		in := singleLineInput(&a.shareInput).Placeholder("https://api.example.com/#/share/…").Style(style.Width(style.Fill)).AutoFocus().Label(T("分享链接"))
@@ -35,9 +32,8 @@ func (a *app) shareDialog() {
 			ui.Text(a.shareErr).Style(style.FontSize(11), style.TextColor(style.Palette.Danger)).Selectable()
 		}
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.shareOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			controlButton(T("取消"), T("关闭分享链接")).OnClick(func() {
-				a.shareOpen = false
+				a.shareOpen.Set(false)
 			})
 			controlPrimaryButton(T("打开"), T("打开分享")).OnClick(func() {
 				a.openShare()
@@ -69,7 +65,7 @@ func (a *app) openShare() {
 			}
 			col := shareToCollection(view, link)
 			a.installShare(link, view, col)
-			a.shareOpen = false
+			a.shareOpen.Set(false)
 			a.setStatus(Tf("已打开分享：%s", col.Name), false)
 		}
 		if a.win != nil {

@@ -157,7 +157,7 @@ func (a *app) saveAll() {
 // Clearing newDocLoc matters: the dialog selects by location label, and a label
 // left over from a previous open would silently override this folder.
 func (a *app) openNewDoc(folder string) {
-	a.newDocOpen = true
+	a.newDocOpen.Set(true)
 	a.newDocName = ""
 	a.newDocFolder = folder
 	a.newDocLoc = ""
@@ -176,7 +176,7 @@ func (a *app) newDocAt(folder, name string) {
 		a.setStatus(err.Error(), true)
 		return
 	}
-	a.newDocOpen = false
+	a.newDocOpen.Set(false)
 	a.newDocName = ""
 	a.setStatus(T("已新建文档 ")+d.Name, false)
 	a.openDoc(d)
@@ -214,7 +214,7 @@ func (a *app) openSaveAs(t *tab) {
 	if c := a.collectionByDir(a.saveAsCol); c != nil && c.Dir != "" {
 		a.saveAsFolder = existingFolder(c, t.Req.Folder)
 	}
-	a.saveAsOpen = true
+	a.saveAsOpen.Set(true)
 }
 
 // diskCollections lists the collections with a directory to write to.
@@ -327,7 +327,7 @@ func (a *app) saveAs(name string) {
 	t.Dirty = false
 	t.serverDeleted = false
 	a.lastSaved = time.Now()
-	a.saveAsOpen = false
+	a.saveAsOpen.Set(false)
 	a.saveAsErr = ""
 	a.saveAsTab = nil
 	// Reload the target and switch to it: the tree must show the new file, and
@@ -387,7 +387,7 @@ func (a *app) openRenameRequest(c *collection, r *Request) {
 	}
 	a.renameKind, a.renameID, a.renameName = "request", r.ID, r.Name
 	a.renameCol = c
-	a.renameOpen = true
+	a.renameOpen.Set(true)
 }
 
 func (a *app) openRenameDoc(c *collection, d *mdDoc) {
@@ -396,7 +396,7 @@ func (a *app) openRenameDoc(c *collection, d *mdDoc) {
 	}
 	a.renameKind, a.renameID, a.renameName = "doc", d.ID, d.Name
 	a.renameCol = c
-	a.renameOpen = true
+	a.renameOpen.Set(true)
 }
 
 func (a *app) openRenameFolder(c *collection, f *folder) {
@@ -405,7 +405,7 @@ func (a *app) openRenameFolder(c *collection, f *folder) {
 	}
 	a.renameKind, a.renameID, a.renameName = "folder", f.Path, f.Name
 	a.renameCol = c
-	a.renameOpen = true
+	a.renameOpen.Set(true)
 }
 
 func (a *app) confirmDeleteFolder(c *collection, f *folder) {
@@ -416,14 +416,17 @@ func (a *app) confirmDeleteFolder(c *collection, f *folder) {
 	// A non-empty folder on a writable binding asks how far the deletion
 	// reaches: local only (the safe default) or through the server's subtree.
 	if n := len(folderRemoteDeleteTargets(c, f)); n > 0 {
-		a.folderDel = folderDeleteChoice{Open: true, Path: path, Name: f.Name, Remote: n, Col: c}
+		a.folderDel = folderDeleteChoice{Open: a.folderDel.Open, Path: path, Name: f.Name, Remote: n, Col: c}
+		// The dialog's open signal is kept across the reassignment: it is the
+		// one ui.Dialog follows, so reusing it is what brings the question up.
+		a.folderDel.Open.Set(true)
 		return
 	}
 	a.confirmTitle = T("删除分组")
 	a.confirmText = T("将把「") + f.Name + T("」移动到 .trash，可从回收站恢复。")
 	a.confirmOK = T("删除分组")
 	a.confirmRun = func() { a.deleteFolderAt(c, path, false) }
-	a.confirmOpen = true
+	a.confirmOpen.Set(true)
 }
 
 func (a *app) deleteFolderAt(c *collection, path string, cascade bool) {
@@ -469,7 +472,7 @@ func (a *app) newFolderAt(parent string) {
 		a.setStatus(err.Error(), true)
 		return
 	}
-	a.newFolderOpen = false
+	a.newFolderOpen.Set(false)
 	a.newFolderName = ""
 	a.reloadCollection(c)
 	if col := a.currentCollection(); col != nil {
@@ -553,7 +556,7 @@ func (a *app) applyRename() {
 		a.setStatus(T("没有可重命名的条目"), true)
 		return
 	}
-	a.renameOpen = false
+	a.renameOpen.Set(false)
 	a.reloadCollection(c)
 	a.setStatus(T("已重命名为 ")+name, false)
 }
@@ -569,7 +572,7 @@ func (a *app) confirmDeleteRequest(c *collection, r *Request) {
 		a.confirmText += T("下次同步会从服务器删除它。")
 	}
 	a.confirmRun = func() { a.deleteRequest(c, id) }
-	a.confirmOpen = true
+	a.confirmOpen.Set(true)
 }
 
 func (a *app) deleteRequest(c *collection, id string) {
@@ -614,7 +617,7 @@ func (a *app) confirmDeleteDoc(c *collection, d *mdDoc) {
 		a.confirmText += T("下次同步会从服务器删除它。")
 	}
 	a.confirmRun = func() { a.deleteDoc(c, id) }
-	a.confirmOpen = true
+	a.confirmOpen.Set(true)
 }
 
 func (a *app) deleteDoc(c *collection, id string) {
@@ -704,7 +707,7 @@ func (a *app) confirmInitCollection(dir string) {
 		T("是否继续？")
 	a.confirmOK = T("初始化")
 	a.confirmRun = func() { a.initCollectionDir(dir, name) }
-	a.confirmOpen = true
+	a.confirmOpen.Set(true)
 }
 
 // initCollectionDir creates the manifest and folder structure, then opens the

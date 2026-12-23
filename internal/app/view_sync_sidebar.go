@@ -22,18 +22,25 @@ func (a *app) syncSidebar() ui.Element {
 			a.syncSidebarHeaderMenu()
 		})
 		ui.ScrollView().Style(s.Grow(1), s.Padding(4, 6, 10, 6)).Children(func() {
-			ui.Column().Style(s.Gap(8)).Children(func() {
-				shown := 0
-				for _, col := range a.collections {
-					if col == nil || !col.Binding.IsBound() {
-						continue
+			// The blocks follow the sync state — which collection is running,
+			// which has conflicts, which blocks are folded — so they are rebuilt
+			// whenever the sidebar's revision counter moves. Everything read here
+			// (bindings, reports, conflict lists) lives in plain fields.
+			ui.Dynamic(func() {
+				a.syncRevSignal().Get()
+				ui.Column().Style(s.Gap(8)).Children(func() {
+					shown := 0
+					for _, col := range a.collections {
+						if col == nil || !col.Binding.IsBound() {
+							continue
+						}
+						shown++
+						a.syncSidebarEntry(col, t)
 					}
-					shown++
-					a.syncSidebarEntry(col, t)
-				}
-				if shown == 0 {
-					ui.Text(T("没有已绑定同步的集合")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-				}
+					if shown == 0 {
+						ui.Text(T("没有已绑定同步的集合")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+					}
+				})
 			})
 		})
 	})
@@ -357,6 +364,7 @@ func (a *app) toggleSyncSidebarCollapsed(col *collection) {
 		a.syncSidebarFold = map[string]bool{}
 	}
 	a.syncSidebarFold[key] = !a.syncSidebarFold[key]
+	a.syncUIBump()
 }
 
 func (a *app) syncSidebarCollapsed(col *collection) bool {

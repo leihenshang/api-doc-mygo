@@ -8,10 +8,7 @@ import (
 )
 
 func (a *app) cookieDialog() {
-	if !a.cookieOpen {
-		return
-	}
-	appModalAt(&a.cookieOpen, appDialogWide, "Cookie Jar", func() {
+	appModalAt(a.cookieOpen, appDialogWide, "Cookie Jar", func() {
 		persist := T("已关闭持久化")
 		if !a.prefs.NoCookiePersist {
 			persist = T("持久化到 cookies.json（0600）")
@@ -49,12 +46,11 @@ func (a *app) cookieDialog() {
 						a.cookies.Clear()
 						a.setStatus(T("已清空 Cookie Jar"), false)
 					}
-					a.confirmOpen = true
+					a.confirmOpen.Set(true)
 				}
 			})
-			// TODO(mygo 1.0): this handler changes a.cookieOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			controlButton(T("关闭"), T("关闭 Cookie 面板")).OnClick(func() {
-				a.cookieOpen = false
+				a.cookieOpen.Set(false)
 			})
 		})
 	})

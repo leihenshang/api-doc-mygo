@@ -211,7 +211,7 @@ func (a *app) responseExamplesMenu(tab *tab) {
 				// TODO(mygo 1.0): this handler changes tab.RespSection, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				m.Item(recentResponseLabel(h)).OnClick(func() {
 					tab.Res = h
-					tab.RespSection = 0
+					tab.setRespSection(0)
 					tab.Raw = false
 					tab.exampleName, tab.exampleUID = "", ""
 				})

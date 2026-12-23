@@ -328,7 +328,7 @@ func (a *app) reopenHistory(h *result) {
 	a.tabs = append(a.tabs, &tab{Req: r, Seq: a.seq, splitSet: true, splitVertical: a.splitVertical, panePercent: a.panePercent, paneVertical: a.paneVertical})
 	a.overview = false
 	a.active = len(a.tabs) - 1
-	a.historyOpen = false
+	a.historyOpen.Set(false)
 	a.setStatus(T("已从历史新建请求"), false)
 }
 
@@ -364,7 +364,7 @@ func (a *app) locateHistoryRequest(h *result) bool {
 	if r == nil {
 		return false
 	}
-	a.historyOpen = false
+	a.historyOpen.Set(false)
 	a.openRequest(r)
 	a.setStatus(T("已定位到 ")+col.Name+" · "+displayName(r), false)
 	return true

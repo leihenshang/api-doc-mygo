@@ -77,7 +77,7 @@ func TestPushOnlyWarnsWhenServerHasUpdates(t *testing.T) {
 	c = a.currentCollection()
 
 	a.pushOnly(c)
-	if !a.confirmOpen {
+	if !a.confirmOpen.Get() {
 		t.Fatal("push-only with server updates should ask for confirmation")
 	}
 	if !a.syncHasRemoteUpdate(c) {
@@ -108,7 +108,7 @@ func TestPushOnlyWithoutUpdatesPushesDirectly(t *testing.T) {
 	a.newRequestInFolder("")
 	c = a.currentCollection()
 	a.pushOnly(c)
-	if a.confirmOpen {
+	if a.confirmOpen.Get() {
 		t.Error("push-only should not ask when the server has no newer state")
 	}
 	if len(srv.pushes) == 0 {
@@ -139,7 +139,7 @@ func TestSyncUpdateIndicatorVisible(t *testing.T) {
 	if line := a.overviewSyncLine(c); !strings.Contains(line, T("服务器有更新")) {
 		t.Errorf("overview line = %q, want server-update text", line)
 	}
-	a.syncOpen = true
+	a.syncOpen.Set(true)
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 	if !tt.HasText(T("服务器有更新，点「立即同步」或「仅拉取」获取。")) {

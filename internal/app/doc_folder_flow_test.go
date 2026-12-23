@@ -79,16 +79,16 @@ func TestNewDocFromNestedFolderMenu(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到分组行 %q，当前文本：%q", rowName, tt.Texts())
 	}
-	tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	tt.Frame()
 	if err := tt.Click("分组菜单 child"); err != nil {
 		t.Fatalf("打开分组菜单：%v", err)
 	}
-	if err := tt.ChooseMenuItem("在此新建 MD 文档"); err != nil {
+	if err := chooseMenuItem(tt, "在此新建 MD 文档"); err != nil {
 		t.Fatalf("点在此新建 MD 文档：%v", err)
 	}
 	tt.Frame()
-	if !a.newDocOpen {
+	if !a.newDocOpen.Get() {
 		t.Fatal("新建文档弹窗没打开")
 	}
 	if a.newDocFolder != nested {

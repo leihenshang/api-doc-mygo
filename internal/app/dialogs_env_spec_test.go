@@ -26,7 +26,7 @@ func envUITestApp() *app {
 	col.Envs["staging"] = st
 	col.EnvOrder = append(col.EnvOrder, "staging")
 	a.envNames[col.Name] = "dev"
-	a.envOpen = true
+	a.envOpen.Set(true)
 	return a
 }
 
@@ -208,7 +208,7 @@ func TestEnvSpec(t *testing.T) {
 		w, h int
 	}{{"desktop", 1180, 800}, {"wide", 1440, 900}} {
 		a := envUITestApp()
-		tt := ui.NewTester(a.view, size.w, size.h)
+		tt := ui.NewTester(a.view, float32(size.w), float32(size.h))
 		tt.Frame()
 		for _, d := range collectEnvSpecDiffs(tt, len(a.currentCollection().EnvOrder)) {
 			diffs = append(diffs, fmt.Sprintf("[%s] %s", size.name, d))

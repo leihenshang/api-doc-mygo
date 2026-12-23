@@ -30,6 +30,7 @@ func (ct *conflictTab) editable() bool {
 // openConflictRecord opens (or focuses) the difference tab for a persisted
 // conflict record.
 func (a *app) openConflictRecord(col *collection, rec conflictRecord) {
+	defer a.uiBump()
 	if a == nil || col == nil || col.Dir == "" {
 		return
 	}
@@ -83,6 +84,7 @@ func (a *app) openConflictRecord(col *collection, rec conflictRecord) {
 // closeConflictTabs closes viewer tabs for a resolved conflict so a stale
 // diff does not stay open after choosing a side.
 func (a *app) closeConflictTabs(colDir, uid, recordID string) {
+	defer a.uiBump()
 	kept := a.tabs[:0]
 	for _, t := range a.tabs {
 		if t != nil && t.Conflict != nil && t.Conflict.colDir == colDir &&

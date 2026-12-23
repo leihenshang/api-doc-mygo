@@ -198,23 +198,27 @@ func TestConfirmDeleteFolderOffersCascadeOnlyWhenUseful(t *testing.T) {
 	bindTestRoot(t, a, c, "https://sync.example.com")
 
 	a.confirmDeleteFolder(c, findFolderByUID(c, "group-full"))
-	if !a.folderDel.Open {
+	if !a.folderDel.Open.Get() {
 		t.Error("non-empty folder delete did not offer the cascade choice")
 	}
 	if a.folderDel.Remote != 5 {
 		t.Errorf("cascade count = %d, want 5 (3 items + 2 nested groups)", a.folderDel.Remote)
 	}
-	if a.confirmOpen {
+	if a.confirmOpen.Get() {
 		t.Error("plain confirm opened together with the cascade choice")
 	}
 
-	a.folderDel = folderDeleteChoice{}
-	a.confirmOpen = false
+	// 1.0: Open is a *ui.Signal[bool] kept across runs, so clear the choice's
+	// fields and close it instead of replacing the struct (which would drop
+	// the signal the dialog binds).
+	sig := a.folderDel.Open
+	a.folderDel = folderDeleteChoice{Open: sig}
+	a.confirmOpen.Set(false)
 	a.confirmDeleteFolder(c, findFolderByUID(c, "group-empty"))
-	if a.folderDel.Open {
+	if a.folderDel.Open.Get() {
 		t.Error("empty folder delete should not ask about the server")
 	}
-	if !a.confirmOpen {
+	if !a.confirmOpen.Get() {
 		t.Error("empty folder delete lost its confirmation")
 	}
 }

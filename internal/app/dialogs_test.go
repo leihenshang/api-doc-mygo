@@ -10,7 +10,7 @@ import (
 func TestAboutDialogShowsUpdateAndLicense(t *testing.T) {
 	a := testApp()
 	a.prefs.UpdateRepo = "https://example.test/repo"
-	a.aboutOpen = true
+	a.aboutOpen.Set(true)
 	tt := ui.NewTester(a.view, 1120, 760)
 	if !tt.HasText("检查更新") || !tt.HasText("THIRD_PARTY_NOTICES.md") {
 		t.Fatalf("about dialog missing update/license: %q", tt.Texts())

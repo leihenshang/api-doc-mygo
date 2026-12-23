@@ -35,7 +35,7 @@ func hoverRow(t *testing.T, tt *ui.Tester, label string) {
 	if !ok {
 		t.Fatalf("row %q not found", label)
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 }
 
@@ -69,7 +69,7 @@ func TestFolderMoreButtonAppearsOnHover(t *testing.T) {
 		t.Fatalf("the ··· of a hovered row is unreachable: %v", err)
 	}
 	tt.Frame()
-	if len(tt.Menu()) == 0 {
+	if len(menuLabels(tt)) == 0 {
 		t.Fatal("the ··· of a hovered row opened no menu")
 	}
 }
@@ -131,12 +131,12 @@ func TestAllRowKindsShowActionsOnHover(t *testing.T) {
 			t.Errorf("%q is unreachable while hovered: %v", c.menu, err)
 			continue
 		}
-		tt.Move(760, 480)
+		tt.MoveTo(ui.Point{X: 760, Y: 480})
 		tt.Frame()
-		if len(tt.Menu()) == 0 {
+		if len(menuLabels(tt)) == 0 {
 			t.Errorf("%q closed when the pointer left the row", c.menu)
 		}
-		tt.CloseMenu()
+		closeMenu(tt)
 		tt.Frame()
 	}
 }

@@ -229,8 +229,8 @@ func collectReqSpecDiffs(t *testing.T, tt *ui.Tester) []string {
 	if !moreFound {
 		add("[⋯ 菜单] 未找到「更多」按钮，菜单无法校验")
 	} else {
-		items := tt.Menu()
-		tt.CloseMenu()
+		items := menuLabels(tt)
+		closeMenu(tt)
 		tt.Frame()
 		wantItems := []string{"导入 CURL", "导出 CURL", "代码生成", "格式化 URL"}
 		if len(items) != len(wantItems) {
@@ -353,7 +353,7 @@ func TestReqSpec(t *testing.T) {
 				r = a.collections[0].Requests[0]
 			}
 			a.openRequest(r)
-			tt := ui.NewTester(a.view, size.w, size.h)
+			tt := ui.NewTester(a.view, float32(size.w), float32(size.h))
 			tt.Frame()
 			for _, d := range collectReqSpecDiffs(t, tt) {
 				diffs = append(diffs, fmt.Sprintf("[%s] %s", size.name, d))

@@ -128,9 +128,11 @@ func dialogCloseButtonSized(a11y string, size float32, onClose func()) {
 // parameters: the response tabs carry a count, the request tabs a content dot,
 // and both were starting to read the same at the call site.
 type sectionTabOpts struct {
-	label    string
-	a11y     string
-	selected bool
+	label string
+	a11y  string
+	// selected is read in bindings, not once: the chosen chip has to move to
+	// whichever tab the user picked.
+	selected func() bool
 	dotted   bool
 	count    string // 右侧的浅色计数，空则画
 	onPick   func()
@@ -139,27 +141,29 @@ type sectionTabOpts struct {
 func sectionTab(o sectionTabOpts) {
 	// 6 DIP of side padding keeps ten segments on one line at 1440, where the
 	// pane is about 605 DIP wide.
-	b := ui.ButtonBase().Label(o.a11y).Style(s.Height(appTabHeight), s.Padding(0, 6), s.Gap(4), s.NoShrink(true)).
+	sel := func() bool { return o.selected != nil && o.selected() }
+	// The chosen tab carries a 2 DIP accent underline, accent label and the bold
+	// weight; all three follow the selection, so picking another tab moves them.
+	b := ui.ButtonBase().Label(o.a11y).Style(s.Height(appTabHeight), s.Padding(0, 6), s.Gap(4), s.NoShrink(true),
+		s.When(sel, s.BorderWidth(0, 0, 2, 0), s.BorderColor(s.Palette.Accent))).
 		Role(ui.RoleTab)
-	if o.selected {
-		// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
-		b = b.Style(s.BorderWidth(0, 0, 2, 0)).Style(s.BorderColor(s.Palette.Accent))
-	}
 	b.Children(func() {
 		if o.dotted {
-			// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.85)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(s.Width(5), s.Height(5), s.Radius(2.5), s.Background(s.Palette.Accent.Alpha(0.85)))
 		}
-		col := s.Palette.TextMuted
-		if o.selected {
-			col = s.Palette.Accent
-		}
-		txt := ui.Text(o.label).Style(s.FontSize(12), s.TextColor(col))
-		if o.selected {
-			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
-			txt.Style(s.FontWeight(s.Bold))
-		}
+		ui.Text(o.label).Style(s.FontSize(12),
+			s.TextColor(func() s.Color {
+				if sel() {
+					return s.Palette.Accent
+				}
+				return s.Palette.TextMuted
+			}),
+			s.FontWeight(func() s.Weight {
+				if sel() {
+					return s.Bold
+				}
+				return s.Regular
+			}))
 		if o.count != "" {
 			ui.Text(o.count).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		}

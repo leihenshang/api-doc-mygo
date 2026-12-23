@@ -178,7 +178,7 @@ func transferDialogHeight() float32 {
 // visible entries (tree toolbar, collection menu, overview, palette) go
 // through it so they cannot drift into different default modes.
 func (a *app) openTransfer(mode string) {
-	a.transferOpen = true
+	a.transferOpen.Set(true)
 	if mode == transferExport {
 		a.transferMode = transferExport
 	} else {
@@ -188,10 +188,7 @@ func (a *app) openTransfer(mode string) {
 }
 
 func (a *app) transferDialog() {
-	if !a.transferOpen {
-		return
-	}
-	appModalAt(&a.transferOpen, appDialogWide, T("导入 / 导出"), func() {
+	appModalAt(a.transferOpen, appDialogWide, T("导入 / 导出"), func() {
 		mode := 0
 		if a.transferMode == transferExport {
 			mode = 1
@@ -304,9 +301,8 @@ func (a *app) transferDialog() {
 			// submit on the right. The body no longer carries a button, so the
 			// primary cannot sit in the middle of the form.
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-				// TODO(mygo 1.0): this handler changes a.transferOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				controlButton(T("取消"), T("关闭导入导出")).OnClick(func() {
-					a.transferOpen = false
+					a.transferOpen.Set(false)
 				})
 				if a.currentCollection() == nil {
 					return

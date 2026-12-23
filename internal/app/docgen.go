@@ -212,21 +212,20 @@ func (a *app) openDocGen() {
 	}
 	a.docGenReq = tb.Req
 	a.docGenText = requestDocMarkdown(tb.Req)
-	a.docGenOpen = true
+	a.docGenOpen.Set(true)
 }
 
 func (a *app) docGenDialog() {
 	c := ui.Current()
 	_ = c
-	appModalAt(&a.docGenOpen, appDialogWide, T("接口文档"), func() {
+	appModalAt(a.docGenOpen, appDialogWide, T("接口文档"), func() {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.docGenReq == nil {
 			ui.Text(T("请先打开一个请求")).Style(style.TextColor(style.Palette.TextMuted))
 			// Keep a way out: this branch used to return before the footer.
 			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-				// TODO(mygo 1.0): this handler changes a.docGenOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				controlButton(T("关闭"), T("关闭接口文档")).OnClick(func() {
-					a.docGenOpen = false
+					a.docGenOpen.Set(false)
 				})
 			})
 			return
@@ -262,7 +261,7 @@ func (a *app) docGenDialog() {
 			})
 			ui.Spacer().Style(style.Grow(1))
 			controlButton(T("关闭"), T("关闭接口文档")).OnClick(func() {
-				a.docGenOpen = false
+				a.docGenOpen.Set(false)
 			})
 		})
 	})

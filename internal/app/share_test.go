@@ -256,7 +256,7 @@ func TestShareDialogLoadsLinkThroughUI(t *testing.T) {
 	srv := shareTestServer(t, sharePayload(), 0, "")
 	defer srv.Close()
 	a := testApp()
-	a.shareOpen = true
+	a.shareOpen.Set(true)
 	a.shareInput = srv.URL + "/#/share/tok"
 	tt := ui.NewTester(a.view, 1120, 760)
 	if !tt.HasText("只读分享") {

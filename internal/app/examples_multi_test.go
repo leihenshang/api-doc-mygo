@@ -97,11 +97,11 @@ func TestResponseExampleDialogSavesNamed(t *testing.T) {
 	if err := tt.Click("响应示例菜单"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("存为示例…"); err != nil {
+	if err := chooseMenuItem(tt, "存为示例…"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.exampleOpen {
+	if !a.exampleOpen.Get() {
 		t.Fatalf("dialog did not open: %q", a.status)
 	}
 	a.exampleNameDraft, a.exampleNoteDraft = "创建成功", "201"
@@ -109,7 +109,7 @@ func TestResponseExampleDialogSavesNamed(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.exampleOpen {
+	if a.exampleOpen.Get() {
 		t.Error("dialog stayed open after save")
 	}
 	if len(tab.Req.Examples) != 1 || tab.Req.Examples[0].Name != "创建成功" || tab.exampleUID == "" {
@@ -133,7 +133,7 @@ func TestResponseExampleMenuGroups(t *testing.T) {
 	if err := tt.Click("响应示例菜单"); err != nil {
 		t.Fatal(err)
 	}
-	menu := tt.Menu()
+	menu := menuLabels(tt)
 	idx := func(label string) int {
 		for i, v := range menu {
 			if strings.Contains(v, label) {

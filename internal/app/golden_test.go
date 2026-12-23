@@ -81,34 +81,34 @@ func goldenCases() []goldenCase {
 			}
 		}},
 		// Settings: the tallest dialog, most likely to overflow a short window.
-		{name: "settings", setup: func(a *app) { a.settingsOpen = true }},
+		{name: "settings", setup: func(a *app) { a.settingsOpen.Set(true) }},
 		// Sync panel in its unbound state (the form).
-		{name: "sync", setup: func(a *app) { a.syncOpen = true }},
+		{name: "sync", setup: func(a *app) { a.syncOpen.Set(true) }},
 		// History with the three shapes a row can take: 界面手动、MCP 单发、批量汇总。
 		// 选中 MCP 单发，详情看来源与参数。
 		{name: "history", setup: func(a *app) {
 			a.history = goldenHistory()
-			a.historyOpen = true
+			a.historyOpen.Set(true)
 			a.historySelected = 1
 		}},
 		// 同一份历史，选中批量那条：详情列出拼接后的地址与逐条明细。
 		{name: "history-batch", setup: func(a *app) {
 			a.history = goldenHistory()
-			a.historyOpen = true
+			a.historyOpen.Set(true)
 			a.historySelected = 0
 		}},
 		// The MCP panel, which lists tools and the audit log.
 		{name: "mcp", setup: func(a *app) {
-			a.panelOpen = true
+			a.panelOpen.Set(true)
 			a.panel = "mcp"
 			// 打开写入，集合行上才会出现「只读」开关 —— 基线要覆盖它。
 			a.mcpWritable = true
 		}},
 		// The environment manager: left list + variable table, the widest dialog.
-		{name: "env", setup: func(a *app) { a.envOpen = true }},
+		{name: "env", setup: func(a *app) { a.envOpen.Set(true) }},
 		// Runner with results: the table's selection, result and duration columns.
 		{name: "runner", setup: func(a *app) {
-			a.runnerOpen = true
+			a.runnerOpen.Set(true)
 			reqs := allRequests(a.collections[0])
 			for i, r := range reqs {
 				if i >= 2 {
@@ -141,7 +141,7 @@ func goldenCases() []goldenCase {
 		}},
 		// Trash in its empty state: what the demo collection shows, and the
 		// case whose missing footer was fixed last round.
-		{name: "trash", setup: func(a *app) { a.trashOpen = true }},
+		{name: "trash", setup: func(a *app) { a.trashOpen.Set(true) }},
 		// Document generation with a request open, so the markdown body draws.
 		{name: "docgen", setup: func(a *app) {
 			a.openRequest(a.collections[0].Folders[0].Requests[0])
@@ -158,18 +158,18 @@ func goldenCases() []goldenCase {
 		}},
 		{name: "bulk", setup: func(a *app) {
 			a.openRequest(a.collections[0].Folders[0].Requests[0])
-			a.bulkOpen = true
+			a.bulkOpen.Set(true)
 		}},
-		{name: "about", setup: func(a *app) { a.aboutOpen = true }},
-		{name: "palette", setup: func(a *app) { a.paletteOpen = true }},
-		{name: "shortcuts", setup: func(a *app) { a.shortcutsOpen = true }},
+		{name: "about", setup: func(a *app) { a.aboutOpen.Set(true) }},
+		{name: "palette", setup: func(a *app) { a.paletteOpen.Set(true) }},
+		{name: "shortcuts", setup: func(a *app) { a.shortcutsOpen.Set(true) }},
 		// Share link dialog.
-		{name: "share", setup: func(a *app) { a.shareOpen = true }},
+		{name: "share", setup: func(a *app) { a.shareOpen.Set(true) }},
 		// Import/export (transfer) dialog.
-		{name: "transfer", setup: func(a *app) { a.transferOpen = true }},
+		{name: "transfer", setup: func(a *app) { a.transferOpen.Set(true) }},
 		// Mock panel with its routes.
 		// 底栏面板：只剩服务启停与每集合开关（细节在集合概览的 Mock 设置里）
-		{name: "mock", setup: func(a *app) { a.mockPanelOpen = true }},
+		{name: "mock", setup: func(a *app) { a.mockPanelOpen.Set(true) }},
 		// 集合级 Mock 设置：开关、路由预览与规则编辑器
 		{name: "mock-settings", setup: func(a *app) {
 			a.openMockSettings(a.collections[0])
@@ -178,7 +178,7 @@ func goldenCases() []goldenCase {
 		// Seed a fixed jar: the app otherwise loads the developer's real
 		// cookies.json, so this baseline changed with whoever ran the test.
 		{name: "cookiejar", setup: func(a *app) {
-			a.cookieOpen = true
+			a.cookieOpen.Set(true)
 			jar := newCookieJar(false, "")
 			u, err := url.Parse("http://127.0.0.1/")
 			if err != nil {
@@ -242,7 +242,7 @@ func TestGoldenScreens(t *testing.T) {
 					if gc.setup != nil {
 						gc.setup(a)
 					}
-					tt := ui.NewTesterWith(a.view, size.w, size.h, ui.TesterOptions{Dark: dark})
+					tt := ui.NewTesterWith(a.view, float32(size.w), float32(size.h), ui.TesterOptions{Dark: dark})
 					img := tt.Image()
 					if img == nil {
 						t.Fatal("no frame drawn")

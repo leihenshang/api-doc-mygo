@@ -68,11 +68,7 @@ func sliceWithout(list []string, drop string) []string {
 func (a *app) mcpPanel() {
 	c := ui.Current()
 	_ = c
-	if !a.panelOpen || a.panel != "mcp" {
-		a.mcpConfirmDialog()
-		return
-	}
-	mcpModal(&a.panelOpen, func() {
+	mcpModal(a.panelOpen, func() {
 		a.mcpHeader()
 		// The cap comes from the window, not from this context's own size: the
 		// content zoom has already divided the layout, so the size has to be
@@ -161,7 +157,7 @@ func (a *app) mcpHeader() {
 		// Flat, as the other dialogs' corner cross: the footer that used to
 		// hold 取消 is gone, so this is the way out.
 		dialogCloseButton(T("关闭 MCP 设置"), func() {
-			a.panelOpen = false
+			a.panelOpen.Set(false)
 		})
 	})
 }
@@ -703,11 +699,7 @@ func (a *app) mcpToolNames() []string {
 }
 
 func (a *app) mcpConfirmDialog() {
-	if !a.mcpConfirmOpen {
-		return
-	}
-
-	appModalAtClose(&a.mcpConfirmOpen, appDialogWide, T("MCP 写操作确认"), func() {
+	appModalAtClose(a.mcpConfirmOpen, appDialogWide, T("MCP 写操作确认"), func() {
 		// X is a rejection: the waiting tool call must not hang on a closed dialog.
 		a.answerMCPConfirm(false)
 	}, func() {
@@ -743,14 +735,13 @@ func (a *app) mcpConfirmDialog() {
 // mcpModal is the MCP panel's shell. It is wider than appModal's 720 because
 // eight group cards cost two columns to stay on one screen, and appModal is
 // shared with the dialogs that must stay narrow.
-func mcpModal(open *bool, body func()) {
+func mcpModal(open *ui.Signal[bool], body func()) {
 	c := ui.Current()
 	_ = c
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	sz := c.Size().Get()
 	_, h := sz.Width, sz.Height
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Dialog(dialogSignal(open), func(panel ui.Element) {
+	ui.Dialog(open, func(panel ui.Element) {
 		panel.Style(style.Width(900))
 		if h > 0 {
 			panel.Style(style.MaxHeight(min(h*0.92, 860)))

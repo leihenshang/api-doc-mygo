@@ -75,7 +75,7 @@ func TestSavingClearsUnsavedDot(t *testing.T) {
 	if !ok {
 		t.Fatal("editor not found")
 	}
-	tt.ClickAt(r.X+r.W/2, r.Y+20)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + 20})
 	tt.Frame()
 	tt.Type("Y")
 	tt.Frame()
@@ -113,7 +113,7 @@ func openDocForTyping(t *testing.T) (*app, *ui.Tester, *tab) {
 	if !ok {
 		t.Fatal("source editor not on screen")
 	}
-	tt.ClickAt(rect.X+rect.W/2, rect.Y+20)
+	tt.ClickAt(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + 20})
 	tt.Frame()
 	return a, tt, tb
 }

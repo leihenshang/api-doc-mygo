@@ -91,7 +91,7 @@ func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 	// TODO(mygo 1.0): this handler changes a.newFolderOpen, a.newFolderName, a.newFolderParent, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	m.Item(T("新建分组")).OnClick(func() {
 		a.activateFor(col)
-		a.newFolderOpen = true
+		a.newFolderOpen.Set(true)
 		a.newFolderName = ""
 		a.newFolderParent = ""
 	})
@@ -154,7 +154,7 @@ func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
 	// 新建
 	// TODO(mygo 1.0): this handler changes a.newFolderOpen, a.newFolderName, a.newFolderParent, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	m.Item(T("新建子分组")).OnClick(func() {
-		a.newFolderOpen = true
+		a.newFolderOpen.Set(true)
 		a.newFolderName = ""
 		a.newFolderParent = f.Path
 	})
@@ -298,6 +298,7 @@ func (a *app) collapseAll() {
 }
 
 func (a *app) reloadCollection(col *collection) {
+	defer a.uiBump()
 	a.reloadCollectionInner(col, false)
 }
 
@@ -363,7 +364,7 @@ func (a *app) askCloseCollection(col *collection) {
 	a.confirmText = T("关闭「") + col.Name + T("」只会从工作区移除，不会删除磁盘文件。")
 	a.confirmOK = T("关闭集合")
 	a.confirmRun = func() { a.closeCollection(col) }
-	a.confirmOpen = true
+	a.confirmOpen.Set(true)
 }
 
 func (a *app) closeCollection(col *collection) {
@@ -419,6 +420,8 @@ func (a *app) toggleSelected(col *collection, kind, id string) {
 	} else {
 		a.selectedIDs[key] = true
 	}
+	// The rows' multi-select marks and the toolbar's delete action follow this.
+	a.uiBump()
 }
 
 func (a *app) confirmDeleteSelected() {
@@ -430,7 +433,7 @@ func (a *app) confirmDeleteSelected() {
 	a.confirmText = T("将把选中的 ") + itoa(n) + T(" 项移动到 .trash，可从回收站恢复。")
 	a.confirmOK = T("删除所选")
 	a.confirmRun = a.deleteSelected
-	a.confirmOpen = true
+	a.confirmOpen.Set(true)
 }
 
 func (a *app) deleteSelected() {

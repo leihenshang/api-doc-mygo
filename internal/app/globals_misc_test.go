@@ -92,7 +92,7 @@ func TestSecretGlobalMaskedInUI(t *testing.T) {
 	c := testDiskCollection(t)
 	c.Globals = []KV{{Name: "apiKey", Value: "real-secret", Enabled: true, Secret: true}}
 	a := newApp([]*collection{c})
-	a.envOpen = true
+	a.envOpen.Set(true)
 	tt := ui.NewTester(a.view, 1120, 760)
 	if !tt.HasText("共 1 条；优先级低于环境与请求变量，界面不会编辑值，只可删除。") {
 		t.Errorf("globals mirror missing: %q", tt.Texts())

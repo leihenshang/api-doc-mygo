@@ -149,8 +149,8 @@ func TestMCPGeometry(t *testing.T) {
 	}{{"desktop", 1180, 800}, {"wide", 1440, 900}} {
 		a := testApp()
 		a.panel = "mcp"
-		a.panelOpen = true
-		tt := ui.NewTester(a.view, size.w, size.h)
+		a.panelOpen.Set(true)
+		tt := ui.NewTester(a.view, float32(size.w), float32(size.h))
 		tt.Frame()
 		for _, d := range collectMCPGeomDiffs(tt, size.w, size.h) {
 			diffs = append(diffs, fmt.Sprintf("[%s] %s", size.name, d))

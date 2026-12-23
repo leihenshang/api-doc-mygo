@@ -37,7 +37,7 @@ func TestFolderMenuOpensScopeSettings(t *testing.T) {
 	if err := tt.RightClick("分组名称 " + f.Name); err != nil {
 		t.Fatalf("right click folder: %v", err)
 	}
-	if err := tt.ChooseMenuItem(T("分组设置")); err != nil {
+	if err := chooseMenuItem(tt, T("分组设置")); err != nil {
 		t.Fatalf("choose overview & settings: %v", err)
 	}
 	tt.Frame()
@@ -97,8 +97,8 @@ func TestCollectionMenuHasOverviewAndSettings(t *testing.T) {
 	if err := tt.Click("集合菜单 示例集合"); err != nil {
 		t.Fatalf("click collection menu: %v", err)
 	}
-	menu := tt.Menu()
-	if err := tt.ChooseMenuItem(T("概览")); err != nil {
+	menu := menuLabels(tt)
+	if err := chooseMenuItem(tt, T("概览")); err != nil {
 		t.Fatalf("choose 概览: %v", err)
 	}
 	tt.Frame()

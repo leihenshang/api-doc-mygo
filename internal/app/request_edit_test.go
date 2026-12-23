@@ -31,7 +31,7 @@ func TestRequestTitleAndKVReorder(t *testing.T) {
 			row = ai.Bounds
 		}
 	}
-	tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	tt.Frame()
 	if err := tt.Click("下移query1"); err != nil {
 		t.Fatal(err)

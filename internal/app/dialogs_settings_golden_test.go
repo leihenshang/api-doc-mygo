@@ -65,9 +65,9 @@ func TestSettingsSectionGolden(t *testing.T) {
 				name := fmt.Sprintf("settings-%s-%s-%s", sec.name, size.name, theme)
 				t.Run(name, func(t *testing.T) {
 					a := testApp()
-					a.settingsOpen = true
+					a.settingsOpen.Set(true)
 					a.settingsSection = sec.idx
-					tt := ui.NewTesterWith(a.view, size.w, size.h, ui.TesterOptions{Dark: dark})
+					tt := ui.NewTesterWith(a.view, float32(size.w), float32(size.h), ui.TesterOptions{Dark: dark})
 					img := tt.Image()
 					if img == nil {
 						t.Fatal("no frame drawn")

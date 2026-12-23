@@ -13,7 +13,7 @@ import (
 func (a *app) mockPanel() {
 	c := ui.Current()
 	_ = c
-	appModalAt(&a.mockPanelOpen, appDialogWide, T("本地 Mock"), func() {
+	appModalAt(a.mockPanelOpen, appDialogWide, T("本地 Mock"), func() {
 		t := c.Theme()
 		ui.Text(T("按集合启用；只有启用的集合会生成路由。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -47,9 +47,8 @@ func (a *app) mockPanel() {
 		ui.Text(T("每个集合的规则与路由在概览页的「Mock 设置」里编辑。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		ui.Textf(T("当前启用 %d 个集合，共 %d 条动态路由"), len(a.mockEnabledCollections()), len(mockRoutesFromCollections(a.mockEnabledCollections()))).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.mockPanelOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			controlButton(T("完成"), T("关闭 Mock 面板")).OnClick(func() {
-				a.mockPanelOpen = false
+				a.mockPanelOpen.Set(false)
 			})
 		})
 	})
@@ -63,7 +62,7 @@ func (a *app) openMockSettings(col *collection) {
 	a.mockCol = col
 	a.mockSelID = ""
 	a.mockEditCode, a.mockEditDelay, a.mockEditBody = "", "", ""
-	a.mockColOpen = true
+	a.mockColOpen.Set(true)
 }
 
 // mockRouteSource says where a route's response comes from, in the order the
@@ -89,12 +88,13 @@ func mockRouteSource(r mockRoute) string {
 func (a *app) mockCollectionDialog() {
 	c := ui.Current()
 	_ = c
-	if !a.mockColOpen || a.mockCol == nil {
-		return
-	}
-	col := a.mockCol
-	appModalAt(&a.mockColOpen, appDialogWide, T("Mock · ")+col.Name, func() {
+	appModalAt(a.mockColOpen, appDialogWide, T("Mock"), func() {
 		t := c.Theme()
+		col := a.mockCol
+		if col == nil {
+			ui.Text(T("请先选择一个集合。")).Style(style.TextColor(style.Palette.TextMuted))
+			return
+		}
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			on := a.mockRootEnabled(col)
 			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
@@ -168,13 +168,12 @@ func (a *app) mockCollectionDialog() {
 		a.mockRuleEditor(t, col, routes)
 		ui.Text(T("服务本身（监听地址、启停、固定端点）在底栏的 Mock 面板。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.mockColOpen, a.mockPanelOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			controlButton(T("打开服务面板"), T("打开 Mock 服务面板")).OnClick(func() {
-				a.mockColOpen = false
-				a.mockPanelOpen = true
+				a.mockColOpen.Set(false)
+				a.mockPanelOpen.Set(true)
 			})
 			controlButton(T("关闭"), T("关闭集合 Mock 设置")).OnClick(func() {
-				a.mockColOpen = false
+				a.mockColOpen.Set(false)
 			})
 		})
 	})

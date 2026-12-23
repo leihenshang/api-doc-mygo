@@ -94,7 +94,7 @@ func TestSyncSidebarButtonsScopeToRow(t *testing.T) {
 	if err := tt.Click("同步操作 甲集合"); err != nil {
 		t.Fatalf("open row menu: %v", err)
 	}
-	if err := tt.ChooseMenuItem("拉取"); err != nil {
+	if err := chooseMenuItem(tt, "拉取"); err != nil {
 		t.Fatalf("pull menu item: %v", err)
 	}
 	tt.Frame()
@@ -109,7 +109,7 @@ func TestSyncSidebarButtonsScopeToRow(t *testing.T) {
 	if err := tt.Click("同步操作 乙集合"); err != nil {
 		t.Fatalf("open row menu: %v", err)
 	}
-	if err := tt.ChooseMenuItem("推送"); err != nil {
+	if err := chooseMenuItem(tt, "推送"); err != nil {
 		t.Fatalf("push menu item: %v", err)
 	}
 	tt.Frame()
@@ -124,7 +124,7 @@ func TestSyncSidebarButtonsScopeToRow(t *testing.T) {
 	if err := tt.Click("同步操作 甲集合"); err != nil {
 		t.Fatalf("open row menu: %v", err)
 	}
-	if err := tt.ChooseMenuItem("双向同步"); err != nil {
+	if err := chooseMenuItem(tt, "双向同步"); err != nil {
 		t.Fatalf("two-way menu item: %v", err)
 	}
 	tt.Frame()
@@ -158,10 +158,10 @@ func TestSyncSidebarPausedDisablesButtons(t *testing.T) {
 	if err := tt.Click("同步操作 甲集合"); err != nil {
 		t.Fatalf("open row menu: %v", err)
 	}
-	if err := tt.ChooseMenuItem("拉取"); err == nil {
+	if err := chooseMenuItem(tt, "拉取"); err == nil {
 		t.Error("pull must be disabled while sync is paused")
 	}
-	tt.CloseMenu()
+	closeMenu(tt)
 }
 
 func TestSyncSidebarShowsPerCollectionConflictCount(t *testing.T) {
@@ -199,7 +199,7 @@ func TestSyncReportScopedPerCollection(t *testing.T) {
 	if !tt.HasText("待处理冲突") || !tt.HasText("甲冲突") {
 		t.Errorf("dialog for A missing its conflict: %v", tt.Texts())
 	}
-	a.syncOpen = false
+	a.syncOpen.Set(false)
 	a.openSyncDialog(bCol.Dir)
 	tt.Frame()
 	if tt.HasText("待处理冲突") {
@@ -224,10 +224,10 @@ func TestSyncSidebarMirrorDisablesPush(t *testing.T) {
 	if err := tt.Click("同步操作 甲集合"); err != nil {
 		t.Fatalf("open row menu: %v", err)
 	}
-	if err := tt.ChooseMenuItem("推送"); err == nil {
+	if err := chooseMenuItem(tt, "推送"); err == nil {
 		t.Error("push on a read-only collection should be disabled")
 	}
-	tt.CloseMenu()
+	closeMenu(tt)
 	if !tt.HasText("只读") {
 		t.Errorf("read-only label missing: %v", tt.Texts())
 	}
@@ -241,7 +241,7 @@ func TestSyncSidebarHeaderMenuOffersSyncActions(t *testing.T) {
 	if err := tt.Click("同步菜单"); err != nil {
 		t.Fatalf("open header menu: %v", err)
 	}
-	menu := tt.Menu()
+	menu := menuLabels(tt)
 	for _, want := range []string{"拉取", "推送", "双向同步", "同步设置…", "解绑…"} {
 		found := false
 		for _, m := range menu {
@@ -253,7 +253,7 @@ func TestSyncSidebarHeaderMenuOffersSyncActions(t *testing.T) {
 			t.Errorf("header menu missing %q: %v", want, menu)
 		}
 	}
-	tt.CloseMenu()
+	closeMenu(tt)
 	if aCol.Name != a.currentCollection().Name {
 		t.Fatalf("header menu should act on the active collection")
 	}
@@ -413,5 +413,5 @@ func TestSyncSidebarPullPushIconsDiffer(t *testing.T) {
 	if err := tt.Click("同步操作 " + aCol.Name); err != nil {
 		t.Fatalf("open row menu: %v", err)
 	}
-	tt.CloseMenu()
+	closeMenu(tt)
 }

@@ -58,9 +58,9 @@ func (a *app) findBar() {
 					a.findScope = i
 					if tab := a.activeTab(); tab != nil && tab.Res != nil {
 						if i == 1 {
-							tab.RespSection = 1
+							tab.setRespSection(1)
 						} else if i == 0 && tab.RespSection == 1 {
-							tab.RespSection = 0
+							tab.setRespSection(0)
 						}
 					}
 				}

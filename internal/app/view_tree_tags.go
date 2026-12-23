@@ -88,7 +88,7 @@ func docTag() {
 //
 // open is read at build time and written back by the button; callers own where
 // it lives (app.treeMenuOpen) because the row's background needs the same bit.
-func rowMoreButton(label string, open *bool, menu func(*ui.Menu)) ui.Element {
+func rowMoreButton(label string, open *ui.Signal[bool], menu func(*ui.Menu)) ui.Element {
 	c := ui.Current()
 	_ = c
 	t := c.Theme()
@@ -102,8 +102,10 @@ func rowMoreButton(label string, open *bool, menu func(*ui.Menu)) ui.Element {
 	// End-aligned so the panel opens under the button's right edge: the tree
 	// sits at the window's left, so a start-aligned menu would reach past the
 	// sidebar into the request pane.
+	// Each row's menu owns its open state: a map of bools on the app could not
+	// drive a popover's signal, and the row's own button is what opens it.
 	return b.PopoverMenuButton(menu, ui.PopoverMenuButtonOptions{
-		Placement: ui.Placement{Side: ui.SideBottom, Align: s.End}, Open: dialogSignal(open),
+		Placement: ui.Placement{Side: ui.SideBottom, Align: s.End}, Open: open,
 	})
 }
 

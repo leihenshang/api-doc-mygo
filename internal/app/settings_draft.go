@@ -20,7 +20,7 @@ import (
 // settingsSnapshot is the prefs as they were when the dialog opened. Nil means
 // no edit is in progress.
 func (a *app) openSettings() {
-	if a.settingsOpen {
+	if a.settingsOpen.Peek() {
 		return
 	}
 	snap := a.prefs
@@ -32,7 +32,7 @@ func (a *app) openSettings() {
 	snap.LastCollections = append([]settings.Collection(nil), a.prefs.LastCollections...)
 	snap.RecentCollections = append([]string(nil), a.prefs.RecentCollections...)
 	a.settingsSnapshot = &snap
-	a.settingsOpen = true
+	a.settingsOpen.Set(true)
 }
 
 // closeSettings closes the dialog. Without a save in this session the edits are
@@ -42,7 +42,7 @@ func (a *app) closeSettings() {
 		a.restoreSettings(*a.settingsSnapshot)
 		a.settingsSnapshot = nil
 	}
-	a.settingsOpen = false
+	a.settingsOpen.Set(false)
 }
 
 // confirmSettingsSave keeps the current values as the new baseline. Called by

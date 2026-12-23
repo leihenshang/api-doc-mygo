@@ -17,7 +17,7 @@ import (
 func mcpTestApp() (*app, *ui.Tester) {
 	a := testApp()
 	a.panel = "mcp"
-	a.panelOpen = true
+	a.panelOpen.Set(true)
 	tt := ui.NewTester(a.view, 1440, 900)
 	tt.Frame()
 	return a, tt
@@ -46,7 +46,7 @@ func mcpScrollPanel(tt *ui.Tester, dy float32) {
 	if !ok {
 		return
 	}
-	tt.Scroll(body.X+body.W/2, body.Y+body.H/2, 0, dy)
+	tt.Scroll(ui.Point{X: body.X + body.W/2, Y: body.Y + body.H/2}, 0, dy)
 	tt.Frame()
 }
 
@@ -263,8 +263,8 @@ func TestMCPSpec(t *testing.T) {
 	}{{"desktop", 1180, 800}, {"wide", 1440, 900}} {
 		a := testApp()
 		a.panel = "mcp"
-		a.panelOpen = true
-		tt := ui.NewTester(a.view, size.w, size.h)
+		a.panelOpen.Set(true)
+		tt := ui.NewTester(a.view, float32(size.w), float32(size.h))
 		tt.Frame()
 		for _, d := range collectMCPSpecDiffs(tt) {
 			diffs = append(diffs, fmt.Sprintf("[%s] %s", size.name, d))

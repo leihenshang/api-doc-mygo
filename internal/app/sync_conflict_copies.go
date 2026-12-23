@@ -236,6 +236,7 @@ func (a *app) syncConflictCopyDetail(col *collection, rec conflictRecord, t *ui.
 // markConflictCopyHandled hides a record from the list without touching the
 // files on disk: the copy stays for rollback.
 func (a *app) markConflictCopyHandled(col *collection, rec conflictRecord) {
+	defer a.syncUIBump()
 	if release, ok := a.lockForAction(col); !ok {
 		return
 	} else {
@@ -279,6 +280,7 @@ func (a *app) conflictCopyMatch(col *collection, rec conflictRecord) (int, bool)
 // resolved state is recorded on disk, then any matching live row is dropped so
 // the sync panel and the sidebar drop together.
 func (a *app) useLocalConflictRecord(col *collection, rec conflictRecord) {
+	defer a.syncUIBump()
 	if release, ok := a.lockForAction(col); !ok {
 		return
 	} else {
@@ -395,6 +397,7 @@ func (a *app) pushConflictLocal(col *collection, cf syncConflict, baseRev int64)
 // useServerConflictRecord writes the server version for a persisted record,
 // backing up the current local file first.
 func (a *app) useServerConflictRecord(col *collection, rec conflictRecord) {
+	defer a.syncUIBump()
 	if release, ok := a.lockForAction(col); !ok {
 		return
 	} else {

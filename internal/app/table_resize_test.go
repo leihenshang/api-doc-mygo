@@ -30,9 +30,9 @@ func TestTableNameColumnResize(t *testing.T) {
 	split := splits[0] // 名称 | 值
 	before := *tableNameWidth(tb, "query", 150)
 	x, y := split.X+split.W/2, split.Y+split.H/2
-	tt.Press(x, y)
-	tt.Move(x+20, y)
-	tt.Release(x+20, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 20, Y: y})
+	tt.Release(ui.Point{X: x + 20, Y: y})
 	tt.Frame()
 
 	after := *tableNameWidth(tb, "query", 150)
@@ -68,9 +68,9 @@ func TestFieldTableNameColumnResize(t *testing.T) {
 	}
 	split := splits[0] // 字段名 | 类型
 	x, y := split.X+split.W/2, split.Y+split.H/2
-	tt.Press(x, y)
-	tt.Move(x+25, y)
-	tt.Release(x+25, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 25, Y: y})
+	tt.Release(ui.Point{X: x + 25, Y: y})
 	tt.Frame()
 	grown, ok := tt.Find("字段名 1")
 	if !ok {
@@ -106,9 +106,9 @@ func TestFieldTableEveryColumnResizes(t *testing.T) {
 	// splits 按 x 升序：0=字段名|类型, 1=类型|必填, 2=必填|示例, 3=示例|说明
 	split := splits[1]
 	x, y := split.X+split.W/2, split.Y+split.H/2
-	tt.Press(x, y)
-	tt.Move(x+24, y)
-	tt.Release(x+24, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 24, Y: y})
+	tt.Release(ui.Point{X: x + 24, Y: y})
 	tt.Frame()
 
 	if got := *tableColWidth(tb, "fields", "type", 110); got <= typeBefore+10 {
@@ -225,7 +225,7 @@ func TestColumnRuleShowsOnlyOnHover(t *testing.T) {
 	// 指针压到第二条边界（类型 | 必填）上：只有这一条亮起来。
 	target := band[1]
 	tx, ty := target.X+target.W/2, target.Y+target.H/2
-	tt.Move(tx, ty)
+	tt.MoveTo(ui.Point{X: tx, Y: ty})
 	img = tt.Image()
 	if cr, cg, cb := visColorAt(img, tx, ty); !visNearColor(cr, cg, cb, ar, ag, ab, 40) {
 		t.Errorf("hover 后 x=%.1f 处没有 accent 分隔线：rgb(%d,%d,%d)，accent=rgb(%d,%d,%d)",
@@ -236,7 +236,7 @@ func TestColumnRuleShowsOnlyOnHover(t *testing.T) {
 	}
 
 	// 移开：又消失。
-	tt.Move(band[0].X-60, ty)
+	tt.MoveTo(ui.Point{X: band[0].X - 60, Y: ty})
 	img = tt.Image()
 	if cr, cg, cb := visColorAt(img, tx, ty); visNearColor(cr, cg, cb, ar, ag, ab, 24) {
 		t.Errorf("指针移开后分隔线还在：rgb(%d,%d,%d)", cr, cg, cb)
@@ -267,9 +267,9 @@ func TestKVTableValueColumnResizes(t *testing.T) {
 	}
 	split := splits[1] // 值 | 说明
 	x, y := split.X+split.W/2, split.Y+split.H/2
-	tt.Press(x, y)
-	tt.Move(x+30, y)
-	tt.Release(x+30, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 30, Y: y})
+	tt.Release(ui.Point{X: x + 30, Y: y})
 	tt.Frame()
 	if got := *tableColWidth(tb, "query", "value", 55); got <= pctBefore+2 {
 		t.Errorf("值的占比没有变大：before=%v after=%v", pctBefore, got)
@@ -346,9 +346,9 @@ func TestResponseFieldTableResizesAndAligns(t *testing.T) {
 	typeBefore := *tableColWidth(tb, "respfields", "type", 76)
 	split := splits[1] // 类型 | 必填
 	x, y := split.X+split.W/2, split.Y+split.H/2
-	tt.Press(x, y)
-	tt.Move(x+20, y)
-	tt.Release(x+20, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 20, Y: y})
+	tt.Release(ui.Point{X: x + 20, Y: y})
 	tt.Frame()
 	if got := *tableColWidth(tb, "respfields", "type", 76); got <= typeBefore+5 {
 		t.Errorf("响应字段的类型列没有变宽：before=%v after=%v", typeBefore, got)

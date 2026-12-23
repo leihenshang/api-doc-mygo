@@ -23,10 +23,10 @@ func TestSidebarListsPendingDeletesAndCancels(t *testing.T) {
 	if !tt.HasText("待删除") {
 		t.Fatalf("pending delete heading missing: %v", tt.Texts())
 	}
-	if _, ok := tt.Access("待删除条目 用户列表"); !ok {
+	if _, ok := tt.AccessNamed("待删除条目 用户列表"); !ok {
 		t.Fatalf("pending delete row missing: %v", tt.AccessAll())
 	}
-	if _, ok := tt.Access("取消待删 用户列表"); !ok {
+	if _, ok := tt.AccessNamed("取消待删 用户列表"); !ok {
 		t.Fatalf("cancel button missing: %v", tt.AccessAll())
 	}
 

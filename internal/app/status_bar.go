@@ -23,9 +23,9 @@ func (a *app) statusBar() {
 		}
 		ui.Text(status).Style(s.FontSize(11), s.Font("monospace"), s.TextColor(col), s.Grow(1), s.SingleLine(true)).Tooltip(status)
 
-		statusAction(iconClock, T("请求历史"), false, func() { a.historyOpen = true })
+		statusAction(iconClock, T("请求历史"), false, func() { a.historyOpen.Set(true) })
 		if col := a.currentCollection(); col != nil && len(col.Globals) > 0 {
-			statusAction(iconGlobe, T("全局变量"), false, func() { a.envOpen = true })
+			statusAction(iconGlobe, T("全局变量"), false, func() { a.envOpen.Set(true) })
 		}
 		// 底栏这一项打开的是 Mock 总览（集合开关 + 启停都在里面），
 		// 不是「点一下顺手把服务切了」—— 那个误触代价太大，而且用户根本
@@ -38,17 +38,18 @@ func (a *app) statusBar() {
 				break
 			}
 		}
-		statusAction(iconLayers, T("同步"), syncOn, func() { a.syncPanelOpen = true })
-		statusAction(iconServer, "Mock", a.mockOn, func() { a.mockPanelOpen = true })
+		statusAction(iconLayers, T("同步"), syncOn, func() { a.syncPanelOpen.Set(true) })
+		statusAction(iconServer, "Mock", a.mockOn, func() { a.mockPanelOpen.Set(true) })
 		// The dot follows the listener, the same way Mock's follows its server,
 		// so the bar answers "is it up?" without opening the panel.
 		statusAction(iconPlug, "MCP", a.mcpOn, func() {
-			a.panel, a.panelOpen = "mcp", true
+			a.panel = "mcp"
+			a.panelOpen.Set(true)
 		})
 		// 状态栏的 Cookie 按钮总是弹出 Cookie 管理弹窗：之前有响应时只切到
 		// 响应区的 Cookie 分段，按钮看着像没反应，也找不到 cookie 管理入口。
-		statusAction(iconCookie, "Cookie", false, func() { a.cookieOpen = true })
-		statusAction(iconTrash, T("回收站"), false, func() { a.trashOpen = true })
+		statusAction(iconCookie, "Cookie", false, func() { a.cookieOpen.Set(true) })
+		statusAction(iconTrash, T("回收站"), false, func() { a.trashOpen.Set(true) })
 	})
 }
 
@@ -57,7 +58,7 @@ func (a *app) statusBar() {
 func (a *app) openPlaceholder(title, body string) {
 	a.placeholderTitle = title
 	a.placeholderBody = body
-	a.placeholderOpen = true
+	a.placeholderOpen.Set(true)
 }
 
 func statusAction(icon *ui.SVG, label string, running bool, run func()) {

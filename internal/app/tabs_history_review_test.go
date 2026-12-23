@@ -25,7 +25,7 @@ func TestBatchCloseCountsOnlyClosingTabs(t *testing.T) {
 	a := tabsWith(4)
 	a.tabs[3].Dirty = true
 	a.confirmBatchClose("关闭左侧标签", func(i int) bool { return i < 2 }, func() {})
-	if a.confirmOpen {
+	if a.confirmOpen.Get() {
 		t.Error("脏标签不在关闭范围内，不该提示")
 	}
 
@@ -33,7 +33,7 @@ func TestBatchCloseCountsOnlyClosingTabs(t *testing.T) {
 	b := tabsWith(3)
 	b.tabs[2].Dirty = true
 	b.confirmBatchClose("关闭其他标签", func(i int) bool { return i != 2 }, func() {})
-	if b.confirmOpen {
+	if b.confirmOpen.Get() {
 		t.Error("被保留的脏标签不该触发提示")
 	}
 
@@ -41,7 +41,7 @@ func TestBatchCloseCountsOnlyClosingTabs(t *testing.T) {
 	c := tabsWith(3)
 	c.tabs[0].Dirty = true
 	c.confirmBatchClose("关闭左侧标签", func(i int) bool { return i < 1 }, func() {})
-	if !c.confirmOpen {
+	if !c.confirmOpen.Get() {
 		t.Error("会关掉脏标签时必须提示")
 	}
 }

@@ -19,23 +19,23 @@ func TestStatusBarCountsActionsAndSavedTime(t *testing.T) {
 	if !tt.HasText("已保存 09:05") {
 		t.Errorf("saved time missing from the request title row: %q", tt.Texts())
 	}
-	if bar, ok := tt.Access("已保存 09:05"); ok && bar.Bounds.Y > 760-40 {
+	if bar, ok := tt.AccessNamed("已保存 09:05"); ok && bar.Bounds.Y > 760-40 {
 		t.Errorf("saved time still drawn in the status bar: %+v", bar.Bounds)
 	}
 
 	if err := tt.Click("请求历史"); err != nil {
 		t.Fatalf("history action: %v", err)
 	}
-	if !a.historyOpen || !tt.HasText("请求历史") {
+	if !a.historyOpen.Get() || !tt.HasText("请求历史") {
 		t.Errorf("history dialog not opened")
 	}
-	a.historyOpen = false
+	a.historyOpen.Set(false)
 	tt.Frame()
 
 	if err := tt.Click("回收站"); err != nil {
 		t.Fatalf("trash action: %v", err)
 	}
-	if !a.trashOpen {
+	if !a.trashOpen.Get() {
 		t.Error("trash dialog not opened")
 	}
 }

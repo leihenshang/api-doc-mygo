@@ -68,7 +68,8 @@ func TestE2EOpenSendEditSave(t *testing.T) {
 	// Retype the URL in the request field, the way a user edits it: turn the
 	// experimental highlighting off so the field is a plain text input, then
 	// replace its content.
-	a.paletteOpen, a.paletteQuery = true, "变量高亮"
+	a.paletteOpen.Set(true)
+	a.paletteQuery = "变量高亮"
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()

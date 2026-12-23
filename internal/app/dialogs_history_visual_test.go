@@ -108,8 +108,8 @@ func TestHistoryVisual(t *testing.T) {
 			}
 			a := testApp()
 			a.history = histRows()
-			a.historyOpen = true
-			tt := ui.NewTesterWith(a.view, size.w, size.h, ui.TesterOptions{Dark: dark})
+			a.historyOpen.Set(true)
+			tt := ui.NewTesterWith(a.view, float32(size.w), float32(size.h), ui.TesterOptions{Dark: dark})
 			tt.Frame()
 			for _, d := range collectHistVisualDiffs(tt) {
 				// 深色主题下"淡蓝底"是加亮而不是变蓝，蓝色阈值不适用

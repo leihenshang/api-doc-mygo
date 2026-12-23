@@ -26,7 +26,7 @@ func TestPanelArgumentMatrix(t *testing.T) {
 func TestMCPPanelRendersAndCloses(t *testing.T) {
 	a := testApp()
 	a.panel = "mcp"
-	a.panelOpen = true
+	a.panelOpen.Set(true)
 	a.prefs.MCPAddr = "127.0.0.1:3010"
 	tt := ui.NewTester(a.view, 1120, 760)
 	if !tt.HasText("MCP 服务") || !tt.HasText("调用审计") || !tt.HasText("启用内嵌 MCP 服务") {
@@ -37,7 +37,7 @@ func TestMCPPanelRendersAndCloses(t *testing.T) {
 	if err := tt.Click("关闭 MCP 设置"); err != nil {
 		t.Fatal(err)
 	}
-	if a.panelOpen {
+	if a.panelOpen.Get() {
 		t.Error("MCP panel did not close")
 	}
 }
@@ -70,7 +70,8 @@ func TestMCPPanelGroupsAndAudit(t *testing.T) {
 	}
 	defer a.stopMCP()
 	a.mcpSrv.Audit.Record(mcp.AuditEntry{Tool: "list_requests", OK: true})
-	a.panel, a.panelOpen = "mcp", true
+	a.panelOpen.Set(true)
+	a.panel = "mcp"
 	tt := ui.NewTester(a.view, 1120, 760)
 	for _, want := range []string{
 		"只读模式",          // 服务
@@ -91,10 +92,10 @@ func TestMCPTokenAndConfirmation(t *testing.T) {
 		t.Fatalf("token = %q config=%s", token, a.mcpClientConfig())
 	}
 	ch := make(chan bool, 1)
-	a.mcpConfirmOpen = true
+	a.mcpConfirmOpen.Set(true)
 	a.mcpConfirmCh = ch
 	a.answerMCPConfirm(true)
-	if !<-ch || a.mcpConfirmOpen {
+	if !<-ch || a.mcpConfirmOpen.Get() {
 		t.Fatal("confirmation did not resolve")
 	}
 }
