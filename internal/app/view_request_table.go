@@ -166,15 +166,46 @@ type tableCol struct {
 }
 
 // tableColWidths resolves the draggable width of every column but the last.
-func tableColWidths(tab *tab, key string, cols []tableCol) []*float32 {
-	out := make([]*float32, len(cols))
+func tableColWidths(tab *tab, key string, cols []tableCol) []*ui.Signal[float32] {
+	out := make([]*ui.Signal[float32], len(cols))
 	for i, col := range cols {
 		if i == len(cols)-1 {
 			continue
 		}
-		out[i] = tableColWidth(tab, key, col.slot, col.def)
+		out[i] = tableColSignal(tab, key, col.slot, col.def)
 	}
 	return out
+}
+
+// tableColSignal is one column's draggable width as a signal, which the split
+// between this column and the rest follows while the divider is dragged. The
+// map of plain widths stays the app-facing value (a test reads it, and it is
+// what save or a restore writes): the effect keeps the two in step, so a drag
+// reaches the field and a field changed anywhere reaches the divider.
+func tableColSignal(tab *tab, key, slot string, def float32) *ui.Signal[float32] {
+	if tab == nil {
+		// A table with no tab behind it (the scope settings page) has nowhere
+		// to remember a width: the column keeps its default and can still be
+		// dragged for as long as the tree stands.
+		return ui.NewSignal(def)
+	}
+	w := tableColWidth(tab, key, slot, def)
+	k := key + ":" + slot
+	if tab.colSigs == nil {
+		tab.colSigs = map[string]*ui.Signal[float32]{}
+	}
+	sig := tab.colSigs[k]
+	if sig == nil {
+		sig = ui.NewSignal(*w)
+		tab.colSigs[k] = sig
+	}
+	ui.Effect(func() {
+		v := sig.Get()
+		if p := tab.tableWidths[k]; p != nil && *p != v {
+			*p = v
+		}
+	})
+	return sig
 }
 
 // tableColWidth is the stored width of one column. It lives on the tab so each
@@ -189,7 +220,13 @@ func tableColWidth(tab *tab, key, slot string, def float32) *float32 {
 	}
 	k := key + ":" + slot
 	if _, ok := tab.tableWidths[k]; !ok {
+		// A column the map does not know yet takes the width its divider
+		// already shows, so replacing the map (a restored layout) does not
+		// jump the columns back to their defaults.
 		w := def
+		if sig := tab.colSigs[k]; sig != nil {
+			w = sig.Peek()
+		}
 		tab.tableWidths[k] = &w
 	}
 	return tab.tableWidths[k]
@@ -206,7 +243,7 @@ func tableNameWidth(tab *tab, key string, def float32) *float32 {
 // the same widths, so a drag moves the header rule, its label and the input of
 // that column together — the misalignment before came from laying the header
 // out with fixed widths and the body with gaps.
-func tableCols(widths []*float32, cols []tableCol, i int, cell func(int)) {
+func tableCols(widths []*ui.Signal[float32], cols []tableCol, i int, cell func(int)) {
 	if i >= len(cols)-1 {
 		cell(i) // 最后一列占满剩余
 		return
@@ -223,11 +260,11 @@ func tableCols(widths []*float32, cols []tableCol, i int, cell func(int)) {
 		// 最后一列不会被挤成一条缝。
 		// TODO(mygo 1.0): SplitLimits is a split's .Limits in 1.0, called before Style
 		// TODO(mygo 1.0): SplitGap is a split's .Gap in 1.0, called before Style
-		ui.SplitPercent(splitSignal(widths[i]), first, rest).
+		ui.SplitPercent(widths[i], first, rest).
 			Gap(tableColGap).Limits(lim).Style(s.Grow(1), s.Height(s.Percent(100)))
 		return
 	}
-	ui.Split(splitSignal(widths[i]), first, rest).
+	ui.Split(widths[i], first, rest).
 		Gap(tableColGap).Limits(lim).Style(s.Grow(1), s.Height(s.Percent(100)))
 }
 

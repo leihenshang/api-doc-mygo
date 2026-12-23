@@ -68,7 +68,6 @@ type app struct {
 	syncServerSig *ui.Signal[string]
 	syncTokenSig  *ui.Signal[string]
 	syncFormSig   *ui.Signal[int]
-	tabAction     func() // close/reorder requested while the strip is built
 	seq           int
 	selected      string            // ID of the request selected in the tree
 	selectedIDs   map[string]bool   // multi-select keys: req|id / doc|path
@@ -823,6 +822,26 @@ func (a *app) uiBridge() {
 		}
 		if tb.respSampleTreeSig != nil && tb.respSampleTreeSig.Peek() != tb.RespSampleTreeOn {
 			tb.respSampleTreeSig.Set(tb.RespSampleTreeOn)
+		}
+		// A column width written into the tab's map (it is replaced wholesale by
+		// a restore, and by a test) reaches the dividers the same way.
+		for k, sig := range tb.colSigs {
+			if sig == nil {
+				continue
+			}
+			if p := tb.tableWidths[k]; p != nil {
+				if sig.Peek() != *p {
+					sig.Set(*p)
+				}
+				continue
+			}
+			// The map was replaced (a restored layout, a fresh tab): the width
+			// the dividers already show is what the map holds now.
+			if tb.tableWidths == nil {
+				tb.tableWidths = map[string]*float32{}
+			}
+			w := sig.Peek()
+			tb.tableWidths[k] = &w
 		}
 	}
 	if a.settingsSectionSig != nil && a.settingsSectionSig.Peek() != a.settingsSection {

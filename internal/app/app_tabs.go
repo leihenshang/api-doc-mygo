@@ -443,13 +443,6 @@ func (a *app) tabBar() {
 			// user's own horizontal position. Clear before running a pending
 			// action so the new active tab's reveal survives to the next frame.
 			a.tabScrollSeq = 0
-			// Close and reorder mutate the tab slice; run them after the strip
-			// has been built so the range above never sees a moving slice.
-			if a.tabAction != nil {
-				fn := a.tabAction
-				a.tabAction = nil
-				fn()
-			}
 		}
 		if len(a.tabs) > 0 {
 			a.tabListButton()
@@ -490,7 +483,10 @@ func (a *app) tabItem(tb *tab, i int) {
 			// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
 			body.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		}
-		tabCloseButton(T("关闭 ")+title, func() { a.tabAction = func() { a.requestCloseTab(i) } })
+		// The action runs at once: the deferral existed for a render loop that
+		// rebuilt the strip every frame, and the view runs once now, so a
+		// deferred action was never run at all.
+		tabCloseButton(T("关闭 ")+title, func() { a.requestCloseTab(i) })
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if active {
 			// Span the body and the close button; a border on the body stopped
@@ -506,8 +502,7 @@ func (a *app) tabItem(tb *tab, i int) {
 	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	wrap.OnDrop(func(from int, at ui.Point) {
-		a.tabAction = func() { a.moveTab(from, tb.Seq) }
-
+		a.moveTab(from, tb.Seq)
 	})
 }
 

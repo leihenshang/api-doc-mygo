@@ -99,8 +99,10 @@ type tab struct {
 	panePercent    float32
 	paneVertical   float32
 	// tableWidths keeps the draggable name-column width of each request table
-	// (query/header/form/fields…), in DIPs, for this tab.
+	// (query/header/form/fields…), in DIPs, for this tab. colSigs holds the same
+	// widths as the signals the column splits follow (see tableColSignal).
 	tableWidths map[string]*float32
+	colSigs     map[string]*ui.Signal[float32]
 }
 
 // sectionSignal is the request section the tab shows, as a signal: the segment
