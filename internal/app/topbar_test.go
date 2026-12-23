@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The top bar is 52 DIPs tall, sharing the height with the frameless title bar
+// The top bar is 46 DIPs tall, sharing the height with the frameless title bar
 // so the window buttons stay in the same band; its row keeps AlignItems(Center),
 // so every control stays on the band's vertical midline instead of hugging the
 // top edge, and nothing spills into the tab strip below.
@@ -17,7 +17,7 @@ func TestTopbarHeightAndVerticalCentering(t *testing.T) {
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 
-	const want = 52.0
+	const want = 46.0
 	if d := appToolbarHeight - want; d > 0.01 || d < -0.01 {
 		t.Fatalf("appToolbarHeight = %v, want %v", appToolbarHeight, want)
 	}

@@ -5,14 +5,15 @@ package app
 // once.
 const (
 	// The toolbar band and the frameless title bar share this height so the
-	// desktop's window buttons and the row stay one band. The row centres its
-	// children on both axes, so nothing drifts to the top.
-	appToolbarHeight float32 = 52
+	// window controls and the row stay one band. The row centres its children
+	// on both axes, so trimming the band only takes free space off the top and
+	// bottom; every control keeps its size.
+	appToolbarHeight float32 = 46
 
 	// The frameless title bar takes a whole-pixel height; both derive from the
-	// same figure so the window buttons and the row keep one band instead of
+	// same figure so the window controls and the row keep one band instead of
 	// each carrying its own number.
-	appToolbarTitleHeight int = 52
+	appToolbarTitleHeight int = 46
 
 	// The top bar's collection/environment chips and the search field were the
 	// tallest thing in the band: they carry appControlHeight, meant for form
