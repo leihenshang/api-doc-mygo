@@ -97,11 +97,17 @@ func (a *app) requestSettingsPane(tab *tab) {
 						}
 						tab.Dirty = true
 					}
-					global := T("校验")
-					if a.prefs.InsecureSSL {
-						global = T("忽略校验")
-					}
-					ui.Text(T("全局：")+global).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+					// The hint names the global switch, which can be changed from
+					// the settings dialog while this pane is up: the text is a
+					// binding that follows the switch.
+					ui.Text(func() string {
+						a.insecureSignal().Get()
+						global := T("校验")
+						if a.prefs.InsecureSSL {
+							global = T("忽略校验")
+						}
+						return T("全局：") + global
+					}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				})
 			})
 		})

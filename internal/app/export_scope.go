@@ -301,6 +301,9 @@ func (a *app) exportScopeTree(col *collection) {
 							a.exportOpen = map[string]bool{}
 						}
 						a.exportOpen[group] = !open
+						// The rows under the group follow the fold: the dialog is
+						// drawn again (its body is built once).
+						a.transferTouch()
 					})
 				} else {
 					ui.Box().Style(s.Width(10))

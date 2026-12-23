@@ -194,7 +194,9 @@ func (a *app) settingsNetwork() {
 				checkboxField(&a.prefs.NoCookiePersist, T("不持久化 Cookie"))
 			}, func() {
 				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.prefs.InsecureSSL in a *ui.Signal and pass it
-				checkboxField(&a.prefs.InsecureSSL, T("忽略证书校验"))
+				checkboxField(&a.prefs.InsecureSSL, T("忽略证书校验")).OnChange(func() {
+					a.setInsecureSSL(a.prefs.InsecureSSL)
+				})
 				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.prefs.NoSealSecrets in a *ui.Signal and pass it
 				checkboxField(&a.prefs.NoSealSecrets, T("不加密敏感值"))
 			})

@@ -68,10 +68,13 @@ type app struct {
 	// so a switch of either draws the view again. The bridge notices a change
 	// made outside the app's own setters too.
 	appearanceSig *ui.Signal[string]
-	langHooked    bool
-	findOpenSig   *ui.Signal[bool]
-	findTextSig   *ui.Signal[string]
-	findIndexSig  *ui.Signal[int]
+	// insecureSig mirrors prefs.InsecureSSL for the request settings hint: the
+	// global switch can be flipped from another pane, and the hint names it.
+	insecureSig  *ui.Signal[bool]
+	langHooked   bool
+	findOpenSig  *ui.Signal[bool]
+	findTextSig  *ui.Signal[string]
+	findIndexSig *ui.Signal[int]
 	// mockRev is the revision of the Mock dialogs: a route chosen for editing
 	// or a collection switched on or off rebuilds them (see view_mock.go).
 	mockRev     *ui.Signal[int]
@@ -507,6 +510,23 @@ func (a *app) urlParamsTick() {
 	if paramsSignature(tab.Req.Params) != beforeRows {
 		tab.touchRows()
 	}
+}
+
+// insecureSignal mirrors prefs.InsecureSSL for the hint that names the global
+// certificate switch.
+func (a *app) insecureSignal() *ui.Signal[bool] {
+	if a.insecureSig == nil {
+		a.insecureSig = ui.NewSignal(a.prefs.InsecureSSL)
+	}
+	return a.insecureSig
+}
+
+// setInsecureSSL turns the global certificate check on or off (the settings
+// dialog's switch). The request pane's hint names this switch, so the signal
+// the hint follows moves with it.
+func (a *app) setInsecureSSL(v bool) {
+	a.prefs.InsecureSSL = v
+	a.insecureSignal().Set(v)
 }
 
 // appearanceKey is the language and appearance the view is drawn in.
@@ -1021,6 +1041,9 @@ func (a *app) uiBridge() {
 	if a.syncTokenSig != nil && a.syncTokenSig.Peek() != a.syncTokenDraft {
 		a.syncTokenSig.Set(a.syncTokenDraft)
 		a.touchSyncForm()
+	}
+	if a.insecureSig != nil && a.insecureSig.Peek() != a.prefs.InsecureSSL {
+		a.insecureSig.Set(a.prefs.InsecureSSL)
 	}
 	if key := a.appearanceKey(); a.appearanceSig != nil && a.appearanceSig.Peek() != key {
 		a.appearanceSig.Set(key)
