@@ -505,10 +505,34 @@ func (a *app) findIndexSignal() *ui.Signal[int] {
 	return a.findIndexSig
 }
 
-// setFindIndex moves the current hit to i.
+// setFindIndex moves the current hit to i and scrolls the find list to the line
+// it sits on, so stepping through the hits moves the view as it goes.
 func (a *app) setFindIndex(i int) {
 	a.findIndex = i
 	a.findIndexSignal().Set(i)
+	a.scrollToCurrentFindHit()
+}
+
+// scrollToCurrentFindHit brings the current hit's line into the middle of the
+// open find list. It is a no-op when the list is not up or the hit has no line
+// (the response has not been laid out as lines yet).
+func (a *app) scrollToCurrentFindHit() {
+	tab := a.activeTab()
+	if tab == nil || tab.findList == nil || tab.findView == nil {
+		return
+	}
+	matches := findMatches(a.responseSearchText(), a.findText, a.findCase, a.findRegex)
+	i := a.findIndex
+	if i < 0 || i >= len(matches) {
+		return
+	}
+	line := lineForOffset(tab.findView.starts, matches[i][0])
+	key := findScrollKey(a.findText, i)
+	if tab.findScrollKey == key {
+		return
+	}
+	tab.findScrollKey = key
+	tab.findList.ScrollTo(line, style.Center)
 }
 
 // setFindText sets what the response search looks for.
