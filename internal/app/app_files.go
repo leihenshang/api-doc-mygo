@@ -93,7 +93,10 @@ func (a *app) saveTab(t *tab) (string, error) {
 		*r = *t.Req.Clone()
 	}
 	deleteDraft(c, t.Req.ID)
-	t.Dirty = false
+	t.setDirty(false)
+	// The tree reads the collection's requests: a renamed request is drawn from
+	// this revision, and the unsaved dot goes as the signal moves.
+	a.uiBump()
 	return T("已保存 ") + t.Req.Name, nil
 }
 

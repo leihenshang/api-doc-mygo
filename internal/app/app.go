@@ -74,7 +74,8 @@ type app struct {
 	findIndexSig  *ui.Signal[int]
 	// mockRev is the revision of the Mock dialogs: a route chosen for editing
 	// or a collection switched on or off rebuilds them (see view_mock.go).
-	mockRev *ui.Signal[int]
+	mockRev     *ui.Signal[int]
+	transferRev *ui.Signal[int]
 	// toastSig is the revision of the error toast stack: a toast arriving or
 	// being dismissed rebuilds the corner stack.
 	toastSig      *ui.Signal[int]

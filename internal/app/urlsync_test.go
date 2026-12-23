@@ -49,6 +49,9 @@ func TestParamFormWritesURL(t *testing.T) {
 
 	// 停用该行后，URL 里不该再出现它。
 	tb.Req.Params[0].Enabled = false
+	// 1.0: writing the row past the view's back changes no signal, and the
+	// frame after the change only runs the AfterFrame bridge when it is dirty.
+	tb.touchRows()
 	tt.Frame()
 	tt.Frame()
 	if got := tb.Req.URL; strings.Contains(got, "page=2") {
@@ -58,6 +61,7 @@ func TestParamFormWritesURL(t *testing.T) {
 	// 再启用并改值，地址跟着变。
 	tb.Req.Params[0].Enabled = true
 	tb.Req.Params[0].Value = "3"
+	tb.touchRows()
 	tt.Frame()
 	tt.Frame()
 	if got := tb.Req.URL; !strings.Contains(got, "page=3") {

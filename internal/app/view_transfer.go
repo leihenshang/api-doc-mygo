@@ -189,136 +189,157 @@ func (a *app) openTransfer(mode string) {
 
 func (a *app) transferDialog() {
 	appModalAt(a.transferOpen, appDialogWide, T("导入 / 导出"), func() {
-		mode := 0
-		if a.transferMode == transferExport {
-			mode = 1
-		}
-		if mode == 0 {
-			a.transferMode = transferImport
-		} else {
-			a.transferMode = transferExport
-		}
-		// Only the export tree needs a fixed height: its rows can fold, and the
-		// dialog must not shrink when they do. Import stays content-sized.
-		height := float32(0)
-		if a.transferMode == transferExport {
-			height = transferDialogHeight()
-		}
-		exportFormat := a.transferFormat
-		if exportFormat == "" {
-			exportFormat = fmtExportMarkdown
-		}
-		col := ui.Column().Style(s.Gap(10))
-		if height > 0 {
-			// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
-			col = col.Style(s.Height(height))
-		}
-		col.Children(func() {
-			// Compact by design: FillEqually shares the explicit width between
-			// the two labels, AlignSelf(Start) keeps the dialog column from
-			// stretching it back to the full body width.
-			compactSegmented(&mode, T("导入"), T("导出")).Label(T("导入导出模式"))
-			// Segmented mutates mode during this build; write it back so the
-			// next frame opens the chosen tab. The height above was chosen for
-			// the previous mode and settles on the next frame.
+		// The dialog's body is made again when the mode chip is picked: import
+		// and export are different controls, and the view around the dialog
+		// runs once.
+		ui.DynamicOn(a.transferRevision().Get, func(int) {
+			mode := 0
+			if a.transferMode == transferExport {
+				mode = 1
+			}
 			if mode == 0 {
 				a.transferMode = transferImport
 			} else {
 				a.transferMode = transferExport
 			}
-			// The content area takes the remaining height, so the tree grows
-			// with the dialog and the footer stays pinned to the bottom.
-			ui.Column().Style(s.Grow(1), s.Gap(10)).Children(func() {
-				col := a.currentCollection()
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if col == nil {
-					ui.Text(T("请先打开集合")).Style(s.TextColor(s.Palette.Danger))
-					return
-				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if a.transferMode == transferImport || a.transferMode == "" {
-					if a.transferMode == "" {
+			// Only the export tree needs a fixed height: its rows can fold, and the
+			// dialog must not shrink when they do. Import stays content-sized.
+			height := float32(0)
+			if a.transferMode == transferExport {
+				height = transferDialogHeight()
+			}
+			exportFormat := a.transferFormat
+			if exportFormat == "" {
+				exportFormat = fmtExportMarkdown
+			}
+			col := ui.Column().Style(s.Gap(10))
+			if height > 0 {
+				// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
+				col = col.Style(s.Height(height))
+			}
+			col.Children(func() {
+				// Compact by design: FillEqually shares the explicit width between
+				// the two labels, AlignSelf(Start) keeps the dialog column from
+				// stretching it back to the full body width.
+				// The chip writes the mode on change and rebuilds the dialog: the
+				// old shape compared a copy at build time, so picking 导出 never
+				// switched anything.
+				compactSegmented(&mode, T("导入"), T("导出")).Label(T("导入导出模式")).OnChange(func() {
+					if mode == 0 {
 						a.transferMode = transferImport
+					} else {
+						a.transferMode = transferExport
 					}
-					ui.Text(T("支持 Postman v2 JSON、OpenAPI 3 JSON/YAML；脚本与断言不导入，会在结果里提示。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-					dialogField(T("文件或目录"), func() {
-						ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-							singleLineInput(&a.transferPath).Placeholder(T("通过右侧按钮选择文件或目录")).
-								Style(s.Grow(1)).ReadOnly(true).Label(T("导入文件路径"))
-							controlButton(T("选择文件…"), T("选择导入文件")).OnClick(func() {
-								a.chooseImportFile()
-							})
-							controlButton(T("选择目录…"), T("选择导入目录")).OnClick(func() {
-								a.chooseImportDir()
+					a.transferTouch()
+				})
+				// The content area takes the remaining height, so the tree grows
+				// with the dialog and the footer stays pinned to the bottom.
+				ui.Column().Style(s.Grow(1), s.Gap(10)).Children(func() {
+					col := a.currentCollection()
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+					if col == nil {
+						ui.Text(T("请先打开集合")).Style(s.TextColor(s.Palette.Danger))
+						return
+					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+					if a.transferMode == transferImport || a.transferMode == "" {
+						if a.transferMode == "" {
+							a.transferMode = transferImport
+						}
+						ui.Text(T("支持 Postman v2 JSON、OpenAPI 3 JSON/YAML；脚本与断言不导入，会在结果里提示。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+						dialogField(T("文件或目录"), func() {
+							ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+								singleLineInput(&a.transferPath).Placeholder(T("通过右侧按钮选择文件或目录")).
+									Style(s.Grow(1)).ReadOnly(true).Label(T("导入文件路径"))
+								controlButton(T("选择文件…"), T("选择导入文件")).OnClick(func() {
+									a.chooseImportFile()
+								})
+								controlButton(T("选择目录…"), T("选择导入目录")).OnClick(func() {
+									a.chooseImportDir()
+								})
 							})
 						})
-					})
-					dialogField(T("目标分组"), func() {
-						singleLineInput(&a.transferFolder).Placeholder(T("留空为集合根")).
-							Style(s.Width(s.Fill)).Label(T("导入目标分组"))
-					})
-					opts := make([]string, len(importFormatOptions))
-					for i, o := range importFormatOptions {
-						opts[i] = T(o.label)
-					}
-					shown := importFormatLabel(a.importFormat)
-					dialogField(T("导入格式"), func() {
-						selectField(&shown, opts).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("导入格式")).OnChange(func() {
-							a.importFormat = importFormatFromLabel(shown)
+						dialogField(T("目标分组"), func() {
+							singleLineInput(&a.transferFolder).Placeholder(T("留空为集合根")).
+								Style(s.Width(s.Fill)).Label(T("导入目标分组"))
 						})
-					})
-				} else {
-					ui.Text(T("勾选导出范围；Markdown 按集合目录结构打成 ZIP；HTML/PDF 含请求、字段、文档；OpenAPI 为 3.0 JSON。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-					a.ensureExportSelection(col)
-					a.exportScopeTree(col)
-					dialogField(T("导出格式"), func() {
-						shown := exportFormatLabel(exportFormat)
-						// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep shown in a *ui.Signal and pass it
-						// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-						selectField(&shown, exportFormatLabels()).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("导出格式")).OnChange(func() {
-							exportFormat = exportFormatFromLabel(shown)
+						opts := make([]string, len(importFormatOptions))
+						for i, o := range importFormatOptions {
+							opts[i] = T(o.label)
+						}
+						shown := importFormatLabel(a.importFormat)
+						dialogField(T("导入格式"), func() {
+							selectField(&shown, opts).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("导入格式")).OnChange(func() {
+								a.importFormat = importFormatFromLabel(shown)
+							})
+						})
+					} else {
+						ui.Text(T("勾选导出范围；Markdown 按集合目录结构打成 ZIP；HTML/PDF 含请求、字段、文档；OpenAPI 为 3.0 JSON。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+						a.ensureExportSelection(col)
+						a.exportScopeTree(col)
+						dialogField(T("导出格式"), func() {
+							shown := exportFormatLabel(exportFormat)
+							// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep shown in a *ui.Signal and pass it
+							// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+							selectField(&shown, exportFormatLabels()).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("导出格式")).OnChange(func() {
+								exportFormat = exportFormatFromLabel(shown)
 
+							})
 						})
-					})
-					a.transferFormat = exportFormat
-					if exportFormat == fmtExportRawDir || exportFormat == fmtExportRawZip {
-						ui.Text(T("集合目录和集合 ZIP 导出整个集合，不使用上面的勾选范围；同步与密钥文件不会导出。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-					}
-					if exportFormat == fmtExportPDF {
-						if font, ferr := findPDFFont(a.prefs.PDFFont); ferr == nil {
-							ui.Text(Tf("PDF 字体：%s", font)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-						} else {
-							ui.Text(ferr.Error()).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
+						a.transferFormat = exportFormat
+						if exportFormat == fmtExportRawDir || exportFormat == fmtExportRawZip {
+							ui.Text(T("集合目录和集合 ZIP 导出整个集合，不使用上面的勾选范围；同步与密钥文件不会导出。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+						}
+						if exportFormat == fmtExportPDF {
+							if font, ferr := findPDFFont(a.prefs.PDFFont); ferr == nil {
+								ui.Text(Tf("PDF 字体：%s", font)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+							} else {
+								ui.Text(ferr.Error()).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
+							}
 						}
 					}
-				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if a.transferMsg != "" {
-					ui.Text(a.transferMsg).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted)).Selectable()
-				}
-			})
-			// One action bar for both modes: cancel on the left, the mode's
-			// submit on the right. The body no longer carries a button, so the
-			// primary cannot sit in the middle of the form.
-			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-				controlButton(T("取消"), T("关闭导入导出")).OnClick(func() {
-					a.transferOpen.Set(false)
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+					if a.transferMsg != "" {
+						ui.Text(a.transferMsg).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted)).Selectable()
+					}
 				})
-				if a.currentCollection() == nil {
-					return
-				}
-				if a.transferMode == transferExport {
-					controlPrimaryButton(T("导出"), T("导出集合")).OnClick(func() {
-						a.runExport(a.currentCollection(), exportFormat)
+				// One action bar for both modes: cancel on the left, the mode's
+				// submit on the right. The body no longer carries a button, so the
+				// primary cannot sit in the middle of the form.
+				ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+					controlButton(T("取消"), T("关闭导入导出")).OnClick(func() {
+						a.transferOpen.Set(false)
 					})
-					return
-				}
-				controlPrimaryButton(T("开始导入"), T("开始导入文件")).OnClick(func() {
-					a.runImport(a.currentCollection())
+					if a.currentCollection() == nil {
+						return
+					}
+					if a.transferMode == transferExport {
+						controlPrimaryButton(T("导出"), T("导出集合")).OnClick(func() {
+							a.runExport(a.currentCollection(), exportFormat)
+						})
+						return
+					}
+					controlPrimaryButton(T("开始导入"), T("开始导入文件")).OnClick(func() {
+						a.runImport(a.currentCollection())
+					})
 				})
 			})
 		})
 	})
+}
+
+// transferRevision is the revision of the import/export dialog's body.
+func (a *app) transferRevision() *ui.Signal[int] {
+	if a.transferRev == nil {
+		a.transferRev = ui.NewSignal(0)
+	}
+	return a.transferRev
+}
+
+// transferTouch rebuilds the dialog after its mode changed.
+func (a *app) transferTouch() {
+	sig := a.transferRevision()
+	sig.Set(sig.Peek() + 1)
 }
 
 func (a *app) runImport(col *collection) {

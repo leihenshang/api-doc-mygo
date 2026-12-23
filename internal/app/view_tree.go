@@ -216,6 +216,9 @@ func (a *app) collapseAtStartup() {
 		}
 		walk(col.Folders)
 	}
+	// Called after the window is up (a reset, a test), the tree is told: the
+	// folded state lives in this map, and the rows were built from the old one.
+	a.uiBump()
 }
 
 func (a *app) setBranchOpen(key string, open bool) {

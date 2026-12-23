@@ -555,7 +555,9 @@ func (a *app) overviewScopeSettings(col *collection) {
 		// TODO(mygo 1.0): this handler changes a.scopeExpanded[key], which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		row.OnClick(func() {
 			a.scopeExpanded[key] = !open
-			// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
+			// The card is built once: its editor follows the flag, so the page
+			// is told to draw again.
+			a.uiBump()
 		})
 		if !open {
 			return

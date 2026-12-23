@@ -84,12 +84,16 @@ func TestToggleParamKeepsRawURL(t *testing.T) {
 	tt.Frame()
 
 	tb.Req.Params[0].Enabled = false
+	// 1.0: touch the rows so the frame runs the AfterFrame bridge that syncs
+	// the form back into the URL.
+	tb.touchRows()
 	tt.Frame()
 	tt.Frame()
 	if want := "http://127.0.0.1:2027/api/users?name=张三&ts=2026-12-05T10:00:00+08:00"; tb.Req.URL != want {
 		t.Errorf("取消勾选后 URL 被改写 = %q, want %q", tb.Req.URL, want)
 	}
 	tb.Req.Params[0].Enabled = true
+	tb.touchRows()
 	tt.Frame()
 	tt.Frame()
 	if want := "http://127.0.0.1:2027/api/users?param1=1&name=张三&ts=2026-12-05T10:00:00+08:00"; tb.Req.URL != want {
@@ -176,12 +180,14 @@ func TestURLVarHostImportsParamsAndStaysRaw(t *testing.T) {
 		for i := range tb.Req.Params {
 			if tb.Req.Params[i].Name == "page" {
 				tb.Req.Params[i].Enabled = false
+				tb.touchRows()
 				tt.Frame()
 				tt.Frame()
 				if strings.Contains(tb.Req.URL, "page=2") {
 					t.Errorf("%q：取消勾选后 URL 仍有 page = %q", u, tb.Req.URL)
 				}
 				tb.Req.Params[i].Enabled = true
+				tb.touchRows()
 				tt.Frame()
 				tt.Frame()
 				break
