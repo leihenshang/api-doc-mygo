@@ -494,6 +494,29 @@ func (a *app) urlInput(tab *tab) {
 	}
 	h.sync(tab)
 	h.applyLanguage(a, tab)
+	// The editor owns the text while the user types; a URL set from elsewhere
+	// (another tab action, a test, a load) reaches the buffer after the frame,
+	// as it did when the whole view ran again every frame.
+	// The URL and the parameter table mirror each other, and both follow a
+	// frame's worth of edits — typing here, a row changed there — as they did
+	// when the view ran every frame. The editor owns the URL while it is being
+	// typed into; everything else goes through the two syncs.
+	ui.AfterFrame(func() {
+		if h.sync(tab) {
+			a.syncURLAndParams(tab)
+			tab.touchRows()
+			return
+		}
+		beforeURL := tab.Req.URL
+		beforeRows := paramsSignature(tab.Req.Params)
+		a.syncURLAndParams(tab)
+		if tab.Req.URL != beforeURL {
+			h.sync(tab)
+		}
+		if paramsSignature(tab.Req.Params) != beforeRows {
+			tab.touchRows()
+		}
+	})
 	h.state.OnInput = func(ev editor.InputEvent) bool {
 		if ev.Kind == editor.InputKeyDown && ev.Key == ui.KeyEnter && ev.Mods == 0 {
 			h.sync(tab)

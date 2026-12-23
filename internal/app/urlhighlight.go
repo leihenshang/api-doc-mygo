@@ -182,6 +182,10 @@ func (a *app) urlVarAt(tab *tab, src string, offset int) (urlVarInfo, bool) {
 }
 
 func (h *urlHighlight) showVarHover(a *app, tab *tab, r editor.HoverRequest) {
+	// The URL may have been set from outside the editor since the buffer was
+	// last read (another tab action, a test): the hover asks about the URL the
+	// request holds, so the buffer is brought in line first.
+	h.sync(tab)
 	info, ok := a.urlVarAt(tab, h.state.Buffer.String(), r.Offset)
 	if !ok {
 		h.hoverText = ""
