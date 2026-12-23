@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 type runnerRecord struct {
@@ -31,6 +33,54 @@ type runnerRecord struct {
 
 func (r runnerRecord) ok() bool {
 	return r.Err == nil && r.Failed == 0
+}
+
+// runnerRecordKey identifies a record across runs for ui.Reconcile: the
+// request's ID, or the name for a scratch request that has none.
+func runnerRecordKey(r runnerRecord) string {
+	if r.ReqID != "" {
+		return r.ReqID
+	}
+	return "scratch:" + r.Name
+}
+
+// runnerRun is a run's progress and finish state, held in a signal so the
+// Runner dialog follows a run starting, each request finishing and the stop on
+// a failure without being built again.
+type runnerRun struct {
+	Running bool
+	Stopped bool
+	Done    int
+	Total   int
+}
+
+// runnerRunState reads the run state as it stands (untracked).
+func (a *app) runnerRunState() runnerRun { return a.runnerRun.Peek() }
+
+// updateRunnerRun edits the run state in its signal.
+func (a *app) updateRunnerRun(fn func(r *runnerRun)) {
+	r := a.runnerRun.Peek()
+	fn(&r)
+	a.runnerRun.Set(r)
+}
+
+// runnerRecordList reads the records as they stand (untracked).
+func (a *app) runnerRecordList() []runnerRecord { return a.runnerRecords.Peek() }
+
+// updateRunnerRecords edits the records in their store.
+func (a *app) updateRunnerRecords(fn func(l *[]runnerRecord)) {
+	a.runnerRecords.Update(fn)
+}
+
+// setRunnerRecords puts a whole batch of records in the store, reconciling by
+// key: entries whose keys stay keep their identity and take only the values
+// that differ, so rows showing unchanged records wake for nothing. The Runner
+// dialog's table and summary follow the store; this is how a batch (a saved
+// run, a test or a golden fixture) replaces it.
+func (a *app) setRunnerRecords(records []runnerRecord) {
+	a.runnerRecords.Update(func(l *[]runnerRecord) {
+		ui.Reconcile(l, records, runnerRecordKey)
+	})
 }
 
 type junitSuites struct {
@@ -107,13 +157,14 @@ func (a *app) initRunnerSelection() {
 }
 
 func (a *app) startRunner(onlyFailed bool) {
-	if a.runnerRunning {
+	if a.runnerRunState().Running {
 		return
 	}
+	prev := a.runnerRecordList()
 	var reqs []*Request
 	if onlyFailed {
 		failed := map[string]bool{}
-		for _, rec := range a.runnerRecords {
+		for _, rec := range prev {
 			if !rec.ok() {
 				failed[rec.ReqID] = true
 			}
@@ -130,7 +181,7 @@ func (a *app) startRunner(onlyFailed bool) {
 				}
 				continue
 			}
-			for _, rec := range a.runnerRecords {
+			for _, rec := range prev {
 				if !rec.ok() && rec.ReqID == "" && rec.Name == r.Name {
 					reqs = append(reqs, r)
 					break
@@ -144,11 +195,9 @@ func (a *app) startRunner(onlyFailed bool) {
 		a.setStatus(T("没有选中的请求"), true)
 		return
 	}
-	a.runnerRunning = true
-	a.runnerStopped = false
-	a.runnerTotal = len(reqs)
-	a.runnerDone = 0
-	a.runnerRecords = nil
+	a.runnerRun.Set(runnerRun{Running: true, Total: len(reqs)})
+	// A new run starts with no records: the store keeps what the dialog shows.
+	a.runnerRecords.Update(func(l *[]runnerRecord) { *l = nil })
 	ctx, cancel := context.WithCancel(context.Background())
 	a.runnerCancel = cancel
 	env := a.currentEnv()
@@ -156,9 +205,9 @@ func (a *app) startRunner(onlyFailed bool) {
 	run := func() {
 		defer func() {
 			apply := func() {
-				a.runnerRunning = false
+				a.updateRunnerRun(func(r *runnerRun) { r.Running = false })
 				a.runnerCancel = nil
-				a.setStatus(fmt.Sprintf(T("Runner 完成：%d 个请求"), len(a.runnerRecords)), false)
+				a.setStatus(fmt.Sprintf(T("Runner 完成：%d 个请求"), len(a.runnerRecordList())), false)
 				a.recordRunnerHistory(started)
 			}
 			a.runnerApply(apply)
@@ -205,12 +254,12 @@ func (a *app) startRunner(onlyFailed bool) {
 				runnerVars[rule.Name] = value
 			}
 			a.runnerApply(func() {
-				a.runnerRecords = append(a.runnerRecords, rec)
-				a.runnerDone++
+				a.runnerRecords.Update(func(l *[]runnerRecord) { *l = append(*l, rec) })
+				a.updateRunnerRun(func(run *runnerRun) { run.Done++ })
 			})
 			if rec.Err != nil || rec.Failed > 0 {
 				a.runnerApply(func() {
-					a.runnerStopped = true
+					a.updateRunnerRun(func(run *runnerRun) { run.Stopped = true })
 					a.setStatus(T("Runner 在失败项停止：")+r.Name, true)
 				})
 				return
@@ -237,9 +286,11 @@ func (a *app) stopRunner() {
 		a.runnerCancel()
 		a.runnerCancel = nil
 	}
-	if a.runnerRunning {
-		a.runnerStopped = true
-		a.runnerRunning = false
+	if a.runnerRunState().Running {
+		a.updateRunnerRun(func(r *runnerRun) {
+			r.Stopped = true
+			r.Running = false
+		})
 		a.setStatus(T("Runner 已停止"), false)
 	}
 }
@@ -304,11 +355,12 @@ func extractValue(res *result, rule ExtractRule) (string, bool) {
 // requests is one event with a digest; writing 50 rows would push everything
 // else out of the list.
 func (a *app) recordRunnerHistory(started time.Time) {
-	if len(a.runnerRecords) == 0 {
+	records := a.runnerRecordList()
+	if len(records) == 0 {
 		return
 	}
-	rows := make([]*result, 0, len(a.runnerRecords))
-	for _, rec := range a.runnerRecords {
+	rows := make([]*result, 0, len(records))
+	for _, rec := range records {
 		url := rec.ResURL
 		if url == "" {
 			url = rec.URL

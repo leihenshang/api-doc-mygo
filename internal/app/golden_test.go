@@ -110,17 +110,18 @@ func goldenCases() []goldenCase {
 		{name: "runner", setup: func(a *app) {
 			a.runnerOpen.Set(true)
 			reqs := allRequests(a.collections[0])
+			var records []runnerRecord
 			for i, r := range reqs {
 				if i >= 2 {
 					break
 				}
-				a.runnerRecords = append(a.runnerRecords, runnerRecord{
+				records = append(records, runnerRecord{
 					ReqID: r.ID, Name: r.Name, Method: r.Method,
 					Status: 200, Passed: 2, Duration: time.Duration(i+1) * 12 * time.Millisecond,
 				})
 			}
 			if len(reqs) > 2 {
-				a.runnerRecords = append(a.runnerRecords, runnerRecord{
+				records = append(records, runnerRecord{
 					ReqID: reqs[2].ID, Name: reqs[2].Name, Method: reqs[2].Method,
 					Status: 422, Passed: 1, Failed: 1, Duration: 8 * time.Millisecond,
 					Failures: []string{"断言 状态 201 失败：实际 422"},
@@ -131,13 +132,13 @@ func goldenCases() []goldenCase {
 					},
 				})
 			}
-			for i := range a.runnerRecords[:2] {
-				r := &a.runnerRecords[i]
-				r.Assertions = []AssertionOutcome{
+			for i := range records[:2] {
+				records[i].Assertions = []AssertionOutcome{
 					{Name: "状态码 200", Expr: "response.status === 200", Pass: true},
 					{Name: "响应耗时", Expr: "response.status < 800", Pass: true},
 				}
 			}
+			a.setRunnerRecords(records)
 		}},
 		// Trash in its empty state: what the demo collection shows, and the
 		// case whose missing footer was fixed last round.

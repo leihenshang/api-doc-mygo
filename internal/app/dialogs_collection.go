@@ -36,46 +36,62 @@ func (a *app) saveAsDialog() {
 			return
 		}
 
-		// 集合：选项是名字，落盘用目录（名字可能重复）。
-		colNames := make([]string, 0, len(cols))
-		colDirs := make([]string, 0, len(cols))
-		for _, col := range cols {
-			colNames = append(colNames, col.Name)
-			colDirs = append(colDirs, col.Dir)
-		}
-		curCol := a.saveAsCol
-		colLabel := colNames[0]
-		if i := indexOf(colDirs, curCol); i >= 0 {
-			colLabel = colNames[i]
-		}
-		dialogField(T("集合"), func() {
-			selectField(&colLabel, colNames).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("目标集合"))
-		})
-		if i := indexOf(colNames, colLabel); i >= 0 && colDirs[i] != curCol {
-			a.saveAsCol = colDirs[i]
-			// 换集合后原分组多半不存在，回到根，避免写进新建的空目录。
-			a.saveAsFolder = ""
-		}
+		// 集合与分组：选项是名字，落盘用目录（名字可能重复）；分组列表跟着所选
+		// 集合走，所以两个下拉放进一个跟随局部修订信号的 DynamicOn——选另一
+		// 个集合时写字段并 bump 它，对话框体重画新的分组选项（旧写法在构建期
+		// 比较本地拷贝，指针 helper 既改不了模型也刷新不了下一级选项）。
+		f := a.ensureForms()
+		rev := f.ints.get("saveas-rev", 0)
+		ui.DynamicOn(func() int { return rev.Get() }, func(int) {
+			cols := a.diskCollections()
+			if len(cols) == 0 {
+				return
+			}
+			colNames := make([]string, 0, len(cols))
+			colDirs := make([]string, 0, len(cols))
+			for _, col := range cols {
+				colNames = append(colNames, col.Name)
+				colDirs = append(colDirs, col.Dir)
+			}
+			curCol := a.saveAsCol
+			colLabel := colNames[0]
+			if i := indexOf(colDirs, curCol); i >= 0 {
+				colLabel = colNames[i]
+			}
+			dialogField(T("集合"), func() {
+				f.selectStr("saveas-col", colLabel, colNames, func(v string) {
+					if i := indexOf(colNames, v); i >= 0 {
+						a.saveAsCol = colDirs[i]
+						// 换集合后原分组多半不存在，回到根，避免写进新建的空目录。
+						a.saveAsFolder = ""
+						rev.Set(rev.Peek() + 1)
+					}
+				}).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("目标集合"))
+			})
 
-		// 分组：所选集合的分组树 + 根。
-		target := a.collectionByDir(a.saveAsCol)
-		folderLabels := []string{T("集合根")}
-		folderPaths := []string{""}
-		for _, p := range requestFolderPaths(target) {
-			folderLabels = append(folderLabels, p+"/")
-			folderPaths = append(folderPaths, p)
-		}
-		curFolder := locLabel(a.saveAsFolder)
-		if a.saveAsFolder != "" && indexOf(folderPaths, a.saveAsFolder) < 0 {
-			a.saveAsFolder = ""
-			curFolder = locLabel("")
-		}
-		dialogField(T("分组"), func() {
-			selectField(&curFolder, folderLabels).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("目标分组"))
+			targetDir := a.saveAsCol
+			if indexOf(colDirs, targetDir) < 0 {
+				targetDir = colDirs[0]
+			}
+			target := a.collectionByDir(targetDir)
+			folderLabels := []string{T("集合根")}
+			folderPaths := []string{""}
+			for _, p := range requestFolderPaths(target) {
+				folderLabels = append(folderLabels, p+"/")
+				folderPaths = append(folderPaths, p)
+			}
+			curFolder := locLabel(a.saveAsFolder)
+			if a.saveAsFolder != "" && indexOf(folderPaths, a.saveAsFolder) < 0 {
+				curFolder = locLabel("")
+			}
+			dialogField(T("分组"), func() {
+				f.selectStr("saveas-folder", curFolder, folderLabels, func(v string) {
+					if i := indexOf(folderLabels, v); i >= 0 {
+						a.saveAsFolder = folderPaths[i]
+					}
+				}).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("目标分组"))
+			})
 		})
-		if i := indexOf(folderLabels, curFolder); i >= 0 {
-			a.saveAsFolder = folderPaths[i]
-		}
 
 		dialogField(T("名称"), func() {
 			in := a.ensureForms().input("saveas-name", a.saveAsName, func(v string) { a.saveAsName = v }).

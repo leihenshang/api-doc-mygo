@@ -24,7 +24,7 @@ mygo 1.0 的界面只构建一次，状态放在信号里，控件与样式直�
 - [x] 同步侧栏删除每帧状态指纹扫描，完全由 `syncRev` 版本信号驱动；待删除、冲突副本、可撤销覆盖列表改为 `ui.For`，按 UID 或记录 ID 复用行。
 - [x] 设置弹窗分区切换由 `settingsSectionSignal` 驱动，只重建内容区。
 - [x] `uiBridge` 裁剪为仍需兼容的少量状态：表格列宽映射、环境选中项、外观与语言、忽略证书校验提示、设置页打开时的表单同步；其余状态由 setter 或信号直接维护。
-- [x] 工作区与标签栏仍通过 `uiRev` 整块重建（`app.go`、`app_workspace.go`、`app_tabs.go`），可继续拆成按区域的信号与 `DynamicOn`，减少无关区域重算。本轮把 `syncRev` 从侧栏与工作区共用的键里拆出：侧栏（`sidebarKey`，树行带各集合的同步徽标）仍跟 `uiRev+syncRev`，标签栏与工作区（`workspaceKey`）只跟 `uiRev`，概览「同步」卡片改为自己 `DynamicOn(syncRevSignal)`（`TestSyncStateDoesNotRebuildWorkspace` 用 URL 输入焦点证明同步状态变化不再重建工作区、`TestOverviewSyncCardFollowsSyncRev` 证明概览卡片仍跟随）。标签栏与工作区之间逐项拆分需为 30 处 `uiBump` 调用点分出按区域版本，收益低于导航语义风险，保留现状。
+- [x] 工作区、标签栏与侧栏已拆成独立版本信号（`app.go`、`app_state.go`、`app_workspace.go`、`app_tabs.go`）：`sidebarKey` 跟 `sidebarRev+syncRev`、`tabBarKey` 跟 `tabBarRev`、`workspaceKey` 跟 `workspaceRev` 与活动栏信号；`uiBump()` 保留为三区全 bump 兜底，按影响收窄调用点（树展开/折叠、树工具栏、选中的行改为只 bump 侧栏；保存只 bump 侧栏与标签栏；标签重排只 bump 标签栏；复制标签、分屏切换、概览设置展开 bump 工作区；导航/跨区状态保留全 bump）。概览「同步」卡片单独 `DynamicOn(syncRevSignal)`。测试：`TestTreeFoldDoesNotRebuildWorkspace`、`TestSaveDoesNotRebuildWorkspace`、`TestMoveTabKeepsWorkspaceFocus`、`TestDuplicateTabUpdatesStripAndWorkspace`、`TestSyncStateDoesNotRebuildWorkspace`、`TestOverviewSyncCardFollowsSyncRev`（用 URL 输入框焦点与显示断言验证未重建）。
 - [x] 排查剩余仍靠整块重建的面板（同步侧栏、MCP、Mock 等）是否还有每帧扫描或大范围重建，按收益改为局部信号。审计结论：同步侧栏由 `syncRev` 驱动且区块列表在 `Dynamic(syncRev)` 内，无每帧扫描；Mock 面板/集合弹窗用 `mockRevision` 的 `DynamicOn`，规则编辑器按需重建；MCP 弹窗在打开时构建、控件绑定持久表单信号、审计表为 `ui.List` 虚拟列表，未设每帧扫描或整面板版本信号（审计条目在重开/重建时读取，属可接受）；集合树为原生 `ui.TreeBase`（行虚拟化、展开集合由 `ui.WatchFunc` 差异写回）；`view_tree_native.go` 只在过滤信号变化时重建行；概览除同步卡片外跟 `uiRev`。全局 `ui.AfterFrame` 只剩 `uiBridge`（少量兼容映射的字段比对）与 `urlParamsTick`（只对活动请求算一次 URL/参数签名），仍是按需开销。
 
 ## 三、状态样式与事件
@@ -45,9 +45,9 @@ mygo 1.0 的界面只构建一次，状态放在信号里，控件与样式直�
 - [x] 请求参数、请求头、变量、表单、响应头、stream、gRPC metadata 与内联 scope 表的单元格改为持久信号（`table_cells.go`）：按 `KV.UID` 或位置键管理行，快照判断外部变更，按行键写回模型，行版本 `WatchFunc` 对账并更新 `ui.For` 行代次；批量编辑后补 `touchRows` 并给内联 scope 表补独立行版本信号（`table_cells_test.go` 六个用例）。
 - [x] 环境变量表单元格改为应用级持久信号（`envCells`，按环境归属，构建时清理已删除环境），按环境与变量 UID 持有；敏感值掩码与字段切换直接跟随该行信号（`TestEnvTableCellsFollowModelAndSecret`）。
 - [x] 响应字段表（`doc.Params`）、断言表（`Req.Assertions`）与请求体字段表（`fieldTable`）仍通过 `kvFieldFill`、`kvField` 的兼容封装读写；迁移到与请求参数表格相同的持久单元格信号，覆盖编辑、增删、外部模型变化后不串行且焦点保留。
-- [x] gRPC、MCP、Mock、scope 脚本与认证等页面的控件仍使用 `ui_compat.go` 的指针转信号封装，按页面建立持久表单信号或直接绑定信号，并补交互测试。gRPC、MCP、Mock、scope、请求页、同步、导出/导入、代码生成、工具、对话框等已迁移（`form_cells.go` 提供持久表单信号，`form_cells_test.go` 覆盖）；仅保留 4 处上下文相关调用：`mdeditor.go` 的编辑模式分段与「显示提示」勾选（状态在编辑器自身且模式信号已驱动重建）、`dialogs_collection.go` 的目标集合与目标分组下拉（选项依赖刚选的集合，需对话框体重建），原因写在 `ui_compat.go` 头注释。旧 `numberStepper` / `compactSegmented` 仍用于请求设置、随机工具与编辑模式等少量页面。
+- [x] gRPC、MCP、Mock、scope 脚本与认证等页面的控件改为持久表单信号或直接绑定信号并补齐测试（`form_cells.go` / `form_cells_test.go`）：gRPC、MCP、Mock、scope、请求页、同步、导出/导入、代码生成、工具、对话框均已迁移；`mdeditor.go` 的编辑模式分段与「显示提示」改用信号绑定，`dialogs_collection.go` 的目标集合/目标分组改为信号 + 局部修订信号驱动重画；旧 `numberStepper`/`compactSegmented` 调用点（请求设置、同步探测间隔、冲突保留天数、随机长度、编辑模式）全部迁到信号版；旧的 `ui_compat.go` 指针 helper 与 `ui_controls.go`/`ui_stepper.go` 旧包装已删除，`ui_compat.go` 只保留 `appInput` 链式包装。
 - [x] 环境「环境名」输入仍使用 `singleLineInput`，迁到环境表单信号，与变量表保持一致。
-- [x] 环境与请求模型本身仍是普通结构体字段，由界面信号层写回；如需进一步减少双向写入，可评估用 `ui.Store` 与 `ui.Reconcile` 管理模型批量更新（需要同时处理持久化与同步读写，单独设计）。评估结论：本轮不改。`ui.Store`/`ui.Reconcile` 适合「界面持有模型、批量原地更新」的场景，而这里的模型结构体由磁盘读写、`syncing` 包与后台 goroutine 共同持有（保存/加载/合并都替换值），改成 Store 需要连同步与持久化层一起改；现有的「按 UID/位置的持久单元格信号 + setter 写回」已被表格用例覆盖，暂保留现状。
+- [x] 环境与请求模型本身仍是普通结构体字段（磁盘、同步与后台共享），由界面信号层写回；`ui.Store`/`ui.Reconcile` 试点选在 Runner 模型：`runnerRecords` 改为零值可用的 `ui.Store[[]runnerRecord]`，`startRunner` 用 `Update` 清零与追加，批量装配/替换经 `setRunnerRecords` 使用 `ui.Reconcile`（键为请求 ID，草稿按名称），运行态 `runnerRunning/Stopped/Total/Done` 合并为一个 `ui.Signal[runnerRun]`；Runner 弹窗的工具栏、汇总、失败明细与表格改为跟随 Store/Signal 实时刷新（`runner_store_test.go` 覆盖单条追加只重绘行与局部 Made 增量、批量替换、运行/停止状态切换）。持久化模型未改 Store，避免连同步与磁盘读写一起改。
 - [x] 撤销/重做替换当前请求对象后不会主动 `touchRows`，表格要等下一次重建或行版本变化才跟随；在 `undoActive`、`redoActive` 中补行版本更新并加表格用例。
 - [x] 其它页面若新增直接写 `a.prefs` 的入口，需按设置页的方式同步表单信号（或统一通过 setter 管理）。
 
@@ -58,7 +58,7 @@ mygo 1.0 的界面只构建一次，状态放在信号里，控件与样式直�
 - [x] 历史记录左列与 MCP 调用审计表改用原生 `ui.List` 虚拟列表：按 key 复用行，长列表只渲染可见行（`TestHistorySelectionAndFilterRedraw` 与审计卡片滚动断言）。
 - [x] 同步侧栏待删除/冲突副本/可撤销覆盖、环境列表、环境变量表、概览「最近使用」列表改用 `ui.For` keyed 复用；新增环境变量分配稳定 UID，概览最近使用按类型、名称、位置复用行（`env_overview_for_test.go`）。
 - [x] 环境变量删除按钮改为点击时直接调用 `envDeleteVar` 并 `envTouch`，修复单次构建视图下旧后置删除分支不可达导致删不掉的问题。
-- [x] 评估原生 `ui.Table` / `ui.GridView` 替换请求与响应表格的手写表头加行布局：列宽拖拽、复选框列与虚拟化收益需结合现有几何与截图测试评估。评估结论：保留手写布局。现有表格已由 `ui.For` 按行键复用、列宽是可拖拽的 `ui.Signal[float32]` 并有几何/截图基线（`TestTableNameColumnResize` 等）；原生 `Table`/`GridView` 自带的列拖拽与我们的拖拽分隔条、悬停操作按钮和列对齐基线并不一致，替换需要重做这些交互并重录基线，当前行数下虚拟化收益有限，故不替换。
+- [x] 原生 `ui.Table` / `ui.GridView` 替换评估与落地：Runner 弹窗表格已由手写行循环改为原生 `ui.Table`（选择/方法/请求/结果/耗时五列，固定选择/方法/结果/耗时列与自适应请求列，`RowHeight(34)`，行键为序号与请求 ID，表头首列用 `HeaderCell` 放全选框，失败明细移到表格下方整行显示），运行中进度与结果随 Store 实时刷新；重录 `runner-{compact,wide}-{light,dark}.png` 四张基线。请求参数/字段表仍保留带可拖拽分栏列宽的 `ui.For` + `Split` 手写布局（列宽拖拽与几何基线收益更高），Cookie 表等其他小表也未换 `ui.Table`。
 - [x] 继续排查仍用手写循环建行的静态小列表（设置导航、部分工具面板等）：固定不变的列表可保留，能复用行或有增删的列表再迁 `ui.For` / `ui.List`。审计结论：有增删或可复用的动态列表已迁完（KV/字段/响应字段/断言表、环境列表与变量表、概览最近使用、同步侧栏三块、历史左列与 MCP 审计 `ui.List`、调用树等）；剩余手写 `for` 均为固定长度或小集合（设置导航、标签按钮行、菜单项、弹窗底部按钮、同步侧栏按集合的小区块等），保留手写循环。
 - [x] 为集合树补大树用例：数百行时确认只创建可见行，展开/折叠不重建整棵树。新增 `TestTreeVirtualizesLargeCollection`：400 个根请求 + 400 个分组内请求，在 1120×760 窗口里展开集合、展开分组、折叠再展开、以及过滤重建时，可访问树中的请求行数都 ≤ 60（视口内的行），`tt.Stats().Made` 增量落在 `40×可见行+200` 以内，远低于整棵一次建完的开销。
 
@@ -84,10 +84,13 @@ mygo 1.0 的界面只构建一次，状态放在信号里，控件与样式直�
 
 - [x] 主题与调色板统一使用 `s.Palette`，必须取主题对象的地方用 `ui.Untrack(c.Theme)` 明确只读一次。
 - [x] Markdown 预览、代码编辑器、JSON 树直接使用 beta.15 重写的文本栈与编辑器能力（撤销步骤、字距/行高缓存、gutter 提示、长文本查找），无需业务代码改造。
-- [x] 可选：若后续模型信号化进入核心数据结构，评估 `ui.Store` 与 `ui.Reconcile` 统一管理列表与对象的批量更新。评估结论：同第四节，暂不迁移（模型仍由磁盘/同步层共享，`Store` 需要连持久化一起改；现有单元格信号 + setter 路径已有测试覆盖）。
+- [x] 测试与截图基础设施：新增 `TestMain`（`testmain_test.go`）在 `m.Run()` 前调用 `registerUIFont()`，避免第一个设置 `XDG_CONFIG_HOME` 临时目录的测试让 mygo 文本栈在空字体配置下初始化导致截图子集顺序差异（`-run 'TestAutoSaveTimerRepeats|TestGoldenScreens'` 等通过）；设置弹窗覆盖 `ui.Dialog` 默认 `MaxWidth(560)` 并按窗口夹紧高度，`SETTINGS_GEOMETRY_ENFORCE`、`SETTINGS_SPEC_ENFORCE`、`SETTINGS_VISUAL_ENFORCE`、`SETTINGS_ACCEPT` 全绿并重录设置相关 20 张基线；`ui_compat` 旧控件全部清零。
+- [x] 可选：若后续模型信号化进入核心数据结构，评估 `ui.Store` 与 `ui.Reconcile` 统一管理列表与对象的批量更新。评估结论：Runner 试点已落地（见第四节）；核心持久化模型仍由磁盘/同步层共享，暂不迁移。
 - [x] 可选：按需补齐输入法控制（见第三节）与文本框输入法声明。评估结论：同第三节，普通输入框用平台默认输入法、自绘编辑器自带 `TextInputClient` 与输入法合成，无需要声明的控件，不补齐。
 
 ## 九、验收
 
-- 代码改动提交前运行 `FORCE=1 bash scripts/check.sh`：静态检查、构建、`go vet`、全量测试（当前 837 个 `internal/app` 测试 + 其余包）、race、`mygo vet` 全部通过。
+- 代码改动提交前运行 `FORCE=1 bash scripts/check.sh`：静态检查、构建、`go vet`、全量测试（当前 847 个 `internal/app` 测试 + 其余包）、race、`mygo vet` 全部通过。
+- 跨平台：`bash scripts/crossbuild.sh` 对 linux/amd64、darwin/arm64、darwin/amd64、windows/amd64 完成构建与 vet。
+- 真实窗口冒烟（Linux X11，临时配置目录）：启动主窗口、概览与标签正常；打开设置弹窗显示约 960 宽横向布局，外观/网络分区控件与底栏「保存/完成」完整可见。强制销毁窗口（非正常关闭流程）在裸 X 会话下会触发 GTK/EGL 断言，属测试关闭方式问题，正常窗口关闭未验证。
 - 界面静止外观变化需说明并重录对应截图基线；无外观变化的改动保持现有基线通过（设置页、请求表格、环境弹窗、树、列表与同步面板）。

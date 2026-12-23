@@ -5,9 +5,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// singleLineInput is the default one-line text field. Every form row in the app
-// should start from this instead of calling ui.TextInput directly, so that all
-// fields share one height and one text inset.
+// singleLineInputSignal is the default one-line text input frame for a value
+// held in a signal: the field binds that signal directly and writes nothing
+// back through a pointer. Every form field in the app starts from this frame
+// (or from formCells.input, which applies the same padding and size) so that
+// all fields share one height and one text inset.
 //
 // Why padding and not Height: MyGo draws the text from padding-top downwards, so
 // a field given Height() without matching padding pushes its glyph to the top of
@@ -17,15 +19,6 @@ import (
 // Multi-line editors (ui.TextArea) and the compact rows inside the request table
 // (Height(26) + Padding(2, 8), FontSize 11.5) are deliberately NOT routed here:
 // they have their own vertical rhythm.
-func singleLineInput(value *string) *appInput {
-	el := textInputField(value)
-	el.Style(s.Padding(appControlPadY, appControlPadX), s.FontSize(12))
-	return el
-}
-
-// singleLineInputSignal is singleLineInput for a value the caller holds in a
-// signal: the field binds that signal and nothing is written back through a
-// pointer. The settings dialog binds its form's signals this way.
 func singleLineInputSignal(value *ui.Signal[string]) *appInput {
 	el := &appInput{TextInputElement: ui.TextInput(value)}
 	el.Style(s.Padding(appControlPadY, appControlPadX), s.FontSize(12))
@@ -57,14 +50,15 @@ func controlPrimaryButton(label, a11y string) ui.Element {
 //
 // The width is measured, not guessed: 中文 / English and 跟随系统 / 浅色 / 深色
 // have very different text widths, and the English table swaps every label.
-func compactSegmented(selected *int, labels ...string) ui.Element {
-	return segmentedField(selected, labels...).
-		FillEqually().Style(s.FontSize(12), s.Height(appControlHeight), s.Width(compactSegmentedWidth(ui.Current(), labels)), s.MaxWidth(s.Percent(100)), s.AlignSelf(s.Start))
-}
-
-// compactSegmentedSignal is compactSegmented for a value the caller holds in a
-// signal: the segmented control binds that signal directly, with the same
-// measured width and the same look.
+// compactSegmentedSignal is the shared two-to-three way selector for a value
+// held in a signal: it sizes to its labels, sits at the start of its column,
+// splits the width equally and takes the common control height. A plain
+// Segmented inside a Column is stretched to the body width, where it reads as
+// a text field rather than a switch (see
+// doc/api-doc-mygo设计文档/ui设计/03-分段切换控件使用备忘.md).
+//
+// The width is measured, not guessed: 中文 / English and 跟随系统 / 浅色 / 深色
+// have very different text widths, and the English table swaps every label.
 func compactSegmentedSignal(selected *ui.Signal[int], labels ...string) ui.Element {
 	return ui.Segmented(selected, labels...).
 		FillEqually().Style(s.FontSize(12), s.Height(appControlHeight), s.Width(compactSegmentedWidth(ui.Current(), labels)), s.MaxWidth(s.Percent(100)), s.AlignSelf(s.Start))

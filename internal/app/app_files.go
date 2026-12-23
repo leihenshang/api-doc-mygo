@@ -94,9 +94,11 @@ func (a *app) saveTab(t *tab) (string, error) {
 	}
 	deleteDraft(c, t.Req.ID)
 	t.setDirty(false)
-	// The tree reads the collection's requests: a renamed request is drawn from
-	// this revision, and the unsaved dot goes as the signal moves.
-	a.uiBump()
+	// The tree reads the collection's requests (a renamed request is drawn
+	// from this revision) and the strip draws the dirty dot: save only says
+	// so to those two regions, so the pane being edited keeps its focus.
+	a.bumpSidebar()
+	a.bumpTabBar()
 	return T("已保存 ") + t.Req.Name, nil
 }
 

@@ -43,7 +43,7 @@ var settingsSpecFields = map[string][]string{
 	},
 	"关于": {
 		"api-doc-mygo", "轻量的 API 文档与请求测试桌面客户端",
-		"github.com/owner/api-doc-go", "THIRD_PARTY_NOTICES.md",
+		"github.com/leihenshang/api-doc-mygo", "THIRD_PARTY_NOTICES.md",
 		"~/.config/api-doc-mygo/settings.json", "检查更新",
 	},
 }

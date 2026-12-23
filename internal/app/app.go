@@ -43,11 +43,16 @@ type app struct {
 	overview     bool            // overview tab selected instead of activeTab
 	tabScrollSeq int             // tab to reveal in the strip on the next build
 	tabScroll    *ui.ScrollState // horizontal offset of the tab strip (wheel-mapped)
-	// uiRev is the revision the sidebar and the work area rebuild from; see
-	// uiRevSignal. filterSig mirrors a.filter for the tree's own rebuild, so
-	// typing in the filter does not rebuild the field the user is typing in.
-	uiRev     *ui.Signal[int]
-	filterSig *ui.Signal[string]
+	// The view rebuilds in three regions with revisions of their own (see
+	// app_state.go): the sidebar (tree, tools, sync), the tab strip and the
+	// work area. A handler bumps the regions its change touched, so folding a
+	// tree branch redraws the sidebar alone and saving a request leaves the
+	// pane being edited alone. filterSig mirrors a.filter for the tree's own
+	// rebuild, so typing in the filter does not rebuild the field in it.
+	sidebarRev   *ui.Signal[int]
+	tabBarRev    *ui.Signal[int]
+	workspaceRev *ui.Signal[int]
+	filterSig    *ui.Signal[string]
 	// activitySig mirrors a.activity for the rail, and syncBadge is the number
 	// on the sync icon (see view_tools.go).
 	activitySig *ui.Signal[int]
@@ -103,9 +108,7 @@ type app struct {
 	// block is open, keyed by collection. nil-safe reads: a missing key falls
 	// back to "expanded when configured".
 	scopeExpanded map[string]bool
-	numTexts      map[string]*string        // 步进器输入框的跨帧文本（key -> 正在输入的字符串）
-	numLast       map[string]float64        // 步进器上次提交的值（只在外部改值时重置文本，不打断输入）
-	numSigSteps   map[string]*signalStepper // 信号版步进器（设置页）的输入缓冲，同上，按 key 保留
+	numSigSteps   map[string]*signalStepper // 信号版步进器的输入缓冲，按 key 保留
 	docSplits     map[string]float32        // document ID -> split position
 	filter        string
 	rootUI        map[string]rootUIState // per-root filter/selected snapshot
@@ -151,18 +154,20 @@ type app struct {
 	exportSelected     map[string]bool
 	// exportSeeded is set once the selection has been filled from the tree, so
 	// the per-frame call in the dialog does not re-walk the whole collection.
-	exportSeeded     bool
-	exportScope      string
-	importFormat     string
-	transferFolder   string
-	transferMsg      string
-	runnerOpen       *ui.Signal[bool]
-	runnerSelected   map[string]bool
-	runnerRecords    []runnerRecord
-	runnerRunning    bool
-	runnerStopped    bool
-	runnerTotal      int
-	runnerDone       int
+	exportSeeded   bool
+	exportScope    string
+	importFormat   string
+	transferFolder string
+	transferMsg    string
+	runnerOpen     *ui.Signal[bool]
+	runnerSelected map[string]bool
+	// runnerRecords is the Runner's model (runner.go): a ui.Store so the
+	// dialog's table and summary follow a run appending records part by part
+	// instead of the dialog being made again (zero value ready to use).
+	runnerRecords ui.Store[[]runnerRecord]
+	// runnerRun is whether a run is in flight, how far it got and whether it
+	// stopped on a failure: a signal so the dialog's toolbar follows it.
+	runnerRun        ui.Signal[runnerRun]
 	runnerCancel     context.CancelFunc
 	newColName       string
 	saveAsOpen       *ui.Signal[bool]
@@ -580,15 +585,21 @@ func (a *app) view() {
 					// Fill the pane's height: without this the column centers its
 					// children vertically, leaving a blank band above the tab bar.
 					ui.Column().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0)).Children(func() {
-						// The tab bar and the work area follow the app's revision only:
-						// a sync state change redraws the sidebar and the overview's sync
-						// card, not the request or document being edited.
-						ui.DynamicOn(a.workspaceKey, func(int) {
+						// The tab strip and the work area have revisions of their own:
+						// a sync state change redraws the sidebar and the overview's
+						// sync card, a tab reorder only the strip, and the request or
+						// document being edited only when what it shows changed.
+						ui.Show(func() bool {
+							a.activitySignal().Get()
+							return a.activity != activityTools
+						}, func() {
+							ui.DynamicOn(a.tabBarKey, func(int) { a.tabBar() })
+						})
+						ui.DynamicOn(a.workspaceKey, func([2]int) {
 							if a.activity == activityTools {
 								a.toolWorkspace()
 								return
 							}
-							a.tabBar()
 							a.workspace()
 						})
 					})

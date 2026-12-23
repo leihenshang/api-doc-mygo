@@ -21,13 +21,14 @@ func TestRunnerStopsOnFailureAndJUnit(t *testing.T) {
 	}
 	a.runnerSelected = map[string]bool{"a.yml": true, "b.yml": true, "c.yml": true}
 	a.startRunner(false)
-	if len(a.runnerRecords) != 2 {
-		t.Fatalf("records = %d", len(a.runnerRecords))
+	records := a.runnerRecordList()
+	if len(records) != 2 {
+		t.Fatalf("records = %d", len(records))
 	}
-	if !a.runnerStopped || a.runnerRecords[1].ok() {
-		t.Fatalf("runner did not stop on failure: %+v", a.runnerRecords)
+	if !a.runnerRunState().Stopped || records[1].ok() {
+		t.Fatalf("runner did not stop on failure: %+v", records)
 	}
-	data, err := junitXML(a.runnerRecords)
+	data, err := junitXML(records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +65,8 @@ func TestRunnerExtractionFeedsNextRequest(t *testing.T) {
 	}
 	a.runnerSelected = map[string]bool{"a.yml": true, "b.yml": true}
 	a.startRunner(false)
-	if len(a.runnerRecords) != 2 || !a.runnerRecords[1].ok() {
-		t.Fatalf("records = %+v", a.runnerRecords)
+	records := a.runnerRecordList()
+	if len(records) != 2 || !records[1].ok() {
+		t.Fatalf("records = %+v", records)
 	}
 }

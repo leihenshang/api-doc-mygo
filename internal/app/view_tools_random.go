@@ -34,10 +34,14 @@ func (a *app) randomToolOptions() {
 			}
 		}).Style(s.Height(appControlHeight), s.Width(120)).Label(T("随机字符类型"))
 		ui.Text(T("长度")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.PaddingStart(6))
-		length := a.randomOptions().Len
-		a.numberStepper(T("随机长度"), &length, 1, randomMaxLen, 1, func() {
-			a.randomTool.Len = length
-		})
+		length := float64(a.randomOptions().Len)
+		f := a.ensureForms()
+		lenSig := f.floats.get("random-len", length)
+		a.numberStepperSignalAt("random-len", T("随机长度"), lenSig, 1, randomMaxLen, 1, func() {
+			v := lenSig.Get()
+			a.randomTool.Len = v
+			f.floats.wrote("random-len", v)
+		}, T("增加"), T("减少"))
 	})
 }
 

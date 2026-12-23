@@ -79,9 +79,25 @@ func (a *app) settingsDialog() {
 		}
 		return v / a.zoom
 	}
+	// mygo's Dialog styles its panel with MaxWidth(560) in layout units; the
+	// design's 960 DIP frame has to say so or the panel is clamped to 560
+	// (616 screen DIPs at zoom 1.1). The panel is also held within what the
+	// window holds: the dialog's backdrop pads 24 layout units on every side,
+	// so a short or zoomed window shortens the panel — its content scrolls —
+	// instead of letting the footer fall off the screen.
+	panelW, panelH := frame(960), frame(760)
+	if sz := c.Size().Peek(); sz.Width > 0 && sz.Height > 0 {
+		panelW = min(panelW, sz.Width-2*24)
+		panelH = min(panelH, sz.Height-2*24)
+	}
+	if panelW < 0 {
+		panelW = 0
+	}
+	if panelH < 0 {
+		panelH = 0
+	}
 	ui.Dialog(a.settingsOpen, func(panel ui.Element) {
-		panel.Style(style.Width(frame(960)), style.Height(frame(760)), style.Padding(0, 20), style.Gap(0))
-		t := ui.Untrack(c.Theme)
+		panel.Style(style.Width(panelW), style.MaxWidth(frame(960)), style.MinWidth(min(frame(280), panelW)), style.Height(panelH), style.Padding(0, 20), style.Gap(0))
 		// The section the dialog shows, as a signal: the navigation chip, the
 		// section body and the pane it builds all follow it.
 		section := a.settingsSectionSignal()
@@ -130,11 +146,6 @@ func (a *app) settingsDialog() {
 			// than given a height: with a bound the scroll cuts a section taller
 			// than the window, while a height would stand a short section at the
 			// top of a box sized by a formula.
-			panelH := frame(760)
-			if sz := c.Size().Peek(); sz.Height > 0 {
-				winH := sz.Height
-				panelH = min(panelH, winH-t.Space(10))
-			}
 			bodyH := panelH - frame(appSettingsTitleBar) - frame(appSettingsFooter)
 			scroll := ui.ScrollView().Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Padding(frame(16), frame(20)))
 			if bodyH > 0 {

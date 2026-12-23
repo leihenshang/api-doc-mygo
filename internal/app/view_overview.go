@@ -550,9 +550,9 @@ func (a *app) overviewScopeSettings(col *collection) {
 		})
 		row.OnClick(func() {
 			a.scopeExpanded[key] = !open
-			// The card is built once: its editor follows the flag, so the page
-			// is told to draw again.
-			a.uiBump()
+			// The card is built once: its editor follows the flag, so the work
+			// area is told to draw again.
+			a.bumpWorkspace()
 		})
 		if !open {
 			return

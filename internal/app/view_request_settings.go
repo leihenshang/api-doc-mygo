@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	// requestSettingsPane is the 设置 segment: what the ⋯ menu used to open in a
@@ -19,11 +21,14 @@ func (a *app) requestSettingsPane(tab *tab) {
 			Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(0, 2, 10, 2))
 		ui.Column().Style(s.Gap(11)).Children(func() {
 			formRow(T("超时"), func() {
-				timeout := float64(r.TimeoutSec)
-				a.numberStepper("req-settings-timeout", &timeout, 0, 300, 1, func() {
-					r.TimeoutSec = int(timeout)
+				f := tab.ensureForms()
+				timeoutSig := f.floats.get("req-settings-timeout", float64(r.TimeoutSec))
+				a.numberStepperSignalAt(tab.formStateKey("req-settings-timeout"), "req-settings-timeout", timeoutSig, 0, 300, 1, func() {
+					v := timeoutSig.Get()
+					tab.Req.TimeoutSec = int(v)
+					f.floats.wrote("req-settings-timeout", v)
 					tab.Dirty = true
-				})
+				}, T("增加"), T("减少"))
 				ui.Text(T("秒（0 = 跟随全局）")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			})
 			formRow(T("跟随重定向"), func() {
@@ -53,11 +58,14 @@ func (a *app) requestSettingsPane(tab *tab) {
 				}).Style(s.Width(160), s.Height(appControlHeight)).Label(T("跟随重定向"))
 			})
 			formRow(T("最大重定向次数"), func() {
-				maxR := float64(r.MaxRedirects)
-				a.numberStepper("req-settings-maxredirect", &maxR, 0, 50, 1, func() {
-					r.MaxRedirects = int(maxR)
+				f := tab.ensureForms()
+				maxRSig := f.floats.get("req-settings-maxredirect", float64(r.MaxRedirects))
+				a.numberStepperSignalAt(tab.formStateKey("req-settings-maxredirect"), "req-settings-maxredirect", maxRSig, 0, 50, 1, func() {
+					v := maxRSig.Get()
+					tab.Req.MaxRedirects = int(v)
+					f.floats.wrote("req-settings-maxredirect", v)
 					tab.Dirty = true
-				})
+				}, T("增加"), T("减少"))
 			})
 			formRow(T("URL 编码"), func() {
 				enc := T("跟随全局")
@@ -114,4 +122,22 @@ func (a *app) requestSettingsPane(tab *tab) {
 			})
 		})
 	})
+}
+
+// formStateKey names one tab's stepper buffer for a field the app's stepper
+// state map shares between tabs: the pointer keeps two tabs from typing over
+// each other's half-entered number.
+func (t *tab) formStateKey(name string) string {
+	return fmt.Sprintf("%s@%p", name, t)
+}
+
+// syncRequestSettingsForm mirrors the request's numeric settings into this
+// pane's signals: an undo/redo swaps the request, and the steppers show the
+// swapped values at once.
+func (t *tab) syncRequestSettingsForm() {
+	if t.forms == nil || t.Req == nil {
+		return
+	}
+	t.forms.floats.sync("req-settings-timeout", float64(t.Req.TimeoutSec))
+	t.forms.floats.sync("req-settings-maxredirect", float64(t.Req.MaxRedirects))
 }

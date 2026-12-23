@@ -811,13 +811,21 @@ func (a *app) syncPollIntervalRow(col *collection, t *ui.Theme) {
 		if col != nil && col.Binding.PollMinutes > 0 {
 			minutes = float64(col.Binding.PollMinutes)
 		}
-		a.numberStepper("sync-poll-minutes", &minutes, 1, 1440, 1, func() {
-			if err := a.setSyncPollMinutes(col, int(minutes)); err != nil {
+		// The stepper binds a persistent signal keyed by the collection: the
+		// typed buffer and the value survive the panel being drawn again, and
+		// the setter below still writes the collection's .sync.json.
+		f := a.ensureForms()
+		pollKey := "sync-poll-minutes:" + mockRootKey(col)
+		pollSig := f.floats.get(pollKey, minutes)
+		a.numberStepperSignalAt(pollKey, "sync-poll-minutes", pollSig, 1, 1440, 1, func() {
+			v := pollSig.Get()
+			f.floats.wrote(pollKey, v)
+			if err := a.setSyncPollMinutes(col, int(v)); err != nil {
 				a.setStatus(T("保存同步间隔失败：")+err.Error(), true)
 				return
 			}
-			a.setStatus(Tf("定时探测间隔已设为 %d 分钟", int(minutes)), false)
-		})
+			a.setStatus(Tf("定时探测间隔已设为 %d 分钟", int(v)), false)
+		}, T("增加"), T("减少"))
 		settingsUnits(T("分钟"))
 		ui.Text(T("只探测服务器是否有更新，不会拉取或推送")).Style(s.FontSize(10.5), s.TextColor(t.TextMuted))
 	})
@@ -839,15 +847,19 @@ func (a *app) syncConflictCleanupRow(col *collection, t *ui.Theme) {
 		}).Label(T("自动清理已处理冲突副本"))
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 			ui.Text(T("冲突副本保留天数")).Style(s.FontSize(11), s.TextColor(t.TextMuted))
-			days := float64(conflictRetentionDays(col.Binding))
-			a.numberStepperNamed("conflict-retention-days", &days, 1, 3650, 1, func() {
+			f := a.ensureForms()
+			daysKey := "conflict-retention-days:" + mockRootKey(col)
+			daysSig := f.floats.get(daysKey, float64(conflictRetentionDays(col.Binding)))
+			a.numberStepperSignalAt(daysKey, "conflict-retention-days", daysSig, 1, 3650, 1, func() {
+				v := daysSig.Get()
+				f.floats.wrote(daysKey, v)
 				nb := col.Binding
-				nb.ConflictRetentionDays = int(days)
+				nb.ConflictRetentionDays = int(v)
 				if err := a.setSyncBinding(col, nb); err != nil {
 					a.setStatus(T("保存冲突清理设置失败：")+err.Error(), true)
 					return
 				}
-				a.setStatus(Tf("冲突副本保留 %d 天", int(days)), false)
+				a.setStatus(Tf("冲突副本保留 %d 天", int(v)), false)
 			}, T("增加保留天数"), T("减少保留天数"))
 			settingsUnits(T("天"))
 		})

@@ -10,19 +10,36 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// uiRevSignal is the app-wide revision the sidebar and the work area rebuild
-// from. The migration moved the state that drives them (selection, open tabs,
-// filters, fold state) out of a per-frame render loop and into plain fields,
-// so a handler that changes them has to say so: uiBump is that notice.
+// The view rebuilds in three regions, each with its own revision: the sidebar
+// (tree, tools, sync), the tab strip and the work area. The migration moved
+// the state that drives them (selection, open tabs, filters, fold state) out
+// of a per-frame render loop and into plain fields, so a handler that changes
+// them says which regions to redraw: bumpSidebar, bumpTabBar, bumpWorkspace,
+// or uiBump when it changes all of them (the safe default).
 //
 // The long-term shape is per-field signals (the dialogs, the settings sections
-// and the env manager already work that way); this revision is the bridge that
-// keeps navigation working until the tree, tab strip and panes are converted.
-func (a *app) uiRevSignal() *ui.Signal[int] {
-	if a.uiRev == nil {
-		a.uiRev = ui.NewSignal(0)
+// and the env manager already work that way); these revisions are the bridge
+// that keeps navigation working until the tree, tab strip and panes are
+// converted field by field.
+func (a *app) sidebarRevSignal() *ui.Signal[int] {
+	if a.sidebarRev == nil {
+		a.sidebarRev = ui.NewSignal(0)
 	}
-	return a.uiRev
+	return a.sidebarRev
+}
+
+func (a *app) tabBarRevSignal() *ui.Signal[int] {
+	if a.tabBarRev == nil {
+		a.tabBarRev = ui.NewSignal(0)
+	}
+	return a.tabBarRev
+}
+
+func (a *app) workspaceRevSignal() *ui.Signal[int] {
+	if a.workspaceRev == nil {
+		a.workspaceRev = ui.NewSignal(0)
+	}
+	return a.workspaceRev
 }
 
 // sidebarWidthSignal, panePercentSignal and paneVerticalSignal are the
@@ -232,20 +249,26 @@ func (a *app) setFindText(s string) {
 }
 
 // sidebarKey is what the left sidebar (the tree, or the sync surface) is
-// rebuilt from: the app's revision and the sync surfaces' own. The tree rows
-// carry each root's sync badge (paused, newer server state), so a sync change
+// rebuilt from: its own revision and the sync surfaces'. The tree rows carry
+// each root's sync badge (paused, newer server state), so a sync change
 // redraws them with everything else the sidebar shows.
 func (a *app) sidebarKey() [2]int {
-	return [2]int{a.uiRevSignal().Get(), a.syncRevSignal().Get()}
+	return [2]int{a.sidebarRevSignal().Get(), a.syncRevSignal().Get()}
 }
 
-// workspaceKey is what the tab bar and the work area are rebuilt from: the
-// app's revision alone. A sync state change (a poll's answer, a run starting
-// or ending) does not redraw the tab strip or the request/document the user is
-// looking at; the places that show sync state follow syncRev on their own (the
-// overview's sync card and the sync dialogs).
-func (a *app) workspaceKey() int {
-	return a.uiRevSignal().Get()
+// tabBarKey is what the tab strip is rebuilt from: its own revision. A tab
+// reorder or a save's dirty dot redraws the strip without touching the pane
+// being edited, and a sync change does not touch it at all.
+func (a *app) tabBarKey() int {
+	return a.tabBarRevSignal().Get()
+}
+
+// workspaceKey is what the work area is rebuilt from: its own revision and
+// the chosen activity (the tools activity shows the tool workspace there). A
+// sync state change does not redraw it: the places that show sync state
+// follow syncRev on their own (the overview's sync card and the sync dialogs).
+func (a *app) workspaceKey() [2]int {
+	return [2]int{a.workspaceRevSignal().Get(), a.activitySignal().Get()}
 }
 
 // filterSignal mirrors a.filter for the tree body. The filter field itself
@@ -265,11 +288,35 @@ func (a *app) setFilter(v string) {
 	a.filterSignal().Set(v)
 }
 
-// uiBump tells the sidebar and the work area that what they show has changed.
+// bumpSidebar redraws the sidebar (tree, tools, sync) alone: a tree fold, the
+// tree's sort mode, a multi-select mark, a saved name or badge.
+func (a *app) bumpSidebar() {
+	rev := a.sidebarRevSignal()
+	rev.Set(rev.Peek() + 1)
+}
+
+// bumpTabBar redraws the tab strip alone: a tab moved, the dirty dot of a
+// saved tab.
+func (a *app) bumpTabBar() {
+	rev := a.tabBarRevSignal()
+	rev.Set(rev.Peek() + 1)
+}
+
+// bumpWorkspace redraws the work area alone: a pane split toggled, an inline
+// overview card opened.
+func (a *app) bumpWorkspace() {
+	rev := a.workspaceRevSignal()
+	rev.Set(rev.Peek() + 1)
+}
+
+// uiBump tells every region that what it shows has changed: the safe default
+// for navigation (a tab opened or activated moves the tree's highlight, the
+// strip and the work area) and for handlers not yet narrowed to a region.
 // Call it from handlers, on the window's thread.
 func (a *app) uiBump() {
-	rev := a.uiRevSignal()
-	rev.Set(rev.Peek() + 1)
+	a.bumpSidebar()
+	a.bumpTabBar()
+	a.bumpWorkspace()
 }
 
 func (a *app) currentCollection() *collection {

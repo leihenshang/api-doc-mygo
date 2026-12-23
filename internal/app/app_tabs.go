@@ -745,7 +745,9 @@ func (a *app) tabDisplayTitle(tb *tab, index int) string {
 // moveTab moves the tab with fromSeq before the one with toSeq, keeping the
 // active tab active.
 func (a *app) moveTab(fromSeq, toSeq int) {
-	defer a.uiBump()
+	// Reordering changes the strip alone: the active tab stays the same, so
+	// the tree's highlight and the work area do not change.
+	defer a.bumpTabBar()
 	if fromSeq == toSeq || len(a.tabs) < 2 {
 		return
 	}
@@ -779,7 +781,12 @@ func (a *app) moveTab(fromSeq, toSeq int) {
 }
 
 func (a *app) duplicateTab(i int) {
-	defer a.uiBump()
+	// A duplicate adds and activates a tab: the strip and the work area
+	// change; the tree's selection does not.
+	defer func() {
+		a.bumpTabBar()
+		a.bumpWorkspace()
+	}()
 	if i < 0 || i >= len(a.tabs) || a.tabs[i].Req == nil {
 		return
 	}

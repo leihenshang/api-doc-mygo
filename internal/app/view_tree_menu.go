@@ -418,8 +418,9 @@ func (a *app) toggleSelected(col *collection, kind, id string) {
 	} else {
 		a.selectedIDs[key] = true
 	}
-	// The rows' multi-select marks and the toolbar's delete action follow this.
-	a.uiBump()
+	// The rows' multi-select marks and the sidebar toolbar's delete action
+	// follow this: the sidebar alone is redrawn.
+	a.bumpSidebar()
 }
 
 func (a *app) confirmDeleteSelected() {

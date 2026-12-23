@@ -20,31 +20,41 @@ func (a *app) runnerDialog() {
 		t := ui.Untrack(c.Theme)
 		a.initRunnerSelection()
 		ui.Textf(T("已选 %d / 共 %d 个请求；顺序执行，失败即停。"), len(a.runnerSelectedRequests()), len(a.runnerRequests())).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			if a.runnerRunning {
-				ui.Spinner()
-				ui.Textf(T("执行中 %d / %d"), a.runnerDone, a.runnerTotal).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-				controlButton(T("停止"), T("停止 Runner")).OnClick(func() {
-					a.stopRunner()
-				})
-			} else {
-				controlPrimaryButton(T("运行"), T("运行选中请求")).OnClick(func() {
-					a.startRunner(false)
-				})
-				controlButton(T("重跑失败项"), T("重跑失败项")).Disabled(len(a.runnerRecords) == 0).OnClick(func() {
-					a.startRunner(true)
-				})
-				controlButton(T("导出 JUnit"), T("导出 JUnit")).Disabled(len(a.runnerRecords) == 0).OnClick(func() {
-					a.exportJUnit()
-				})
-			}
+		// The toolbar follows the run's state and the records: starting a run
+		// swaps 运行 for 停止 and the progress line, and records arriving
+		// enable 重跑失败项 / 导出 JUnit, all without the dialog being made again.
+		ui.Dynamic(func() {
+			run := a.runnerRun.Get()
+			records := a.runnerRecords.Get()
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				if run.Running {
+					ui.Spinner()
+					ui.Textf(T("执行中 %d / %d"), run.Done, run.Total).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+					controlButton(T("停止"), T("停止 Runner")).OnClick(func() {
+						a.stopRunner()
+					})
+				} else {
+					controlPrimaryButton(T("运行"), T("运行选中请求")).OnClick(func() {
+						a.startRunner(false)
+					})
+					controlButton(T("重跑失败项"), T("重跑失败项")).Disabled(len(records) == 0).OnClick(func() {
+						a.startRunner(true)
+					})
+					controlButton(T("导出 JUnit"), T("导出 JUnit")).Disabled(len(records) == 0).OnClick(func() {
+						a.exportJUnit()
+					})
+				}
+			})
 		})
-		a.runnerAssertSummary(t)
+		ui.Dynamic(func() { a.runnerAssertSummary(t) })
 		a.runnerTable(t)
+		ui.Dynamic(func() { a.runnerFailures(t) })
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-			if a.runnerStopped {
-				ui.Text(T("已在失败项停止")).Style(s.FontSize(11), s.TextColor(s.Palette.Warning))
-			}
+			ui.Dynamic(func() {
+				if a.runnerRun.Get().Stopped {
+					ui.Text(T("已在失败项停止")).Style(s.FontSize(11), s.TextColor(s.Palette.Warning))
+				}
+			})
 			controlButton(T("关闭"), T("关闭 Runner")).OnClick(func() {
 				a.runnerOpen.Set(false)
 			})
@@ -53,7 +63,7 @@ func (a *app) runnerDialog() {
 }
 
 func (a *app) exportJUnit() {
-	data, err := junitXML(a.runnerRecords)
+	data, err := junitXML(a.runnerRecordList())
 	if err != nil {
 		a.setStatus(redact.Error(err), true)
 		return
@@ -72,97 +82,136 @@ func (a *app) exportJUnit() {
 	a.setStatus(T("已导出 JUnit ")+redact.Path(path), false)
 }
 
-// runnerTable is one table, not two columns. The panel used to keep the request
-// list (380 wide) beside a results column, so half the card stayed empty until
-// something ran, and each row repeated the name in both halves. The table puts
-// selection, method, name, result and duration on one line, which is the shape
-// the data already had.
+// runnerRow is one row of the Runner table: a request of the collection and,
+// when the last run reached it, its record. key stays with the request, so a
+// record landing makes that row anew while the other rows stay as they are.
+type runnerRow struct {
+	key string
+	req *Request
+	rec runnerRecord
+	has bool
+}
+
+// runnerRows gathers the table's rows from the collection's requests and the
+// records in their store. Scratch requests have no ID, so their record is
+// matched by name (as rerunning the failed ones does).
+func (a *app) runnerRows() []runnerRow {
+	records := a.runnerRecords.Get()
+	byID := make(map[string]runnerRecord, len(records))
+	byName := map[string]runnerRecord{}
+	for _, rec := range records {
+		if rec.ReqID != "" {
+			byID[rec.ReqID] = rec
+			continue
+		}
+		byName[rec.Name] = rec
+	}
+	reqs := a.runnerRequests()
+	rows := make([]runnerRow, 0, len(reqs))
+	for i, r := range reqs {
+		key := r.ID
+		if key == "" {
+			key = "scratch:" + r.Name
+		}
+		rec, has := byID[r.ID]
+		if r.ID == "" {
+			rec, has = byName[r.Name]
+		}
+		rows = append(rows, runnerRow{key: fmt.Sprintf("%d:%s", i, key), req: r, rec: rec, has: has})
+	}
+	return rows
+}
+
+// runnerTable is the run's table, built on the framework's ui.Table: header
+// cells, virtualized keyed rows, the selection check box in the first column
+// and each record's result and duration beside the request they belong to.
+// Its items come from the app's store through runnerRows, so a record appended
+// during a run redraws only its own row; the header and the rows already shown
+// stay as they are.
 func (a *app) runnerTable(t *ui.Theme) {
 	c := ui.Current()
-	_ = c
 	reqs := a.runnerRequests()
-	byID := map[string]runnerRecord{}
-	for _, rec := range a.runnerRecords {
-		byID[rec.ReqID] = rec
+	if len(reqs) == 0 {
+		ui.Text(T("这个集合里没有请求；先在集合里新建请求，再回来批量运行。")).
+			Style(s.FontSize(12), s.TextColor(t.TextMuted), s.Padding(12))
+		return
 	}
-
-	const (
-		colCheck = float32(24)
-		colMeth  = float32(52)
-		colRes   = float32(150)
-		colTime  = float32(64)
-	)
-
-	ui.Column().Style(s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(t.Border), s.Radius(appControlRadius)).Children(func() {
-		// 表头：全选 + 四列
-		ui.Row().Style(s.Height(30), s.Width(s.Fill), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Background(t.Surface), s.BorderColor(t.Border), s.BorderWidth(0, 0, 1, 0)).Children(func() {
-			all := a.runnerAllSelected()
+	cols := []ui.TableColumn{
+		{Title: "", ID: "select", Width: 36, Fixed: true},
+		{Title: T("方法"), ID: "method", Width: 60, Fixed: true},
+		{Title: T("请求"), ID: "request"},
+		{Title: T("结果"), ID: "result", Width: 170, Fixed: true},
+		{Title: T("耗时"), ID: "time", Width: 72, Fixed: true},
+	}
+	table := ui.Table(func() []runnerRow { return a.runnerRows() },
+		func(r runnerRow) string { return r.key }, cols,
+		func(r runnerRow, col int) {
+			switch col {
+			case 0:
+				a.runnerRowCheck(r)
+			case 1:
+				ui.Text(r.req.Method).Style(s.FontSize(10.5), s.FontWeight(s.Bold), s.TextColor(t.TextMuted), s.SingleLine(true))
+			case 2:
+				ui.Text(r.req.Name).Style(s.FontSize(12), s.SingleLine(true))
+			case 3:
+				runnerResultCell(t, r.rec, r.has)
+			case 4:
+				ui.Text(runnerDuration(r.rec, r.has)).Style(s.FontSize(10.5), s.TextColor(t.TextMuted), s.SingleLine(true))
+			}
+		}).RowHeight(34)
+	// The header's first cell holds the select-all check box: the column's
+	// title is empty, so the box is the whole header cell.
+	table.HeaderCell(func(cell ui.Element, col int) {
+		if col != 0 {
+			return
+		}
+		all := a.runnerAllSelected()
+		cell.Children(func() {
 			a.ensureForms().checkbox("runner-all:"+a.runnerPanelKey(), all, "", func(v bool) {
 				if v != a.runnerAllSelected() {
 					a.runnerSelectAll(v)
 				}
-			}).Style(s.Padding(4), s.Width(colCheck)).Label(T("Runner 全选"))
-			ui.Text(T("方法")).Style(s.Width(colMeth), s.FontSize(11), s.TextColor(t.TextMuted))
-			ui.Text(T("请求")).Style(s.Grow(1), s.MinWidth(0), s.FontSize(11), s.TextColor(t.TextMuted))
-			ui.Text(T("结果")).Style(s.Width(colRes), s.FontSize(11), s.TextColor(t.TextMuted))
-			ui.Text(T("耗时")).Style(s.Width(colTime), s.FontSize(11), s.TextColor(t.TextMuted))
-		})
-
-		// The scroll gets what the dialog's 88% cap leaves after its chrome
-		// (title, description, toolbar, summary, table header, footer, gaps and
-		// padding — about 276 DIP). A fixed 200 pushed 关闭 outside the dialog at
-		// 520 tall; Grow did not help because the column has no definite height.
-		sz := c.Size().Peek()
-		_, winH := sz.Width, sz.Height
-		maxScroll := float32(360)
-		if winH > 0 {
-			if v := winH*0.88 - 276; v < maxScroll {
-				maxScroll = v
-			}
-		}
-		if maxScroll < 140 {
-			maxScroll = 140
-		}
-		ui.ScrollView().Style(s.MinHeight(120), s.MaxHeight(maxScroll)).Children(func() {
-			if len(reqs) == 0 {
-				ui.Text(T("这个集合里没有请求；先在集合里新建请求，再回来批量运行。")).
-					Style(s.FontSize(12), s.TextColor(t.TextMuted), s.Padding(12))
-				return
-			}
-			for _, r := range reqs {
-				r := r
-				rec, has := byID[r.ID]
-				ui.Row().Style(s.Height(34), s.Width(s.Fill), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.BorderColor(t.Border.Alpha(0.6)), s.BorderWidth(0, 0, 1, 0)).Children(func() {
-					on := a.runnerSelected[r.ID]
-					a.ensureForms().checkbox("runner-row:"+a.runnerPanelKey()+":"+r.ID, on, "", func(v bool) {
-						if v != a.runnerSelected[r.ID] {
-							a.runnerSelected[r.ID] = v
-						}
-					}).Style(s.Padding(4), s.Width(colCheck)).
-						Disabled(a.runnerRunning).Label(T("Runner 选择 ") + r.Name)
-					ui.Text(r.Method).Style(s.Width(colMeth), s.FontSize(10.5), s.FontWeight(s.Bold), s.TextColor(t.TextMuted), s.SingleLine(true))
-					ui.Text(r.Name).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.SingleLine(true))
-					a.runnerResultCell(t, rec, has, colRes)
-					ui.Text(runnerDuration(rec, has)).Style(s.Width(colTime), s.FontSize(10.5), s.TextColor(t.TextMuted), s.SingleLine(true))
-				})
-				for _, f := range rec.Failures {
-					ui.Text("✗ "+f).Style(s.FontSize(10.5), s.TextColor(t.Danger), s.PaddingStart(8+colCheck+8))
-				}
-			}
+			}).Style(s.Padding(0)).Label(T("Runner 全选"))
 		})
 	})
+	// The dialog's 88% cap leaves about 276 DIP for its chrome; the table
+	// scrolls inside what this leaves rather than pushing 关闭 out at 520 tall.
+	sz := c.Size().Peek()
+	maxScroll := float32(360)
+	if winH := sz.Height; winH > 0 {
+		if v := winH*0.88 - 276; v < maxScroll {
+			maxScroll = v
+		}
+	}
+	if maxScroll < 140 {
+		maxScroll = 140
+	}
+	table.Style(s.Width(s.Fill), s.MinHeight(120), s.MaxHeight(maxScroll))
 }
 
-// runnerResultCell is the 结果 column: an em dash before a run, the status and
-// assertion tally after it, and the error in red when the request never
+// runnerRowCheck is one row's selection check box: its state is the form cell
+// kept for the request, and it is disabled while a run is in flight (a live
+// binding, so the rows need not be made again when the run starts).
+func (a *app) runnerRowCheck(r runnerRow) {
+	on := a.runnerSelected[r.req.ID]
+	a.ensureForms().checkbox("runner-row:"+a.runnerPanelKey()+":"+r.req.ID, on, "", func(v bool) {
+		if v != a.runnerSelected[r.req.ID] {
+			a.runnerSelected[r.req.ID] = v
+		}
+	}).Style(s.Padding(0)).Disabled(func() bool { return a.runnerRun.Get().Running }).
+		Label(T("Runner 选择 ") + r.req.Name)
+}
+
+// runnerResultCell is a row's 结果 cell: an em dash before a run, the status
+// and assertion tally after it, and the error in red when the request never
 // completed.
-func (a *app) runnerResultCell(t *ui.Theme, rec runnerRecord, has bool, width float32) {
+func runnerResultCell(t *ui.Theme, rec runnerRecord, has bool) {
 	if !has {
-		ui.Text("—").Style(s.Width(width), s.FontSize(10.5), s.TextColor(t.TextMuted))
+		ui.Text("—").Style(s.FontSize(10.5), s.TextColor(t.TextMuted))
 		return
 	}
 	if rec.Err != nil {
-		ui.Text(rec.Err.Error()).Style(s.Width(width), s.FontSize(10.5), s.TextColor(t.Danger), s.SingleLine(true)).Tooltip(rec.Err.Error())
+		ui.Text(rec.Err.Error()).Style(s.FontSize(10.5), s.TextColor(t.Danger), s.SingleLine(true)).Tooltip(rec.Err.Error())
 		return
 	}
 	label := fmt.Sprintf("%d · %d/%d", rec.Status, rec.Passed, rec.Passed+rec.Failed)
@@ -170,7 +219,7 @@ func (a *app) runnerResultCell(t *ui.Theme, rec runnerRecord, has bool, width fl
 	if !rec.ok() {
 		col = t.Danger
 	}
-	ui.Text(label).Style(s.Width(width), s.FontSize(10.5), s.TextColor(col), s.SingleLine(true))
+	ui.Text(label).Style(s.FontSize(10.5), s.TextColor(col), s.SingleLine(true))
 }
 
 func runnerDuration(rec runnerRecord, has bool) string {
@@ -178,6 +227,23 @@ func runnerDuration(rec runnerRecord, has bool) string {
 		return "—"
 	}
 	return fmt.Sprintf("%dms", rec.Duration.Milliseconds())
+}
+
+// runnerFailures lists the failure lines of the records that have any, under
+// the table and in full width: the table's rows stay one line each, and the
+// detail reads as the sentence it is. It follows the store, so lines appear
+// when the failing record lands.
+func (a *app) runnerFailures(t *ui.Theme) {
+	wrote := false
+	for _, rec := range a.runnerRecords.Get() {
+		for _, f := range rec.Failures {
+			if !wrote {
+				ui.Spacer().Style(s.Height(2))
+				wrote = true
+			}
+			ui.Text("✗ "+f).Style(s.FontSize(10.5), s.TextColor(t.Danger), s.PaddingStart(8))
+		}
+	}
 }
 
 func (a *app) runnerAllSelected() bool {
@@ -202,7 +268,8 @@ func (a *app) runnerSelectAll(on bool) {
 // runnerAssertSummary is the run's assertion verdict in two lines: the tally,
 // then the assertions that failed most often. The table answers "which request
 // failed"; this answers "which assertion keeps failing", which is the question
-// a batch run is actually for.
+// a batch run is actually for. It reads the records' store, so it follows a
+// run in flight.
 func (a *app) runnerAssertSummary(t *ui.Theme) {
 	type row struct {
 		name  string
@@ -210,7 +277,7 @@ func (a *app) runnerAssertSummary(t *ui.Theme) {
 	}
 	counts := map[string]int{}
 	total, passed := 0, 0
-	for _, rec := range a.runnerRecords {
+	for _, rec := range a.runnerRecords.Get() {
 		for _, o := range rec.Assertions {
 			total++
 			if o.Pass {

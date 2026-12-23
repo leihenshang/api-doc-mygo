@@ -77,9 +77,9 @@ func (a *app) treeToolbar() {
 			label := []string{T("顺序"), "A→Z", "Z→A"}[mode]
 			treeIconButton(iconSort, T("排序：")+label).OnClick(func() {
 				col.SortMode = (mode + 1) % 3
-				// The tree is rebuilt from the revision, so the new order and
-				// the button's own label both follow.
-				a.uiBump()
+				// The tree is rebuilt from the sidebar's revision, so the new
+				// order and the button's own label both follow.
+				a.bumpSidebar()
 			})
 		}
 	})
@@ -178,7 +178,7 @@ func (a *app) collapseAtStartup() {
 	}
 	// Called after the window is up (a reset, a test), the tree is told: the
 	// folded state lives in this map, and the rows were built from the old one.
-	a.uiBump()
+	a.bumpSidebar()
 }
 
 func (a *app) setBranchOpen(key string, open bool) {
@@ -186,8 +186,9 @@ func (a *app) setBranchOpen(key string, open bool) {
 		a.treeOpen = map[string]bool{}
 	}
 	a.treeOpen[key] = open
-	// The tree is rebuilt from the revision: a collapsed branch has to be told.
-	a.uiBump()
+	// The tree is rebuilt from the sidebar's revision: a collapsed branch has
+	// to be told. Only the sidebar changes, so the work area is left alone.
+	a.bumpSidebar()
 }
 
 // commitBranchOpen writes back a branch state the tree changed on its own.

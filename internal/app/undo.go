@@ -75,6 +75,7 @@ func (a *app) undoActive() {
 	// next unrelated rebuild.
 	t.touchRows()
 	t.syncTabForms()
+	t.syncRequestSettingsForm()
 	a.setStatus(T("已撤销"), false)
 }
 
@@ -93,6 +94,7 @@ func (a *app) redoActive() {
 	t.Dirty = true
 	t.touchRows()
 	t.syncTabForms()
+	t.syncRequestSettingsForm()
 	a.setStatus(T("已重做"), false)
 }
 

@@ -84,9 +84,11 @@ const mdDemoSource = "# MyGo MD 编辑器 · 可行性实验\n\n" +
 // mdEditor 是 MD 编辑器的状态。source 是唯一真相源，其余视图都是它的投影。
 // 它既用于独立实验窗口，也内嵌在集合的文档页签里。
 type mdEditor struct {
-	mode      int
-	modeSig   *ui.Signal[int]
-	lastMode  int
+	mode     int
+	modeSig  *ui.Signal[int]
+	lastMode int
+	// hintsSig mirrors showHints for the 显示提示 box and the heading line.
+	hintsSig  *ui.Signal[bool]
 	source    string
 	code      *editor.State // 源码视图编辑的 buffer
 	mdOpts    markdown.Options
@@ -353,11 +355,14 @@ func (e *mdEditor) bodyNow(standalone bool) {
 		if standalone {
 			// One compact heading line instead of three stacked paragraphs: the old
 			// title + two description lines left a wide empty band above the editor.
+			hints := e.showHintsSignal()
 			line := T("MD 编辑器 · 可行性实验 — 源码 / 预览 / 分屏共用一份 Markdown")
-			if e.showHints {
-				line += T("（改左边，右边同帧重排）")
-			}
-			ui.Text(line).Style(s.FontWeight(s.Bold), s.FontSize(14), s.SingleLine(true))
+			ui.Text(func() string {
+				if hints.Get() {
+					return line + T("（改左边，右边同帧重排）")
+				}
+				return line
+			}).Style(s.FontWeight(s.Bold), s.FontSize(14), s.SingleLine(true))
 		}
 
 		if e.mode == modeSource || e.mode == modeSplit {
@@ -385,11 +390,24 @@ func (e *mdEditor) bodyNow(standalone bool) {
 func (e *mdEditor) modeSelector() {
 	ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 		ui.Text(T("视图")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		compactSegmented(&e.mode, modeLabels()...).Label(T("编辑模式")).OnChange(func() {
-			e.modeSignal().Set(e.mode)
+		// The segment binds the editor's mode signal (which already drives the
+		// editor's rebuild), and a click writes the plain field the rest of the
+		// editor reads. Picking 源码 / 预览 / 分屏 therefore switches the view.
+		sig := e.modeSignal()
+		compactSegmentedSignal(sig, modeLabels()...).Label(T("编辑模式")).OnChange(func() {
+			e.mode = sig.Get()
 		})
 		ui.Spacer().Style(s.Grow(1))
 	})
+}
+
+// showHintsSignal mirrors showHints for the box and the heading line that
+// follow it; noteShowHints records what the box wrote so the two agree.
+func (e *mdEditor) showHintsSignal() *ui.Signal[bool] {
+	if e.hintsSig == nil {
+		e.hintsSig = ui.NewSignal(e.showHints)
+	}
+	return e.hintsSig
 }
 
 // switchMode 把源码视图的编辑结果收进 source；预览与分屏读的都是它。
@@ -768,7 +786,10 @@ func (e *mdEditor) statusBar() {
 
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Textf(T("%s · %d 字 · %d 字符 · Markdown %d 字符 · %s"), modeLabels()[e.mode], words, chars, len([]rune(e.source)), e.status).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Grow(1))
-		checkboxField(&e.showHints, T("显示提示")).Label(T("显示提示"))
+		hints := e.showHintsSignal()
+		ui.Checkbox(hints, T("显示提示")).Label(T("显示提示")).OnChange(func() {
+			e.showHints = hints.Get()
+		})
 		controlButton(T("载入示例"), T("载入示例")).OnClick(func() {
 			e.reset()
 		})

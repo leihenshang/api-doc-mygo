@@ -140,7 +140,7 @@ func (a *app) setActiveCollection(i int) {
 	// Runner results belong to the rows they ran against. Switching roots left
 	// the previous collection's records in runnerRecords: they were not shown
 	// (reloadLookup had no match) but nothing freed them either.
-	a.runnerRecords = nil
+	a.runnerRecords.Update(func(l *[]runnerRecord) { *l = nil })
 	// Leaving a share root drops the share view; the read-only root stays in the
 	// sidebar so the user can come back without fetching the link again.
 	if a.share != nil && (a.share.Col == nil || a.share.Col != a.collections[i]) {
