@@ -7,17 +7,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The top bar was cut 15% (55 → 46.75), raised 5% (→ 49.0875) and then cut a
-// further 10% (→ 44.17875); its row keeps AlignItems(Center), so every control
-// stays on the band's vertical midline instead of hugging the top edge, and
-// nothing spills into the tab strip below.
+// The top bar is 52 DIPs tall, sharing the height with the frameless title bar
+// so the window buttons stay in the same band; its row keeps AlignItems(Center),
+// so every control stays on the band's vertical midline instead of hugging the
+// top edge, and nothing spills into the tab strip below.
 func TestTopbarHeightAndVerticalCentering(t *testing.T) {
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 
-	const want = 44.17875 // 55 × 0.85 × 1.05 × 0.9
+	const want = 52.0
 	if d := appToolbarHeight - want; d > 0.01 || d < -0.01 {
 		t.Fatalf("appToolbarHeight = %v, want %v", appToolbarHeight, want)
 	}

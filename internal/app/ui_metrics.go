@@ -4,18 +4,15 @@ package app
 // but the shared chrome must use these constants so a layout change is made
 // once.
 const (
-	// The toolbar was 44, then 55; it is now 55 × 0.85 × 1.05 × 0.9, which reads
-	// tighter against the tab strip than 55 did without pinching the chips.
-	// main.go hands this height to the frameless title bar too, so the window
-	// buttons shrink with the row; the row centres its children on both axes so
-	// nothing drifts to the top when the band gets shorter.
-	appToolbarHeight float32 = 44.17875 // 55 × 0.85 × 1.05 × 0.9
+	// The toolbar band and the frameless title bar share this height so the
+	// desktop's window buttons and the row stay one band. The row centres its
+	// children on both axes, so nothing drifts to the top.
+	appToolbarHeight float32 = 52
 
-	// The frameless title bar takes a whole-pixel height, but appToolbarHeight
-	// does not land on one: it is 44.17875, so the bar uses 44. Both derive from
-	// the same figure, so the window buttons and the row stay one band instead
-	// of each carrying its own number.
-	appToolbarTitleHeight int = 44
+	// The frameless title bar takes a whole-pixel height; both derive from the
+	// same figure so the window buttons and the row keep one band instead of
+	// each carrying its own number.
+	appToolbarTitleHeight int = 52
 
 	// The top bar's collection/environment chips and the search field were the
 	// tallest thing in the band: they carry appControlHeight, meant for form
