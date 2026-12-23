@@ -75,6 +75,9 @@ type tab struct {
 	rawSig            *ui.Signal[bool]
 	bodyTreeSig       *ui.Signal[bool]
 	respSampleTreeSig *ui.Signal[bool]
+	// kvCellSets is the editing state of the tab's key/value tables, by table
+	// key (query, header, var, ...): the cells the controls bind (table_cells.go).
+	kvCellSets map[string]*kvTableCells
 	// dirtySig mirrors the tab's unsaved mark for the strip: the dot beside the
 	// title follows it, since the view is built once and typing in the editor
 	// only sets a plain field.

@@ -88,7 +88,10 @@ type app struct {
 	// envSel mirrors envNames for the env dialog's view, and envRev counts the
 	// dialog's edits to a variable list kept in a plain slice; both are made on
 	// first use (see dialogs_env.go).
-	envSel         map[string]*ui.Signal[string]
+	envSel map[string]*ui.Signal[string]
+	// envCells is the environment dialog's variable table state, by
+	// environment (table_cells.go); dropped when the environment is gone.
+	envCells       map[*environment]*envVarCells
 	envRev         *ui.Signal[int]
 	envShowSecretS *ui.Signal[bool]
 	docModes       map[string]int         // document ID -> editor mode
@@ -330,6 +333,19 @@ type app struct {
 	// (coalesced), so slow probes never storm the server.
 	syncPollInFlight bool
 	syncPollPending  []*collection
+	// autoSavePoll turns on the window's timer loop that auto-saves dirty tabs
+	// (main.go sets it before the window is made; tests leave it off unless
+	// they exercise the loop).
+	autoSavePoll bool
+	// autoSaveNowFn reads the clock the auto-save check compares edit and draft
+	// times with: nil is time.Now, a Tester's Now in tests so due times follow
+	// its virtual clock.
+	autoSaveNowFn func() time.Time
+	// autoSaveCtx is the window context the loop was started on and
+	// autoSaveCancel stops its armed wakeup (nil while none is armed); the
+	// timer belongs to the window, so closing it stops the loop.
+	autoSaveCtx      *ui.Context
+	autoSaveCancel   func()
 	watchCancel      context.CancelFunc
 	mcpGrants        map[string]time.Time // group -> 15-minute grant expiry
 	mcpConfirmGroup  string
@@ -507,9 +523,9 @@ func (a *app) view() {
 	ui.Shortcut(ui.Cmd, ui.KeyZ, func() {
 		a.undoActive()
 	})
-	a.autoSaveTick()
-	// The update poll is a timer loop on the window, not a call in the view
+	// Both periodic jobs are timer loops on the window, not calls in the view
 	// body: the view runs once, so a call here would only ever run at startup.
+	a.startAutoSave(c)
 	a.startSyncPoll(c)
 	ui.Shortcut(ui.Cmd, ui.KeyS, func() {
 		a.saveActive()

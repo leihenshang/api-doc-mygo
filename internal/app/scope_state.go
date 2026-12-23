@@ -28,6 +28,11 @@ type ScopeState struct {
 	// whatever it summarises without the two views polling each other.
 	onSaved func()
 	Dirty   bool
+	// kvCellSets is the editing state of the inline tables (参数/请求头/
+	// 变量), by table key; rowsSig says when a row was added, removed or
+	// reordered, so the rows are drawn again over the model.
+	kvCellSets map[string]*kvTableCells
+	rowsSig    *ui.Signal[int]
 }
 
 // folderSelection is the synthetic selection a folder row gets while its
@@ -184,11 +189,11 @@ func (a *app) scopeSettingsBody(s *ScopeState) {
 		s.Settings = &ScopeDefaults{}
 	}
 	tableHead(T("参数"), nil)
-	a.kvTable(nil, &s.Settings.Params, kvTableOpts{key: "scope-query", withDesc: true})
+	a.scopeKVTable(s, &s.Settings.Params, kvTableOpts{key: "scope-query", withDesc: true})
 	tableHead(T("请求头"), nil)
-	a.kvTable(nil, &s.Settings.Headers, kvTableOpts{key: "scope-header", withDesc: true})
+	a.scopeKVTable(s, &s.Settings.Headers, kvTableOpts{key: "scope-header", withDesc: true})
 	tableHead(T("变量"), nil)
-	a.kvTable(nil, &s.Settings.Vars, kvTableOpts{key: "scope-var"})
+	a.scopeKVTable(s, &s.Settings.Vars, kvTableOpts{key: "scope-var"})
 
 	ui.Text(T("脚本")).Style(style.FontSize(12), style.FontWeight(style.Bold))
 	textAreaField(&s.Settings.ScriptPre).Placeholder("bru.setVar('ts', Date.now())").

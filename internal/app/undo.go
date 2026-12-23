@@ -3,6 +3,8 @@ package app
 import (
 	"reflect"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -86,16 +88,89 @@ func (a *app) redoActive() {
 	a.setStatus(T("已重做"), false)
 }
 
-// autoSaveTick saves a dirty request tab after the configured idle period.
-// Scratch requests have no ID, so they are left for 「另存为」.
+// autoSaveNow reads the clock the auto-save check compares edit and draft
+// times with: time.Now unless a test set autoSaveNowFn (a Tester's Now, so
+// due times follow its virtual clock).
+func (a *app) autoSaveNow() time.Time {
+	if a.autoSaveNowFn != nil {
+		return a.autoSaveNowFn()
+	}
+	return time.Now()
+}
+
+// autoSaveHeartbeat is how long the auto-save loop sleeps between checks: the
+// shortest idle period it waits for is one second (AutoSaveSec=1, or a
+// NoAutoSave draft after one second of quiet), so one second keeps both
+// prompt without waking for nothing — a wakeup with no dirty tab writes
+// nothing.
+const autoSaveHeartbeat = time.Second
+
+// startAutoSave records the window's context and arms the auto-save loop when
+// auto-saving on a timer is on. The view calls it once; a second call re-arms
+// the one loop rather than stacking another. The timer belongs to the window,
+// so closing it stops the loop.
+func (a *app) startAutoSave(c *ui.Context) {
+	a.autoSaveCtx = c
+	if !a.autoSavePoll {
+		return
+	}
+	a.armAutoSave()
+}
+
+// rearmAutoSave reschedules the armed wakeup (a test turning the loop on after
+// the view was built).
+func (a *app) rearmAutoSave() {
+	if !a.autoSavePoll || a.autoSaveCtx == nil {
+		return
+	}
+	a.armAutoSave()
+}
+
+// armAutoSave cancels the armed wakeup, if any, and arms the next check one
+// heartbeat from now. The preferences AutoSaveSec and NoAutoSave are read on
+// every wakeup, so an edit in the settings dialog is seen by the next check.
+func (a *app) armAutoSave() {
+	if a.autoSaveCancel != nil {
+		a.autoSaveCancel()
+		a.autoSaveCancel = nil
+	}
+	c := a.autoSaveCtx
+	if c == nil || !a.autoSavePoll {
+		return
+	}
+	a.autoSaveCancel = c.After(autoSaveHeartbeat, func() {
+		// This wakeup has fired: nothing is armed until autoSaveWake re-arms.
+		a.autoSaveCancel = nil
+		a.autoSaveWake(c)
+	})
+}
+
+// autoSaveWake is one wakeup of the timer loop: it saves what is due at the
+// app's clock and arms the next check.
+func (a *app) autoSaveWake(c *ui.Context) {
+	if !a.autoSavePoll {
+		return
+	}
+	a.autoSaveTickAt(a.autoSaveNow())
+	a.armAutoSave()
+}
+
+// autoSaveTick saves a dirty request tab after the configured idle period at
+// the app's clock. Scratch requests have no ID, so they are left for 「另存为」.
 func (a *app) autoSaveTick() {
+	a.autoSaveTickAt(a.autoSaveNow())
+}
+
+// autoSaveTickAt is autoSaveTick at a given time: the timer loop passes the
+// clock it woke at, and a test may pass a Tester's time.
+func (a *app) autoSaveTickAt(now time.Time) {
 	sec := a.prefs.AutoSaveSec
 	t := a.activeTab()
 	if t == nil {
 		return
 	}
 	if a.prefs.NoAutoSave || sec <= 0 {
-		if !t.Dirty || t.Req == nil || t.Req.ID == "" || time.Since(t.lastDraft) < time.Second {
+		if !t.Dirty || t.Req == nil || t.Req.ID == "" || now.Sub(t.lastDraft) < time.Second {
 			return
 		}
 		c := a.currentCollection()
@@ -103,19 +178,19 @@ func (a *app) autoSaveTick() {
 			if err := saveDraft(c, t.Req); err != nil {
 				a.setStatus(T("保存草稿失败：")+err.Error(), true)
 			} else {
-				t.lastDraft = time.Now()
+				t.lastDraft = now
 				a.setStatus(T("已保存草稿"), false)
 			}
 		}
 		return
 	}
-	if t == nil || !t.Dirty || t.lastEdit.IsZero() {
+	if !t.Dirty || t.lastEdit.IsZero() {
 		return
 	}
 	if !t.isDoc() && (t.Req == nil || t.Req.ID == "") {
 		return
 	}
-	if time.Since(t.lastEdit) < time.Duration(sec)*time.Second {
+	if now.Sub(t.lastEdit) < time.Duration(sec)*time.Second {
 		return
 	}
 	msg, err := a.saveTab(t)
@@ -123,6 +198,6 @@ func (a *app) autoSaveTick() {
 		a.setStatus(T("自动保存失败：")+err.Error(), true)
 		return
 	}
-	a.lastSaved = time.Now()
+	a.lastSaved = now
 	a.setStatus(T("已自动保存：")+msg, false)
 }

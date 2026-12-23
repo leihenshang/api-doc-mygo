@@ -21,7 +21,7 @@
 | 视图只构建一次 | 每帧重建整棵控件树，状态一多就全量重画 | `func()` 视图只跑一次，`ui.Signal`、`Memo`、`Store` 驱动更新 | 已接入；部分导航与树仍用 `uiRev` 整块重建（见第四节） |
 | 只重建变化区域 | 条件、循环每帧重新执行，无法只更新局部 | `ui.Show`、`ui.For`、`ui.Dynamic`、`ui.DynamicOn` | 弹窗、响应区、同步面板等已使用；树与部分列表仍是整块重建 |
 | 状态样式（悬停/按下/焦点/禁用） | 必须每帧判断 `Hovered()`、`Pressed()` 再临时改样式 | `s.Hover(…)`、`s.Pressed(…)`、`s.Focused(…)`、`s.Disabled(…)`、`s.Checked(…)` 直接写在样式里 | 本轮清理了迁移遗留的 25 处 `if false` 旧判断，改成原生状态样式 |
-| 输入控件直接跟随信号 | 控件绑定普通变量指针，再轮询 `Changed()` | `ui.TextInput(sig)`、`ui.Checkbox(sig)`、`ui.Select(sig)`、`ui.Segmented(sig)` 直接接收信号 | 查找选项、响应原文、示例树形、编辑器行号与整个设置页已直接绑定信号；请求参数表格字段仍通过 `ui_compat.go` 的指针转信号封装 |
+| 输入控件直接跟随信号 | 控件绑定普通变量指针，再轮询 `Changed()` | `ui.TextInput(sig)`、`ui.Checkbox(sig)`、`ui.Select(sig)`、`ui.Segmented(sig)` 直接接收信号 | 查找选项、响应原文、示例树形、编辑器行号、整个设置页、请求参数/请求头/变量/表单表格与环境变量单元格已直接绑定信号；响应字段表、断言表与 gRPC/MCP/Mock 等页面仍通过 `ui_compat.go` 的指针转信号封装 |
 | 列表、表格、树的原生数据驱动与复用 | 手写循环逐行创建控件，行无法按 key 复用，也难虚拟化 | `ui.List`、`ui.Table`、`ui.Tree`、`ui.GridView` 按数据与 key 生成行；树用 `Expanded(*ui.Set[K])` 保存展开状态，支持虚拟化、选择、悬停行样式 | 集合树用原生 `ui.TreeBase`，历史左列与 MCP 审计表用 `ui.List`，同步侧栏列表、环境变量表、环境列表与概览最近使用用 `ui.For` |
 | 滚动控制 | `ScrollState` 是普通结构体字段，偏移在每帧源码里手动同步 | `ui.ScrollState` 提供 `X()/Y()/MaxX()/MaxY()`、`ScrollTo`、`TrackScroll`、`ScrollIntoView`；beta.15 修复 `ScrollTo` 落点并新增 `Target()`，滚轮滑到尽头会缓停 | 页签条、查找列表、MD 预览已使用；MD 预览模式与分屏共享滚动位置，分屏回顶用 `Target()` 判断未落地滚动 |
 | 指针/滚轮/触摸/拖拽事件 | 用 `HandleInput` 读 `InputEvent` 轮询判断种类与按键 | `OnPointer`、`OnScroll`、`OnPinch`、`OnTouch`、`OnDrop`、`OnDragOver` 分开处理 | 已用于页签条横向滚轮、JSON 编辑器拖高度、列宽拖拽、树拖拽、图片/文件拖入 |
@@ -169,7 +169,7 @@
 - 新增 `settings_form.go`：设置页每个控件持有一个信号（`settingsForm`），`openSettings` 从 `a.prefs`、界面缩放、主题来源和语言播种，`restoreSettings` 回滚后重新播种；对话框打开期间 `uiBridge` 把外部写入的 `a.prefs` 同步回表单，Mock、主题、语言等外部入口也直接更新对应信号。
 - 外观、网络、本地三页的复选框、开关、文本输入、下拉、分段与步进器全部直接绑定表单信号，去掉 `ui_compat.go` 的局部信号封装；每组控件在 `OnChange` 里写回 `a.prefs` 并执行原有副作用（忽略证书校验同步提示信号、Markdown 默认模式更新全局默认、缩放与主题在事件中应用而不是构建时比较）。
 - 新增信号版步进器 `numberStepperSignal`：输入框文本缓冲按 key 保留，模型值变化时重排文本，输入中途不被模型覆盖；加减按钮的禁用状态跟随信号。PDF 字体状态行在播种与输入变化时计算，渲染绑定该状态，不在每帧读文件系统。
-- `ui_compat.go` 的兼容封装保留给环境变量表与请求字段编辑。涉及文件：`settings_form.go`、`dialogs_settings_panes.go`、`ui_controls.go`、`ui_stepper.go`、`settings_draft.go`、`app.go`、`app_actions.go`、`app_state.go`、`app_topbar.go`、`ui_compat.go`；测试：`settings_form_test.go` 的 `TestSettingsFormControlsWriteThrough`、`TestSettingsFormRollsBackOnClose`、`TestSettingsFormSaveKeepsEdits`、`TestSettingsFormFollowsExternalPrefsWrite`、`TestSettingsFormLanguageSwitch`。
+- `ui_compat.go` 的兼容封装保留给仍在使用的页面。涉及文件：`settings_form.go`、`dialogs_settings_panes.go`、`ui_controls.go`、`ui_stepper.go`、`settings_draft.go`、`app.go`、`app_actions.go`、`app_state.go`、`app_topbar.go`、`ui_compat.go`；测试：`settings_form_test.go` 的 `TestSettingsFormControlsWriteThrough`、`TestSettingsFormRollsBackOnClose`、`TestSettingsFormSaveKeepsEdits`、`TestSettingsFormFollowsExternalPrefsWrite`、`TestSettingsFormLanguageSwitch`。
 
 ### 2. 同步轮询改窗口定时器与在途合并
 
@@ -178,13 +178,29 @@
 - 同一时刻只跑一批探测：到期集合在主线程快照探测输入（客户端、项目号、游标），网络请求放到工作 goroutine，结果通过窗口上下文的 `Post` 回到主线程应用；在途期间再次到期的集合只并入一个待跑批次，当前批次落地后最多补跑一批，慢网络下不会堆积请求。未到期、未绑定或已暂停的集合不会被探测。
 - 拆出 `sync_poll.go` 保存轮询调度与探测代码，`sync_engine.go` 保留同步引擎主体。涉及文件：`sync_poll.go`、`sync_engine.go`、`app.go`、`main.go`；测试：`sync_poll_test.go` 的 `TestSyncPollTimerRepeats`、`TestSyncPollCoalescesInFlight`、`TestSyncPollIntervalChangeRearms`。
 
-## 八、后续仍可继续
+## 八、第六轮优化（表格单元格与自动保存）
 
-- 请求参数表格的字段仍以普通模型字段为唯一来源，通过 `ui_compat.go` 封装读写；彻底改成信号需要同时改持久化与同步读写，放在后续。
-- 环境变量单元格目前每行持有一个局部信号再写回 `env.Vars`，等环境模型本身信号化时可以一起收敛。
-- `autoSaveTick` 同样只在 `view()` 构建时调用一次，保留式界面下自动保存不会周期运行；可沿用本轮同步轮询的定时器方式单独处理。
+### 1. 请求参数表格与环境变量单元格改用持久信号
 
-## 九、验收
+- 新增 `table_cells.go` 管理表格单元格编辑态：请求页的参数、请求头、变量、表单、响应头、stream、gRPC metadata 表挂在标签页的 `kvCellSets`，内联 scope 表挂在 `ScopeState` 的 `kvCellSets`，环境变量表挂在应用的 `envCells`（按环境指针归属，构建时清理已删除环境）。
+- 每行持有名称、值、说明、启用、文件（环境变量为名称、值、启用、敏感值）的持久信号与模型快照；行按 `KV.UID` 复用，没有 UID 的行用位置兜底。输入变化时按行键在事件回调当下重新查找模型行位置后写回，切片扩容或重排后不会写到旧数组或错行；行上移、下移、删除与表单文件勾选沿用原有 `Dirty`、`touchRows` 语义。
+- 表格主体在组件体与 `ui.WatchFunc`（监听表格行版本）里对账：模型被外部改动（URL 与参数同步、批量编辑、测试直接写切片等）时重建对应行单元格并更新 `ui.For` 的行代次，保持未变行的元素与焦点。环境变量表沿用环境弹窗的行版本重建整面板对账，敏感值掩码/字段切换改读该行的持久信号。
+- 批量编辑应用后补 `touchRows`，内联 scope 表补独立行版本信号，使表格重画新数据。涉及文件：`table_cells.go`、`view_request_table.go`、`dialogs_env.go`、`model.go`、`scope_state.go`、`view_request_bulk.go`、`app.go`；测试：`table_cells_test.go` 的 `TestKVTableCellsWriteModel`、`TestKVTableRowsKeepCellsThroughAddAndExternalWrite`、`TestKVTableReorderAndDeleteShowModel`、`TestKVTableFormFileCell`、`TestKVTableBulkEditShowsNewRows`、`TestEnvTableCellsFollowModelAndSecret`。
 
-- `FORCE=1 bash scripts/check.sh`：静态检查、构建、`go vet`、全量测试（818 个 `internal/app` 测试 + 其余包）、race、`mygo vet` 全部通过。
-- 截图基线未变（设置页、树、列表与同步面板的静止外观保持一致）。
+### 2. 自动保存改窗口定时器
+
+- `autoSaveTick` 原来只在 `view()` 构建时调用一次；现在由窗口定时器每秒唤醒一次（`startAutoSave`/`armAutoSave`），读取当前活动标签页的 `Dirty`、`lastEdit`、`lastDraft` 与 `a.prefs.AutoSaveSec`、`NoAutoSave` 决定是否自动保存或写草稿。`AutoSaveSec` 可设 1 秒、草稿空闲阈值也是 1 秒，所以心跳取 1 秒，无脏页时唤醒不写盘。
+- 真实窗口由 `main.go` 开启（`autoSavePoll`），测试默认关闭；自动保存使用可注入时钟 `autoSaveNowFn`，测试用 Tester 虚拟时钟推进。`autoSaveTick()` 保留原签名供既有测试直接调用，`autoSaveTickAt(now)` 供定时器使用，时间比较与写入统一用同一时钟。
+- 涉及文件：`undo.go`、`app.go`、`main.go`；测试：`auto_save_poll_test.go` 的 `TestAutoSaveTimerRepeats`、`TestAutoSaveDraftTimer`、`TestAutoSaveLoopOffByDefault`。
+
+## 九、后续仍可继续
+
+- 响应字段表（`doc.Params`）、断言表与 body 字段表仍通过 `kvFieldFill` / `kvField` 的兼容封装读写；gRPC、MCP、Mock、scope 脚本与认证等页面也仍有 `ui_compat.go` 控件，可按同一持久信号模式逐步迁移。
+- 环境「环境名」输入仍使用 `singleLineInput` 兼容封装；若环境模型本身改为信号持有，可与变量表单元格一起收敛。
+- 撤销/重做替换当前请求对象后不会主动 `touchRows`（沿用原行为），表格要等下一次重建或行版本变化才跟随；后续可在 `undoActive` / `redoActive` 补行版本更新。
+- 启动前的 `applyThemeIndex` 等外观入口与设置页表单通过 `uiBridge` 同步，其它页面若新增直接写 `a.prefs` 的入口，需要像设置页那样保持同步。
+
+## 十、验收
+
+- `FORCE=1 bash scripts/check.sh`：静态检查、构建、`go vet`、全量测试（827 个 `internal/app` 测试 + 其余包）、race、`mygo vet` 全部通过。
+- 截图基线未变（设置页、请求表格、环境弹窗、树、列表与同步面板的静止外观保持一致）。

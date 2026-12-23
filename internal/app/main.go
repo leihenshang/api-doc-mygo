@@ -238,9 +238,11 @@ func Main() {
 		if autoStartMock(*noMockFlag, prefs) {
 			a.toggleMock()
 		}
-		// The window's timer loop polls manual-sync bindings for server updates
-		// (view runs once, so the poll is armed from the view onto a timer).
+		// The window's timer loops poll manual-sync bindings for server updates
+		// and auto-save dirty tabs (view runs once, so both are armed from the
+		// view onto timers).
 		a.syncAutoPoll = true
+		a.autoSavePoll = true
 		a.win = mygo.NewWindow(appWindowOptions(*titlebarFlag, ui.View(a.view)))
 		installWindowIcon(a.win)
 		// Follow the active root for external edits once the app is running;

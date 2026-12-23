@@ -266,6 +266,9 @@ func (a *app) envPane(col *collection) {
 // envPaneBody draws the editing column for env (nil when the collection has
 // no environment yet).
 func (a *app) envPaneBody(col *collection, env *environment) {
+	// The variable table state kept per environment follows the ones this
+	// collection still has: a reload builds new objects, a delete drops one.
+	a.pruneEnvCells(col)
 	// One scroll for the pane, not one for the table: the design stacks the name,
 	// the hint, the table, the add link and the globals from the top, and the
 	// pane scrolls as a whole when a table grows past it. A scrolling table with
@@ -315,6 +318,7 @@ func (a *app) envPaneBody(col *collection, env *environment) {
 // their row, which is what makes it read as a table rather than as a column of
 // fields.
 func (a *app) envVarTable(env *environment) {
+	cells := a.envCellTable(env)
 	ui.Column().Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10), s.Overflow(s.Clip)).Children(func() {
 		ui.Row().Style(s.Height(envHeadHeight), s.Padding(0, 10), s.Gap(8), s.Align(s.Center), s.Background(s.Palette.
 			Surface), s.BorderColor(s.Palette.
@@ -329,37 +333,18 @@ func (a *app) envVarTable(env *environment) {
 			ui.Text(T("这个环境还没有变量")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(14, 10))
 			return
 		}
-		// The rows are keyed by each variable's own id: adding or removing one
-		// keeps the rows of the variables that stay, and the edits they hold.
-		// A variable without an id (one loaded from a file that never wrote
-		// one) is keyed by where it sits, which is the identity it has then.
-		ui.For(envVarItems(env), func(it envVarItem) string { return it.key }, func(it envVarItem) {
-			a.envVarRow(env, it)
+		// The rows bind the cells kept on the app for this environment: they
+		// follow env.Vars row by row (by UID when the variable has one, by its
+		// place otherwise), so a rebuild keeps the cells of the variables that
+		// stayed and starts over only for a row the model changed underneath.
+		ui.For(cells.items(env.Vars), func(it envVarItem) string { return it.key }, func(it envVarItem) {
+			cell := cells.rows[it.key]
+			if cell == nil {
+				return
+			}
+			a.envVarRow(env, cell, it)
 		})
 	})
-}
-
-// envVarItem is one row's item for ui.For: where the variable sits, a key
-// that stays with it, and what it holds when the row is made. The value is a
-// copy so an edit under the same key is seen as a change of item.
-type envVarItem struct {
-	idx int
-	key string
-	v   KV
-}
-
-// envVarItems snapshots env.Vars for ui.For: the copy tells it when a variable
-// under a key changed, and the index says which one an edit writes.
-func envVarItems(env *environment) []envVarItem {
-	out := make([]envVarItem, len(env.Vars))
-	for i, v := range env.Vars {
-		key := v.UID
-		if key == "" {
-			key = fmt.Sprintf("idx:%d", i)
-		}
-		out[i] = envVarItem{idx: i, key: key, v: v}
-	}
-	return out
 }
 
 // envHeadCell is one column title of the table.
@@ -378,11 +363,12 @@ func envHeadCell(label string, w float32, grow bool, align s.Alignment) {
 // envVarRow is one variable. Its fields look like cells while the pointer is
 // elsewhere, and the row's own controls (order, delete) show on hover only.
 //
-// The cells write the variable by its place in env.Vars when the user changes
-// them, rather than through a pointer taken when the row was made: the table's
-// slice can be appended to (a new array) while the row stays, and a pointer
-// into the old one would no longer be the variable.
-func (a *app) envVarRow(env *environment, it envVarItem) {
+// Every cell binds the row's persistent signal (see table_cells.go) and writes
+// the variable by its place in env.Vars when the user changes it: the model
+// stays the source for saving and sending, and a slice appended to (a new
+// array) or reordered is followed by index at the moment of the write, with
+// bounds checked.
+func (a *app) envVarRow(env *environment, cell *envVarRowCells, it envVarItem) {
 	c := ui.Current()
 	_ = c
 	t := ui.Untrack(c.Theme)
@@ -400,23 +386,24 @@ func (a *app) envVarRow(env *environment, it envVarItem) {
 	}
 	row.Children(func() {
 		ui.Row().Style(s.Width(46), s.Justify(s.Center)).Children(func() {
-			on := envCheck(env, i, func(v *KV) *bool { return &v.Enabled }, "")
+			on := envCheck(env, i, cell.enabled, func(v *KV) *bool { return &v.Enabled }, func(v bool) { cell.mEnabled = v }, "")
 			on.Label(fmt.Sprintf(T("环境变量启用 %d"), i+1))
 		})
-		envCellField(env, i, func(v *KV) *string { return &v.Name }, fmt.Sprintf(T("环境变量名 %d"), i+1), 180, t)
+		envCellField(env, i, cell.name, func(v *KV) *string { return &v.Name }, func(v string) { cell.mName = v }, fmt.Sprintf(T("环境变量名 %d"), i+1), 180, t)
 		// A secret value shows its dots until the dialog's "show secrets"
-		// switch is on, and then the field itself: the branch follows a
-		// signal, so ticking the box swaps the cell in place.
+		// switch is on, and then the field itself: the branch reads the row's
+		// own secret signal, so ticking the secret box or the dialog's switch
+		// swaps the cell in place.
 		ui.Show(func() bool {
-			return i < len(env.Vars) && env.Vars[i].Secret && !a.envShowSecretSig().Get()
+			return cell.secret.Get() && !a.envShowSecretSig().Get()
 		}, func() {
 			ui.Text("••••••").Style(s.Grow(1), s.FontSize(12), s.TextColor(s.Palette.TextMuted)).
 				Label(fmt.Sprintf(T("环境变量值 %d（已隐藏）"), i+1))
 		}, func() {
-			envCellField(env, i, func(v *KV) *string { return &v.Value }, fmt.Sprintf(T("环境变量值 %d"), i+1), 0, t)
+			envCellField(env, i, cell.value, func(v *KV) *string { return &v.Value }, func(v string) { cell.mValue = v }, fmt.Sprintf(T("环境变量值 %d"), i+1), 0, t)
 		})
 		ui.Row().Style(s.Width(64), s.Justify(s.Center)).Children(func() {
-			sec := envCheck(env, i, func(v *KV) *bool { return &v.Secret }, "")
+			sec := envCheck(env, i, cell.secret, func(v *KV) *bool { return &v.Secret }, func(v bool) { cell.mSecret = v }, "")
 			sec.Label(fmt.Sprintf(T("环境变量敏感 %d"), i+1))
 		})
 		ui.Row().Style(s.Width(envTailWidth), s.Gap(4), s.Align(s.Center), s.Justify(s.End)).Children(func() {
@@ -452,29 +439,34 @@ func (a *app) envVarRow(env *environment, it envVarItem) {
 	})
 }
 
-// envCheck is one checkbox cell of a variable row. The box holds the value in
-// its own signal and writes it into the variable of that place on change.
-func envCheck(env *environment, i int, get func(*KV) *bool, label string) ui.Element {
-	sig := ui.NewSignal(*get(&env.Vars[i]))
+// envCheck binds one check box cell of a variable row to the row's signal.
+// A change writes the variable at that place (bounds checked: the slice can
+// have moved) and updates the row's snapshot, so the table's own tick keeps
+// the row instead of looking like a change made elsewhere.
+func envCheck(env *environment, i int, sig *ui.Signal[bool], get func(*KV) *bool, snap func(bool), label string) ui.Element {
 	return ui.Checkbox(sig, label).OnChange(func() {
+		v := sig.Get()
 		if i >= 0 && i < len(env.Vars) {
-			*get(&env.Vars[i]) = sig.Get()
+			*get(&env.Vars[i]) = v
 		}
+		snap(v)
 	})
 }
 
-// envCellField is one cell of the variable table. It is drawn as a field at
-// rest, not only while the row is hovered: a table of borderless inputs reads
-// as plain text, and nothing then says the values can be edited. The text is
-// written back into the variable of that place when it changes.
-func envCellField(env *environment, i int, get func(*KV) *string, label string, w float32, t *ui.Theme) {
-	sig := ui.NewSignal(*get(&env.Vars[i]))
+// envCellField is one text cell of the variable table bound to the row's
+// signal. It is drawn as a field at rest, not only while the row is hovered:
+// a table of borderless inputs reads as plain text, and nothing then says the
+// values can be edited. The text is written into the variable at that place
+// when it changes and the row's snapshot follows it.
+func envCellField(env *environment, i int, sig *ui.Signal[string], get func(*KV) *string, snap func(string), label string, w float32, t *ui.Theme) {
 	in := ui.TextInput(sig).Label(label)
 	in.Style(s.Padding(appControlPadY, appControlPadX), s.FontSize(12),
 		s.Background(t.Background), s.BorderWidth(1.5), s.BorderColor(t.Border)).OnChange(func() {
+		v := sig.Get()
 		if i >= 0 && i < len(env.Vars) {
-			*get(&env.Vars[i]) = sig.Get()
+			*get(&env.Vars[i]) = v
 		}
+		snap(v)
 	})
 	if w > 0 {
 		in.Style(s.Width(w))

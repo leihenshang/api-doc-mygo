@@ -118,6 +118,9 @@ func (a *app) applyBulkEdit() {
 		return
 	}
 	tb.Dirty = true
+	// The rows were replaced wholesale: tell the tables so they draw what the
+	// model holds now (the cell state reconciles against it).
+	tb.touchRows()
 	a.bulkOpen.Set(false)
 	a.setStatus(fmt.Sprintf(T("已应用 %d 行"), len(rows)), false)
 }
