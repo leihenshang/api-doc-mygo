@@ -86,6 +86,7 @@ const mdDemoSource = "# MyGo MD 编辑器 · 可行性实验\n\n" +
 // 它既用于独立实验窗口，也内嵌在集合的文档页签里。
 type mdEditor struct {
 	mode      int
+	modeSig   *ui.Signal[int]
 	lastMode  int
 	source    string
 	code      *editor.State // 源码视图编辑的 buffer
@@ -257,6 +258,30 @@ func (e *mdEditor) embeddedView() {
 // body 渲染编辑器。standalone 决定是实验窗口还是文档页签的紧凑布局。
 // 模式选择器放在最前，点击后同帧即可完成同步。
 func (e *mdEditor) body(standalone bool) {
+	// The editor is rebuilt when another view mode is picked: source, preview
+	// and split are different elements, and the view is made once.
+	ui.DynamicOn(e.modeSignal().Get, func(int) {
+		e.bodyNow(standalone)
+	})
+}
+
+// modeSignal mirrors mode for the editor's rebuild: the segmented control
+// writes both the field and this signal.
+func (e *mdEditor) modeSignal() *ui.Signal[int] {
+	if e.modeSig == nil {
+		e.modeSig = ui.NewSignal(e.mode)
+	}
+	return e.modeSig
+}
+
+// setMode switches the editor's view mode from a handler.
+func (e *mdEditor) setMode(v int) {
+	e.mode = v
+	e.modeSignal().Set(v)
+}
+
+// bodyNow draws the editor at its current mode.
+func (e *mdEditor) bodyNow(standalone bool) {
 	if e.mode != e.lastMode {
 		e.switchMode(e.lastMode, e.mode)
 		e.lastMode = e.mode
@@ -310,7 +335,9 @@ func (e *mdEditor) body(standalone bool) {
 func (e *mdEditor) modeSelector() {
 	ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 		ui.Text(T("视图")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		compactSegmented(&e.mode, modeLabels()...).Label(T("编辑模式"))
+		compactSegmented(&e.mode, modeLabels()...).Label(T("编辑模式")).OnChange(func() {
+			e.modeSignal().Set(e.mode)
+		})
 		ui.Spacer().Style(s.Grow(1))
 	})
 }
@@ -451,6 +478,10 @@ func (e *mdEditor) sourceView() {
 	if e.syncedVersion != before {
 		e.status = T("源码已编辑，预览已同步")
 	}
+	// The buffer changes while the user types, without the view running again:
+	// its version is read after each frame so an edit reaches the tab's unsaved
+	// mark. Unchanged frames compare one number and write nothing.
+	ui.AfterFrame(e.syncFromBuffer)
 }
 
 // splitView is the document page's left-source/right-preview mode. Editing

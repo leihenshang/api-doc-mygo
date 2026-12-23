@@ -32,7 +32,7 @@ func (a *app) docEditor(src string) *mdEditor {
 	ed.onExport = a.exportDoc
 	ed.onEdit = func() {
 		if tb := a.activeTab(); tb != nil && tb.Md == ed {
-			tb.Dirty = true
+			tb.setDirty(true)
 			tb.lastEdit = time.Now()
 		}
 	}
@@ -468,13 +468,17 @@ func (a *app) tabItem(tb *tab, i int) {
 		body.Children(func() {
 			tabTag(tb)
 			ui.Text(title).Style(s.FontSize(12.5), s.SingleLine(true), s.MaxWidth(190)).Tooltip(title)
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if tb.Dirty || (tb.Md != nil && tb.Md.dirty) {
+			// The dot follows the tab's unsaved signal: typing in the editor
+			// marks the tab dirty, and the strip is not rebuilt for that.
+			ui.Show(func() bool {
+				tb.dirtySignal().Get()
+				return a.tabDirty(tb)
+			}, func() {
 				// The dot and the close glyph sit on the text's optical centre, which is
 				// a little above the line box's centre: negative top margins keep them
 				// from looking low against CJK names.
 				ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(s.Palette.Accent), s.NoShrink(true), s.Margin(-1.5, 0, 0, 0)).Tooltip(T("未保存")).Label(T("未保存"))
-			}
+			})
 		})
 		body.OnClick(func() {
 			a.activateTab(i)

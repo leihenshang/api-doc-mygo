@@ -73,7 +73,7 @@ func (a *app) saveTab(t *tab) (string, error) {
 			t.Md.dirty = false
 			t.Md.status = T("已保存")
 		}
-		t.Dirty = false
+		t.setDirty(false)
 		return T("已保存文档 ") + t.Doc.Name, nil
 	}
 	if t.Req == nil {

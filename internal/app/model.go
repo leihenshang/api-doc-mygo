@@ -76,6 +76,10 @@ type tab struct {
 	rawSig            *ui.Signal[bool]
 	bodyTreeSig       *ui.Signal[bool]
 	respSampleTreeSig *ui.Signal[bool]
+	// dirtySig mirrors the tab's unsaved mark for the strip: the dot beside the
+	// title follows it, since the view is built once and typing in the editor
+	// only sets a plain field.
+	dirtySig *ui.Signal[bool]
 	// respSig counts what the response pane shows changing: a send starting or
 	// arriving, an example or a history entry picked, a format toggle. The pane
 	// is rebuilt from it, because Res and Sending are plain fields.
@@ -182,6 +186,21 @@ func (t *tab) touchRows() {
 	}
 	sig := t.rowsSignal()
 	sig.Set(sig.Peek() + 1)
+}
+
+// dirtySignal mirrors the unsaved mark for the tab strip.
+func (t *tab) dirtySignal() *ui.Signal[bool] {
+	if t.dirtySig == nil {
+		t.dirtySig = ui.NewSignal(t.Dirty)
+	}
+	return t.dirtySig
+}
+
+// setDirty marks the tab saved or unsaved in the field and in the signal the
+// strip's dot follows.
+func (t *tab) setDirty(v bool) {
+	t.Dirty = v
+	t.dirtySignal().Set(v)
 }
 
 // rawSignal mirrors Raw for the response pane.

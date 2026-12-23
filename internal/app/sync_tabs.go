@@ -151,7 +151,7 @@ func (a *app) applyRequestToTab(tb *tab, fresh *Request) {
 	r := fresh.Clone()
 	r.Examples = tb.Req.Examples
 	tb.Req = r
-	tb.Dirty = false
+	tb.setDirty(false)
 	tb.serverDeleted = false
 	if tb.URLHL != nil {
 		tb.URLHL.last = r.URL
@@ -183,7 +183,7 @@ func (a *app) applyDocToTab(col *collection, tb *tab, fresh *mdDoc) {
 	}
 	d := *fresh
 	tb.Doc = &d
-	tb.Dirty = false
+	tb.setDirty(false)
 	tb.serverDeleted = false
 	if tb.Md == nil {
 		return
@@ -238,7 +238,7 @@ func (a *app) overwriteDirtyTabs(seqs []int) {
 			if fresh == nil {
 				continue
 			}
-			tb.Dirty = false
+			tb.setDirty(false)
 			if tb.Md != nil {
 				tb.Md.dirty = false
 			}
@@ -257,7 +257,7 @@ func (a *app) overwriteDirtyTabs(seqs []int) {
 		if fresh == nil {
 			continue
 		}
-		tb.Dirty = false
+		tb.setDirty(false)
 		a.applyRequestToTab(tb, fresh)
 		changed = true
 	}
@@ -388,7 +388,7 @@ func (a *app) saveDeletedDocTab(tb *tab) {
 	d := *newDoc
 	d.Content = src
 	tb.Doc = &d
-	tb.Dirty = false
+	tb.setDirty(false)
 	tb.serverDeleted = false
 	if tb.Md != nil {
 		tb.Md.dirty = false
