@@ -762,7 +762,7 @@ func (a *app) syncPanelBody(t *ui.Theme) {
 				a.syncPanelOpen.Set(false)
 			})
 		})
-	})
+	}
 }
 
 // mustOff returns the disabled collections; a tiny helper so the summary line

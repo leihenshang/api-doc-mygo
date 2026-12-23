@@ -159,6 +159,8 @@ func (a *app) syncConflictRecordRow(col *collection, rec conflictRecord, t *ui.T
 			} else {
 				a.syncConflictOpen = conflictCopyKey(col, rec)
 			}
+			// The row's detail opens under it: the panel is rebuilt for it.
+			a.syncUIBump()
 		})
 		if open {
 			a.syncConflictCopyDetail(col, rec, t)
@@ -201,6 +203,7 @@ func (a *app) syncLiveConflictRow(col *collection, i int, cf syncConflict, t *ui
 						} else {
 							a.syncConflictOpen = conflictKeyFor(col, cf)
 						}
+						a.syncUIBump()
 					})
 					controlButton(T("用我的"), Tf("%s 用我的", cf.Name)).OnClick(func() {
 						a.useLocalConflict(col, i)

@@ -14,6 +14,9 @@ func (a *app) setSyncBinding(col *collection, b syncBinding) error {
 	if col == nil {
 		return errors.New(T("没有集合"))
 	}
+	// The sync panel, the sidebar and the rail's badge all show the binding, so
+	// they are rebuilt after it changes.
+	defer a.syncUIBump()
 	if col.Binding.IsBound() && b.IsBound() && syncSourceID(b) != syncSourceID(col.Binding) {
 		return errors.New(T("一个集合只能绑定一个项目，请先解绑再换绑"))
 	}
