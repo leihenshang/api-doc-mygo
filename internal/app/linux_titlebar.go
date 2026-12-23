@@ -10,10 +10,10 @@ import (
 
 // On Linux, mygo draws a hidden title bar with GTK's own window controls,
 // whose icon size follows the GTK theme rather than TitleBarHeight. Give
-// the three buttons a fixed 32 DIP image so they stay readable next to the
+// the three buttons a fixed 28 DIP image so they stay readable next to the
 // top bar's own icons; other platforms ignore the sheet.
-const gtkTitleBarCSS = `windowcontrols button { min-width: 32px; min-height: 32px; margin: 0 3px; padding: 0; }
-windowcontrols button > image { min-width: 32px; min-height: 32px; -gtk-icon-size: 32px; padding: 0; }`
+const gtkTitleBarCSS = `windowcontrols button { min-width: 28px; min-height: 28px; margin: 0 3px; padding: 0; }
+windowcontrols button > image { min-width: 28px; min-height: 28px; -gtk-icon-size: 28px; padding: 0; opacity: 0.68; }`
 
 var setGTKCSS = mygo.Theme.SetGTKCSS
 

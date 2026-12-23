@@ -14,7 +14,7 @@ func TestTitleBarStyleSizesWindowButtons(t *testing.T) {
 		return nil
 	}
 	applyTitleBarStyle()
-	if !strings.Contains(got, "windowcontrols button > image") || !strings.Contains(got, "32px") {
-		t.Fatalf("title bar style = %q, want the 32px window-button rule", got)
+	if !strings.Contains(got, "windowcontrols button > image") || !strings.Contains(got, "28px") || !strings.Contains(got, "opacity: 0.68") {
+		t.Fatalf("title bar style = %q, want the 28px muted window-button rule", got)
 	}
 }
