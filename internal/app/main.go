@@ -64,6 +64,9 @@ func Main() {
 	langFlag := flag.String("lang", "", "界面语言：zh / en（留空沿用设置里的选择）")
 	panelFlag := flag.String("panel", "", "启动时打开面板：mcp")
 	flag.Parse()
+	if *titlebarFlag == "hidden" {
+		applyTitleBarStyle()
+	}
 	channel.Detect(os.Args[0])
 	appBrand = channel.Brand()
 	if v := strings.TrimSpace(mygo.App.Version()); v != "" {
