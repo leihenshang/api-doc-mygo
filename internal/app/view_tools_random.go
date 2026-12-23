@@ -48,8 +48,8 @@ func (a *app) randomToolOptions() {
 func (a *app) generateToolRandom() {
 	out, err := generateRandomValue(a.randomOptions())
 	if err != nil {
-		a.toolOutput, a.toolMsg, a.toolErr = "", err.Error(), true
+		a.setToolResult("", err.Error(), true)
 		return
 	}
-	a.toolOutput, a.toolMsg, a.toolErr = out, T("已生成随机值"), false
+	a.setToolResult(out, T("已生成随机值"), false)
 }

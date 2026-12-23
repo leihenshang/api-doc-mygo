@@ -86,6 +86,92 @@ func TestActivityBarSwitchesToolsAndCollection(t *testing.T) {
 	}
 }
 
+// TestToolsSidebarSwitchesTool clicks a tool in the sidebar list: the row must
+// light up and the work area must show that tool's hint.
+func TestToolsSidebarSwitchesTool(t *testing.T) {
+	a := testApp()
+	a.setActivity(activityTools)
+	a.activeTool = toolJSON
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	if !tt.HasText("格式化、压缩、校验 JSON；空输入时只做校验。") {
+		t.Fatalf("JSON hint missing: %q", tt.Texts())
+	}
+	if err := tt.Click("URL 编解码"); err != nil {
+		t.Fatalf("switch tool: %v", err)
+	}
+	tt.Frame()
+	if a.activeTool != toolURL {
+		t.Fatalf("activeTool = %q, want url", a.activeTool)
+	}
+	if !tt.HasText("对 URL 参数值做百分号编码或解码。") {
+		t.Errorf("url hint missing after click: %q", tt.Texts())
+	}
+	if err := tt.Click("SHA-256"); err != nil {
+		t.Fatalf("switch to hash: %v", err)
+	}
+	tt.Frame()
+	if a.activeTool != toolHash || !tt.HasText("计算文本的 SHA-256 摘要（小写十六进制）。") {
+		t.Errorf("hash not shown: %q / %q", a.activeTool, tt.Texts())
+	}
+}
+
+// TestToolsActionsShowResult clicks the action buttons: the output pane and
+// the status line must follow, not just the plain fields.
+func TestToolsActionsShowResult(t *testing.T) {
+	a := testApp()
+	a.setActivity(activityTools)
+	a.activeTool = toolUUID
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	if err := tt.Click("生成 UUID"); err != nil {
+		t.Fatalf("generate uuid: %v", err)
+	}
+	tt.Frame()
+	if a.toolOutput == "" || !tt.HasText("已生成 UUID") {
+		t.Fatalf("status line missing: %q / %q", a.toolOutput, tt.Texts())
+	}
+	if !tt.HasText(a.toolOutput) {
+		t.Errorf("output pane did not show %q: %q", a.toolOutput, tt.Texts())
+	}
+
+	// 清空: the pane must lose the value too.
+	if err := tt.Click("清空工具"); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	tt.Frame()
+	if a.toolOutput != "" || a.toolMsg != "" {
+		t.Fatalf("clear left output %q / msg %q", a.toolOutput, a.toolMsg)
+	}
+}
+
+// TestToolsInputButtonUpdatesPane checks the buttons that write the input
+// field (the JSON sample) reach the pane bound to it.
+func TestToolsInputButtonUpdatesPane(t *testing.T) {
+	a := testApp()
+	a.setActivity(activityTools)
+	a.activeTool = toolJSON
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	if err := tt.Click("粘贴 JSON 示例"); err != nil {
+		t.Fatalf("sample: %v", err)
+	}
+	tt.Frame()
+	if !strings.Contains(a.toolInput, `"items":[1,2,3]`) {
+		t.Fatalf("input = %q", a.toolInput)
+	}
+	if !tt.HasText(`{"name":"api-doc","version":"v1","items":[1,2,3]}`) {
+		t.Errorf("input pane did not show the sample: %q", tt.Texts())
+	}
+	if err := tt.Click("格式化 JSON"); err != nil {
+		t.Fatalf("format: %v", err)
+	}
+	tt.Frame()
+	if a.toolOutput == "" || !tt.HasText("已格式化 JSON") {
+		t.Fatalf("format result missing: %q / %q", a.toolOutput, tt.Texts())
+	}
+}
+
 func TestJSONToolActions(t *testing.T) {
 	a := testApp()
 	a.setActivity(activityTools)

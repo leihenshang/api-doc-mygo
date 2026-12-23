@@ -111,6 +111,7 @@ go tool mygo vet .             # 检查存进结构体的 build 值、goroutine 
 - MyGo 示例与文档：若本地存在兄弟目录 `../mygo`，直接看 `../mygo/examples` 与
   `../mygo/docs`（推荐示例 `gallery`、`code-editor`、`documents`、`notes`）；
   不存在则到 GitHub 仓库页的 `examples/` 与 `docs/` 目录查看
-- 项目内技能：`.agents/skills/mygo-maintenance/SKILL.md`
+- 项目内技能：`.agents/skills/mygo-skills/SKILL.md`（`.claude/skills/` 有同一份）；它让 agent
+  用 `go tool mygo skills` 读取当前固定版本的 MyGo 指导，而不是拷贝那份指导本身
 - 姊妹项目：[api-doc-go](https://github.com/leihenshang/api-doc-go)、
   [api-doc-go-client](https://github.com/leihenshang/api-doc-go-client)

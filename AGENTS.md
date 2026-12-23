@@ -91,7 +91,7 @@ static 组按全仓库哈希被触发，但只检查 Go 源码、文案表和任
 7. `T()` 文案要同步英文表；`internal/store`、`internal/send`、`internal/model` 也会产生用户可见文案。
 8. MCP 与导出不得暴露真实目录路径，统一用 `internal/redact`。
 9. 没有打开的集合是正常路径，不要改成报错退出。
-10. 不要改 `.agents/skills/`，那是上游拷来的；本仓库自己的 skill 在 `skills/`。
+10. 不要改 `.agents/skills/` 与 `.claude/skills/`，那是 `mygo install-skills` 从上游模板拷来的；本仓库自己的 skill 在 `skills/`。
 
 ## 文件地图
 
