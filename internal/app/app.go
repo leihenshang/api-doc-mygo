@@ -59,6 +59,11 @@ type app struct {
 	// syncServerSig and syncTokenSig mirror the binding form's drafts for the
 	// view, and syncFormSig rebuilds the parts of it that depend on them (the
 	// http warning, the project list) — see view_sync.go.
+	// findOpenSig and findTextSig mirror the response search for the view: the
+	// bar and the virtual find list follow them, and the bridge carries a
+	// write made straight into the fields.
+	findOpenSig *ui.Signal[bool]
+	findTextSig *ui.Signal[string]
 	// mockRev is the revision of the Mock dialogs: a route chosen for editing
 	// or a collection switched on or off rebuilds them (see view_mock.go).
 	mockRev *ui.Signal[int]
@@ -468,6 +473,34 @@ func boolInt(v bool) int {
 	return 0
 }
 
+// findOpenSignal mirrors a.findOpen for the view.
+func (a *app) findOpenSignal() *ui.Signal[bool] {
+	if a.findOpenSig == nil {
+		a.findOpenSig = ui.NewSignal(a.findOpen)
+	}
+	return a.findOpenSig
+}
+
+// setFindOpen opens or closes the response search bar.
+func (a *app) setFindOpen(v bool) {
+	a.findOpen, a.findFocus = v, v
+	a.findOpenSignal().Set(v)
+}
+
+// findTextSignal mirrors a.findText for the view.
+func (a *app) findTextSignal() *ui.Signal[string] {
+	if a.findTextSig == nil {
+		a.findTextSig = ui.NewSignal(a.findText)
+	}
+	return a.findTextSig
+}
+
+// setFindText sets what the response search looks for.
+func (a *app) setFindText(s string) {
+	a.findText = s
+	a.findTextSignal().Set(s)
+}
+
 // revKey is what the sidebar and the work area are rebuilt from: the app's
 // revision and the sync surfaces' own.
 func (a *app) revKey() [2]int {
@@ -860,6 +893,12 @@ func (a *app) uiBridge() {
 		if v, ok := a.envNames[key]; ok && sig.Peek() != v {
 			sig.Set(v)
 		}
+	}
+	if a.findOpenSig != nil && a.findOpenSig.Peek() != a.findOpen {
+		a.findOpenSig.Set(a.findOpen)
+	}
+	if a.findTextSig != nil && a.findTextSig.Peek() != a.findText {
+		a.findTextSig.Set(a.findText)
 	}
 	if a.syncServerSig != nil && a.syncServerSig.Peek() != a.syncServerDraft {
 		a.syncServerSig.Set(a.syncServerDraft)

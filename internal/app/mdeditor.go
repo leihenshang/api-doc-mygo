@@ -499,6 +499,7 @@ func (e *mdEditor) splitView() {
 	// view when it changes, and leaving it empty keeps the preview where the
 	// user put it (the switch off, or a mode without a source pane).
 	e.mdOpts.Anchor = func() string { return e.anchor }
+
 	left := func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius)).Children(func() {
 			editor.View(e.code).Style(s.Grow(1), s.Width(s.Fill))

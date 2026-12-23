@@ -20,23 +20,31 @@ func (a *app) findBar() {
 			ui.Icon(iconSearch).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 			in := singleLineInput(&a.findText).Placeholder(T("查找内容")).Style(style.Grow(1), style.MinWidth(60)).
 				Label(T("查找内容"))
+			// Ctrl+F asks for the caret in the field: in a view that is
+			// AutoFocus, since Focus only gives it once and returns nothing.
+			// The flag is cleared after the strip is up, so a later open asks
+			// again.
 			if a.findFocus {
-				// TODO(mygo 1.0): .Focus() gives the focus once and returns nothing in 1.0 (called every frame, it kept it): in a view, .AutoFocus(); from a handler, el.Focus()
-				in.Focus()
-				a.findFocus = false
+				in.AutoFocus()
+				ui.AfterFrame(func() { a.findFocus = false })
 			}
 			in.OnTextKey(func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEscape && k.Mods == 0 {
-					a.findOpen = false
+					a.setFindOpen(false)
 					return true
 				}
 				return false
 			})
-			ui.Textf(T("%d / %d"), map[bool]int{true: a.findIndex + 1, false: 0}[len(matches) > 0], len(matches)).
-				Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+			// The count follows the search: the text is a binding, so typing in
+			// the field or stepping through matches updates it without the strip
+			// being made again (and the field keeps the caret).
+			ui.Text(func() string {
+				idx, total := a.findCounts()
+				return Tf("%d / %d", idx, total)
+			}).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 			// TODO(mygo 1.0): this handler changes a.findOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			iconbuttonGhost(iconClose, T("关闭查找"), T("关闭")).OnClick(func() {
-				a.findOpen = false
+				a.setFindOpen(false)
 			})
 		})
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
@@ -48,23 +56,18 @@ func (a *app) findBar() {
 			})
 			scopes := []string{T("正文"), T("响应头"), T("全部")}
 			scope := scopes[(a.findScope)%len(scopes)]
-			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep scope in a *ui.Signal and pass it
-			selectField(&scope, scopes).Style(style.Height(appControlHeight), style.Width(84), style.NoShrink(true)).Label(T("搜索范围"))
-			if scope != scopes[a.findScope] {
-				for i, s := range scopes {
-					if s != scope {
-						continue
-					}
-					a.findScope = i
-					if tab := a.activeTab(); tab != nil && tab.Res != nil {
-						if i == 1 {
-							tab.setRespSection(1)
-						} else if i == 0 && tab.RespSection == 1 {
-							tab.setRespSection(0)
+			// The scope is written back on change: comparing a copy after the
+			// call was a no-op, since the picker only changes it when the user
+			// picks.
+			selectField(&scope, scopes).Style(style.Height(appControlHeight), style.Width(84), style.NoShrink(true)).Label(T("搜索范围")).
+				OnChange(func() {
+					for i, s := range scopes {
+						if s != scope {
+							continue
 						}
+						a.setFindScope(i)
 					}
-				}
-			}
+				})
 			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.findCase in a *ui.Signal and pass it
 			checkboxField(&a.findCase, T("区分大小写")).Label(T("查找区分大小写"))
 			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.findRegex in a *ui.Signal and pass it
@@ -82,4 +85,34 @@ func findNavButton(label, a11y string) ui.Element {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	b.Style(style.Pressed(style.Background(style.Palette.SurfacePressed)), style.Hover(style.Background(style.Palette.SurfaceHover)))
 	return b
+}
+
+// findCounts is the position and total of the current search matches, for the
+// counter in the strip: it reads the query and its options through their
+// signals so the text follows them.
+func (a *app) findCounts() (int, int) {
+	a.findTextSignal().Get()
+	matches := findMatches(a.responseSearchText(), a.findText, a.findCase, a.findRegex)
+	if len(matches) == 0 {
+		return 0, 0
+	}
+	i := a.findIndex
+	if i >= len(matches) {
+		i = len(matches) - 1
+	}
+	return i + 1, len(matches)
+}
+
+// setFindScope picks where the search looks (body, headers, everything) and
+// moves the response to the matching segment: headers are shown when the
+// search looks at them alone.
+func (a *app) setFindScope(i int) {
+	a.findScope = i
+	if tab := a.activeTab(); tab != nil && tab.Res != nil {
+		if i == 1 {
+			tab.setRespSection(1)
+		} else if i == 0 && tab.RespSection == 1 {
+			tab.setRespSection(0)
+		}
+	}
 }

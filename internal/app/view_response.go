@@ -22,9 +22,14 @@ func (a *app) responsePane(tab *tab) {
 	// The pane is rebuilt when what it shows changes: the send starting or
 	// arriving, an example or a history entry picked, a format toggle. Those
 	// live in plain fields on the tab, so the pane's own revision says when.
-	ui.DynamicOn(func() [3]int {
-		return [3]int{tab.respSignal().Get(), tab.respSectionSignal().Get(), boolInt(tab.rawSignal().Get())}
-	}, func([3]int) {
+	ui.DynamicOn(func() [5]int {
+		// The search bar and the find list are part of what the pane draws, so
+		// whether a search is on and what it looks for are part of the key.
+		return [5]int{
+			tab.respSignal().Get(), tab.respSectionSignal().Get(), boolInt(tab.rawSignal().Get()),
+			boolInt(a.findOpenSignal().Get()), len(a.findTextSignal().Get()),
+		}
+	}, func([5]int) {
 		a.responsePaneBody(tab)
 	})
 }
@@ -92,9 +97,10 @@ func (a *app) responsePaneBody(tab *tab) {
 	streamEventsView(tab)
 	// Searching needs the flat, colored body, which a large response should not
 	// pay for unless the find bar is actually in use.
-	if a.findOpen {
-		a.findBar()
-	}
+	ui.Show(func() bool {
+		a.findOpenSignal().Get()
+		return a.findOpen
+	}, func() { a.findBar() })
 	var matches [][2]int
 	current := 0
 	if a.findOpen || a.findText != "" {
