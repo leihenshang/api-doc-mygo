@@ -63,7 +63,7 @@ func TestFindVirtualViewLargeBodyStaysResponsive(t *testing.T) {
 		}
 	}
 	start = time.Now()
-	a.findIndex = 400
+	a.setFindIndex(400)
 	tt.Frame()
 	if d := time.Since(start); d > 300*time.Millisecond {
 		t.Errorf("next match frame took %v", d)
@@ -119,7 +119,7 @@ func TestInFindBarOpensAndNavigates(t *testing.T) {
 	}
 
 	// Jumping to a distant hit scrolls the virtual list to its line.
-	a.findIndex = 150
+	a.setFindIndex(150)
 	tt.Frame()
 	first, last := tab.findList.Visible()
 	if 150 < first || 150 > last {
