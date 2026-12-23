@@ -481,6 +481,33 @@ func boolInt(v bool) int {
 	return 0
 }
 
+// urlParamsTick keeps the active request's URL and its parameter table in step
+// after each frame: typing in the URL updates the rows, and a row enabled,
+// disabled, edited, added or removed rewrites the URL. The editor owns the URL
+// while it is being typed into, so what the editor changed is taken first;
+// then the table's view is compared against the URL through syncURLAndParams.
+func (a *app) urlParamsTick() {
+	tab := a.activeRequestTab()
+	if tab == nil || tab.Req == nil {
+		return
+	}
+	h := tab.URLHL
+	if h != nil && h.sync(tab) {
+		a.syncURLAndParams(tab)
+		tab.touchRows()
+		return
+	}
+	beforeURL := tab.Req.URL
+	beforeRows := paramsSignature(tab.Req.Params)
+	a.syncURLAndParams(tab)
+	if tab.Req.URL != beforeURL && h != nil {
+		h.sync(tab)
+	}
+	if paramsSignature(tab.Req.Params) != beforeRows {
+		tab.touchRows()
+	}
+}
+
 // appearanceKey is the language and appearance the view is drawn in.
 func (a *app) appearanceKey() string {
 	return i18n.Current() + "|" + string(a.themeSource)
@@ -892,6 +919,11 @@ func (a *app) view() {
 	// The bridge that carries a write made straight into a plain field over to
 	// the signal its view follows; see uiBridge.
 	ui.AfterFrame(a.uiBridge)
+	// The URL field and the parameter table mirror each other after every
+	// frame (0.11 ran syncURLAndParams every frame). The hook is registered on
+	// the view itself: put on the URL editor it went when that subtree was
+	// rebuilt — adding a row rebuilds the table, not the editor.
+	ui.AfterFrame(a.urlParamsTick)
 	// A language switch reaches the view at once, not on the next frame: the
 	// picker in the settings dialog, and a test calling i18n.SetLang, both go
 	// through i18n.
