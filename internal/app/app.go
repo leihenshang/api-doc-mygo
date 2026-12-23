@@ -460,6 +460,21 @@ func (a *app) uiRevSignal() *ui.Signal[int] {
 	return a.uiRev
 }
 
+// boolInt is 1 for true and 0 for false, so a bool can be part of a rebuild
+// key: DynamicOn keys must be comparable and comparable keys read well.
+func boolInt(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
+}
+
+// revKey is what the sidebar and the work area are rebuilt from: the app's
+// revision and the sync surfaces' own.
+func (a *app) revKey() [2]int {
+	return [2]int{a.uiRevSignal().Get(), a.syncRevSignal().Get()}
+}
+
 // filterSignal mirrors a.filter for the tree body. The filter field itself
 // keeps its own input element alive, so a keystroke rebuilds only the rows
 // under it rather than the field with the caret in it.
@@ -727,8 +742,10 @@ func (a *app) view() {
 				// revision moves: everything they show — which collection is
 				// selected, which tabs are open, which row is lit — lives in plain
 				// fields the once-run view cannot follow (see app.uiBump).
-				ui.Dynamic(func() {
-					a.uiRevSignal().Get()
+				// DynamicOn, not Dynamic: the body is made again when the app's
+				// revision moves, and what it reads while it makes its elements
+				// (a scroll position, a hover) does not make it again every frame.
+				ui.DynamicOn(a.revKey, func([2]int) {
 					switch a.activity {
 					case activityTools:
 						a.toolsSidebar().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
@@ -742,8 +759,7 @@ func (a *app) view() {
 				// Fill the pane's height: without this the column centers its
 				// children vertically, leaving a blank band above the tab bar.
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0)).Children(func() {
-					ui.Dynamic(func() {
-						a.uiRevSignal().Get()
+					ui.DynamicOn(a.revKey, func([2]int) {
 						if a.activity == activityTools {
 							a.toolWorkspace()
 							return
@@ -799,6 +815,15 @@ func (a *app) uiBridge() {
 		if tb.respSectionSig != nil && tb.respSectionSig.Peek() != tb.RespSection {
 			tb.respSectionSig.Set(tb.RespSection)
 		}
+		if tb.rawSig != nil && tb.rawSig.Peek() != tb.Raw {
+			tb.rawSig.Set(tb.Raw)
+		}
+		if tb.bodyTreeSig != nil && tb.bodyTreeSig.Peek() != tb.BodyTreeOn {
+			tb.bodyTreeSig.Set(tb.BodyTreeOn)
+		}
+		if tb.respSampleTreeSig != nil && tb.respSampleTreeSig.Peek() != tb.RespSampleTreeOn {
+			tb.respSampleTreeSig.Set(tb.RespSampleTreeOn)
+		}
 	}
 	if a.settingsSectionSig != nil && a.settingsSectionSig.Peek() != a.settingsSection {
 		a.settingsSectionSig.Set(a.settingsSection)
@@ -830,8 +855,14 @@ func (a *app) uiBridge() {
 	// a change to any of it only needs the sidebar rebuilt, so the state is
 	// fingerprinted and the sidebar's revision bumped when it moves.
 	if fp := a.syncStateFingerprint(); fp != a.syncFingerprint {
+		first := a.syncFingerprint == ""
 		a.syncFingerprint = fp
-		a.syncUIBump()
+		// The first observation only records what the view was built from: a
+		// rebuild here would replace the elements mid-click, and the release
+		// would land on a node that is no longer the pressed one.
+		if !first {
+			a.syncUIBump()
+		}
 	}
 }
 

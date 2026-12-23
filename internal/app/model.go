@@ -70,6 +70,12 @@ type tab struct {
 	// seeded from its field the first time the view asks.
 	sectionSig     *ui.Signal[int]
 	respSectionSig *ui.Signal[int]
+	// rawSig, bodyTreeSig and respSampleTreeSig mirror Raw, BodyTreeOn and
+	// RespSampleTreeOn for the view: the two tree switches and the raw toggle
+	// change what the panes draw, so those panes follow the signals.
+	rawSig            *ui.Signal[bool]
+	bodyTreeSig       *ui.Signal[bool]
+	respSampleTreeSig *ui.Signal[bool]
 	// respSig counts what the response pane shows changing: a send starting or
 	// arriving, an example or a history entry picked, a format toggle. The pane
 	// is rebuilt from it, because Res and Sending are plain fields.
@@ -174,6 +180,51 @@ func (t *tab) touchRows() {
 	}
 	sig := t.rowsSignal()
 	sig.Set(sig.Peek() + 1)
+}
+
+// rawSignal mirrors Raw for the response pane.
+func (t *tab) rawSignal() *ui.Signal[bool] {
+	if t.rawSig == nil {
+		t.rawSig = ui.NewSignal(t.Raw)
+	}
+	return t.rawSig
+}
+
+// setRaw turns the raw body on or off, in the field and in the signal the pane
+// follows.
+func (t *tab) setRaw(v bool) {
+	t.Raw = v
+	t.rawSignal().Set(v)
+}
+
+// bodyTreeOnSignal mirrors BodyTreeOn for the request body editor.
+func (t *tab) bodyTreeOnSignal() *ui.Signal[bool] {
+	if t.bodyTreeSig == nil {
+		t.bodyTreeSig = ui.NewSignal(t.BodyTreeOn)
+	}
+	return t.bodyTreeSig
+}
+
+// setBodyTreeOn switches the request body between the JSON tree and the source
+// editor.
+func (t *tab) setBodyTreeOn(v bool) {
+	t.BodyTreeOn = v
+	t.bodyTreeOnSignal().Set(v)
+}
+
+// respSampleTreeOnSignal mirrors RespSampleTreeOn for the response sample.
+func (t *tab) respSampleTreeOnSignal() *ui.Signal[bool] {
+	if t.respSampleTreeSig == nil {
+		t.respSampleTreeSig = ui.NewSignal(t.RespSampleTreeOn)
+	}
+	return t.respSampleTreeSig
+}
+
+// setRespSampleTreeOn switches the response sample between the tree and the
+// source editor.
+func (t *tab) setRespSampleTreeOn(v bool) {
+	t.RespSampleTreeOn = v
+	t.respSampleTreeOnSignal().Set(v)
 }
 
 func (t *tab) isDoc() bool      { return t != nil && t.Doc != nil }

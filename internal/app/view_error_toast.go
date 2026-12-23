@@ -24,8 +24,7 @@ func (a *app) errToastStack() {
 	t := c.Theme()
 	// The stack is rebuilt when a toast arrives or is dismissed: the list is a
 	// plain slice behind a mutex, so its revision says when to read it again.
-	ui.Dynamic(func() {
-		a.toastSignal().Get()
+	ui.DynamicOn(a.toastSignal().Get, func(int) {
 		a.errToastStackBody(t)
 	})
 }

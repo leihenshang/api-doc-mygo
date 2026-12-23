@@ -99,8 +99,8 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 			compactSegmented(&tab.BodyMode, T("原文"), T("字段表格")).Label(T("请求体显示")).OnChange(func() {
 				tab.touchEditor()
 			})
-			switchField(&tab.BodyTreeOn, T("树形")).Label(T("树形")).OnChange(func() {
-				tab.touchEditor()
+			ui.Switch(tab.bodyTreeOnSignal(), T("树形")).Label(T("树形")).OnChange(func() {
+				tab.BodyTreeOn = tab.bodyTreeOnSignal().Get()
 			})
 			ui.Text(T("树形")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			ui.Spacer().Style(s.Grow(1))
@@ -134,7 +134,13 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 		// 树形 is the same JSON tree the response pane draws, reused here so a
 		// large body is browsable without editing raw text. Non-JSON content
 		// falls back to the source editor with a hint.
-		if tab.BodyTreeOn && jsonTreePane(&tab.bodyTree, tab.Req.BodyRaw, 240) {
+		// The tree switch is a signal, so ticking it swaps the tree in without
+		// rebuilding the editor (and the caret stays where it was).
+		treeUp := false
+		ui.Show(func() bool { return tab.bodyTreeOnSignal().Get() }, func() {
+			treeUp = jsonTreePane(&tab.bodyTree, tab.Req.BodyRaw, 240)
+		})
+		if treeUp {
 			return
 		}
 		if tab.BodyHL == nil {

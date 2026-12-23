@@ -22,12 +22,9 @@ func (a *app) responsePane(tab *tab) {
 	// The pane is rebuilt when what it shows changes: the send starting or
 	// arriving, an example or a history entry picked, a format toggle. Those
 	// live in plain fields on the tab, so the pane's own revision says when.
-	ui.Dynamic(func() {
-		tab.respSignal().Get()
-		// The chosen segment is read here too: the body's early returns (the
-		// JSON tree, the find list) decide what the pane draws below the tab
-		// row, so picking another segment has to rebuild the whole pane.
-		tab.respSectionSignal().Get()
+	ui.DynamicOn(func() [3]int {
+		return [3]int{tab.respSignal().Get(), tab.respSectionSignal().Get(), boolInt(tab.rawSignal().Get())}
+	}, func([3]int) {
 		a.responsePaneBody(tab)
 	})
 }

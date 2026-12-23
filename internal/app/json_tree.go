@@ -59,6 +59,23 @@ type jsonTree struct {
 	rowsTree  *jsonTreeNode
 	rowsDepth int
 	rowsSig   string
+	// rev is the fold state's revision: a disclosure triangle or a depth preset
+	// changes what rows the list holds, and the list follows this signal.
+	rev *ui.Signal[int]
+}
+
+// revision is the fold state's revision signal, made on first use.
+func (t *jsonTree) revision() *ui.Signal[int] {
+	if t.rev == nil {
+		t.rev = ui.NewSignal(0)
+	}
+	return t.rev
+}
+
+// touch rebuilds the list after the folds or the depth changed.
+func (t *jsonTree) touch() {
+	sig := t.revision()
+	sig.Set(sig.Peek() + 1)
 }
 
 // ensure parses body at most once and resets the fold state when the text
@@ -83,6 +100,7 @@ func (t *jsonTree) setDepth(depth int) {
 	t.depth = depth
 	t.collapsed = nil
 	t.rows, t.rowsTree, t.rowsSig = nil, nil, ""
+	t.touch()
 }
 
 // reset drops everything derived from the body, keeping the body text so the
@@ -104,6 +122,8 @@ func (t *jsonTree) toggle(n *jsonTreeNode) {
 		t.collapsed = map[string]bool{}
 	}
 	t.collapsed[n.path] = !t.collapsedAt(n)
+	// The rows around this node change: the list is rebuilt for them.
+	t.touch()
 }
 
 // rowsFor returns the flattened rows of the tree as it is currently folded.
@@ -241,6 +261,15 @@ func (t *jsonTree) view(fixedHeight float32) {
 	c := ui.Current()
 	_ = c
 	dark := c.Theme().Dark
+	// The list is rebuilt when a node is folded or unfolded: the rows it holds
+	// and the triangle beside each of them both follow the fold state, which
+	// lives in a plain map.
+	ui.DynamicOn(t.revision().Get, func(int) {
+		t.viewList(dark, fixedHeight)
+	})
+}
+
+func (t *jsonTree) viewList(dark bool, fixedHeight float32) {
 	rows := t.rowsFor()
 	indexed := make([]jsonIndexedRow, len(rows))
 	for i, row := range rows {

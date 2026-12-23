@@ -68,8 +68,7 @@ func (a *app) tree() ui.Element {
 			}
 			// The rows follow the filter's own signal: a keystroke in the search
 			// field rebuilds them, while the field itself stays mounted above.
-			ui.Dynamic(func() {
-				a.filterSignal().Get()
+			ui.DynamicOn(func() string { return a.filterSignal().Get() }, func(string) {
 				tree := newCompatTree()
 				tree.Root.Children(func() {
 					// One match cache per build: the filter answer for a folder is

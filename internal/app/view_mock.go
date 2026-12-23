@@ -44,8 +44,7 @@ func (a *app) mockPanel() {
 		t := c.Theme()
 		// A collection switched here moves between the two groups and the
 		// summary line below, so the panel's body follows the revision.
-		ui.Dynamic(func() {
-			a.mockRevision().Get()
+		ui.DynamicOn(a.mockRevision().Get, func(int) {
 			a.mockPanelBody(t)
 		})
 	})
@@ -136,8 +135,7 @@ func (a *app) mockCollectionDialog() {
 		return T("Mock · ") + a.mockCol.Name
 	}, nil, func() {
 		t := c.Theme()
-		ui.Dynamic(func() {
-			a.mockRevision().Get()
+		ui.DynamicOn(a.mockRevision().Get, func(int) {
 			a.mockCollectionBody(t)
 		})
 	})

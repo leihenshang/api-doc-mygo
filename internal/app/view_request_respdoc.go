@@ -78,7 +78,11 @@ func (a *app) responseFieldsPane(tab *tab) {
 		default:
 			// 树形 reuses the response pane's JSON tree; anything that is not a
 			// JSON object/array falls back to the source editor with a hint.
-			if tab.RespSampleTreeOn && jsonTreePane(&tab.respSampleTree, doc.Sample, 240) {
+			treeUp := false
+			ui.Show(func() bool { return tab.respSampleTreeOnSignal().Get() }, func() {
+				treeUp = jsonTreePane(&tab.respSampleTree, doc.Sample, 240)
+			})
+			if treeUp {
 				return
 			}
 			// An empty editor used to be a plain grey rectangle with no hint:

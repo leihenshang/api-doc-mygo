@@ -25,8 +25,7 @@ func (a *app) syncDialog() {
 		t := c.Theme()
 		// The panel is rebuilt when the sync state moves: a binding saved, a run
 		// starting or ending, a conflict row opened or closed.
-		ui.Dynamic(func() {
-			a.syncRevSignal().Get()
+		ui.DynamicOn(a.syncRevSignal().Get, func(int) {
 			a.syncDialogBody(c, t)
 		})
 	})
@@ -287,8 +286,7 @@ func (a *app) syncBindForm(col *collection) {
 	})
 	// The picker is rebuilt when the drafts change: its list is fetched for
 	// them, and arriving projects replace the spinner.
-	ui.Dynamic(func() {
-		a.syncFormSignal().Get()
+	ui.DynamicOn(a.syncFormSignal().Get, func(int) {
 		a.syncProjectPicker(t)
 	})
 	ui.Text(T("绑定后定时只检查服务器是否有更新；拉取和推送都在这里点击执行。")).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
@@ -729,8 +727,7 @@ func (a *app) syncPanel() {
 	_ = c
 	appModalAt(a.syncPanelOpen, appDialogWide, T("同步总览"), func() {
 		t := c.Theme()
-		ui.Dynamic(func() {
-			a.syncRevSignal().Get()
+		ui.DynamicOn(a.syncRevSignal().Get, func(int) {
 			a.syncPanelBody(t)
 		})
 	})

@@ -84,6 +84,9 @@ func (a *app) openShare() {
 // installShare replaces an existing session for the same link, or appends a new
 // read-only root and makes it active.
 func (a *app) installShare(link shareLink, view *shareView, col *collection) {
+	// The share pane and the read-only root it adds are what the sidebar and the
+	// work area draw next, so they are rebuilt for it.
+	defer a.uiBump()
 	sess := &shareSession{Link: link, View: view, Col: col, At: time.Now()}
 	for i, existing := range a.collections {
 		if existing.ReadOnly && existing.ShareURL == link.Raw {
