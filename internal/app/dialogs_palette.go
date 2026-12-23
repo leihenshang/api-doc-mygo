@@ -12,7 +12,6 @@ import (
 // row runs it too.
 func (a *app) paletteDialog() {
 	c := ui.Current()
-	_ = c
 	appModalAt(a.paletteOpen, appDialogWide, T("命令"), func() {
 		t := ui.Untrack(c.Theme)
 		in := a.ensureForms().input("palette-query", a.paletteQuery, func(v string) { a.paletteQuery = v }). // The placeholder promised environment search, but environments have never

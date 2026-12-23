@@ -47,7 +47,6 @@ func (n treeNode) label() string {
 
 func (a *app) tree() ui.Element {
 	c := ui.Current()
-	_ = c
 	t := ui.Untrack(c.Theme)
 	bg := s.Palette.Surface
 	if t.Dark {

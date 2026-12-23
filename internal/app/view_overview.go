@@ -189,7 +189,6 @@ func overviewSectionTitle(title string) {
 // drawn past the right edge.
 func overviewStatCards(st overviewStats) {
 	c := ui.Current()
-	_ = c
 	cards := []struct {
 		label     string
 		value     int
@@ -514,8 +513,6 @@ func overviewAgo(at time.Time) string {
 // ScopeState, so the summary, the tab (if one is open) and the collection all
 // see one state. Nothing here opens a dialog or a second page.
 func (a *app) overviewScopeSettings(col *collection) {
-	c := ui.Current()
-	_ = c
 	s := a.collectionScopeState(col)
 	if s == nil {
 		return

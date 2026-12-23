@@ -72,7 +72,6 @@ func (a *app) settingsDialog() {
 	// section content is left unscaled, so the zoom still enlarges what the
 	// reader reads.
 	c := ui.Current()
-	_ = c
 	frame := func(v float32) float32 {
 		if a.zoom <= 0 {
 			return v
@@ -232,7 +231,6 @@ func settingsGroupBg(t *ui.Theme) style.Color {
 // signal — a bare title with only the bar was rejected in the first round.
 func settingsGroup(title string, body func()) {
 	c := ui.Current()
-	_ = c
 	t := ui.Untrack(c.Theme)
 	ui.Column().Style(style.Gap(10)).Children(func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Padding(5, 10), style.Radius(appControlRadius), style.Background(settingsGroupBg(t))).Children(func() {

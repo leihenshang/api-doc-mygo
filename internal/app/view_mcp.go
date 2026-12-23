@@ -67,7 +67,6 @@ func sliceWithout(list []string, drop string) []string {
 // grows, not a knob.
 func (a *app) mcpPanel() {
 	c := ui.Current()
-	_ = c
 	mcpModal(a.panelOpen, func() {
 		a.mcpHeader()
 		// The cap comes from the window, not from this context's own size: the
@@ -499,7 +498,6 @@ func (a *app) mcpAuditActions() {
 // risk and the result as coloured labels so a scan finds the failures.
 func (a *app) mcpAuditRow(e mcp.AuditEntry, last bool) {
 	c := ui.Current()
-	_ = c
 	t := ui.Untrack(c.Theme)
 	row := ui.Row().Style(style.Height(32), style.Padding(0, 10), style.Gap(8), style.Align(style.Center), style.Hover(style.Background(style.Palette.Surface)))
 	if !last {
@@ -709,7 +707,6 @@ func (a *app) mcpConfirmDialog() {
 // shared with the dialogs that must stay narrow.
 func mcpModal(open *ui.Signal[bool], body func()) {
 	c := ui.Current()
-	_ = c
 	sz := c.Size().Peek()
 	_, h := sz.Width, sz.Height
 	ui.Dialog(open, func(panel ui.Element) {

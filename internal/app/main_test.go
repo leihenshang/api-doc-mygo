@@ -55,6 +55,9 @@ func TestViewOpenRequestAndSend(t *testing.T) {
 	if len(a.history) != 1 {
 		t.Errorf("history %d, want 1", len(a.history))
 	}
+	// The guide's diagnostics stay clean after the main view's first frames
+	// and an interaction (see assertTesterClean in skill_audit_test.go).
+	assertTesterClean(t, tt)
 }
 
 func TestSendRejectsEmptyAndMissingVars(t *testing.T) {

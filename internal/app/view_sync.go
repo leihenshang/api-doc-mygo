@@ -19,7 +19,6 @@ import (
 // manual sync rules live here and in runSync, not spread over the app.
 func (a *app) syncDialog() {
 	c := ui.Current()
-	_ = c
 	appModalAtClose(a.syncOpen, appDialogMedium, T("同步"), func() {
 		a.syncTargetDir = ""
 	}, func() {
@@ -245,7 +244,6 @@ func (a *app) setSyncProjectDraft(v string) {
 
 func (a *app) syncBindForm(col *collection) {
 	c := ui.Current()
-	_ = c
 	t := ui.Untrack(c.Theme)
 	ui.Text(T("绑定项目")).Style(s.FontWeight(s.Bold), s.FontSize(12))
 	// The drafts are typed into, so the fields themselves are not rebuilt (the
@@ -709,7 +707,6 @@ func formatSyncTime(t time.Time) string {
 // passphrase, run buttons) live in the collection's own 同步设置 dialog.
 func (a *app) syncPanel() {
 	c := ui.Current()
-	_ = c
 	appModalAt(a.syncPanelOpen, appDialogWide, T("同步总览"), func() {
 		t := ui.Untrack(c.Theme)
 		ui.DynamicOn(a.syncRevSignal().Get, func(int) {

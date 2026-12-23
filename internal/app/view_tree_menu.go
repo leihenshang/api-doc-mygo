@@ -583,7 +583,6 @@ func (a *app) openContainingDir(rel string) {
 // it runs on its own goroutine; Context.Invalidate may be called from any.
 func (a *app) chooseCollectionDir() {
 	c := ui.Current()
-	_ = c
 	choose := func() {
 		paths, err := pickDirectory(a.win, T("选择集合目录"))
 		if err != nil {

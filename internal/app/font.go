@@ -47,7 +47,6 @@ func registerUIFont() bool {
 // theme because the frame's instance belongs to the runtime.
 func applyUIFont() {
 	c := ui.Current()
-	_ = c
 	if !uiFontOK {
 		return
 	}

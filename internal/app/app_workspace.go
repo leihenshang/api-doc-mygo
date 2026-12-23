@@ -7,7 +7,6 @@ import (
 
 func (a *app) workspace() {
 	c := ui.Current()
-	_ = c
 	if len(a.collections) == 0 {
 		a.welcomePane()
 		return

@@ -81,6 +81,31 @@ type formCells struct {
 	ints   cellStore[int]
 	floats cellStore[float64]
 	states cellStore[ui.CheckState]
+	tools  *toolsState
+}
+
+// toolsState is the tools page's own state: the input and output text and the
+// status line, held as persistent signals the text areas and the status line
+// bind directly. Nothing persists them and no model field mirrors them, so
+// they are made once and simply set (see view_tools.go).
+type toolsState struct {
+	input  *ui.Signal[string]
+	output *ui.Signal[string]
+	msg    *ui.Signal[string]
+	err    *ui.Signal[bool]
+}
+
+// tool returns the tools page's signals, making them on first use.
+func (f *formCells) tool() *toolsState {
+	if f.tools == nil {
+		f.tools = &toolsState{
+			input:  ui.NewSignal(""),
+			output: ui.NewSignal(""),
+			msg:    ui.NewSignal(""),
+			err:    ui.NewSignal(false),
+		}
+	}
+	return f.tools
 }
 
 // rowCellSet is the persistent cell state of a table whose rows are plain

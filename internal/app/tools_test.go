@@ -128,11 +128,12 @@ func TestToolsActionsShowResult(t *testing.T) {
 		t.Fatalf("generate uuid: %v", err)
 	}
 	tt.Frame()
-	if a.toolOutput == "" || !tt.HasText("已生成 UUID") {
-		t.Fatalf("status line missing: %q / %q", a.toolOutput, tt.Texts())
+	out := a.toolOutputText()
+	if out == "" || !tt.HasText("已生成 UUID") {
+		t.Fatalf("status line missing: %q / %q", out, tt.Texts())
 	}
-	if !tt.HasText(a.toolOutput) {
-		t.Errorf("output pane did not show %q: %q", a.toolOutput, tt.Texts())
+	if !tt.HasText(out) {
+		t.Errorf("output pane did not show %q: %q", out, tt.Texts())
 	}
 
 	// 清空: the pane must lose the value too.
@@ -140,8 +141,8 @@ func TestToolsActionsShowResult(t *testing.T) {
 		t.Fatalf("clear: %v", err)
 	}
 	tt.Frame()
-	if a.toolOutput != "" || a.toolMsg != "" {
-		t.Fatalf("clear left output %q / msg %q", a.toolOutput, a.toolMsg)
+	if msg, _ := a.toolStatus(); a.toolOutputText() != "" || msg != "" {
+		t.Fatalf("clear left output %q / msg %q", a.toolOutputText(), msg)
 	}
 }
 
@@ -157,8 +158,8 @@ func TestToolsInputButtonUpdatesPane(t *testing.T) {
 		t.Fatalf("sample: %v", err)
 	}
 	tt.Frame()
-	if !strings.Contains(a.toolInput, `"items":[1,2,3]`) {
-		t.Fatalf("input = %q", a.toolInput)
+	if !strings.Contains(a.toolInputText(), `"items":[1,2,3]`) {
+		t.Fatalf("input = %q", a.toolInputText())
 	}
 	if !tt.HasText(`{"name":"api-doc","version":"v1","items":[1,2,3]}`) {
 		t.Errorf("input pane did not show the sample: %q", tt.Texts())
@@ -167,8 +168,8 @@ func TestToolsInputButtonUpdatesPane(t *testing.T) {
 		t.Fatalf("format: %v", err)
 	}
 	tt.Frame()
-	if a.toolOutput == "" || !tt.HasText("已格式化 JSON") {
-		t.Fatalf("format result missing: %q / %q", a.toolOutput, tt.Texts())
+	if a.toolOutputText() == "" || !tt.HasText("已格式化 JSON") {
+		t.Fatalf("format result missing: %q / %q", a.toolOutputText(), tt.Texts())
 	}
 }
 
@@ -176,19 +177,19 @@ func TestJSONToolActions(t *testing.T) {
 	a := testApp()
 	a.setActivity(activityTools)
 	a.activeTool = toolJSON
-	a.toolInput = `{"b":2,"a":1}`
+	a.setToolInput(`{"b":2,"a":1}`)
 	a.formatToolJSON()
-	if !strings.Contains(a.toolOutput, "\n  \"a\": 1") || a.toolErr {
-		t.Fatalf("format = %q / %v", a.toolOutput, a.toolErr)
+	if msg, isErr := a.toolStatus(); !strings.Contains(a.toolOutputText(), "\n  \"a\": 1") || isErr {
+		t.Fatalf("format = %q / %q / %v", a.toolOutputText(), msg, isErr)
 	}
 	a.minifyToolJSON()
-	if a.toolOutput != `{"b":2,"a":1}` || a.toolErr {
-		t.Fatalf("minify = %q / %v", a.toolOutput, a.toolErr)
+	if _, isErr := a.toolStatus(); a.toolOutputText() != `{"b":2,"a":1}` || isErr {
+		t.Fatalf("minify = %q / %v", a.toolOutputText(), isErr)
 	}
-	a.toolInput = `{`
+	a.setToolInput(`{`)
 	a.validateToolJSON()
-	if !a.toolErr || a.toolMsg == "" {
-		t.Fatalf("invalid validate = %q / %v", a.toolMsg, a.toolErr)
+	if msg, isErr := a.toolStatus(); !isErr || msg == "" {
+		t.Fatalf("invalid validate = %q / %v", msg, isErr)
 	}
 }
 
@@ -246,8 +247,8 @@ func TestRandomToolUI(t *testing.T) {
 		t.Fatalf("generate: %v", err)
 	}
 	tt.Frame()
-	if a.toolErr || len(a.toolOutput) != randomDefLen {
-		t.Fatalf("output = %q / %q / %v", a.toolOutput, a.toolMsg, a.toolErr)
+	if msg, isErr := a.toolStatus(); isErr || len(a.toolOutputText()) != randomDefLen {
+		t.Fatalf("output = %q / %q / %v", a.toolOutputText(), msg, isErr)
 	}
 	// 选类型并改长度：下拉点开选「数字」，步进器加 4。
 	clickSelect(t, tt, "随机字符类型")
@@ -269,7 +270,7 @@ func TestRandomToolUI(t *testing.T) {
 		t.Fatalf("generate again: %v", err)
 	}
 	tt.Frame()
-	if len(a.toolOutput) != randomDefLen+4 || strings.Trim(a.toolOutput, "0123456789") != "" {
-		t.Fatalf("digits output = %q (len %d)", a.toolOutput, len(a.toolOutput))
+	if out := a.toolOutputText(); len(out) != randomDefLen+4 || strings.Trim(out, "0123456789") != "" {
+		t.Fatalf("digits output = %q (len %d)", out, len(out))
 	}
 }

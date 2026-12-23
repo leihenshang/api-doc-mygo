@@ -511,7 +511,6 @@ func (a *app) tabItem(tb *tab, i int) {
 // it sizes to its text so several tabs fit on one line.
 func tabTag(tb *tab) {
 	c := ui.Current()
-	_ = c
 	if tb.isOverview() {
 		ui.Icon(iconLayers).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		return

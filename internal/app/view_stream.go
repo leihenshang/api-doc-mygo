@@ -76,7 +76,6 @@ func (a *app) streamRequestPane(tab *tab) {
 
 func streamEventsView(tab *tab) {
 	c := ui.Current()
-	_ = c
 	if len(tab.StreamEvents) == 0 {
 		return
 	}

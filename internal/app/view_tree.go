@@ -50,8 +50,6 @@ type treeEntry struct {
 // treeToolbar draws the icon actions and the sort toggle, as the reference
 // does: no title text, just compact 24px icons above the search field.
 func (a *app) treeToolbar() {
-	c := ui.Current()
-	_ = c
 	ui.Row().Style(s.Padding(6, 8, 0, 8), s.Gap(2), s.Align(s.Center)).Children(func() {
 		treeIconButton(iconPlus, T("新建文档")).OnClick(func() {
 			a.openNewDoc("")
@@ -86,8 +84,6 @@ func (a *app) treeToolbar() {
 }
 
 func (a *app) treeSearch() {
-	c := ui.Current()
-	_ = c
 	ui.Row().Style(s.Padding(0, 10, 6, 10), s.Gap(4), s.Align(s.Center)).Children(func() {
 		// Typing drives the filter's own signal, which the tree rows follow; the
 		// field itself is not rebuilt, so the caret and the focus stay put.

@@ -14,7 +14,6 @@ import (
 // right-aligned menu with sync actions for the active collection.
 func (a *app) syncSidebar() ui.Element {
 	c := ui.Current()
-	_ = c
 	t := ui.Untrack(c.Theme)
 	return ui.Column().Style(s.Background(s.Palette.Background)).Children(func() {
 		ui.Row().Style(s.Height(30), s.Padding(0, 9), s.Align(s.Center)).Children(func() {

@@ -47,7 +47,6 @@ func (a *app) responsePaneBody(tab *tab) {
 	// spacer here instead would absorb the leftover width, so the wrapping row
 	// would always think everything fits and squeeze the buttons to "…".
 	c := ui.Current()
-	_ = c
 	sec := tab.respSectionSignal().Peek()
 	a.responseStatusRow(tab)
 	if tab.Sending {

@@ -15,7 +15,6 @@ import (
 
 func (a *app) runnerDialog() {
 	c := ui.Current()
-	_ = c
 	appModalAt(a.runnerOpen, appDialogWide, "Runner", func() {
 		t := ui.Untrack(c.Theme)
 		a.initRunnerSelection()

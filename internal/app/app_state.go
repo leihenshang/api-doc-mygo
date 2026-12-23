@@ -293,6 +293,9 @@ func (a *app) setFilter(v string) {
 func (a *app) bumpSidebar() {
 	rev := a.sidebarRevSignal()
 	rev.Set(rev.Peek() + 1)
+	// The tree's collections, the active one and globals all feed the status
+	// bar's env entry and service dots.
+	a.refreshStatusView()
 }
 
 // bumpTabBar redraws the tab strip alone: a tab moved, the dirty dot of a
@@ -307,6 +310,7 @@ func (a *app) bumpTabBar() {
 func (a *app) bumpWorkspace() {
 	rev := a.workspaceRevSignal()
 	rev.Set(rev.Peek() + 1)
+	a.refreshStatusView()
 }
 
 // uiBump tells every region that what it shows has changed: the safe default
@@ -398,6 +402,7 @@ func (a *app) setStatus(s string, err bool) {
 	a.setStatusLocked(s, err)
 	grew := len(a.errToasts) != before
 	a.statusMu.Unlock()
+	a.refreshStatusView()
 	if grew {
 		a.toastBump()
 	}
@@ -451,8 +456,10 @@ const errToastLimit = 3
 // which is what a retried action would otherwise produce.
 func (a *app) pushErrorToast(msg string) {
 	a.statusMu.Lock()
-	defer a.statusMu.Unlock()
 	a.pushErrorToastLocked(msg)
+	a.statusMu.Unlock()
+	// The bar points at the corner stack while any toast is waiting.
+	a.refreshStatusView()
 }
 
 func (a *app) pushErrorToastLocked(msg string) {
@@ -491,6 +498,7 @@ func (a *app) dismissErrorToast(i int) {
 		a.errToasts = append(a.errToasts[:i], a.errToasts[i+1:]...)
 	}
 	a.statusMu.Unlock()
+	a.refreshStatusView()
 	a.toastBump()
 }
 

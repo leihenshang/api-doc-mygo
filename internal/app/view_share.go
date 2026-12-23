@@ -198,7 +198,6 @@ func (a *app) sharePane() {
 
 func (a *app) shareHeader(r *Request) {
 	c := ui.Current()
-	_ = c
 	t := ui.Untrack(c.Theme)
 	ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
 		ui.Badge(r.Method).Style(style.TextColor(methodColor(r.Method, t.Dark)))

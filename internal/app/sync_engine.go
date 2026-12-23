@@ -232,6 +232,8 @@ func (a *app) syncUIBump() {
 	// the same state the sidebar reads.
 	badge := a.syncBadgeSignal()
 	badge.Set(a.syncPendingRemoteCount())
+	// A binding appearing or going away changes the bottom bar's sync dot.
+	a.refreshStatusView()
 }
 
 // syncUIBumpAnywhere is syncUIBump for a caller that may be a background
@@ -504,6 +506,15 @@ func (a *app) reloadCollectionQuiet(col *collection) {
 		}
 		if col != live {
 			*col = *live
+		}
+		// The in-memory tree was replaced: the sidebar (and the work area when
+		// this is the collection on screen) have to be told, or an external
+		// change that came through the watcher or a pull stayed invisible until
+		// some unrelated rebuild. duplicated bumps from callers that already
+		// bump are harmless.
+		a.bumpSidebar()
+		if a.currentCollection() == live {
+			a.bumpWorkspace()
 		}
 	}
 }

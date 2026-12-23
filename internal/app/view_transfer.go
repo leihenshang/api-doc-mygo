@@ -156,7 +156,6 @@ func (a *app) chooseImportDir() {
 // larger than the old content-sized dialog but leaves room for the footer.
 func transferDialogHeight() float32 {
 	c := ui.Current()
-	_ = c
 	sz := c.Size().Peek()
 	_, h := sz.Width, sz.Height
 	max := float32(560)

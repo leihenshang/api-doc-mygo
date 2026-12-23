@@ -23,7 +23,6 @@ import (
 // shell asks for its own width rather than widening all of them.
 func envModal(open *ui.Signal[bool], body func()) {
 	c := ui.Current()
-	_ = c
 	sz := c.Size().Peek()
 	w, h := sz.Width, sz.Height
 	// The design fixes 900, but the smallest supported window is 800: drawing at
@@ -116,7 +115,6 @@ var envIconTrash = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" 
 
 func (a *app) envDialog() {
 	c := ui.Current()
-	_ = c
 	envModal(a.envOpen, func() {
 		col := a.currentCollection()
 		if col == nil {
@@ -378,21 +376,22 @@ func envHeadCell(label string, w float32, grow bool, align s.Alignment) {
 // array) or reordered is followed by index at the moment of the write, with
 // bounds checked.
 func (a *app) envVarRow(env *environment, cell *envVarRowCells, it envVarItem) {
-	c := ui.Current()
-	_ = c
-	t := ui.Untrack(c.Theme)
+	t := ui.Untrack(ui.Current().Theme)
 	i := it.idx
 	if i < 0 || i >= len(env.Vars) {
 		return
 	}
-	row := ui.Row().Style(s.Height(envRowHeight), s.Padding(0, 10), s.Gap(8), s.Align(s.Center))
+	row := ui.Row().Style(s.Height(envRowHeight), s.Padding(0, 10), s.Gap(8), s.Align(s.Center),
+		s.Hover(s.Background(s.Palette.Surface)))
 	if i < len(env.Vars)-1 {
 		row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
 	}
-	hovered := false
-	if hovered {
-		row.Style(s.Background(s.Palette.Surface))
-	}
+	// The pointer on the row shows its reorder and delete controls: the
+	// hover state is the row's own signal, so the cross and the arrows
+	// become visible and pressable while it is there (a build-time bool kept
+	// them invisible and IgnoreInput forever).
+	hovered := ui.NewSignal(false)
+	row.OnHover(func(in bool) { hovered.Set(in) })
 	row.Children(func() {
 		ui.Row().Style(s.Width(46), s.Justify(s.Center)).Children(func() {
 			on := envCheck(env, i, cell.enabled, func(v *KV) *bool { return &v.Enabled }, func(v bool) { cell.mEnabled = v }, "")
@@ -487,15 +486,19 @@ func envCellField(env *environment, i int, sig *ui.Signal[string], get func(*KV)
 // envRowAction is a row's icon button. It keeps its room and its place in
 // the assistive tree while hidden, and takes no press until the pointer is on
 // the row, so the row itself stays one target.
-func envRowAction(icon *ui.SVG, label string, hovered bool, rotate float32) ui.Element {
-	// Both are set every frame: an element keeps the opacity it was given, so
-	// clearing it only while hidden would leave it invisible once the pointer
-	// arrived.
-	opacity := float32(0)
-	if hovered {
-		opacity = 1
-	}
-	b := ui.ButtonBase().Label(label).Style(s.Width(20), s.Height(20), s.Radius(5), s.Justify(s.Center), s.Align(s.Center), s.Opacity(opacity)).IgnoreInput(!hovered)
+func envRowAction(icon *ui.SVG, label string, hovered *ui.Signal[bool], rotate float32) ui.Element {
+	// The cross/arrows follow the row's hover signal: transparent and ignoring
+	// the pointer while the pointer is elsewhere, visible and pressable while
+	// it is on the row. The live bindings keep both in step as the pointer
+	// crosses rows (an opacity fixed at build time would stay at 0).
+	b := ui.ButtonBase().Label(label).Style(s.Width(20), s.Height(20), s.Radius(5), s.Justify(s.Center), s.Align(s.Center)).
+		IgnoreInput(func() bool { return !hovered.Get() })
+	b.Style(ui.LiveOpacity(func() float32 {
+		if hovered.Get() {
+			return 1
+		}
+		return 0
+	}))
 	b.Children(func() {
 		ic := ui.Icon(icon).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)))
 		if rotate != 0 {

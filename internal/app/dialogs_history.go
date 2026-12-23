@@ -19,7 +19,6 @@ import (
 // 高度上限的推导与 appModal 一致，不要改成百分比——见 appModal 的注释。
 func historyModal(open *ui.Signal[bool], body func()) {
 	c := ui.Current()
-	_ = c
 	sz := c.Size().Peek()
 	_, h := sz.Width, sz.Height
 	ui.Dialog(open, func(panel ui.Element) {
@@ -62,7 +61,6 @@ func (a *app) historyRows() []*result {
 
 func (a *app) historyDialog() {
 	c := ui.Current()
-	_ = c
 	historyModal(a.historyOpen, func() {
 		t := ui.Untrack(c.Theme)
 		// Header and body follow selection/filter changes. The filter row stays
@@ -699,7 +697,6 @@ func (a *app) openHistoryDiff(h *result) {
 // historyDiffDialog shows the line diff between two recorded responses.
 func (a *app) historyDiffDialog() {
 	c := ui.Current()
-	_ = c
 	// The dialog's own signal decides whether it shows; the view runs once, so
 	// an early return on the open flag here would build nothing at all.
 	appModalAt(a.diffOpen, appDialogWide, T("对比响应"), func() {

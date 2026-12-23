@@ -21,7 +21,6 @@ import (
 // record are shown as run-only conflicts.
 func (a *app) syncConflictCard(col *collection) {
 	c := ui.Current()
-	_ = c
 	recs, readErr := loadConflictRecords(col)
 	live := a.unpersistedConflicts(col, recs)
 	total := len(recs) + len(live)

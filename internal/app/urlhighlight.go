@@ -133,7 +133,6 @@ func (h *urlHighlight) sync(tab *tab) bool {
 // variables a soft accent background, undefined ones a soft danger one.
 func (h *urlHighlight) applyTheme(a *app, tab *tab) {
 	c := ui.Current()
-	_ = c
 	t := ui.Untrack(c.Theme)
 	// The editor theme holds concrete colors, so they are taken from the
 	// window's theme rather than the palette: a themed editor painted with the
@@ -149,7 +148,6 @@ func (h *urlHighlight) applyTheme(a *app, tab *tab) {
 
 func urlVarBackgrounds(a *app, tab *tab, src string) []editor.TextBackground {
 	c := ui.Current()
-	_ = c
 	t := ui.Untrack(c.Theme)
 	var out []editor.TextBackground
 	for _, m := range varPattern.FindAllStringSubmatchIndex(src, -1) {

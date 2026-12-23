@@ -57,7 +57,6 @@ func (a *app) scriptPane(tab *tab) {
 
 func (a *app) bodyEditor(tab *tab) {
 	c := ui.Current()
-	_ = c
 	// The editor is rebuilt when its type or its view mode changes: the type
 	// decides whether there is a source field or a form table, and the segment
 	// decides between the source and the field table.
@@ -185,8 +184,6 @@ func (a *app) fieldTable(tab *tab) {
 	if tab == nil {
 		return
 	}
-	c := ui.Current()
-	_ = c
 	rowsFn := func() *[]Field { return &tab.Req.Fields }
 	rowsSig := tab.rowsSignal()
 	cells := tab.fieldCellSet()

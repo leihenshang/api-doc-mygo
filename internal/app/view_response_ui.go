@@ -19,7 +19,6 @@ import (
 // the right. The 正文/响应头 row below it holds the response-level gestures.
 func (a *app) responseStatusRow(tab *tab) {
 	c := ui.Current()
-	_ = c
 	t := ui.Untrack(c.Theme)
 	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(4, 0, 4, 0)).Children(func() {
 		ui.Text(T("响应")).Style(s.FontWeight(s.Bold), s.FontSize(12), s.NoShrink(true))
@@ -418,7 +417,6 @@ func (a *app) cookieTable() {
 // Failures, so those fall back to a failures-only table.
 func assertTable(res *result) {
 	c := ui.Current()
-	_ = c
 	t := c.Theme()
 	total := res.Passed + res.Failed
 	head := fmt.Sprintf(T("%d / %d 通过"), res.Passed, total)

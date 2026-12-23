@@ -39,7 +39,6 @@ func (a *app) setMockRootEnabled(col *collection, on bool) {
 
 func (a *app) mockPanel() {
 	c := ui.Current()
-	_ = c
 	appModalAt(a.mockPanelOpen, appDialogWide, T("本地 Mock"), func() {
 		t := ui.Untrack(c.Theme)
 		// A collection switched here moves between the two groups and the
@@ -125,7 +124,6 @@ func mockRouteSource(r mockRoute) string {
 // 从哪来的响应）都放在这里，因为它属于这个集合，而不是全局服务。
 func (a *app) mockCollectionDialog() {
 	c := ui.Current()
-	_ = c
 	// The title names the collection the dialog belongs to, which is known when
 	// the dialog opens, not when the view was built: it is given as a function of
 	// the state so the heading follows.

@@ -127,14 +127,35 @@ func (a *app) startFileWatch(col *collection) {
 			if live == nil || !externalChangeIsNew(live, rels) {
 				continue
 			}
-			// Reload on the app's job queue: the watcher goroutine must not
-			// touch UI state directly.
+			// The reload replaces the in-memory tree and writes UI state (the
+			// status line, the sidebar revision), so it runs on the window's
+			// thread: the worker only does the file reads, and the window's
+			// Update posts the apply back. Headless callers have no window and
+			// run the same apply inline.
 			a.jobs.Go(func() {
-				a.reloadCollectionQuiet(live)
-				a.setStatus(T("检测到外部改动，已重新加载集合"), false)
+				apply := func() { a.applyWatchedReload(dir) }
+				if a.win != nil {
+					a.win.Update(apply)
+				} else {
+					apply()
+				}
 			})
 		}
 	}()
+}
+
+// applyWatchedReload reloads the collection at dir after an external change
+// and says so on the status line. It must run on the window's thread: the
+// watcher's worker posts it there through Window.Update; a headless caller
+// (a test) invokes it directly. It resolves the live collection itself,
+// because a reload swaps the pointer the worker saw.
+func (a *app) applyWatchedReload(dir string) {
+	cur := a.collectionByDir(dir)
+	if cur == nil {
+		return
+	}
+	a.reloadCollectionQuiet(cur)
+	a.setStatus(T("检测到外部改动，已重新加载集合"), false)
 }
 
 // stopFileWatch cancels the current watch, if any.

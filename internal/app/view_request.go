@@ -51,7 +51,6 @@ const savedAtWidth float32 = 84 // 右端「已保存 15:04」的固定占位，
 // tree already shows where the request lives.
 func (a *app) requestTitle(tab *tab) {
 	c := ui.Current()
-	_ = c
 	if tab.Req == nil {
 		return
 	}
@@ -191,7 +190,6 @@ func requestSectionRows(tab *tab, paneW float32) [][]int {
 // gap to the next.
 func requestSectionTabWidth(tab *tab, i int) float32 {
 	c := ui.Current()
-	_ = c
 	w := c.ShapeText(requestSectionLabels()[i], s.Of(s.FontSize(12), s.FontWeight(700)), 0).Width
 	w += 12 + 2
 	if requestSectionHasContent(tab, i) {
@@ -219,7 +217,6 @@ func isHTTPRequest(tb *tab) bool {
 
 func (a *app) requestPaneWidth(tb *tab) float32 {
 	c := ui.Current()
-	_ = c
 	sz := c.Size().Peek()
 	winW, _ := sz.Width, sz.Height
 	if winW <= 0 {
@@ -352,7 +349,6 @@ func (a *app) requestPane(tab *tab) {
 // URL and tabs stay readable across the whole workspace in both layouts.
 func (a *app) httpRequestHead(tab *tab) {
 	c := ui.Current()
-	_ = c
 	t := ui.Untrack(c.Theme)
 	a.syncURLAndParams(tab)
 	if tab.serverDeleted {

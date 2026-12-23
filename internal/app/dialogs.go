@@ -31,7 +31,6 @@ const (
 // (doc/api-doc-mygo设计文档/ui设计/01).
 func appModal(open *ui.Signal[bool], body func()) {
 	c := ui.Current()
-	_ = c
 	h := c.Size().Peek().Height
 	ui.Dialog(open, func(panel ui.Element) {
 		panel.Style(style.Width(appDialogWide))
@@ -67,7 +66,6 @@ func appModalAtClose(open *ui.Signal[bool], width float32, title string, onClose
 // dialog was given its subject.
 func appModalAtCloseT[V ui.StringValue](open *ui.Signal[bool], width float32, title V, onClosed func(), body func()) {
 	c := ui.Current()
-	_ = c
 	h := c.Size().Peek().Height
 	ui.Dialog(open, func(panel ui.Element) {
 		panel.Style(style.Width(width), style.Padding(0), style.Gap(0))

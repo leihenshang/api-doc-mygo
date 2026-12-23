@@ -536,7 +536,6 @@ func (e *mdEditor) syncFromBuffer() {
 // sourceView 是带 Markdown 语法高亮的源码编辑区，编辑后回写 source。
 func (e *mdEditor) sourceView() {
 	c := ui.Current()
-	_ = c
 	t := ui.Untrack(c.Theme)
 	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius)).Children(func() {
 		editor.View(e.code).Style(s.Grow(1), s.Width(s.Fill))
@@ -556,7 +555,6 @@ func (e *mdEditor) sourceView() {
 // the source updates the preview source on the same frame.
 func (e *mdEditor) splitView() {
 	c := ui.Current()
-	_ = c
 	t := ui.Untrack(c.Theme)
 	// The anchor is the alignment: the view scrolls the block it names into
 	// view when it changes, and leaving it empty keeps the preview where the
@@ -766,7 +764,6 @@ func (e *mdEditor) previewScrollPosition() (float32, float32) {
 // 所以切到预览或从预览切回分屏时停在原来的位置。
 func (e *mdEditor) previewView() {
 	c := ui.Current()
-	_ = c
 	t := ui.Untrack(c.Theme)
 	ui.ScrollView().Style(s.Grow(1), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius), s.Background(s.Palette.Background)).
 		TrackScroll(e.previewScroll).Children(func() {
@@ -779,7 +776,6 @@ func (e *mdEditor) previewView() {
 // statusBar 展示实时统计与全局操作。统计基于 source，保证与当前模式无关。
 func (e *mdEditor) statusBar() {
 	c := ui.Current()
-	_ = c
 	plain := richtext.ParseMarkdown(e.source).PlainText()
 	words := len(strings.FieldsFunc(plain, unicode.IsSpace))
 	chars := len([]rune(plain))
@@ -804,7 +800,6 @@ func (e *mdEditor) statusBar() {
 // button wired to the tab's save callback.
 func (e *mdEditor) docStatusBar() {
 	c := ui.Current()
-	_ = c
 	plain := richtext.ParseMarkdown(e.currentSource()).PlainText()
 	words := len(strings.FieldsFunc(plain, unicode.IsSpace))
 

@@ -16,7 +16,6 @@ import (
 
 func (a *app) toolbar() {
 	c := ui.Current()
-	_ = c
 	bar := c.TitleBar().Peek()
 	// The desktop's window buttons take bar.Height of the view's own units, so
 	// the row takes the same: a row of appToolbarHeight DIPs centers its

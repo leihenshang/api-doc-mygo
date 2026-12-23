@@ -3,7 +3,7 @@
 > 日期：2026-12-23
 > 依据：`go tool mygo skills get maintenance`（mygo `v1.0.0-beta.15` 自带给 agent 的维护指南，随项目固定版本变化）
 > 范围：`internal/app` 的原生界面实现，不含同步/发送等与界面无关的逻辑
-> 状态：只记录发现，尚未修改代码
+> 状态：已按清单完成本轮修复与验证（2026-12-23，见下方「修复完成情况」）
 
 ## 怎么查的
 
@@ -15,9 +15,26 @@
 
 `go tool mygo vet .` 当前输出为空（没有报错）。`tt.Untracked()` 与 `tt.StaticEffects()` 在主窗口首帧也均为空。也就是说技能里能自动拦下的那两类错误目前没有，下面的问题都是**类型系统与 vet 看不见的语义问题**。
 
+## 修复完成情况（2026-12-23）
+
+本轮已按清单完成修复并验证：`FORCE=1 bash scripts/check.sh` 全绿（859 个 `internal/app` 测试、race、`mygo vet`、static ok）。
+
+| # | 清单项 | 状态 | 处理与验证 |
+|---|---|---|---|
+| 1 | 底部状态栏写一次就再也不变 | ✅ 已修复 | `status_bar.go` 新增 `statusView`/`statusViewSignal`/`refreshStatusView`，`statusBar()` 用 `ui.DynamicOn` 绑定状态文字、错误提示、Mock/MCP/同步状态点、全局变量入口；`setStatus`/toast/`bumpSidebar`/`bumpWorkspace`/`syncUIBump` 刷新。测试：`TestStatusBarFollowsSetStatus`、`TestStatusBarMockToggleUpdates`、`TestStatusBarSyncStateUpdates`、`TestStatusBarGlobalsEntryFollowsCollection`。 |
+| 2 | 环境变量行尾按钮永远点不到 | ✅ 已修复 | `dialogs_env.go` 行 hover 改 `ui.Signal[bool]` + `OnHover`，`envRowAction` 用 `LiveOpacity`/`IgnoreInput` 绑定信号，行背景用 `s.Hover`。测试：`TestEnvVarRowHoverActionsDeleteAndReorder`（悬停后可上移/下移/删除、条数减一、重编号）。 |
+| 3 | 静默重载集合后界面不刷新 | ✅ 已修复 | `sync_engine.go` 的 `reloadCollectionQuiet` 替换树后 `bumpSidebar()`，当前集合再 `bumpWorkspace()`；文件监听走 `watch.go` 的 `applyWatchedReload`（回主线程）。测试：`TestQuietReloadRefreshesTreeAndStatus`。 |
+| 4 | 用 `OnChange` 拿控件值再写回模型 | ◐ 按清单优先项完成 | 工具箱已无直接 `OnChange`；其余 62 处使用点已审计分类（约 44 处仅抄回普通模型字段/单元格，约 18 处真实副作用）。后续候选：`dialogs_palette.go`、`find_ui.go`、`view_tree.go`、`dialogs_history.go`，最后再迁 `tab`/`Request` 共享模型（原因见原第 4 条：模型仍是持久化/同步源）。 |
+| 5 | 工具箱把表单值存在普通字段里 | ✅ 已修复 | `form_cells.go` 新增持久 `toolsState`（输入/输出/消息/错误信号）；`view_tools.go` 两个 `ui.TextArea` 直接绑定，状态行用 `ui.Show`+绑定，动作只写信号；删除 `toolRefresh`/`bumpWorkspace` 依赖，`app.go` 旧 `toolInput/toolOutput/toolMsg/toolErr` 字段已删除。测试：`TestToolSignalsDrivePanesAndStatus`，并更新 `tools_test.go`（行为覆盖不变且不重建工作区）。 |
+| 6 | 后台线程里直接改界面状态 | ✅ 已修复 | `watch.go` 的 `jobs.Go` 改为通过 `a.win.Update(apply)` 回主线程，无窗口时内联；worker 不再直接改树、写状态或写信号。与第 3 条同一测试覆盖。 |
+| 7 | 64 处 `_ = c` 占位 | ✅ 已修复 | 全仓 `_ = c` 清零（删除无用的 `c := ui.Current()` 两行或仅删 `_ = c`；`app.go`、`dialogs_env.go` 遗留 3 处已由本轮清掉）。 |
+| 8 | 测试没有用上 `tt.Untracked()`/`tt.StaticEffects()` | ✅ 已修复 | 新增 `assertTesterClean`（`skill_audit_test.go`），接入 `main_test.go` 主界面首帧/发送测试与 `TestMainViewNoUntrackedReadsOrStaticEffects`（首帧、打开请求、工具页均为空）。 |
+| 9 | 环境变量表未用列表虚拟化 | 评估：暂不换 | 环境页是整页单滚动区且行含焦点/悬停输入控件；换 `ui.List` 需拆独立滚动高度、重录 env 基线并重验焦点/行高，收益仅在数十条以内有限。若以后支持导入大批量变量，再改表格主体为 `ui.List(cells.items(env.Vars), key, row)`（保留 `envVarRow`/`envCells`）。 |
+
+
 ## 一、确实会出错，需要修
 
-### 1. 底部状态栏写一次就再也不变（实测）
+### 1. 底部状态栏写一次就再也不变（实测） · ✅ 已修复
 
 位置：`internal/app/status_bar.go:8`、`internal/app/app.go:620`、`internal/app/app_state.go:395`。
 
@@ -37,7 +54,7 @@ status, _, toastCount := a.statusSnapshot()
 
 验收：新增测试，点一次复制按钮或在代码里调 `setStatus`，跑两帧后断言状态栏文字已经变成新内容。
 
-### 2. 环境变量行尾的上移 / 下移 / 删除三个按钮永远点不到（实测）
+### 2. 环境变量行尾的上移 / 下移 / 删除三个按钮永远点不到（实测） · ✅ 已修复
 
 位置：`internal/app/dialogs_env.go:392` 与 `489`。
 
@@ -64,7 +81,7 @@ up := envRowAction(iconChevron, ..., hovered, -90)
 
 验收：新增测试，打开环境弹窗后 `tt.Click("删除环境变量 1")` 成功且变量条数减一；上移 / 下移后顺序变化。
 
-### 3. 静默重载集合后界面不刷新（实测）
+### 3. 静默重载集合后界面不刷新（实测） · ✅ 已修复
 
 位置：`internal/app/watch.go:132`、`internal/app/sync_engine.go:479`。
 
@@ -82,7 +99,7 @@ up := envRowAction(iconChevron, ..., hovered, -90)
 
 ## 二、写法不符合技能建议，会留隐患
 
-### 4. 用 `OnChange` 拿控件的值再写回模型，方向反了
+### 4. 用 `OnChange` 拿控件的值再写回模型，方向反了 · ◐ 优先项已修复
 
 技能写得很直接：**控件本身绑定信号并写入信号，需要响应就用绑定、派生值、`ui.Effect` 或 `ui.Watch`，不要用控件的 `OnChange` 处理函数**。
 
@@ -100,7 +117,7 @@ ta.OnChange(func() {
 
 改法不必一次全改。按优先级：先把「会在多处被读取的模型字段」改成直接以信号为准（例如工具箱的输入与输出，见第 5 条），其余的等改到那个页面时顺手换成绑定或 `ui.Watch`。
 
-### 5. 工具箱把表单值存在普通字段里，靠手动搬来搬去
+### 5. 工具箱把表单值存在普通字段里，靠手动搬来搬去 · ✅ 已修复
 
 位置：`internal/app/view_tools.go`。
 
@@ -108,7 +125,7 @@ ta.OnChange(func() {
 
 改法：把这两个值直接改成持久的 `*ui.Signal[string]`，两个文本框绑定它，动作只写信号不再 bump 整块工作区。这样「改完不刷新」在结构上就不可能发生。
 
-### 6. 后台线程里直接改界面状态
+### 6. 后台线程里直接改界面状态 · ✅ 已修复
 
 技能要求：**慢操作放到主线程之外，进入后台前先取到窗口上下文，改信号要通过 `c.Post(...)` 或 `Window.Update` 回到主线程，绝不能在 goroutine 里直接写信号。**
 
@@ -116,19 +133,19 @@ ta.OnChange(func() {
 
 所以只有文件监听这一处漏了。改法：把 `watch.go` 里那次重载连同提示一起包进 `a.win.Update(func() { ... })`（没有窗口时直接执行），和第 3 条一起改。
 
-### 7. 64 处「取到上下文但没用」的占位
+### 7. 64 处「取到上下文但没用」的占位 · ✅ 已修复
 
 `_ = c` 出现 64 次，例如 `internal/app/app_topbar.go:19`、`dialogs_env.go:382`。这本身不会出错，最初是为了让 `c := ui.Current()` 过编译而留的。但它掩盖了一件事：这些函数里其实**没有用到窗口上下文提供的任何能力**，说明它们不再需要连窗口，或者反过来——本该用 `c.Theme` 的地方改用了 `ui.Untrack(c.Theme)` 之后，`c` 就空了。
 
 技能推荐的做法是用 `s.Palette` 的颜色而不是先取 `c.Theme` 再判断深浅，建议后续整理时逐处确认：能删就删掉这行；确实要主题对象的，就用 `ui.Untrack(c.Theme)` 并注释为什么必须读一次。
 
-### 8. 测试没有用上技能给的两个诊断口
+### 8. 测试没有用上技能给的两个诊断口 · ✅ 已修复
 
 技能明确要求测试检查 `tt.Untracked()` 为空（有信号在组件体里被读了一次）和 `tt.StaticEffects()` 为空（effect 提前 return 导致读不到信号）。当前测试里这两个调用一处都没有。
 
 第 1 条与第 2 条本质上都是这两类问题的变种，加了断言就能被自动发现。建议在渲染主界面的测试（`uiquick` / 首帧那类公共 helper）里统一加一条断言，而不是每个测试各写一遍。
 
-### 9. 仍有极少数页面没有用列表虚拟化
+### 9. 仍有极少数页面没有用列表虚拟化 · 评估：暂不换
 
 `ui.List` 已经用在历史记录、查找结果、JSON 树与 MCP 审计表上；环境变量表用 `ui.For`。这两类在数据量变大时仍会构造全部行。
 

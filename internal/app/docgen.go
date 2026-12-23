@@ -217,7 +217,6 @@ func (a *app) openDocGen() {
 
 func (a *app) docGenDialog() {
 	c := ui.Current()
-	_ = c
 	appModalAt(a.docGenOpen, appDialogWide, T("接口文档"), func() {
 		if a.docGenReq == nil {
 			ui.Text(T("请先打开一个请求")).Style(style.TextColor(style.Palette.TextMuted))

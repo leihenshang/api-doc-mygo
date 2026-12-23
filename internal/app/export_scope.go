@@ -67,7 +67,6 @@ func exportGroupLabel(group string) string {
 
 func (a *app) exportGuides(depth int, open, hasChildren bool, height float32) {
 	c := ui.Current()
-	_ = c
 	if depth <= 0 && !(open && hasChildren) {
 		return
 	}
@@ -245,7 +244,6 @@ func exportGroupNames(c *collection) []string {
 
 func (a *app) exportScopeTree(col *collection) {
 	c := ui.Current()
-	_ = c
 	t := ui.Untrack(c.Theme)
 	reqs, docs := a.selectedExport(col)
 	allReq, allDoc := len(allRequests(col)), len(allDocs(col))

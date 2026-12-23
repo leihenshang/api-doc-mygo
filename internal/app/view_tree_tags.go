@@ -51,7 +51,6 @@ func methodColor(method string, dark bool) s.Color {
 // and document names line up in the tree.
 func methodTag(method string, kind ...string) {
 	c := ui.Current()
-	_ = c
 	if len(kind) > 0 && kind[0] == "grpc" {
 		ui.Text("GRPC").Style(s.FontSize(12.5), s.FontWeight(500), s.MinWidth(34), s.SingleLine(true), s.TextColor(s.RGB(0x7c, 0x3a, 0xed)))
 		return
@@ -89,7 +88,6 @@ func docTag() {
 // it lives (app.treeMenuOpen) because the row's background needs the same bit.
 func rowMoreButton(label string, open *ui.Signal[bool], menu func(*ui.Menu)) ui.Element {
 	c := ui.Current()
-	_ = c
 	t := ui.Untrack(c.Theme)
 	b := ui.ButtonBase().Label(label).Style(s.Width(appTreeRowActionWidth), s.Height(appTreeRowActionWidth), s.Padding(1), s.Radius(t.Radius), s.NoShrink(true))
 	b.Style(s.Pressed(s.Background(s.Palette.SurfacePressed)), s.Hover(s.Background(s.Palette.SurfaceHover)))
@@ -111,7 +109,6 @@ func rowMoreButton(label string, open *ui.Signal[bool], menu func(*ui.Menu)) ui.
 // it is deliberately not part of any menu.
 func rowGearButton(label string, run func()) ui.Element {
 	c := ui.Current()
-	_ = c
 	t := ui.Untrack(c.Theme)
 	b := ui.ButtonBase().Label(label).Style(s.Width(appTreeRowActionWidth), s.Height(appTreeRowActionWidth), s.Padding(1), s.Radius(t.Radius), s.NoShrink(true)).
 		Tooltip(label)

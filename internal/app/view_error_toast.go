@@ -20,7 +20,6 @@ const (
 
 func (a *app) errToastStack() {
 	c := ui.Current()
-	_ = c
 	t := ui.Untrack(c.Theme)
 	// The stack is rebuilt when a toast arrives or is dismissed: the list is a
 	// plain slice behind a mutex, so its revision says when to read it again.

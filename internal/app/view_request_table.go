@@ -46,8 +46,6 @@ func (a *app) scopeKVTable(s *ScopeState, rowsOf func() *[]KV, opts kvTableOpts)
 }
 
 func (a *app) kvTableBody(cells *kvTableCells, rowsSig *ui.Signal[int], tab *tab, rowsFn func() *[]KV, opts kvTableOpts) {
-	c := ui.Current()
-	_ = c
 	cols := kvTableCols(opts)
 	widths := tableColWidths(tab, opts.key, cols)
 	// touch records an edit this table made to its rows: the tab is dirty and

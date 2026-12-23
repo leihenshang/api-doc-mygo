@@ -258,7 +258,6 @@ func flattenJSONTree(root *jsonTreeNode, t *jsonTree) []jsonListRow {
 // to fill its parent, as in the response pane.
 func (t *jsonTree) view(fixedHeight float32) {
 	c := ui.Current()
-	_ = c
 	dark := ui.Untrack(c.Theme).Dark
 	// The list is rebuilt when a node is folded or unfolded: the rows it holds
 	// and the triangle beside each of them both follow the fold state, which
@@ -306,7 +305,6 @@ func jsonTreePane(tree *jsonTree, text string, height float32) bool {
 
 func jsonTreeCloseRow(row jsonListRow) {
 	c := ui.Current()
-	_ = c
 	n := row.node
 	indent := float32(n.depth) * 14
 	ui.Row().Style(style.MinHeight(20), style.Align(style.Center)).Children(func() {

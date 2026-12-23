@@ -118,6 +118,11 @@ type app struct {
 	// statusMu guards the status line and error toasts: background sync runs
 	// write them while the UI thread renders the same fields.
 	statusMu sync.Mutex
+	// statusViewSig carries what the bottom bar draws (status line, toast
+	// count, the Mock/MCP/sync dots and the globals entry) as one comparable
+	// value: the bar is built once with the window, so a change has to reach it
+	// through this signal (see refreshStatusView).
+	statusViewSig *ui.Signal[statusView]
 	// deviceMu serializes the lazy SyncDeviceID creation: concurrent collection
 	// syncs resolve their client on separate goroutines.
 	deviceMu sync.Mutex
@@ -384,14 +389,10 @@ type app struct {
 	persist      bool      // remember the opened collections (real app only)
 	zoom         float32   // content zoom, applied with Context.SetZoom
 
-	urlHighlight  bool             // experimental: inline {{var}} highlighting in the URL field
-	themeSource   mygo.ThemeSource // appearance override used by the toolbar toggle
-	activity      int              // 0 = collection tree, 1 = tools, 2 = sync sidebar
-	activeTool    string           // selected tool in the tools activity
-	toolInput     string
-	toolOutput    string
-	toolMsg       string
-	toolErr       bool
+	urlHighlight  bool                // experimental: inline {{var}} highlighting in the URL field
+	themeSource   mygo.ThemeSource    // appearance override used by the toolbar toggle
+	activity      int                 // 0 = collection tree, 1 = tools, 2 = sync sidebar
+	activeTool    string              // selected tool in the tools activity
 	randomTool    randomTool          // 随机工具的选项：类型与长度
 	sidebarWidthS *ui.Signal[float32] // collection tree width, draggable via the splitter
 	sidebarSaveAt time.Time           // debounce for persisting sidebar width
@@ -514,7 +515,6 @@ func (a *app) view() {
 	// Content zoom: mygo lays the view out at 1/z the size and draws it z
 	// times larger, so text and icons stay sharp instead of being upscaled.
 	c := ui.Current()
-	_ = c
 	c.SetZoom(a.zoom)
 	applyUIFont()
 	a.trackUndo(a.activeRequestTab())

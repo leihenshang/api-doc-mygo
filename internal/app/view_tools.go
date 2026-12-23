@@ -171,54 +171,70 @@ func (a *app) toolsSidebar() ui.Element {
 	})
 }
 
+// toolStore is the tools page's own state: input, output and the status line
+// as persistent signals kept with the form cells. They are the source the two
+// text areas and the status line bind, so an action writes them and the page
+// follows without being built again.
+func (a *app) toolStore() *toolsState { return a.ensureForms().tool() }
+
 // setActiveTool switches the utility shown in the work area. The sidebar row
-// highlight and the workspace are separate rebuild regions, so both are told;
-// the input and output fields hold their own signals, so the clear on a
-// switch is pushed into their cells too.
+// highlight and the work area are separate rebuild regions, and the panes'
+// values are signals: the switch clears them and redraws the two regions.
 func (a *app) setActiveTool(id string) {
 	if a.activeTool == id {
 		return
 	}
 	a.activeTool = id
-	a.toolInput, a.toolOutput, a.toolMsg, a.toolErr = "", "", "", false
+	a.clearTool()
 	a.bumpSidebar()
-	a.toolRefresh()
-}
-
-// toolRefresh is what every tool action ends with: the input and output panes
-// bind form cells, not these plain fields, so the values are pushed into the
-// cells, and the work area is redrawn because the status line below the panes
-// is built from the fields. Without it a click changes the state and the
-// window shows the old text — the tool looked like it did nothing.
-func (a *app) toolRefresh() {
-	f := a.ensureForms()
-	f.strs.sync("tool-input", a.toolInput)
-	f.strs.sync("tool-output", a.toolOutput)
 	a.bumpWorkspace()
 }
 
+// clearTool empties the input, output and status line of the tools page.
+func (a *app) clearTool() {
+	st := a.toolStore()
+	st.input.Set("")
+	st.output.Set("")
+	st.msg.Set("")
+	st.err.Set(false)
+}
+
 // setToolResult stores a result and shows it: the output pane follows the
-// value and the status line its message.
+// signal and the status line its message and whether it is an error.
 func (a *app) setToolResult(out, msg string, isErr bool) {
-	a.toolOutput, a.toolMsg, a.toolErr = out, msg, isErr
-	a.toolRefresh()
+	st := a.toolStore()
+	st.output.Set(out)
+	st.msg.Set(msg)
+	st.err.Set(isErr)
 }
 
 // setToolInput replaces the input text (the sample button, the current-time
-// button) and shows it in the pane.
+// button) and the pane bound to it follows.
 func (a *app) setToolInput(v string) {
-	a.toolInput = v
-	a.toolRefresh()
+	a.toolStore().input.Set(v)
+}
+
+// toolInputText and toolOutputText read the tools page's values as they
+// stand (untracked: for handlers and tests).
+func (a *app) toolInputText() string  { return a.toolStore().input.Peek() }
+func (a *app) toolOutputText() string { return a.toolStore().output.Peek() }
+
+// toolStatus reads the status line's message and whether it is an error.
+func (a *app) toolStatus() (string, bool) {
+	st := a.toolStore()
+	return st.msg.Peek(), st.err.Peek()
 }
 
 // toolWorkspace renders the selected utility: a title, its actions, then input
-// and output side by side.
+// and output side by side. Both text areas bind the page's signals directly, and
+// the status line is a binding too, so no action has to rebuild the work area.
 func (a *app) toolWorkspace() {
 	id := a.activeTool
 	if id == "" {
 		id = toolJSON
 		a.activeTool = id
 	}
+	st := a.toolStore()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Padding(16, 18), s.Gap(10)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Icon(toolIcon(id)).Style(s.FontSize(18), s.TextColor(s.Palette.Accent), s.NoShrink(true))
@@ -236,24 +252,27 @@ func (a *app) toolWorkspace() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(10)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
 				ui.Text(T("输入")).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
-				a.ensureForms().textarea("tool-input", a.toolInput, func(v string) { a.toolInput = v }).
-					Placeholder(a.toolPlaceholder(id)).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Font("monospace")).
+				ui.TextArea(st.input).Placeholder(a.toolPlaceholder(id)).
+					Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Font("monospace")).
 					Label(T("工具输入"))
 			})
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
 				ui.Text(T("结果")).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
-				a.ensureForms().textarea("tool-output", a.toolOutput, func(v string) { a.toolOutput = v }).
-					ReadOnly(true).Placeholder(T("结果会显示在这里")).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Font("monospace")).
+				ui.TextArea(st.output).ReadOnly(true).Placeholder(T("结果会显示在这里")).
+					Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Font("monospace")).
 					Label(T("工具结果"))
 			})
 		})
-		if a.toolMsg != "" {
-			col := s.Palette.TextMuted
-			if a.toolErr {
-				col = s.Palette.Danger
-			}
-			ui.Text(a.toolMsg).Style(s.FontSize(11), s.TextColor(col), s.SingleLine(true)).Tooltip(a.toolMsg)
-		}
+		// The status line follows the message and its error flag: it appears
+		// and turns red through its bindings, not through a rebuilt page.
+		ui.Show(func() bool { return st.msg.Get() != "" }, func() {
+			ui.Text(func() string { return st.msg.Get() }).Style(s.FontSize(11), s.TextColor(func() s.Color {
+				if st.err.Get() {
+					return s.Palette.Danger
+				}
+				return s.Palette.TextMuted
+			}), s.SingleLine(true)).Tooltip(func() string { return st.msg.Get() })
+		})
 	})
 }
 
@@ -291,7 +310,10 @@ func (a *app) toolActions(id string) {
 			a.validateToolJSON()
 		})
 		controlButton(T("粘贴示例"), T("粘贴 JSON 示例")).OnClick(func() {
-			a.toolOutput, a.toolMsg, a.toolErr = "", "", false
+			st := a.toolStore()
+			st.output.Set("")
+			st.msg.Set("")
+			st.err.Set(false)
 			a.setToolInput(`{"name":"api-doc","version":"v1","items":[1,2,3]}`)
 		})
 	case toolURL, toolBase64:
@@ -323,21 +345,21 @@ func (a *app) toolActions(id string) {
 		})
 	}
 	controlButton(T("复制结果"), T("复制工具结果")).OnClick(func() {
-		if strings.TrimSpace(a.toolOutput) == "" {
-			a.setToolResult(a.toolOutput, T("没有可复制的结果"), true)
+		out := a.toolOutputText()
+		if strings.TrimSpace(out) == "" {
+			a.setToolResult(out, T("没有可复制的结果"), true)
 		} else {
-			mygo.Clipboard.WriteText(a.toolOutput)
-			a.setToolResult(a.toolOutput, T("已复制结果"), false)
+			mygo.Clipboard.WriteText(out)
+			a.setToolResult(out, T("已复制结果"), false)
 		}
 	})
 	controlButton(T("清空"), T("清空工具")).OnClick(func() {
-		a.toolInput, a.toolOutput, a.toolMsg, a.toolErr = "", "", "", false
-		a.toolRefresh()
+		a.clearTool()
 	})
 }
 
 func (a *app) formatToolJSON() {
-	out, err := formatJSON(a.toolInput)
+	out, err := formatJSON(a.toolInputText())
 	if err != nil {
 		a.setToolResult("", T("JSON 无效：")+err.Error(), true)
 		return
@@ -346,7 +368,7 @@ func (a *app) formatToolJSON() {
 }
 
 func (a *app) minifyToolJSON() {
-	out, err := minifyJSON(a.toolInput)
+	out, err := minifyJSON(a.toolInputText())
 	if err != nil {
 		a.setToolResult("", err.Error(), true)
 		return
@@ -355,7 +377,7 @@ func (a *app) minifyToolJSON() {
 }
 
 func (a *app) validateToolJSON() {
-	if err := validateJSON(a.toolInput); err != nil {
+	if err := validateJSON(a.toolInputText()); err != nil {
 		a.setToolResult("", err.Error(), true)
 		return
 	}
@@ -365,9 +387,9 @@ func (a *app) validateToolJSON() {
 func (a *app) encodeTool() {
 	switch a.activeTool {
 	case toolURL:
-		a.setToolResult(encodeURL(a.toolInput), T("已编码"), false)
+		a.setToolResult(encodeURL(a.toolInputText()), T("已编码"), false)
 	case toolBase64:
-		a.setToolResult(encodeBase64(a.toolInput), T("已编码"), false)
+		a.setToolResult(encodeBase64(a.toolInputText()), T("已编码"), false)
 	}
 }
 
@@ -376,9 +398,9 @@ func (a *app) decodeTool() {
 	var err error
 	switch a.activeTool {
 	case toolURL:
-		out, err = decodeURL(a.toolInput)
+		out, err = decodeURL(a.toolInputText())
 	case toolBase64:
-		out, err = decodeBase64(a.toolInput)
+		out, err = decodeBase64(a.toolInputText())
 	}
 	if err != nil {
 		a.setToolResult("", err.Error(), true)
@@ -388,7 +410,7 @@ func (a *app) decodeTool() {
 }
 
 func (a *app) convertToolTimestamp() {
-	out, err := convertTimestamp(a.toolInput)
+	out, err := convertTimestamp(a.toolInputText())
 	if err != nil {
 		a.setToolResult("", err.Error(), true)
 		return
@@ -406,9 +428,9 @@ func (a *app) generateToolUUID() {
 }
 
 func (a *app) hashToolInput() {
-	if strings.TrimSpace(a.toolInput) == "" {
+	if strings.TrimSpace(a.toolInputText()) == "" {
 		a.setToolResult("", T("输入为空"), true)
 		return
 	}
-	a.setToolResult(sha256Hex(a.toolInput), T("已计算 SHA-256"), false)
+	a.setToolResult(sha256Hex(a.toolInputText()), T("已计算 SHA-256"), false)
 }

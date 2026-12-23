@@ -18,7 +18,6 @@ import (
 
 func (a *app) responseFieldsPane(tab *tab) {
 	c := ui.Current()
-	_ = c
 	doc := tab.Req.EnsureRespDoc()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
@@ -286,8 +285,6 @@ func (a *app) formatResponseSample(tab *tab) {
 }
 
 func (a *app) assertEditor(tab *tab) {
-	c := ui.Current()
-	_ = c
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
 		// 文案必须跟引擎一致：求值时只绑定了 response（见 scripts.EvalBool），
 		// 早先说「可引用 res 与 bru」会让人写出 res.status 这种直接报错的表达式。
