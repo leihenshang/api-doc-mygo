@@ -363,9 +363,9 @@ func (a *app) syncPendingDeleteList(col *collection, t *ui.Theme) {
 			ui.Text(T("待删除")).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(t.Warning), s.NoShrink(true))
 			a.syncPendingDeleteBadge(len(list), t)
 		})
-		for _, p := range list {
+		ui.For(list, func(p pendingDelete) string { return p.Type + "|" + p.UID }, func(p pendingDelete) {
 			a.syncPendingDeleteRow(col, p, t)
-		}
+		})
 	})
 }
 

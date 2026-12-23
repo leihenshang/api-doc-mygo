@@ -410,9 +410,9 @@ func (a *app) syncOverwriteUndoList(col *collection, t *ui.Theme) {
 			ui.Text(strconv.Itoa(len(entries))).Style(s.FontSize(10.5), s.TextColor(t.TextMuted), s.NoShrink(true)).
 				Tooltip(Tf("有 %d 项覆盖可以撤销", len(entries)))
 		})
-		for _, e := range entries {
+		ui.For(entries, func(e overwriteUndo) string { return e.ID }, func(e overwriteUndo) {
 			a.syncOverwriteUndoRow(col, e, canWrite, t)
-		}
+		})
 	})
 }
 

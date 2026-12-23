@@ -5,9 +5,6 @@ import (
 	"net"
 	"net/http"
 	"runtime/debug"
-	"sort"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -287,10 +284,8 @@ type app struct {
 	// syncRev is bumped whenever something the sync sidebar shows changes (a
 	// run starting or ending, a conflict handled, a block folded): the sidebar
 	// is rebuilt from it, because the collections, reports and conflict lists it
-	// reads are plain fields a once-run view cannot follow. syncFingerprint is
-	// the last state the per-frame bridge has seen (see syncStateFingerprint).
-	syncRev         *ui.Signal[int]
-	syncFingerprint string
+	// reads are plain fields a once-run view cannot follow.
+	syncRev *ui.Signal[int]
 	// syncSidebarFold holds the per-collection fold state of the sync
 	// sidebar blocks, keyed by root; only blocks with issues can fold.
 	syncSidebarFold  map[string]bool
@@ -644,78 +639,6 @@ func (a *app) uiBridge() {
 	if key := a.appearanceKey(); a.appearanceSig != nil && a.appearanceSig.Peek() != key {
 		a.appearanceSig.Set(key)
 	}
-	// The sync sidebar reads a good deal of state kept in plain maps (which
-	// roots take part, which collection is running, what the server reported):
-	// a change to any of it only needs the sidebar rebuilt, so the state is
-	// fingerprinted and the sidebar's revision bumped when it moves.
-	if fp := a.syncStateFingerprint(); fp != a.syncFingerprint {
-		first := a.syncFingerprint == ""
-		a.syncFingerprint = fp
-		// The first observation only records what the view was built from: a
-		// rebuild here would replace the elements mid-click, and the release
-		// would land on a node that is no longer the pressed one.
-		if !first {
-			a.syncUIBump()
-		}
-	}
-}
-
-// syncStateFingerprint is a cheap signature of the state the sync sidebar and
-// the activity bar's sync badge show. It reads only what lives in memory, not
-// the conflict lists, which walk the collection's files.
-func (a *app) syncStateFingerprint() string {
-	var b strings.Builder
-	for _, col := range a.collections {
-		if col == nil {
-			continue
-		}
-		key := mockRootKey(col)
-		b.WriteString(key)
-		if a.syncRootEnabled(col) {
-			b.WriteString("|on")
-		} else {
-			b.WriteString("|off")
-		}
-		if a.syncIsRunning(col) {
-			b.WriteString("|run")
-		}
-		a.syncBindingMu.Lock()
-		bound, readOnly := col.Binding.IsBound(), col.Binding.IsReadOnly()
-		a.syncBindingMu.Unlock()
-		if bound {
-			b.WriteString("|bound")
-			if readOnly {
-				b.WriteString("|ro")
-			}
-		}
-		b.WriteString(strconv.Itoa(a.syncRemoteUpdateCount(col)))
-		// The report map is written by background runs under syncStateMu.
-		a.syncStateMu.Lock()
-		rep, ok := a.lastSyncReports[key]
-		a.syncStateMu.Unlock()
-		if ok {
-			b.WriteString("|r")
-			b.WriteString(strconv.Itoa(rep.Conflicts))
-			b.WriteString(strconv.Itoa(len(rep.Errors)))
-			b.WriteString(rep.At.String())
-		}
-		b.WriteString(";")
-	}
-	if a.syncSidebarFold != nil {
-		keys := make([]string, 0, len(a.syncSidebarFold))
-		for k := range a.syncSidebarFold {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			b.WriteString(k)
-			if a.syncSidebarFold[k] {
-				b.WriteString("|fold")
-			}
-			b.WriteString(";")
-		}
-	}
-	return b.String()
 }
 
 // Top bar: the brand block is fixed to the sidebar's width, then the

@@ -74,12 +74,22 @@ func (a *app) syncConflictCopies(col *collection, t *ui.Theme) {
 			a.syncConflictCleanupButton(col, "sidebar", t)
 		}
 	})
-	for _, e := range entries {
+	ui.For(entries, func(e conflictCopyEntry) string { return conflictCopyKey(col, e.rec) }, func(e conflictCopyEntry) {
 		a.syncConflictCopyRow(col, e.rec, t)
+	})
+	type liveRow struct {
+		index    int
+		conflict syncConflict
 	}
+	liveRows := make([]liveRow, len(live))
 	for i, cf := range live {
-		a.syncLiveConflictRow(col, i, cf, t)
+		liveRows[i] = liveRow{index: i, conflict: cf}
 	}
+	ui.For(liveRows, func(r liveRow) string {
+		return fmt.Sprintf("%s|%s|%d", r.conflict.Kind, r.conflict.UID, r.index)
+	}, func(r liveRow) {
+		a.syncLiveConflictRow(col, r.index, r.conflict, t)
+	})
 }
 
 func conflictRecordsOf(entries []conflictCopyEntry) []conflictRecord {

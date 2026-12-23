@@ -228,9 +228,6 @@ func (a *app) syncUIBump() {
 	defer a.syncBumpMu.Unlock()
 	rev := a.syncRevSignal()
 	rev.Set(rev.Peek() + 1)
-	// Record what the surfaces were just rebuilt from, so the per-frame bridge
-	// does not see the same change and rebuild them a second time.
-	a.syncFingerprint = a.syncStateFingerprint()
 	// The rail's sync badge is the sum over the collections, so it moves with
 	// the same state the sidebar reads.
 	badge := a.syncBadgeSignal()
