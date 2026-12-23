@@ -62,8 +62,9 @@ type app struct {
 	// findOpenSig and findTextSig mirror the response search for the view: the
 	// bar and the virtual find list follow them, and the bridge carries a
 	// write made straight into the fields.
-	findOpenSig *ui.Signal[bool]
-	findTextSig *ui.Signal[string]
+	findOpenSig  *ui.Signal[bool]
+	findTextSig  *ui.Signal[string]
+	findIndexSig *ui.Signal[int]
 	// mockRev is the revision of the Mock dialogs: a route chosen for editing
 	// or a collection switched on or off rebuilds them (see view_mock.go).
 	mockRev *ui.Signal[int]
@@ -495,6 +496,21 @@ func (a *app) findTextSignal() *ui.Signal[string] {
 	return a.findTextSig
 }
 
+// findIndexSignal mirrors a.findIndex: stepping through the hits scrolls the
+// find list to each one, and that happens when the list is built again.
+func (a *app) findIndexSignal() *ui.Signal[int] {
+	if a.findIndexSig == nil {
+		a.findIndexSig = ui.NewSignal(a.findIndex)
+	}
+	return a.findIndexSig
+}
+
+// setFindIndex moves the current hit to i.
+func (a *app) setFindIndex(i int) {
+	a.findIndex = i
+	a.findIndexSignal().Set(i)
+}
+
 // setFindText sets what the response search looks for.
 func (a *app) setFindText(s string) {
 	a.findText = s
@@ -759,7 +775,7 @@ func (a *app) view() {
 	// TODO(mygo 1.0): this handler changes a.findOpen, a.findFocus, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	ui.Shortcut(ui.Cmd, ui.KeyF, func() {
 		if tb := a.activeRequestTab(); tb != nil && tb.Res != nil {
-			a.findOpen, a.findFocus = true, true
+			a.setFindOpen(true)
 		}
 	})
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
@@ -899,6 +915,9 @@ func (a *app) uiBridge() {
 	}
 	if a.findTextSig != nil && a.findTextSig.Peek() != a.findText {
 		a.findTextSig.Set(a.findText)
+	}
+	if a.findIndexSig != nil && a.findIndexSig.Peek() != a.findIndex {
+		a.findIndexSig.Set(a.findIndex)
 	}
 	if a.syncServerSig != nil && a.syncServerSig.Peek() != a.syncServerDraft {
 		a.syncServerSig.Set(a.syncServerDraft)

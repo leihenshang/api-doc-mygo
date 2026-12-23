@@ -31,8 +31,8 @@ func TestFindVirtualViewLargeBodyStaysResponsive(t *testing.T) {
 	tt.Frame()
 
 	start := time.Now()
-	a.findOpen = true
-	a.findText = "name"
+	a.setFindOpen(true)
+	a.setFindText("name")
 	tt.Frame()
 	first := time.Since(start)
 	if first > 3*time.Second {
@@ -56,7 +56,7 @@ func TestFindVirtualViewLargeBodyStaysResponsive(t *testing.T) {
 	// moves the visible window to the current match line.
 	for _, q := range []string{"na", "nam", "name"} {
 		start = time.Now()
-		a.findText = q
+		a.setFindText(q)
 		tt.Frame()
 		if d := time.Since(start); d > 500*time.Millisecond {
 			t.Errorf("typing %q frame took %v", q, d)
@@ -175,8 +175,8 @@ func TestFindVirtualViewPlainBody(t *testing.T) {
 	tt.Frame()
 
 	start := time.Now()
-	a.findOpen = true
-	a.findText = "payload"
+	a.setFindOpen(true)
+	a.setFindText("payload")
 	tt.Frame()
 	if d := time.Since(start); d > 3*time.Second {
 		t.Fatalf("plain find frame took %v", d)

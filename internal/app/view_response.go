@@ -25,6 +25,8 @@ func (a *app) responsePane(tab *tab) {
 	ui.DynamicOn(func() [5]int {
 		// The search bar and the find list are part of what the pane draws, so
 		// whether a search is on and what it looks for are part of the key.
+		// Which hit is current is not: rebuilding the pane for it would make the
+		// strip's own field again and take the caret away while stepping.
 		return [5]int{
 			tab.respSignal().Get(), tab.respSectionSignal().Get(), boolInt(tab.rawSignal().Get()),
 			boolInt(a.findOpenSignal().Get()), len(a.findTextSignal().Get()),

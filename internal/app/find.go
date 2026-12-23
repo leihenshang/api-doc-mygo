@@ -100,10 +100,10 @@ func (a *app) responseBodyText(t *tab) string {
 
 func (a *app) findStep(delta, count int) {
 	if count <= 0 {
-		a.findIndex = 0
+		a.setFindIndex(0)
 		return
 	}
-	a.findIndex = (a.findIndex + delta + count) % count
+	a.setFindIndex((a.findIndex + delta + count) % count)
 }
 
 // highlightRanges turns plain text into spans, marking every match and the

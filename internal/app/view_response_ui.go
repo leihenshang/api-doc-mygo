@@ -65,7 +65,7 @@ func (a *app) responseActionButtons(tab *tab, res *result) {
 		})
 		// TODO(mygo 1.0): this handler changes a.findOpen, a.findFocus, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		iconbuttonGhost(iconSearch, T("查找响应"), T("查找")).OnClick(func() {
-			a.findOpen, a.findFocus = true, true
+			a.setFindOpen(true)
 		})
 		if !res.Binary && strings.TrimSpace(res.Body) != "" {
 			tip := T("格式化")

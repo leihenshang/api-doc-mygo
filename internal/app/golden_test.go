@@ -153,8 +153,8 @@ func goldenCases() []goldenCase {
 			if tb := a.activeTab(); tb != nil {
 				tb.Res = goldenResult()
 			}
-			a.findOpen = true
-			a.findText = "code"
+			a.setFindOpen(true)
+			a.setFindText("code")
 		}},
 		{name: "bulk", setup: func(a *app) {
 			a.openRequest(a.collections[0].Folders[0].Requests[0])
