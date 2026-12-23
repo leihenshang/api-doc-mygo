@@ -423,7 +423,6 @@ func (a *app) tabBar() {
 			ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0), s.Gap(2)).ScrollbarAxes(false, false).
 				TrackScroll(a.tabScroll).
 				OnScroll(func(ev ui.ScrollEvent) bool {
-					println("DEBUG tab OnScroll dx=", ev.DX, "dy=", ev.DY)
 					// Shift or a touchpad's horizontal delta already scrolls
 					// the strip sideways; only a plain wheel's vertical notch
 					// maps onto it.
