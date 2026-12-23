@@ -135,23 +135,29 @@ func (h *urlHighlight) applyTheme(a *app, tab *tab) {
 	c := ui.Current()
 	_ = c
 	t := c.Theme()
+	// The editor theme holds concrete colors, so they are taken from the
+	// window's theme rather than the palette: a themed editor painted with the
+	// zero palette came out black in both appearances.
 	th := editor.DefaultTheme(t)
-	th.Background = s.Palette.Surface
+	th.Background = t.Surface
 	th.ActiveLine = s.Transparent
-	th.Tokens[editor.TokenVariable] = editor.TokenStyle{Color: s.Palette.Accent, Bold: true}
-	th.Tokens[editor.TokenInvalid] = editor.TokenStyle{Color: s.Palette.Danger, Bold: true}
+	th.Tokens[editor.TokenVariable] = editor.TokenStyle{Color: t.Accent, Bold: true}
+	th.Tokens[editor.TokenInvalid] = editor.TokenStyle{Color: t.Danger, Bold: true}
 	h.state.Theme = th
 	h.state.TextBackgrounds = urlVarBackgrounds(a, tab, h.state.Buffer.String())
 }
 
 func urlVarBackgrounds(a *app, tab *tab, src string) []editor.TextBackground {
+	c := ui.Current()
+	_ = c
+	t := c.Theme()
 	var out []editor.TextBackground
 	for _, m := range varPattern.FindAllStringSubmatchIndex(src, -1) {
 		name, _, _ := parseVarExpression(strings.TrimSpace(src[m[2]:m[3]]))
 		_, ok := a.varValue(tab, name)
-		color := s.Palette.Danger.Alpha(0.18)
+		color := t.Danger.Alpha(0.18)
 		if ok {
-			color = s.Palette.Accent.Alpha(0.18)
+			color = t.Accent.Alpha(0.18)
 		}
 		out = append(out, editor.TextBackground{Start: m[0], End: m[1], Color: color})
 	}

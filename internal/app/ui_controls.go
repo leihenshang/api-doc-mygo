@@ -65,8 +65,12 @@ func compactSegmented(selected *int, labels ...string) ui.Element {
 	// segments. MeasureText runs a little narrow, so keep 6% back.
 	width := (n*(textW+2*labelPad+breathing) + 2*(n-1) + 6) * 1.06
 	// TODO(mygo 1.0): .Width(width) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// MaxWidth keeps the measured track from running past the column it sits
+	// in: the measurement over-estimates a little, and a track wider than its
+	// column gets clipped at the column's end, which made the last chip (深色)
+	// impossible to press in the settings dialog's right column.
 	return segmentedField(selected, labels...).
-		FillEqually().Style(s.FontSize(12), s.Height(appControlHeight), s.Width(width), s.AlignSelf(s.Start))
+		FillEqually().Style(s.FontSize(12), s.Height(appControlHeight), s.Width(width), s.MaxWidth(s.Percent(100)), s.AlignSelf(s.Start))
 }
 
 // dialogField stacks a label over its control. Label on top (11 muted) rather
