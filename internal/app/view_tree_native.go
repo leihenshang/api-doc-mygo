@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -74,7 +75,18 @@ func (a *app) tree() ui.Element {
 				func(n treeNode) []treeNode { return a.treeChildren(n) },
 				func(n treeNode, r ui.TreeRow) { a.treeNodeRow(n, r) })
 			tree.RowLabel(func(n treeNode) string { return n.label() })
-			tree.Expanded(a.treeExpandedSet())
+			tree.Label(T("请求树"))
+			// Selecting rows is what gives the tree a keyboard cursor: with one
+			// chosen, Left and Right open and close its branch. The choice lives
+			// on the app so that a rebuild (opening a row, typing a filter) keeps
+			// the keys where they were.
+			tree.Select(a.treeSelSignal())
+			// The set is the tree's own copy of the folds: the arrows and name
+			// clicks write treeOpen themselves, while the keys change only this
+			// set, so what they changed is written back (see watchTreeExpanded).
+			expanded := a.treeExpandedSet()
+			tree.Expanded(expanded)
+			a.watchTreeExpanded(expanded)
 			tree.Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(4, 0, 10, 0))
 		})
 	})
@@ -155,6 +167,81 @@ func treeNodeFromEntry(col *collection, e treeEntry, depth int, last bool, ances
 		n.key = "doc:" + collectionKey(col) + ":" + e.doc.Path
 	}
 	return n
+}
+
+// treeSelSignal is the native tree's choice: the key of the row the arrow keys
+// act on. It lives on the app rather than on one built tree, so the cursor
+// stays where the user left it when the rows are made again.
+func (a *app) treeSelSignal() *ui.Signal[string] {
+	if a.treeSel == nil {
+		a.treeSel = ui.NewSignal("")
+	}
+	return a.treeSel
+}
+
+// watchTreeExpanded writes the branches the keyboard (Left and Right, with or
+// without the all-children modifier) opened or closed back into treeOpen.
+//
+// The tree changes only the set it was given, so the set is watched: the keys
+// it held before and after say which branches changed, and only those are
+// written. The first answer is the set made from treeOpen itself: it says what
+// the branches already were and writes nothing. A search expands the branches
+// with hits without touching treeOpen (see treeExpandedSet), so nothing is
+// written while a filter is up either.
+func (a *app) watchTreeExpanded(set *ui.Set[string]) {
+	first := true
+	ui.WatchFunc(func() []string { return set.Keys() },
+		func(keys, prev []string) {
+			if first {
+				first = false
+				return
+			}
+			a.commitTreeExpanded(keys, prev)
+		},
+		slices.Equal)
+}
+
+// isTreeBranchKey reports whether k names a branch treeOpen keeps: a collection
+// or a folder. Requests and documents are leaves and are never folded.
+func isTreeBranchKey(k string) bool {
+	return strings.HasPrefix(k, "col:") || strings.HasPrefix(k, "folder:")
+}
+
+// commitTreeExpanded records the branches that went from closed to open, or
+// open to closed, between prev and keys. It writes the map alone: the tree
+// already draws the new state, and a redraw asked for here would build the
+// tree again, and a new watched set with it, in answer to its own change.
+func (a *app) commitTreeExpanded(keys, prev []string) {
+	if a.filter != "" {
+		return
+	}
+	inKeys := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		inKeys[k] = true
+	}
+	inPrev := make(map[string]bool, len(prev))
+	for _, k := range prev {
+		inPrev[k] = true
+	}
+	write := func(k string, open bool) {
+		if !isTreeBranchKey(k) || a.branchOpen(k) == open {
+			return
+		}
+		if a.treeOpen == nil {
+			a.treeOpen = map[string]bool{}
+		}
+		a.treeOpen[k] = open
+	}
+	for _, k := range keys {
+		if !inPrev[k] {
+			write(k, true)
+		}
+	}
+	for _, k := range prev {
+		if !inKeys[k] {
+			write(k, false)
+		}
+	}
 }
 
 // treeExpandedSet turns treeOpen into the set the native tree follows, and

@@ -41,6 +41,10 @@ var (
 	iconShuffle  = iconbutton.Shuffle
 )
 
+// iconRefresh is the arrow-circle of the project list's refresh button in the
+// sync binding form (no iconbutton asset draws one).
+var iconRefresh = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.4 5.7"/><path d="M20 4v7h-7"/></svg>`))
+
 // appIcon is the mark the task bar and the tray show, drawn in the top bar in
 // its own colors rather than as a tinted glyph. It decodes the channel's
 // pre-rendered PNG (blue release / green dev); when that fails the self-drawn

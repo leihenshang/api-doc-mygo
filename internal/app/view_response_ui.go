@@ -121,7 +121,11 @@ func statusPill(t *ui.Theme, text string, color s.Color) {
 // end of the tab row.
 func (a *app) responseToolRow(tab *tab, res *result) {
 	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Padding(4, 0, 4, 0)).Children(func() {
-		switchField(&tab.Raw).Label(T("原文"))
+		// The switch holds the raw-body option's signal: ticking it flips the
+		// option and the pane (whose key reads it) draws the body again.
+		ui.Switch(tab.rawSignal(), "").Label(T("原文")).OnChange(func() {
+			tab.setRaw(tab.rawSignal().Get())
+		})
 		ui.Text(T("原文")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		if !tab.Raw {
 			labels := []string{T("全部展开"), T("折叠 1 层"), T("折叠 2 层"), T("折叠 3 层")}
@@ -488,7 +492,7 @@ func assertTableRows(t *ui.Theme, outcomes []AssertionOutcome, failures []string
 // It is off by default: a response is read far more often than edited, and a
 // gutter costs 30 DIP of the pane's width that JSON nesting needs more.
 func (a *app) codeWithGutter(text string, body func()) {
-	if !a.lineNumbers {
+	if !a.lineNumbers.Get() {
 		body()
 		return
 	}

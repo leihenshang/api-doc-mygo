@@ -22,16 +22,18 @@ func (a *app) responsePane(tab *tab) {
 	// The pane is rebuilt when what it shows changes: the send starting or
 	// arriving, an example or a history entry picked, a format toggle. Those
 	// live in plain fields on the tab, so the pane's own revision says when.
-	ui.DynamicOn(func() [5]int {
+	ui.DynamicOn(func() [8]int {
 		// The search bar and the find list are part of what the pane draws, so
-		// whether a search is on and what it looks for are part of the key.
-		// Which hit is current is not: rebuilding the pane for it would make the
-		// strip's own field again and take the caret away while stepping.
-		return [5]int{
+		// whether a search is on, what it looks for and the options that decide
+		// the matches are part of the key. Which hit is current is not:
+		// rebuilding the pane for it would make the strip's own field again and
+		// take the caret away while stepping.
+		return [8]int{
 			tab.respSignal().Get(), tab.respSectionSignal().Get(), boolInt(tab.rawSignal().Get()),
 			boolInt(a.findOpenSignal().Get()), len(a.findTextSignal().Get()),
+			boolInt(a.findCase.Get()), boolInt(a.findRegex.Get()), a.findScopeIndex(),
 		}
-	}, func([5]int) {
+	}, func([8]int) {
 		a.responsePaneBody(tab)
 	})
 }
@@ -104,7 +106,7 @@ func (a *app) responsePaneBody(tab *tab) {
 	current := 0
 	if a.findOpen || a.findText != "" {
 		searchText := a.responseSearchText()
-		matches = findMatches(searchText, a.findText, a.findCase, a.findRegex)
+		matches = findMatches(searchText, a.findText, a.findCase.Peek(), a.findRegex.Peek())
 		current = a.findIndex
 	}
 	if len(matches) == 0 {
@@ -201,7 +203,7 @@ func (a *app) responsePaneBody(tab *tab) {
 				}
 				if highlighted {
 					spans := doc.Spans(c.Theme().Dark)
-					if a.findOpen && a.findScope == 0 && len(matches) > 0 && current < len(matches) {
+					if a.findOpen && a.findScopeIndex() == 0 && len(matches) > 0 && current < len(matches) {
 						ls, le := lineRangeAt(text, matches[current][0])
 						spans = tintLine(spans, ls, le, style.Palette.Accent.Alpha(0.10))
 					}
@@ -213,7 +215,7 @@ func (a *app) responsePaneBody(tab *tab) {
 				if !tab.Raw {
 					if xdoc, ok := tab.xmlTokens(body); ok {
 						xspans := xdoc.Spans(c.Theme().Dark)
-						if a.findOpen && a.findScope == 0 && len(matches) > 0 && current < len(matches) {
+						if a.findOpen && a.findScopeIndex() == 0 && len(matches) > 0 && current < len(matches) {
 							ls, le := lineRangeAt(xdoc.Text, matches[current][0])
 							xspans = tintLine(xspans, ls, le, style.Palette.Accent.Alpha(0.10))
 						}

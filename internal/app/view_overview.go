@@ -435,14 +435,30 @@ func (a *app) openRecentRequest(name string) {
 
 // overviewRecentList draws the rows in one bordered container, a hairline
 // between them, and nothing at all when there is nothing to list.
+// overviewRecentItem is one row of the recent list for ui.For: the entry and
+// whether it opens the list, which decides on its hairline above it.
+type overviewRecentItem struct {
+	it    overviewRecent
+	first bool
+}
+
 func overviewRecentList(items []overviewRecent) {
+	rows := make([]overviewRecentItem, len(items))
+	for i, it := range items {
+		rows[i] = overviewRecentItem{it: it, first: i == 0}
+	}
 	ui.Column().Style(style.Width(style.Fill), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(appCardRadius), style.Overflow(style.Clip)).Children(func() {
-		for i, it := range items {
-			if i > 0 {
+		// Keyed by what names the entry — kind, name and where it lives, the
+		// same triple the list dedupes on — so a row that stays keeps its
+		// element, with its hairline and its click, when another one moves.
+		ui.For(rows, func(r overviewRecentItem) string {
+			return r.it.kind + "\x00" + r.it.name + "\x00" + r.it.where
+		}, func(r overviewRecentItem) {
+			if !r.first {
 				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border))
 			}
-			overviewRecentRow(it)
-		}
+			overviewRecentRow(r.it)
+		})
 	})
 }
 

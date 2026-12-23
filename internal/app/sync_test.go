@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"api-doc-mygo/internal/syncing"
@@ -743,7 +744,9 @@ func newAppForTest(t *testing.T, cols ...*collection) *app {
 
 // The binding form lists the server's projects instead of asking for an ID:
 // once the server and token are filled in, the project row becomes a dropdown
-// of "标题（#ID）" options and choosing one sets the project draft.
+// of "标题（#ID）" options and choosing one sets the project draft. The list is
+// fetched with ui.NewAsync, so the answer lands on the window's main thread
+// and the test pumps frames for it instead of sleeping.
 func TestSyncBindFormListsProjects(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	srv := &syncServer{t: t, projects: []syncing.Project{
@@ -759,20 +762,19 @@ func TestSyncBindFormListsProjects(t *testing.T) {
 	a.setSyncTokenDraft("test-token")
 	a.syncOpen.Set(true)
 	tt := ui.NewTester(a.view, 1120, 760)
-	tt.Frame()
 
-	if len(a.syncProjects) != 2 {
-		t.Fatalf("projects = %+v, want 2 from /api/project", a.syncProjects)
-	}
-	if a.syncProjectsErr != "" {
-		t.Fatalf("projects err = %q", a.syncProjectsErr)
-	}
-	if !tt.HasText("用户中心（#7）") {
-		t.Fatalf("project dropdown options missing: %q", tt.Texts())
+	pumpFrames(t, tt, "the project list from /api/project", func() bool {
+		return tt.HasText("用户中心（#7）")
+	})
+	if tt.HasText("读取项目列表失败：") {
+		t.Fatalf("project list failed: %q", tt.Texts())
 	}
 	// Picking the second project updates the draft the bind button reads.
 	clickSelect(t, tt, "同步项目")
 	tt.Frame()
+	if !tt.HasText("订单系统（#9）") {
+		t.Fatalf("both projects should be in the opened dropdown: %q", tt.Texts())
+	}
 	if err := tt.Click("订单系统（#9）"); err != nil {
 		t.Fatalf("pick project: %v", err)
 	}
@@ -780,15 +782,21 @@ func TestSyncBindFormListsProjects(t *testing.T) {
 	if a.syncProjectDraft != "9" {
 		t.Errorf("syncProjectDraft = %q, want 9", a.syncProjectDraft)
 	}
+	if got := a.syncProjectSignal().Peek(); got != "9" {
+		t.Errorf("syncProjectSignal = %q, want 9", got)
+	}
 }
 
 // A failing project list does not block binding: the error is shown and the
-// manual ID field plus a retry button stay available.
+// manual ID field plus a retry button stay available, and the retry asks the
+// server again.
 func TestSyncBindFormProjectListFailureFallsBackToID(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	srv := &syncServer{t: t, fail: true}
+	var calls atomic.Int32
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/project" {
+			calls.Add(1)
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"code":34,"msg":"没有找到用户信息或登陆超时，请重新登陆试试"}`))
 			return
@@ -803,21 +811,24 @@ func TestSyncBindFormProjectListFailureFallsBackToID(t *testing.T) {
 	a.setSyncTokenDraft("bad-token")
 	a.syncOpen.Set(true)
 	tt := ui.NewTester(a.view, 1120, 760)
-	tt.Frame()
 
-	if !tt.HasText("读取项目列表失败：") {
-		t.Fatalf("project list error missing: %q", tt.Texts())
-	}
+	pumpFrames(t, tt, "the project list's error", func() bool {
+		return tt.HasText("读取项目列表失败：")
+	})
 	if _, ok := tt.Find("同步项目"); !ok {
 		t.Fatalf("manual project ID field missing: %q", tt.Texts())
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("project list asked %d times before the retry, want 1", got)
 	}
 	if err := tt.Click("加载项目列表"); err != nil {
 		t.Fatalf("retry button: %v", err)
 	}
-	tt.Frame()
-	if !tt.HasText("读取项目列表失败：") {
-		t.Errorf("error should stay after a failed retry: %q", tt.Texts())
-	}
+	// The retry asks the server again and fails again: the error lands back on
+	// the main thread for the next frame.
+	pumpFrames(t, tt, "the retry's error", func() bool {
+		return calls.Load() >= 2 && tt.HasText("读取项目列表失败：")
+	})
 }
 
 // docs is an ordinary folder: a document under docs/ is pushed with that

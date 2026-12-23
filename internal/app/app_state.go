@@ -211,7 +211,7 @@ func (a *app) scrollToCurrentFindHit() {
 	if tab == nil || tab.findList == nil || tab.findView == nil {
 		return
 	}
-	matches := findMatches(a.responseSearchText(), a.findText, a.findCase, a.findRegex)
+	matches := findMatches(a.responseSearchText(), a.findText, a.findCase.Peek(), a.findRegex.Peek())
 	i := a.findIndex
 	if i < 0 || i >= len(matches) {
 		return

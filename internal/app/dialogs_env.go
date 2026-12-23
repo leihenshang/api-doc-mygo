@@ -175,8 +175,10 @@ func (a *app) envList(col *collection) {
 	ui.Column().Style(s.Width(envListWidth), s.Padding(10, 8), s.Gap(2), s.MinHeight(0), s.BorderColor(s.Palette.
 		Border), s.BorderWidth(0, 0, 0, 1)).Children(func() {
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-			for _, name := range col.EnvOrder {
-				name := name
+			// Keyed by the environment's name: the rows of the environments that
+			// stay keep their elements when one is added or deleted, and only
+			// the new or gone name makes or drops a row.
+			ui.For(col.EnvOrder, func(name string) string { return name }, func(name string) {
 				// Stretch, not Center: the button inside is as tall as the row, so
 				// the whole row is one target, not a band of text with gaps above
 				// and below it.
@@ -222,7 +224,7 @@ func (a *app) envList(col *collection) {
 						a.envDelete(col, name)
 					})
 				})
-			}
+			})
 			ui.Spacer().Style(s.Height(6))
 			// The inline field and the button are the two branches of the same
 			// signal, so the button really swaps for the field it opens.
@@ -296,7 +298,10 @@ func (a *app) envPaneBody(col *collection, env *environment) {
 				})
 				add.Style(s.Hover(s.Background(s.Palette.Accent.Alpha(0.12))))
 				add.OnClick(func() {
-					env.Vars = append(env.Vars, KV{Enabled: true})
+					// A new variable gets its own id: the row key follows the
+					// variable, not its place, so appending one keeps the other
+					// rows (and their focus) as they are.
+					env.Vars = append(env.Vars, KV{Enabled: true, UID: newPackageUID("var")})
 					a.envTouch()
 				})
 			})
@@ -324,20 +329,37 @@ func (a *app) envVarTable(env *environment) {
 			ui.Text(T("这个环境还没有变量")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(14, 10))
 			return
 		}
-		// Delete after the loop: `range` fixes the length when it starts, so
-		// removing row i mid-loop made the next iteration index past the end.
-		// The fifth copy of this bug — the request tables had the same shape.
-		// envDeleteVar goes through rowDeleteAt and also drops the variable's
-		// secret, which is why the delete is routed through it.
-		delAt := -1
-		for i := range env.Vars {
-			i := i
-			a.envVarRow(env, i, &delAt)
-		}
-		if delAt >= 0 {
-			envDeleteVar(env, delAt)
-		}
+		// The rows are keyed by each variable's own id: adding or removing one
+		// keeps the rows of the variables that stay, and the edits they hold.
+		// A variable without an id (one loaded from a file that never wrote
+		// one) is keyed by where it sits, which is the identity it has then.
+		ui.For(envVarItems(env), func(it envVarItem) string { return it.key }, func(it envVarItem) {
+			a.envVarRow(env, it)
+		})
 	})
+}
+
+// envVarItem is one row's item for ui.For: where the variable sits, a key
+// that stays with it, and what it holds when the row is made. The value is a
+// copy so an edit under the same key is seen as a change of item.
+type envVarItem struct {
+	idx int
+	key string
+	v   KV
+}
+
+// envVarItems snapshots env.Vars for ui.For: the copy tells it when a variable
+// under a key changed, and the index says which one an edit writes.
+func envVarItems(env *environment) []envVarItem {
+	out := make([]envVarItem, len(env.Vars))
+	for i, v := range env.Vars {
+		key := v.UID
+		if key == "" {
+			key = fmt.Sprintf("idx:%d", i)
+		}
+		out[i] = envVarItem{idx: i, key: key, v: v}
+	}
+	return out
 }
 
 // envHeadCell is one column title of the table.
@@ -355,11 +377,19 @@ func envHeadCell(label string, w float32, grow bool, align s.Alignment) {
 
 // envVarRow is one variable. Its fields look like cells while the pointer is
 // elsewhere, and the row's own controls (order, delete) show on hover only.
-func (a *app) envVarRow(env *environment, i int, delAt *int) {
+//
+// The cells write the variable by its place in env.Vars when the user changes
+// them, rather than through a pointer taken when the row was made: the table's
+// slice can be appended to (a new array) while the row stays, and a pointer
+// into the old one would no longer be the variable.
+func (a *app) envVarRow(env *environment, it envVarItem) {
 	c := ui.Current()
 	_ = c
 	t := ui.Untrack(c.Theme)
-	v := &env.Vars[i]
+	i := it.idx
+	if i < 0 || i >= len(env.Vars) {
+		return
+	}
 	row := ui.Row().Style(s.Height(envRowHeight), s.Padding(0, 10), s.Gap(8), s.Align(s.Center))
 	if i < len(env.Vars)-1 {
 		row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
@@ -370,20 +400,24 @@ func (a *app) envVarRow(env *environment, i int, delAt *int) {
 	}
 	row.Children(func() {
 		ui.Row().Style(s.Width(46), s.Justify(s.Center)).Children(func() {
-			checkboxField(&v.Enabled, "").Label(fmt.Sprintf(T("环境变量启用 %d"), i+1))
+			on := envCheck(env, i, func(v *KV) *bool { return &v.Enabled }, "")
+			on.Label(fmt.Sprintf(T("环境变量启用 %d"), i+1))
 		})
-		envCellField(&v.Name, fmt.Sprintf(T("环境变量名 %d"), i+1), 180, t)
+		envCellField(env, i, func(v *KV) *string { return &v.Name }, fmt.Sprintf(T("环境变量名 %d"), i+1), 180, t)
 		// A secret value shows its dots until the dialog's "show secrets"
 		// switch is on, and then the field itself: the branch follows a
 		// signal, so ticking the box swaps the cell in place.
-		ui.Show(func() bool { return v.Secret && !a.envShowSecretSig().Get() }, func() {
+		ui.Show(func() bool {
+			return i < len(env.Vars) && env.Vars[i].Secret && !a.envShowSecretSig().Get()
+		}, func() {
 			ui.Text("••••••").Style(s.Grow(1), s.FontSize(12), s.TextColor(s.Palette.TextMuted)).
 				Label(fmt.Sprintf(T("环境变量值 %d（已隐藏）"), i+1))
 		}, func() {
-			envCellField(&v.Value, fmt.Sprintf(T("环境变量值 %d"), i+1), 0, t)
+			envCellField(env, i, func(v *KV) *string { return &v.Value }, fmt.Sprintf(T("环境变量值 %d"), i+1), 0, t)
 		})
 		ui.Row().Style(s.Width(64), s.Justify(s.Center)).Children(func() {
-			checkboxField(&v.Secret, "").Label(fmt.Sprintf(T("环境变量敏感 %d"), i+1))
+			sec := envCheck(env, i, func(v *KV) *bool { return &v.Secret }, "")
+			sec.Label(fmt.Sprintf(T("环境变量敏感 %d"), i+1))
 		})
 		ui.Row().Style(s.Width(envTailWidth), s.Gap(4), s.Align(s.Center), s.Justify(s.End)).Children(func() {
 			// Ordering is not in the design, but it must not be lost: it shows
@@ -408,21 +442,40 @@ func (a *app) envVarRow(env *environment, i int, delAt *int) {
 			}
 			del := envRowAction(iconTrash, fmt.Sprintf(T("删除环境变量 %d"), i+1), hovered, 0)
 			del.OnClick(func() {
-				*delAt = i
+				// Deleting runs when the cross is pressed, on the variable
+				// that sits there now; the old shape saved the index for an
+				// after-the-loop pass that a once-run view never reached.
+				envDeleteVar(env, i)
 				a.envTouch()
 			})
 		})
 	})
 }
 
-// envCellField is one text cell of a variable row: the box shows only on the
-// row's hover, and the input's own border takes over on focus.
+// envCheck is one checkbox cell of a variable row. The box holds the value in
+// its own signal and writes it into the variable of that place on change.
+func envCheck(env *environment, i int, get func(*KV) *bool, label string) ui.Element {
+	sig := ui.NewSignal(*get(&env.Vars[i]))
+	return ui.Checkbox(sig, label).OnChange(func() {
+		if i >= 0 && i < len(env.Vars) {
+			*get(&env.Vars[i]) = sig.Get()
+		}
+	})
+}
+
 // envCellField is one cell of the variable table. It is drawn as a field at
 // rest, not only while the row is hovered: a table of borderless inputs reads
-// as plain text, and nothing then says the values can be edited.
-func envCellField(value *string, label string, w float32, t *ui.Theme) {
-	in := singleLineInput(value).
-		Style(s.Background(t.Background), s.BorderWidth(1.5), s.BorderColor(t.Border)).Label(label)
+// as plain text, and nothing then says the values can be edited. The text is
+// written back into the variable of that place when it changes.
+func envCellField(env *environment, i int, get func(*KV) *string, label string, w float32, t *ui.Theme) {
+	sig := ui.NewSignal(*get(&env.Vars[i]))
+	in := ui.TextInput(sig).Label(label)
+	in.Style(s.Padding(appControlPadY, appControlPadX), s.FontSize(12),
+		s.Background(t.Background), s.BorderWidth(1.5), s.BorderColor(t.Border)).OnChange(func() {
+		if i >= 0 && i < len(env.Vars) {
+			*get(&env.Vars[i]) = sig.Get()
+		}
+	})
 	if w > 0 {
 		in.Style(s.Width(w))
 	} else {
@@ -430,9 +483,9 @@ func envCellField(value *string, label string, w float32, t *ui.Theme) {
 	}
 }
 
-// envRowAction is a row's icon button. It keeps its room and its place in the
-// assistive tree while hidden, and takes no press until the pointer is on the
-// row, so the row itself stays one target.
+// envRowAction is a row's icon button. It keeps its room and its place in
+// the assistive tree while hidden, and takes no press until the pointer is on
+// the row, so the row itself stays one target.
 func envRowAction(icon *ui.SVG, label string, hovered bool, rotate float32) ui.Element {
 	// Both are set every frame: an element keeps the opacity it was given, so
 	// clearing it only while hidden would leave it invisible once the pointer

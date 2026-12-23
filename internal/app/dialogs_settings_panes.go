@@ -99,7 +99,7 @@ func (a *app) settingsAppearance() {
 					checkboxField(&a.prefs.CloseToTray, T("关闭到托盘"))
 				},
 				func() {
-					checkboxField(&a.lineNumbers, T("编辑器行号"))
+					ui.Checkbox(&a.lineNumbers, T("编辑器行号"))
 				})
 		})
 

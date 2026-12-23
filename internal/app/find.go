@@ -50,6 +50,35 @@ func findMatches(text, query string, caseSensitive, regex bool) [][2]int {
 	return out
 }
 
+// The values a.findScope holds: what the search looks at. The zero value and
+// anything unknown read as the body.
+const (
+	findScopeBody    = "body"
+	findScopeHeaders = "headers"
+	findScopeAll     = "all"
+)
+
+// findScopeKey reads the search scope, tracked as Get reads: the zero value
+// and anything unknown are the body.
+func (a *app) findScopeKey() string {
+	if k := a.findScope.Get(); k == findScopeHeaders || k == findScopeAll {
+		return k
+	}
+	return findScopeBody
+}
+
+// findScopeIndex is the scope as its index in the picker: 0 body, 1 headers,
+// 2 all.
+func (a *app) findScopeIndex() int {
+	switch a.findScopeKey() {
+	case findScopeHeaders:
+		return 1
+	case findScopeAll:
+		return 2
+	}
+	return 0
+}
+
 // responseSearchText is what the find box searches: the body by default, the
 // response headers, or both. The header part is flattened to "Name: Value"
 // lines so a header name and its value are both findable.
@@ -58,14 +87,13 @@ func (a *app) responseSearchText() string {
 	if t == nil || t.Res == nil {
 		return ""
 	}
-	if a.findScope == 1 {
+	switch a.findScopeKey() {
+	case findScopeHeaders:
 		return respHeaderText(t.Res)
+	case findScopeAll:
+		return a.responseBodyText(t) + "\n" + respHeaderText(t.Res)
 	}
-	body := a.responseBodyText(t)
-	if a.findScope == 2 {
-		return body + "\n" + respHeaderText(t.Res)
-	}
-	return body
+	return a.responseBodyText(t)
 }
 
 // respHeaderText flattens the headers (and gRPC trailers) into text.

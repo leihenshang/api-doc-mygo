@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -212,40 +213,34 @@ func (a *app) syncTokenSignal() *ui.Signal[string] {
 	return a.syncTokenSig
 }
 
-// syncFormSignal is the revision of the parts of the binding form that are
-// rebuilt when the drafts change: the project list arrives, fails, or is asked
-// for again.
-func (a *app) syncFormSignal() *ui.Signal[int] {
-	if a.syncFormSig == nil {
-		a.syncFormSig = ui.NewSignal(0)
+// syncProjectSignal mirrors a.syncProjectDraft for the project picker: the
+// dropdown chooses by project ID, and picking writes both the field the bind
+// button reads and this signal.
+func (a *app) syncProjectSignal() *ui.Signal[string] {
+	if a.syncProjectSig == nil {
+		a.syncProjectSig = ui.NewSignal(a.syncProjectDraft)
 	}
-	return a.syncFormSig
-}
-
-func (a *app) touchSyncForm() {
-	sig := a.syncFormSignal()
-	sig.Set(sig.Peek() + 1)
+	return a.syncProjectSig
 }
 
 // setSyncServerDraft writes the server draft in the field and in the signal the
-// warning and the project list follow.
+// warning and the project list's fetch follow.
 func (a *app) setSyncServerDraft(v string) {
 	a.syncServerDraft = v
 	a.syncServerSignal().Set(v)
-	a.touchSyncForm()
 }
 
 // setSyncTokenDraft writes the token draft the same way.
 func (a *app) setSyncTokenDraft(v string) {
 	a.syncTokenDraft = v
 	a.syncTokenSignal().Set(v)
-	a.touchSyncForm()
 }
 
-// setSyncProjectDraft writes the chosen project id and rebuilds the picker.
+// setSyncProjectDraft writes the chosen project id in the field and in the
+// signal the picker shows.
 func (a *app) setSyncProjectDraft(v string) {
 	a.syncProjectDraft = v
-	a.touchSyncForm()
+	a.syncProjectSignal().Set(v)
 }
 
 func (a *app) syncBindForm(col *collection) {
@@ -274,11 +269,10 @@ func (a *app) syncBindForm(col *collection) {
 	token.Password(true).Placeholder(T("PAT 或个人访问令牌")).Label(T("同步令牌")).Style(s.Width(420)).OnChange(func() {
 		a.setSyncTokenDraft(a.syncTokenSignal().Get())
 	})
-	// The picker is rebuilt when the drafts change: its list is fetched for
-	// them, and arriving projects replace the spinner.
-	ui.DynamicOn(a.syncFormSignal().Get, func(int) {
-		a.syncProjectPicker(t)
-	})
+	// The picker follows the drafts: its list is fetched for them with
+	// ui.NewAsync when both are filled, so the form never starts a fetch from
+	// its body.
+	a.syncProjectPicker(t)
 	ui.Text(T("绑定后定时只检查服务器是否有更新；拉取和推送都在这里点击执行。")).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		controlPrimaryButton(T("绑定"), T("绑定同步")).OnClick(func() {
@@ -352,118 +346,129 @@ func (a *app) testSyncConnection() {
 	}
 }
 
-// syncProjectPicker draws the project row: a dropdown of the server's projects
-// when they were loaded, otherwise a "加载项目列表" button plus the manual ID
-// field. Changing server/token drops the cached list so the next open refetches.
+// syncProjectPicker draws the project row of the binding form. With a valid
+// server and a token filled it fetches the server's projects with ui.NewAsync:
+// the work runs on a goroutine, a loading row shows until the first answer,
+// and a failure shows the error with a retry beside the manual ID field.
+// Without them, or with an empty list, the manual ID field stands alone.
 func (a *app) syncProjectPicker(t *ui.Theme) {
-	base, baseErr := syncing.ValidateServerURL(a.syncServerDraft)
-	token := strings.TrimSpace(a.syncTokenDraft)
-	key := base + "|" + token
-	if baseErr != nil || token == "" {
-		key = ""
-	}
-	if key != a.syncProjectsKey {
-		a.syncProjectsKey = key
-		a.syncProjects = nil
-		a.syncProjectsErr = ""
-		a.syncProjectsBusy = false
-	}
-	if key != "" && a.syncProjects == nil && !a.syncProjectsBusy && a.syncProjectsErr == "" {
-		a.fetchSyncProjects(key)
-	}
-
 	label := T("同步项目")
-	switch {
-	case a.syncProjectsBusy:
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Spinner()
-			ui.Text(T("正在加载项目列表…")).Style(s.FontSize(11), s.TextColor(t.TextMuted))
-		})
-		return
-	case len(a.syncProjects) > 0:
-		names := make([]string, 0, len(a.syncProjects))
-		for _, p := range a.syncProjects {
-			names = append(names, fmt.Sprintf("%s（#%d）", p.Title, p.ID))
+	// key is the drafts as the fetch knows them: "" while there is nothing to
+	// ask (an invalid URL or no token), which shows the manual field alone.
+	key := func() string {
+		base, err := syncing.ValidateServerURL(a.syncServerSignal().Get())
+		token := strings.TrimSpace(a.syncTokenSignal().Get())
+		if err != nil || token == "" {
+			return ""
 		}
-		cur := names[0]
-		if a.syncProjectDraft != "" {
-			for i, p := range a.syncProjects {
-				if strconv.FormatUint(p.ID, 10) == a.syncProjectDraft {
-					cur = names[i]
-					break
-				}
-			}
-		}
-		// The picker writes the chosen project back on change; the old shape
-		// compared the value once at build time, so picking another project did
-		// nothing.
-		selectField(&cur, names).Style(s.Height(appControlHeight), s.Width(420)).Label(label).OnChange(func() {
-			if i := indexOf(names, cur); i >= 0 {
-				a.setSyncProjectDraft(strconv.FormatUint(a.syncProjects[i].ID, 10))
-			}
-		})
-		return
-	case a.syncProjectsErr != "":
-		ui.Text(T("读取项目列表失败：")+a.syncProjectsErr).Style(s.FontSize(11), s.TextColor(t.Warning)).Selectable()
+		return base + "|" + token
 	}
+	ui.Show(func() bool { return key() == "" }, func() {
+		a.syncProjectManualRow(label, nil)
+	}, func() {
+		// The device identity is read here, on the window's thread, so the
+		// fetch on its goroutine touches no app state.
+		deviceID, deviceName := a.deviceID(), a.deviceName()
+		projects := ui.NewAsync(key, func(_ context.Context, k string) ([]syncing.Project, error) {
+			// The syncing client takes no context; a result that lands for a
+			// draft the user has since changed is dropped by ui.NewAsync.
+			return fetchSyncProjects(k, deviceID, deviceName)
+		})
+		ui.Errored(func(err error, reset func()) {
+			ui.Text(T("读取项目列表失败：")+err.Error()).Style(s.FontSize(11), s.TextColor(t.Warning)).Selectable()
+			a.syncProjectManualRow(label, reset)
+		}, func() {
+			ui.Loading(func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Spinner()
+					ui.Text(T("正在加载项目列表…")).Style(s.FontSize(11), s.TextColor(t.TextMuted))
+				})
+			}, func() {
+				// Dynamic reads the list: the first answer lands and draws the
+				// dropdown (or the manual field, for an empty list), and a
+				// later answer for a new key draws the options anew.
+				ui.Dynamic(func() {
+					list := projects.Get()
+					if len(list) == 0 {
+						a.syncProjectManualRow(label, func() { ui.Refresh(projects) })
+						return
+					}
+					a.syncProjectSelect(projects, list, label)
+				})
+			})
+		})
+	})
+}
 
+// syncProjectManualRow is the fallback project field: the ID input and the
+// "加载项目列表" button, which asks again when the fetch failed and does
+// nothing where there is no server and token to ask.
+func (a *app) syncProjectManualRow(label string, retry func()) {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		singleLineInput(&a.syncProjectDraft).Placeholder(T("项目 ID")).Style(s.Width(200)).Label(label)
+		in := ui.TextInput(a.syncProjectSignal())
+		in.Placeholder(T("项目 ID")).Style(s.Padding(appControlPadY, appControlPadX), s.FontSize(12)).Label(label).Style(s.Width(200))
+		in.OnChange(func() {
+			a.setSyncProjectDraft(a.syncProjectSignal().Get())
+		})
 		controlButton(T("加载项目列表"), T("加载同步项目列表")).OnClick(func() {
-			if key != "" {
-				a.syncProjectsErr = ""
-				a.fetchSyncProjects(key)
+			if retry != nil {
+				retry()
 			}
 		})
 	})
 }
 
-// fetchSyncProjects loads the project list for the draft server + token off
-// the main thread (inline when headless) and caches it on the app.
-func (a *app) fetchSyncProjects(key string) {
-	a.syncProjectsBusy = true
-	a.syncProjectsErr = ""
-	a.touchSyncForm()
-	base, err := syncing.ValidateServerURL(a.syncServerDraft)
+// syncProjectSelect draws the fetched projects as a dropdown: the signal holds
+// the project ID and each option shows as "标题（#ID）", so switching the
+// language renames the options without losing the choice.
+func (a *app) syncProjectSelect(projects *ui.Async[[]syncing.Project], list []syncing.Project, label string) {
+	ids := make([]string, 0, len(list))
+	names := make(map[string]string, len(list))
+	for _, p := range list {
+		id := strconv.FormatUint(p.ID, 10)
+		ids = append(ids, id)
+		names[id] = fmt.Sprintf("%s（#%d）", p.Title, p.ID)
+	}
+	// An empty or stale draft shows the first project, as the form always
+	// did; it is written to the draft only when the user picks one.
+	name := func(id string) string {
+		if s, ok := names[id]; ok {
+			return s
+		}
+		if len(ids) > 0 {
+			return names[ids[0]]
+		}
+		return ""
+	}
+	sig := a.syncProjectSignal()
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.SelectNamed(sig, ids, name).Style(s.Height(appControlHeight), s.Width(420)).Label(label).
+			OnChange(func() {
+				a.setSyncProjectDraft(sig.Get())
+			})
+		// Refreshing while a fetch is in flight lets that answer land and then
+		// fetches once more, however many times it was asked (coalesced), so
+		// a burst of clicks is one more request rather than a canceled one.
+		iconbuttonGhost(iconRefresh, T("刷新项目列表"), T("刷新项目列表")).OnClick(func() {
+			ui.RefreshCoalesced(projects)
+		})
+	})
+}
+
+// fetchSyncProjects loads the server's projects for a "base|token" key on the
+// Async's goroutine. It touches no app state: the device ID and name are read
+// on the window's thread and passed in. A key with no server or token asks
+// nothing and returns an empty list.
+func fetchSyncProjects(key, deviceID, deviceName string) ([]syncing.Project, error) {
+	base, token, ok := strings.Cut(key, "|")
+	if !ok || base == "" || token == "" {
+		return nil, nil
+	}
+	cl, err := syncing.NewClient(base, token, deviceID, deviceName)
 	if err != nil {
-		a.syncProjectsBusy = false
-		a.syncProjectsErr = err.Error()
-		a.touchSyncForm()
-		return
+		return nil, err
 	}
-	token := strings.TrimSpace(a.syncTokenDraft)
-	deviceID, deviceName := a.deviceID(), a.deviceName()
-	do := func() {
-		cl, cerr := syncing.NewClient(base, token, deviceID, deviceName)
-		var list []syncing.Project
-		if cerr == nil {
-			list, cerr = cl.Projects()
-		}
-		apply := func() {
-			if a.syncProjectsKey != key {
-				return // draft changed while the request was in flight
-			}
-			a.syncProjectsBusy = false
-			if cerr != nil {
-				a.syncProjectsErr = cerr.Error()
-				a.touchSyncForm()
-				return
-			}
-			a.syncProjects = list
-			a.syncProjectsErr = ""
-			a.touchSyncForm()
-		}
-		if a.win != nil {
-			a.win.Update(apply)
-		} else {
-			apply()
-		}
-	}
-	if a.win != nil {
-		a.jobs.Go(do)
-	} else {
-		do()
-	}
+	return cl.Projects()
 }
 
 // syncPassphraseForm sets the passphrase used to encrypt secret variable

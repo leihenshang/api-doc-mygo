@@ -14,7 +14,6 @@ import (
 	"api-doc-mygo/internal/mcp"
 	"api-doc-mygo/internal/settings"
 	"api-doc-mygo/internal/syncindex"
-	"api-doc-mygo/internal/syncing"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
@@ -54,8 +53,9 @@ type app struct {
 	activitySig *ui.Signal[int]
 	syncBadge   *ui.Signal[int]
 	// syncServerSig and syncTokenSig mirror the binding form's drafts for the
-	// view, and syncFormSig rebuilds the parts of it that depend on them (the
-	// http warning, the project list) — see view_sync.go.
+	// view (the http warning and the project list's ui.Async follow them), and
+	// syncProjectSig mirrors the chosen project for the picker — see
+	// view_sync.go.
 	// findOpenSig and findTextSig mirror the response search for the view: the
 	// bar and the virtual find list follow them, and the bridge carries a
 	// write made straight into the fields.
@@ -77,14 +77,14 @@ type app struct {
 	transferRev *ui.Signal[int]
 	// toastSig is the revision of the error toast stack: a toast arriving or
 	// being dismissed rebuilds the corner stack.
-	toastSig      *ui.Signal[int]
-	syncServerSig *ui.Signal[string]
-	syncTokenSig  *ui.Signal[string]
-	syncFormSig   *ui.Signal[int]
-	seq           int
-	selected      string            // ID of the request selected in the tree
-	selectedIDs   map[string]bool   // multi-select keys: req|id / doc|path
-	envNames      map[string]string // collection name -> selected env
+	toastSig       *ui.Signal[int]
+	syncServerSig  *ui.Signal[string]
+	syncTokenSig   *ui.Signal[string]
+	syncProjectSig *ui.Signal[string]
+	seq            int
+	selected       string            // ID of the request selected in the tree
+	selectedIDs    map[string]bool   // multi-select keys: req|id / doc|path
+	envNames       map[string]string // collection name -> selected env
 	// envSel mirrors envNames for the env dialog's view, and envRev counts the
 	// dialog's edits to a variable list kept in a plain slice; both are made on
 	// first use (see dialogs_env.go).
@@ -200,18 +200,25 @@ type app struct {
 
 	findOpen      bool // the response pane's inline find bar is open
 	findText      string
-	findCase      bool
-	findRegex     bool
 	findIndex     int
 	findLastQuery string
 	findFocus     bool // focus the find field on this frame (magnifier, Ctrl+F)
+	// findCase, findRegex and findScope are the search options: the find
+	// strip's check boxes and scope picker bind them directly (ui.Checkbox,
+	// ui.SelectNamed), and the matches and the count read them, so a tick
+	// marks and counts the hits again without a copy written back.
+	findCase  ui.Signal[bool]
+	findRegex ui.Signal[bool]
+	findScope ui.Signal[string] // findScopeBody, findScopeHeaders or findScopeAll
 
 	settingsOpen *ui.Signal[bool]
 	// settingsSnapshot is the prefs from when the dialog opened; nil after a
 	// save. Closing without saving restores it.
 	settingsSnapshot *settings.Settings
-	lineNumbers      bool
-	settingsSection  int // left nav: 0 appearance, 1 network, 2 local, 3 sync, 4 about
+	// lineNumbers is the editor line-number switch: the settings check box
+	// binds it and the editors read it, so a tick numbers the lines.
+	lineNumbers     ui.Signal[bool]
+	settingsSection int // left nav: 0 appearance, 1 network, 2 local, 3 sync, 4 about
 	// settingsSectionSig mirrors settingsSection for the view: the dialog's
 	// navigation and body follow it, and it is made from the field on first use.
 	settingsSectionSig *ui.Signal[int]
@@ -295,11 +302,6 @@ type app struct {
 	syncBindMsg      string
 	syncTestMsg      string
 	syncTestBusy     bool
-	// syncProjects caches the server's project list for the binding dropdown.
-	syncProjects     []syncing.Project
-	syncProjectsKey  string
-	syncProjectsErr  string
-	syncProjectsBusy bool
 	syncPassphrase   string // in-memory passphrase for secret variables
 	syncIndexes      map[string]*syncindex.Index
 	syncNextPoll     map[string]time.Time // per-collection next update-poll time
@@ -353,6 +355,7 @@ type app struct {
 	splitVertical bool                // request above response instead of side by side
 	tray          *mygo.Tray          // native notification-area icon, toggled from the toolbar
 	treeOpen      map[string]bool     // tree branches the user collapsed (absent = open)
+	treeSel       *ui.Signal[string]  // the native tree's keyboard cursor (row key), see treeSelSignal
 	// treeMenuOpen is which rows have their "···" popover menu showing, keyed
 	// by collection/folder/request/document. The menu belongs to the button
 	// node, so the row must stay lit and keep its buttons while it is up.
@@ -372,14 +375,11 @@ type app struct {
 	cookieOpen   *ui.Signal[bool]
 	// 历史响应对比：两条记录与算好的行级差异。差异在打开时算一次，
 	// 不在每帧重算 —— 大响应体上的 LCS 不适合放进渲染循环。
-	// 搜索范围：0 正文、1 响应头、2 全部。搜索文本随之拼接，正文高亮只在
-	// 范围含正文时启用（否则偏移对不上渲染出来的字符串）。
-	findScope int
-	diffOpen  *ui.Signal[bool]
-	diffFrom  *result
-	diffTo    *result
-	diffRows  []diffLine
-	jobs      *jobs.Queue // background send/import/runner work
+	diffOpen *ui.Signal[bool]
+	diffFrom *result
+	diffTo   *result
+	diffRows []diffLine
+	jobs     *jobs.Queue // background send/import/runner work
 	// syncJobs keeps collection syncs off the shared jobs queue so several
 	// collections can sync at once without waiting behind send/import work.
 	syncJobs *jobs.Queue

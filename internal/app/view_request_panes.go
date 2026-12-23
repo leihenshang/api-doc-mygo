@@ -145,7 +145,10 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 		h.sync(&tab.Req.BodyRaw, &tab.Dirty)
 		h.bind(&tab.Req.BodyRaw, &tab.Dirty)
 		h.applyLanguage(tab.Req.BodyType == "json")
-		h.applyTheme(ui.Untrack(c.Theme), a.lineNumbers)
+		// The enclosing section Dynamic subscribes to the line-number signal, so
+		// reading the value here is deliberate: a tick rebuilds the pane with
+		// the new gutter setting.
+		h.applyTheme(ui.Untrack(c.Theme), a.lineNumbers.Peek())
 		h.view(&tab.bodyEditHeight)
 	})
 }

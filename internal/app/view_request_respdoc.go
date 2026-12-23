@@ -57,7 +57,11 @@ func (a *app) responseFieldsPane(tab *tab) {
 			ui.Button(T("从当前响应生成")).Style(s.Height(26)).OnClick(func() {
 				a.saveResponseSample(tab)
 			})
-			switchField(&tab.RespSampleTreeOn).Label(T("树形"))
+			// The switch binds the tree option's signal, so the tree and the
+			// source editor swap in place (the Show below reads it).
+			ui.Switch(tab.respSampleTreeOnSignal(), "").Label(T("树形")).OnChange(func() {
+				tab.setRespSampleTreeOn(tab.respSampleTreeOnSignal().Get())
+			})
 			ui.Text(T("树形")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			ui.Spacer().Style(s.Grow(1))
 			ui.Button(T("格式化")).Style(s.Height(26)).OnClick(func() {
@@ -90,7 +94,9 @@ func (a *app) responseFieldsPane(tab *tab) {
 			h.sync(&doc.Sample, &tab.Dirty)
 			h.bind(&doc.Sample, &tab.Dirty)
 			h.applyLanguage(sampleIsJSON(doc))
-			h.applyTheme(ui.Untrack(c.Theme), a.lineNumbers)
+			// The enclosing section Dynamic subscribes to the line-number
+			// signal, so reading it here is deliberate.
+			h.applyTheme(ui.Untrack(c.Theme), a.lineNumbers.Peek())
 			h.view(&tab.sampleEditHeight)
 		}
 	})

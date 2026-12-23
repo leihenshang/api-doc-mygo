@@ -423,6 +423,10 @@ func (a *app) httpRequestSection(tab *tab) {
 		// The pane is rebuilt when another segment is picked: each one binds the
 		// request fields it edits when it is made, so it has to be made again.
 		ui.Dynamic(func() {
+			// The body and response-sample editors draw a gutter when line
+			// numbers are on; reading the signal here rebuilds the section
+			// when the setting is ticked.
+			a.lineNumbers.Get()
 			switch tab.sectionSignal().Get() {
 			case 0:
 				a.paramsPane(tab)
@@ -468,7 +472,7 @@ func (a *app) urlInput(tab *tab) {
 		tab.URLHL = newURLHighlight(tab.Req.URL)
 	}
 	h := tab.URLHL
-	if a.lineNumbers {
+	if a.lineNumbers.Peek() {
 		h.state.LineNumbers = editor.LineNumbersOn
 	} else {
 		h.state.LineNumbers = editor.LineNumbersOff

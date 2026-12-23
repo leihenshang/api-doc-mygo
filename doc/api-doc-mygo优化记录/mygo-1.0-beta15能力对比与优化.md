@@ -21,15 +21,15 @@
 | 视图只构建一次 | 每帧重建整棵控件树，状态一多就全量重画 | `func()` 视图只跑一次，`ui.Signal`、`Memo`、`Store` 驱动更新 | 已接入；部分导航与树仍用 `uiRev` 整块重建（见第四节） |
 | 只重建变化区域 | 条件、循环每帧重新执行，无法只更新局部 | `ui.Show`、`ui.For`、`ui.Dynamic`、`ui.DynamicOn` | 弹窗、响应区、同步面板等已使用；树与部分列表仍是整块重建 |
 | 状态样式（悬停/按下/焦点/禁用） | 必须每帧判断 `Hovered()`、`Pressed()` 再临时改样式 | `s.Hover(…)`、`s.Pressed(…)`、`s.Focused(…)`、`s.Disabled(…)`、`s.Checked(…)` 直接写在样式里 | 本轮清理了迁移遗留的 25 处 `if false` 旧判断，改成原生状态样式 |
-| 输入控件直接跟随信号 | 控件绑定普通变量指针，再轮询 `Changed()` | `ui.TextInput(sig)`、`ui.Checkbox(sig)`、`ui.Select(sig)`、`ui.Segmented(sig)` 直接接收信号 | 已在查找框、同步草稿等使用；仍有一批旧表单通过 `ui_compat.go` 的指针转信号封装（后续可继续迁移） |
-| 列表、表格、树的原生数据驱动与复用 | 手写循环逐行创建控件，行无法按 key 复用，也难虚拟化 | `ui.List`、`ui.Table`、`ui.Tree`、`ui.GridView` 按数据与 key 生成行；树用 `Expanded(*ui.Set[K])` 保存展开状态，支持虚拟化、选择、悬停行样式 | 集合树仍是 `compatTree` 手工行，历史列表等仍是手工循环；后续可换成原生控件 |
-| 滚动控制 | `ScrollState` 是普通结构体字段，偏移在每帧源码里手动同步 | `ui.ScrollState` 提供 `X()/Y()/MaxX()/MaxY()`、`ScrollTo`、`TrackScroll`、`ScrollIntoView`；beta.15 修复 `ScrollTo` 落点并新增 `Target()`，滚轮滑到尽头会缓停 | 页签条、查找列表、MD 预览已使用；`Target()` 尚未用于需要记住滚动位置的页面 |
+| 输入控件直接跟随信号 | 控件绑定普通变量指针，再轮询 `Changed()` | `ui.TextInput(sig)`、`ui.Checkbox(sig)`、`ui.Select(sig)`、`ui.Segmented(sig)` 直接接收信号 | 查找选项、响应原文、示例树形、编辑器行号已直接绑定信号；设置页持久化偏好与请求表格字段仍通过 `ui_compat.go` 的指针转信号封装 |
+| 列表、表格、树的原生数据驱动与复用 | 手写循环逐行创建控件，行无法按 key 复用，也难虚拟化 | `ui.List`、`ui.Table`、`ui.Tree`、`ui.GridView` 按数据与 key 生成行；树用 `Expanded(*ui.Set[K])` 保存展开状态，支持虚拟化、选择、悬停行样式 | 集合树用原生 `ui.TreeBase`，历史左列与 MCP 审计表用 `ui.List`，同步侧栏列表、环境变量表、环境列表与概览最近使用用 `ui.For` |
+| 滚动控制 | `ScrollState` 是普通结构体字段，偏移在每帧源码里手动同步 | `ui.ScrollState` 提供 `X()/Y()/MaxX()/MaxY()`、`ScrollTo`、`TrackScroll`、`ScrollIntoView`；beta.15 修复 `ScrollTo` 落点并新增 `Target()`，滚轮滑到尽头会缓停 | 页签条、查找列表、MD 预览已使用；MD 预览模式与分屏共享滚动位置，分屏回顶用 `Target()` 判断未落地滚动 |
 | 指针/滚轮/触摸/拖拽事件 | 用 `HandleInput` 读 `InputEvent` 轮询判断种类与按键 | `OnPointer`、`OnScroll`、`OnPinch`、`OnTouch`、`OnDrop`、`OnDragOver` 分开处理 | 已用于页签条横向滚轮、JSON 编辑器拖高度、列宽拖拽、树拖拽、图片/文件拖入 |
-| 分栏与分隔条 | `ui.Split` 用普通指针宽度，拖动后要自己同步字段 | `ui.Split` 接收 `*ui.Signal[float32]`，支持 `Limits`、`Reset`；拖分隔条自动更新信号 | 已有分栏，但宽度仍经 `splitSignal` 桥接回普通字段；可继续改成纯信号 |
+| 分栏与分隔条 | `ui.Split` 用普通指针宽度，拖动后要自己同步字段 | `ui.Split` 接收 `*ui.Signal[float32]`，支持 `Limits`、`Reset`；拖分隔条自动更新信号 | 侧栏宽度、请求/响应横竖比例、标签页比例与文档分屏比例均为纯信号 |
 | 布局百分比 | 百分比只按父容器算 | beta.15 支持相对 `ScrollView` 视口解析百分比宽度/高度，适合「内容较窄时铺满、较宽时横向滚动」 | 本项目未专门使用；适合以后重做宽表格或长图预览 |
 | 主题与调色板 | 每帧读 `c.Theme()` 取颜色 | 样式直接用 `s.Palette`，需要随主题变化时给属性函数或信号；窗口值也可以按绑定读取 | 已大量使用 `s.Palette`；少数构建时需要主题对象的地方用 `ui.Untrack(c.Theme)` 明确「只读一次」 |
 | Markdown 链接回调 | 无法控制链接是否交给系统打开 | beta.15 的 `markdown.Options.OnLink` 改为 `func(url string) bool`，返回 `false` 可交回视图处理 | 本项目未使用 `OnLink`，无需改造 |
-| 后台异步与合并刷新 | 多个请求同时完成时容易重复触发整页重建 | `ui.Async`、`ui.AsyncSource`、`RefreshCoalesced` 可合并突发刷新，并有进度/错误状态 | 同步/MCP 仍用 `win.Update` 和手写状态；后续接入异步列表时可使用 |
+| 后台异步与合并刷新 | 多个请求同时完成时容易重复触发整页重建 | `ui.Async`、`ui.AsyncSource`、`RefreshCoalesced` 可合并突发刷新，并有进度/错误状态 | 同步绑定表单的项目列表用 `ui.NewAsync` + `ui.Loading` / `ui.Errored`，刷新按钮用 `ui.RefreshCoalesced`；其它同步推拉仍由 `syncRev` 版本信号驱动 |
 | 原生测试与截图 | 界面每帧重建，测试依赖帧循环与旧版树 API | `ui.Tester` 支持 `AccessNamed`/`AccessAll`、固定时钟 `Now/Advance`、`Image()` 截图；`mygo vet` 可查信号误用 | 已有 92 张截图基线，`mygo vet` 清零 |
 | 输入框输入法控制 | 只能在旧控件上统一关或开 | beta.15 拆成 `TextInput(v).InputMethod(on)` 与 `TextArea(v).InputMethod(on)`，自绘编辑器也可声明不启用输入法 | 本项目未单独使用输入法控制，无迁移成本 |
 | 编辑器与文本细节 | 文本测量、换行、编辑器滚动等由调用方逐帧处理 | beta.15 重写文本栈，增加撤销步骤、字距/行高缓存、编辑器 gutter 图标提示、长文本查找批量处理等 | 项目已有的 Markdown 预览、代码编辑器、JSON 树直接受益，无需业务代码改造 |
@@ -130,14 +130,45 @@
 - Markdown 预览模式与分屏模式共用 `previewScroll`（预览 `ScrollView` 也绑定 `TrackScroll`），来回切换模式保留滚动位置。
 - 分屏同步回顶判断改为先读 `ScrollState.Target()`：有一个尚未落地的 `ScrollTo` 时按其目标位置判断，静止时再回退 `X()/Y()`。
 
-## 六、还可以继续做的优化（暂未改）
+## 六、第四轮优化（尾项收口）
 
-1. **环境变量表与其余手写列表**：环境变量输入表、概览「最近使用」等仍是手写循环；其中环境变量涉及指针字段和输入焦点，可结合稳定 item key 与信号再迁移。
-2. **剩余表单控件改为直接持有信号**：设置页、环境管理、请求表格等仍使用 `textInputField`、`checkboxField`、`selectField` 等兼容封装；逐步把对应状态移成 `*ui.Signal` 后，可去掉局部信号与普通字段的双向写入。
-3. **`ui.Async` 与 `RefreshCoalesced`**：异步拉取项目列表、同步活动等请求密集页面可接入，合并突发刷新。
-4. **原生树键盘展开写回**：原生 `TreeBase` 的左右键展开/折叠目前会更新树的展开集合，但尚未同步回 `treeOpen`，后续可通过展开集合的变更监听补写回。
+### 1. 环境变量表与其余手写列表改 `ui.For`
 
-## 七、验收
+- 环境管理左栏的环境列表、变量表改为 `ui.For`：环境按名称复用行；变量按 `KV.UID` 复用行，旧文件里没有 UID 的行用所在位置兜底，新添加的变量立即分配 `newPackageUID("var")`。
+- 变量行的单元格按行号写回 `env.Vars`，不再把切片元素指针长期留在控件里——`ui.For` 复用行期间切片可能扩容，旧指针会指向旧数组。行内仍保留各自的编辑信号，输入焦点不因增删其他行而丢失。
+- 删除按钮点击后直接调用 `envDeleteVar` 并 `envTouch`；原先等循环结束后统一删除的后置分支在视图只构建一次后永远读不到点击写入的索引，删除不会生效。
+- 概览「最近使用」列表改为 `ui.For`，按类型、名称和位置复用行，首行不带分隔线的状态随条目保留。
+- 涉及文件：`internal/app/dialogs_env.go`、`internal/app/view_overview.go`；测试：`env_overview_for_test.go` 的 `TestEnvVarTableForKeepsRowsInStepWithData`、`TestOverviewRecentListForRendersAndClicks`。
 
-- `FORCE=1 bash scripts/check.sh`：静态检查、构建、`go vet`、全量测试（798 个 `internal/app` 测试 + 其余包）、race、`mygo vet` 全部通过。
-- 截图基线未变（树与列表的静止外观保持一致）。
+### 2. 剩余表单控件直接持有信号
+
+- 查找条的「区分大小写」「正则」与搜索范围改为直接绑定信号：`findCase`、`findRegex` 是 `ui.Signal[bool]`，`findScope` 是保存稳定值 `body` / `headers` / `all` 的 `ui.Signal[string]`；范围下拉用 `ui.SelectNamed` 显示当前语言的文案。响应区的重建键包含这三项，勾选或切换范围后命中数与高亮立即刷新。
+- 响应工具栏的「原文」开关绑定 `tab.rawSignal()`，示例区的「树形」开关绑定 `tab.respSampleTreeOnSignal()`，都用 `ui.Switch` 直接绑定并在变化时调用对应 setter。
+- 编辑器行号 `lineNumbers` 改为 `ui.Signal[bool]`，设置页用 `ui.Checkbox` 直接绑定；请求体与响应示例编辑器所在分段跟随该信号重建，响应代码区按当前值决定是否画行号。
+- `ui_compat.go` 保留给仍是普通字段的状态：持久化设置项、环境变量表与请求字段等；文件头写明了分工。
+- 涉及文件：`app.go`、`find.go`、`find_ui.go`、`app_state.go`、`view_response.go`、`view_response_ui.go`、`view_request_respdoc.go`、`view_request_panes.go`、`view_request.go`、`dialogs_settings_panes.go`、`ui_compat.go`；测试：`signal_controls_test.go` 的 `TestFindOptionsDriveMatches`、`TestResponseRawSwitchBindsSignal`、`TestRespSampleTreeSwitchBindsSignal`、`TestLineNumbersSettingBindsEditors`、`TestLineNumbersSettingShowsSignalState`。
+
+### 3. `ui.Async` 与合并刷新
+
+- 同步绑定表单的项目列表改为 `ui.NewAsync`：`source` 读取服务器与令牌草案作为键，`fetch` 在后台线程请求项目列表；首次加载显示「正在加载项目列表…」，失败进入 `ui.Errored` 显示错误并退回手动项目 ID 输入框与重试按钮，成功时用下拉选择（按项目 ID 绑定信号）。
+- 删除原先在视图构建期间触发的副作用与 `syncProjects*` 手写缓存、`syncFormSig` / `touchSyncForm` 刷新版本；`fetchSyncProjects` 变成不访问应用状态的纯函数，设备标识在主线程读好后传入。
+- 下拉旁的刷新按钮使用 `ui.RefreshCoalesced`：请求还在途时连续点击，只会在当前请求落地后再发一次请求。
+- 补了英文文案「刷新项目列表」与「请求树」。
+- 涉及文件：`view_sync.go`、`app.go`、`icons.go`、`internal/i18n/locale_en.go`、`sync_test.go`；测试：`TestSyncBindFormListsProjects`、`TestSyncBindFormProjectListFailureFallsBackToID`（改为逐帧等待异步结果），以及新增的 `TestSyncBindFormRetryAfterFailure`、`TestSyncProjectsRefetchOnDraftChange`、`TestSyncProjectsRefreshCoalesces`。
+
+### 4. 原生树键盘展开写回
+
+- 集合树加上名称「请求树」与 `Select` 选择的信号，树的键盘游标保存在应用上，打开请求或输入过滤词导致重建后仍停在原来的行；左右键、Shift（macOS 为 Option）加左右键因此可以直接展开/折叠分支。
+- 树拿到的展开集合由 `ui.WatchFunc` 监听：比较这次与上次的键列表，只把新增与移除的分支键（集合与分组）写回 `treeOpen`，与 `branchOpen` 当前值相同时不写、不触发整体重绘；首次运行只记录基线。搜索过滤期间的临时展开不写 `treeOpen`。
+- 涉及文件：`view_tree_native.go`；测试：`tree_keyboard_native_test.go` 的 `TestTreeKeyboardExpandWritesBackToTreeOpen`、`TestTreeKeyboardWithFilterDoesNotWriteTreeOpen`。
+
+## 七、后续仍可继续
+
+- 设置页的持久化偏好项（启动窗口化、关闭到托盘、代理、超时、mTLS 等）和请求参数表格的字段仍以普通模型字段为唯一来源，通过 `ui_compat.go` 封装读写；彻底改成信号需要同时改持久化与同步读写，放在后续。
+- 环境变量单元格目前每行持有一个局部信号再写回 `env.Vars`，等环境模型本身信号化时可以一起收敛。
+- 同步轮询与侧栏刷新仍由 `syncRev` 版本信号驱动；后续其它请求密集页面接入 `ui.Async` 时，可沿用项目列表的 `Loading` / `Errored` / `RefreshCoalesced` 组合。
+
+## 八、验收
+
+- `FORCE=1 bash scripts/check.sh`：静态检查、构建、`go vet`、全量测试（810 个 `internal/app` 测试 + 其余包）、race、`mygo vet` 全部通过。
+- 截图基线未变（树、列表与同步面板的静止外观保持一致）。

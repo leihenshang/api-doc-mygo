@@ -15,7 +15,7 @@ func (a *app) findBar() {
 			a.findIndex, a.findLastQuery = 0, a.findText
 		}
 		text := a.responseSearchText()
-		matches := findMatches(text, a.findText, a.findCase, a.findRegex)
+		matches := findMatches(text, a.findText, a.findCase.Peek(), a.findRegex.Peek())
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Icon(iconSearch).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 			in := ui.TextInput(a.findTextSignal())
@@ -57,22 +57,26 @@ func (a *app) findBar() {
 			findNavButton(T("下一处"), T("查找下一处")).OnClick(func() {
 				a.findStep(1, len(matches))
 			})
-			scopes := []string{T("正文"), T("响应头"), T("全部")}
-			scope := scopes[(a.findScope)%len(scopes)]
-			// The scope is written back on change: comparing a copy after the
-			// call was a no-op, since the picker only changes it when the user
-			// picks.
-			selectField(&scope, scopes).Style(style.Height(appControlHeight), style.Width(84), style.NoShrink(true)).Label(T("搜索范围")).
+			// The scope picker holds the scope's key rather than its localized
+			// name, so the value stays put as the language changes; choosing
+			// another shows the headers segment when the search looks at them
+			// alone.
+			ui.SelectNamed(&a.findScope, []string{findScopeBody, findScopeHeaders, findScopeAll}, func(k string) string {
+				switch k {
+				case findScopeHeaders:
+					return T("响应头")
+				case findScopeAll:
+					return T("全部")
+				}
+				return T("正文")
+			}).Style(style.Height(appControlHeight), style.Width(84), style.NoShrink(true)).Label(T("搜索范围")).
 				OnChange(func() {
-					for i, s := range scopes {
-						if s != scope {
-							continue
-						}
-						a.setFindScope(i)
-					}
+					a.findScopeChanged(a.findScopeKey())
 				})
-			checkboxField(&a.findCase, T("区分大小写")).Label(T("查找区分大小写"))
-			checkboxField(&a.findRegex, T("正则")).Label(T("查找使用正则"))
+			// The check boxes bind the options' signals directly: a tick marks
+			// and counts the hits again (the pane and the count follow them).
+			ui.Checkbox(&a.findCase, T("区分大小写")).Label(T("查找区分大小写"))
+			ui.Checkbox(&a.findRegex, T("正则")).Label(T("查找使用正则"))
 		})
 	})
 }
@@ -92,7 +96,9 @@ func findNavButton(label, a11y string) ui.Element {
 func (a *app) findCounts() (int, int) {
 	a.findTextSignal().Get()
 	a.findIndexSignal().Get()
-	matches := findMatches(a.responseSearchText(), a.findText, a.findCase, a.findRegex)
+	a.findCase.Get()
+	a.findRegex.Get()
+	matches := findMatches(a.responseSearchText(), a.findText, a.findCase.Peek(), a.findRegex.Peek())
 	if len(matches) == 0 {
 		return 0, 0
 	}
@@ -103,16 +109,33 @@ func (a *app) findCounts() (int, int) {
 	return i + 1, len(matches)
 }
 
-// setFindScope picks where the search looks (body, headers, everything) and
-// moves the response to the matching segment: headers are shown when the
-// search looks at them alone.
+// setFindScope picks where the search looks (0 body, 1 headers, 2 everything)
+// and moves the response to the matching segment.
 func (a *app) setFindScope(i int) {
-	a.findScope = i
-	if tab := a.activeTab(); tab != nil && tab.Res != nil {
-		if i == 1 {
-			tab.setRespSection(1)
-		} else if i == 0 && tab.RespSection == 1 {
-			tab.setRespSection(0)
-		}
+	key := findScopeBody
+	switch i {
+	case 1:
+		key = findScopeHeaders
+	case 2:
+		key = findScopeAll
+	}
+	if a.findScope.Peek() != key {
+		a.findScope.Set(key)
+	}
+	a.findScopeChanged(key)
+}
+
+// findScopeChanged shows the response headers when the search looks at them
+// alone, and goes back to the body when it stops: the headers segment is what
+// the scope's matches are on.
+func (a *app) findScopeChanged(key string) {
+	tab := a.activeTab()
+	if tab == nil || tab.Res == nil {
+		return
+	}
+	if key == findScopeHeaders {
+		tab.setRespSection(1)
+	} else if key == findScopeBody && tab.RespSection == 1 {
+		tab.setRespSection(0)
 	}
 }
