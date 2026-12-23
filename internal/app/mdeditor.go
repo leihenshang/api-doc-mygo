@@ -519,18 +519,15 @@ func (e *mdEditor) splitView() {
 	c := ui.Current()
 	_ = c
 	t := ui.Untrack(c.Theme)
-	// Before either pane is built: the preview's scroll container adopts the
-	// offset written here while it builds, so both panes move in the same
-	// frame. The source offset is the one the last frame laid out, so the
-	// preview trails a typed reveal by at most one frame.
-	e.splitSync()
 	// The anchor is the alignment: the view scrolls the block it names into
 	// view when it changes, and leaving it empty keeps the preview where the
 	// user put it (the switch off, or a mode without a source pane).
 	e.mdOpts.Anchor = func() string { return e.anchorSig.Get() }
 	// 1.0 builds the view once: follow the source's top line and the follow
 	// switch through a watch, which runs before the frame lays out and so
-	// aligns the preview in the same frame as the scroll.
+	// aligns the preview in the same frame as the scroll. Its first run does
+	// the initial alignment too, in the watch's apply rather than in the view
+	// body, so alignment never writes a signal while the body runs.
 	syncOn := e.syncSig
 	ui.Watch(func() splitSyncKey {
 		return splitSyncKey{line: e.topSourceLine(), sync: syncOn.Get()}
@@ -625,6 +622,14 @@ func mdLineOf(src string, off int) int {
 	return strings.Count(src[:off], "\n")
 }
 
+// setAnchorSignal publishes an anchor to the preview only when it changes, so
+// a frame that does not move the block writes nothing.
+func (e *mdEditor) setAnchorSignal(anchor string) {
+	if e.anchorSig != nil && e.anchorSig.Peek() != anchor {
+		e.anchorSig.Set(anchor)
+	}
+}
+
 // splitSync aligns the preview with the source in split view.
 //
 // A line of Markdown is not a row of the rendering: ten lines of a mermaid
@@ -646,7 +651,7 @@ func (e *mdEditor) splitSync() {
 		// Off: an anchor left over from before would still scroll the preview
 		// when the view next builds, so it is dropped here rather than kept.
 		e.anchor, e.synced = "", false
-		e.anchorSig.Set("")
+		e.setAnchorSignal("")
 		return
 	}
 	line := e.topSourceLine()
@@ -659,13 +664,17 @@ func (e *mdEditor) splitSync() {
 	if b.line == 0 {
 		// The top block is where the preview starts; clear the anchor and put
 		// a scrolled preview back at its top instead of aligning to padding.
-		e.anchorSig.Set("")
-		if e.previewScroll != nil && e.previewScroll.Y() > 0 {
-			e.previewScroll.ScrollTo(e.previewScroll.X(), 0)
+		e.setAnchorSignal("")
+		if e.previewScroll != nil {
+			y := ui.Untrack(func() float32 { return e.previewScroll.Y() })
+			if y > 0 {
+				x := ui.Untrack(func() float32 { return e.previewScroll.X() })
+				e.previewScroll.ScrollTo(x, 0)
+			}
 		}
 		return
 	}
-	e.anchorSig.Set(e.anchor)
+	e.setAnchorSignal(e.anchor)
 }
 
 // topSourceLine returns the source line at the top of the editor, from 0.
