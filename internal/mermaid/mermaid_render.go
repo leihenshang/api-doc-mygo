@@ -24,11 +24,11 @@ func Options() *markdown.Options {
 func mermaidCodeBlock(b *markdown.CodeBlockView) {
 	// The fence is still being typed: showing the source avoids a diagram
 	// flickering on every keystroke, as markdown.CodeBlockView.Open asks.
-	if b.Open() {
+	if ui.Untrack(func() bool { return b.Open() }) {
 		markdown.DefaultCodeBlock(b)
 		return
 	}
-	d, err := mermaidFor(b.Code())
+	d, err := mermaidFor(ui.Untrack(func() string { return b.Code() }))
 	if err != nil {
 		mermaidFallback(b, err)
 		return
