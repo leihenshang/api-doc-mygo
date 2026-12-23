@@ -10,14 +10,24 @@ import (
 // keeps a signal for the widget and writes the user's changes back into the
 // field through OnChange (for input widgets) or an Effect (for splits).
 //
-// The find strip's options, the response 原文 and sample 树形 switches, the
-// editor's line-number check box and every settings-dialog control hold their
-// signals directly — the settings dialog's live on its settingsForm (see
-// settings_form.go), bound with ui.Checkbox / ui.Switch / ui.TextInput /
-// ui.Select / ui.Segmented / numberStepperSignal — instead of going through
-// these helpers. What remains here covers state that is still a plain field:
-// the environment tables, and the request fields edited in place (text inputs,
-// selects, segmented controls and check boxes).
+// Almost every page now binds persistent signals instead of going through
+// these helpers: the settings dialog's live on its settingsForm
+// (settings_form.go); the request page, scope settings, gRPC/MCP/Mock panels,
+// dialogs, transfer/export/runner, codegen/tools and the environment dialog
+// bind fields through formCells (form_cells.go) or table cells
+// (table_cells.go), and segments/pick-boxes/steppers through their signal
+// twins (compactSegmentedSignal, numberStepperSignal). The find strip, the
+// response raw/tree switches, lineNumbers, settings, request/response/body
+// tables, env variables and history/sync lists bind signals directly.
+//
+// What still calls these helpers is small and deliberate:
+//   - mdeditor's mode segment and showHints box (state on mdEditor itself,
+//     not app prefs; the mode signal already drives its rebuilds);
+//   - the save-as dialog's 目标集合 / 目标分组 pickers, whose option lists
+//     depend on the choice just made (changing them needs the dialog body to
+//     be redrawn from the new collection, which a plain pointer helper cannot
+//     ask for).
+// The helpers stay for those; a new page should bind a signal instead.
 
 // appInput keeps the chained methods of a text input after the app's own
 // Style/Placeholder/Label calls, which the 1.0 element API returns as a plain

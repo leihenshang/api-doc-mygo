@@ -23,24 +23,29 @@ type kvTableOpts struct {
 // The cells bind signals kept on the tab by table key (see table_cells.go),
 // not signals seeded per build: a row the table kept through a rebuild keeps
 // its signals, and the model stays what is saved and sent.
-func (a *app) kvTable(tab *tab, rows *[]KV, opts kvTableOpts) {
+//
+// rowsOf resolves the model slice when the table needs it instead of the
+// table holding a pointer taken while it was built: an undo or redo replaces
+// the request (and the slice with it), and the table has to follow the one
+// the tab holds now.
+func (a *app) kvTable(tab *tab, rowsOf func() *[]KV, opts kvTableOpts) {
 	if tab == nil {
 		// A table with no tab behind it keeps no state between builds; the
 		// inline scope tables go through scopeKVTable, which keeps theirs on
 		// the scope state.
-		a.kvTableBody(&kvTableCells{}, nil, nil, rows, opts)
+		a.kvTableBody(&kvTableCells{}, nil, nil, rowsOf, opts)
 		return
 	}
-	a.kvTableBody(tab.kvCells(opts.key), tab.rowsSignal(), tab, rows, opts)
+	a.kvTableBody(tab.kvCells(opts.key), tab.rowsSignal(), tab, rowsOf, opts)
 }
 
 // scopeKVTable draws one of the inline scope settings tables; its cells and
 // row revision live on the scope state.
-func (a *app) scopeKVTable(s *ScopeState, rows *[]KV, opts kvTableOpts) {
-	a.kvTableBody(s.kvCells(opts.key), s.rowsSignal(), nil, rows, opts)
+func (a *app) scopeKVTable(s *ScopeState, rowsOf func() *[]KV, opts kvTableOpts) {
+	a.kvTableBody(s.kvCells(opts.key), s.rowsSignal(), nil, rowsOf, opts)
 }
 
-func (a *app) kvTableBody(cells *kvTableCells, rowsSig *ui.Signal[int], tab *tab, rows *[]KV, opts kvTableOpts) {
+func (a *app) kvTableBody(cells *kvTableCells, rowsSig *ui.Signal[int], tab *tab, rowsFn func() *[]KV, opts kvTableOpts) {
 	c := ui.Current()
 	_ = c
 	cols := kvTableCols(opts)
@@ -78,7 +83,7 @@ func (a *app) kvTableBody(cells *kvTableCells, rowsSig *ui.Signal[int], tab *tab
 		// the row revision re-reconciles whenever a row is added, removed,
 		// reordered or changed elsewhere (a URL sync, a test writing the slice
 		// and calling touchRows), then bumps the synced signal the list reads.
-		cells.reconcile(*rows)
+		cells.reconcile(*rowsFn())
 		if rowsSig != nil {
 			first := true
 			ui.WatchFunc(func() int { return rowsSig.Get() }, func(_, _ int) {
@@ -86,7 +91,7 @@ func (a *app) kvTableBody(cells *kvTableCells, rowsSig *ui.Signal[int], tab *tab
 					first = false
 					return
 				}
-				cells.reconcile(*rows)
+				cells.reconcile(*rowsFn())
 				cells.synced.Set(cells.synced.Peek() + 1)
 			}, nil)
 		}
@@ -99,13 +104,13 @@ func (a *app) kvTableBody(cells *kvTableCells, rowsSig *ui.Signal[int], tab *tab
 			if rowsSig != nil {
 				cells.synced.Get()
 			}
-			return cells.list(*rows)
+			return cells.list(*rowsFn())
 		}
 		ui.Show(func() bool {
 			if rowsSig != nil {
 				rowsSig.Get()
 			}
-			return len(*rows) == 0
+			return len(*rowsFn()) == 0
 		}, func() {
 			ui.Text(T("还没有内容，点下方「添加一行」。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(10))
 		})
@@ -114,7 +119,7 @@ func (a *app) kvTableBody(cells *kvTableCells, rowsSig *ui.Signal[int], tab *tab
 			if cell == nil {
 				return
 			}
-			a.kvRow(tab, rows, touch, opts, widths, cols, it, cell)
+			a.kvRow(tab, rowsFn, touch, opts, widths, cols, it, cell)
 		})
 	})
 	ui.Spacer().Style(s.Height(8))
@@ -125,7 +130,8 @@ func (a *app) kvTableBody(cells *kvTableCells, rowsSig *ui.Signal[int], tab *tab
 			ui.Text(T("添加一行")).Style(s.FontSize(12), s.TextColor(s.Palette.Accent))
 		})
 		b.OnClick(func() {
-			*rows = append(*rows, KV{Enabled: true})
+			rs := rowsFn()
+			*rs = append(*rs, KV{Enabled: true})
 			touch()
 		})
 	})
@@ -135,12 +141,12 @@ func (a *app) kvTableBody(cells *kvTableCells, rowsSig *ui.Signal[int], tab *tab
 // every write goes back into the model by the row's key, found in the slice
 // when the handler runs: a pointer or index taken at build time would go to
 // whichever row moved there since.
-func (a *app) kvRow(tab *tab, rows *[]KV, touch func(), opts kvTableOpts, widths []*ui.Signal[float32], cols []tableCol, it kvRowItem, cell *kvRowCells) {
+func (a *app) kvRow(tab *tab, rowsFn func() *[]KV, touch func(), opts kvTableOpts, widths []*ui.Signal[float32], cols []tableCol, it kvRowItem, cell *kvRowCells) {
 	i := it.idx
 	key := it.key
 	row := ui.Row().Style(s.Height(34), s.Padding(0, 10), s.Gap(8), s.Align(s.Center),
 		s.Hover(s.Background(s.Palette.Surface)))
-	if i < len(*rows)-1 {
+	if i < len(*rowsFn())-1 {
 		row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
 	}
 	// The hover state is the row's own signal so the row's controls really
@@ -151,8 +157,9 @@ func (a *app) kvRow(tab *tab, rows *[]KV, touch func(), opts kvTableOpts, widths
 		ui.Row().Style(s.Width(34), s.Justify(s.Center)).Children(func() {
 			ui.Checkbox(cell.enabled, "").Label(fmt.Sprintf(T("%s 启用 %d"), opts.key, i+1)).OnChange(func() {
 				v := cell.enabled.Get()
-				if j := kvRowIndexOf(*rows, key); j >= 0 {
-					(*rows)[j].Enabled = v
+				rs := rowsFn()
+				if j := kvRowIndexOf(*rs, key); j >= 0 {
+					(*rs)[j].Enabled = v
 				}
 				cell.mEnabled = v
 			})
@@ -161,17 +168,18 @@ func (a *app) kvRow(tab *tab, rows *[]KV, touch func(), opts kvTableOpts, widths
 			tableBodyCell(func() {
 				switch cols[ci].slot {
 				case "name":
-					kvCellText(a, tab, cell.name, fmt.Sprintf(T("%s 名称 %d"), opts.key, i+1), key, rows, func(r *KV, v string) { r.Name = v }, func(v string) { cell.mName = v })
+					kvCellText(a, tab, cell.name, fmt.Sprintf(T("%s 名称 %d"), opts.key, i+1), key, rowsFn, func(r *KV, v string) { r.Name = v }, func(v string) { cell.mName = v })
 				case "value":
-					kvCellText(a, tab, cell.value, fmt.Sprintf(T("%s 值 %d"), opts.key, i+1), key, rows, func(r *KV, v string) { r.Value = v }, func(v string) { cell.mValue = v })
+					kvCellText(a, tab, cell.value, fmt.Sprintf(T("%s 值 %d"), opts.key, i+1), key, rowsFn, func(r *KV, v string) { r.Value = v }, func(v string) { cell.mValue = v })
 				case "file":
 					ui.Checkbox(cell.file, T("文件")).Label(fmt.Sprintf(T("%s 文件 %d"), opts.key, i+1)).OnChange(func() {
 						v := cell.file.Get()
-						if j := kvRowIndexOf(*rows, key); j >= 0 {
+						rs := rowsFn()
+						if j := kvRowIndexOf(*rs, key); j >= 0 {
 							if v {
-								(*rows)[j].Type = "file"
+								(*rs)[j].Type = "file"
 							} else {
-								(*rows)[j].Type = ""
+								(*rs)[j].Type = ""
 							}
 						}
 						cell.mFile = v
@@ -180,23 +188,23 @@ func (a *app) kvRow(tab *tab, rows *[]KV, touch func(), opts kvTableOpts, widths
 						}
 					})
 				case "desc":
-					kvCellText(a, tab, cell.desc, fmt.Sprintf(T("%s 说明 %d"), opts.key, i+1), key, rows, func(r *KV, v string) { r.Description = v }, func(v string) { cell.mDesc = v })
+					kvCellText(a, tab, cell.desc, fmt.Sprintf(T("%s 说明 %d"), opts.key, i+1), key, rowsFn, func(r *KV, v string) { r.Description = v }, func(v string) { cell.mDesc = v })
 				}
 			})
 		})
 		ui.Row().Style(s.Width(40), s.Gap(0), s.Align(s.Center), s.Justify(s.End)).Children(func() {
 			kvOrderButton("↑", fmt.Sprintf(T("上移%s%d"), opts.key, i+1),
 				func() bool { return hovered.Get() && i > 0 }, func() {
-					if rowMoveUp(*rows, i) {
+					if rowMoveUp(*rowsFn(), i) {
 						touch()
 					}
 				}, i > 0)
 			kvOrderButton("↓", fmt.Sprintf(T("下移%s%d"), opts.key, i+1),
-				func() bool { return hovered.Get() && i < len(*rows)-1 }, func() {
-					if rowMoveDown(*rows, i) {
+				func() bool { return hovered.Get() && i < len(*rowsFn())-1 }, func() {
+					if rowMoveDown(*rowsFn(), i) {
 						touch()
 					}
-				}, i < len(*rows)-1)
+				}, i < len(*rowsFn())-1)
 		})
 		del := ui.ButtonBase().Label(fmt.Sprintf(T("删除%s%d"), opts.key, i+1)).Style(s.Width(20), s.Height(20), s.Radius(5), s.Justify(s.Center), s.Align(s.Center)).
 			IgnoreInput(func() bool { return !hovered.Get() })
@@ -210,8 +218,9 @@ func (a *app) kvRow(tab *tab, rows *[]KV, touch func(), opts kvTableOpts, widths
 			ui.Icon(iconTrash).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
 		})
 		del.OnClick(func() {
-			if i < len(*rows) {
-				*rows = rowDeleteAt(*rows, i)
+			rs := rowsFn()
+			if i < len(*rs) {
+				*rs = rowDeleteAt(*rs, i)
 				touch()
 			}
 		})
@@ -222,7 +231,7 @@ func (a *app) kvRow(tab *tab, rows *[]KV, touch func(), opts kvTableOpts, widths
 // input shows the signal, and each change writes the model row the key names
 // and updates the row's snapshot, so the table's own edits keep the row and
 // its focus while a change from elsewhere rebuilds it.
-func kvCellText(a *app, tab *tab, sig *ui.Signal[string], label, key string, rows *[]KV, set func(*KV, string), snap func(string)) {
+func kvCellText(a *app, tab *tab, sig *ui.Signal[string], label, key string, rowsFn func() *[]KV, set func(*KV, string), snap func(string)) {
 	in := textInputSignal(sig).Label(label)
 	in.Style(s.FontSize(11.5), s.Height(26), s.Padding(2, 8), s.Background(s.Palette.
 		Background), s.BorderWidth(1.5), s.BorderColor(s.Palette.
@@ -230,8 +239,9 @@ func kvCellText(a *app, tab *tab, sig *ui.Signal[string], label, key string, row
 	a.attachVarTooltip(tab, in.Element, sig.Peek())
 	in.OnChange(func() {
 		v := sig.Get()
-		if j := kvRowIndexOf(*rows, key); j >= 0 {
-			set(&(*rows)[j], v)
+		rs := rowsFn()
+		if j := kvRowIndexOf(*rs, key); j >= 0 {
+			set(&(*rs)[j], v)
 		}
 		snap(v)
 	})
@@ -424,29 +434,6 @@ func kvOrderButton(glyph, label string, show func() bool, run func(), exists boo
 	b.OnClick(func() {
 		run()
 	})
-}
-
-// kvFieldFill is a table cell's input: it fills the column the split gave it,
-// so a dragged boundary moves the input with the header rule above it. The
-// outline is there at rest — a table of borderless inputs reads as plain text,
-// and the whole point of the table is that its values can be edited.
-func (a *app) kvFieldFill(tab *tab, v *string, label string) {
-	in := textInputField(v).Label(label).Style(s.FontSize(11.5), s.Height(26), s.Padding(2, 8), s.Background(s.Palette.
-		Background), s.BorderWidth(1.5), s.BorderColor(s.Palette.
-		Border), s.MinWidth(0), s.Grow(1), s.Shrink(1))
-	a.attachVarTooltip(tab, in.Element, *v)
-}
-
-func (a *app) kvField(tab *tab, v *string, w float32, label string) {
-	in := textInputField(v).Label(label).Style(s.FontSize(11.5), s.Height(26), s.Padding(2, 8), s.Background(s.Palette.
-		Background), s.BorderWidth(1.5), s.BorderColor(s.Palette.
-		Border), s.MinWidth(0))
-	if w > 0 {
-		in.Style(s.Width(w), s.NoShrink(true))
-	} else {
-		in.Style(s.Grow(1)).Style(s.MinWidth(100))
-	}
-	a.attachVarTooltip(tab, in.Element, *v)
 }
 
 // tableHead is the heading row above a table: the section's own title on the

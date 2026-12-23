@@ -117,10 +117,12 @@ func (a *app) mcpPanel() {
 						}
 					}
 					ui.Textf(T("已授权 %d 个"), allowed).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-					checkboxField(&a.mcpWritable, T("允许写集合")).
-						Disabled(a.prefs.MCPReadOnly).Label(T("允许写集合")).OnChange(func() {
+					// The box binds the app's persistent form signal; a change
+					// writes mcpWritable (what mcpSave stores) and saves.
+					a.ensureForms().checkbox("mcp-writable", a.mcpWritable, T("允许写集合"), func(v bool) {
+						a.mcpWritable = v
 						a.mcpSave()
-					})
+					}).Disabled(a.prefs.MCPReadOnly).Label(T("允许写集合"))
 				}, func() { a.mcpAllowGroup() })
 				mcpGroup(T("鉴权"), func() { a.mcpAuthGroup() })
 				mcpGroupWith(T("MCP 配置示例"), func() {
@@ -215,28 +217,33 @@ func mcpPill(label string, col style.Color) {
 
 func (a *app) mcpServiceGroup() {
 	ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
-		checkboxField(&a.prefs.MCPEnabled, T("启用内嵌 MCP 服务")).Label(T("启用内嵌 MCP 服务")).OnChange(func() {
-			// The box is the switch: ticking it starts the listener, clearing it
-			// stops the listener. There is no second start button anywhere.
+		// The box is the switch: ticking it starts the listener, clearing it
+		// stops the listener. There is no second start button anywhere. It
+		// binds the app form's signal and writes the prefs field on change.
+		a.ensureForms().checkbox("mcp-enabled", a.prefs.MCPEnabled, T("启用内嵌 MCP 服务"), func(v bool) {
+			a.prefs.MCPEnabled = v
 			a.mcpApply()
-		})
+		}).Label(T("启用内嵌 MCP 服务"))
 		ui.Spacer().Style(style.Grow(1))
-		checkboxField(&a.prefs.MCPReadOnly, T("只读模式")).Label(T("只读模式")).OnChange(func() {
+		a.ensureForms().checkbox("mcp-readonly", a.prefs.MCPReadOnly, T("只读模式"), func(v bool) {
+			a.prefs.MCPReadOnly = v
 			// Read-only wins over the collection write switch: leaving it on
 			// would show a setting that the server ignores.
-			if a.prefs.MCPReadOnly && a.mcpWritable {
+			if v && a.mcpWritable {
 				a.mcpWritable = false
+				a.ensureForms().bools.wrote("mcp-writable", false)
+				a.ensureForms().bools.sync("mcp-writable", false)
 			}
 			a.mcpApply()
-
-		})
+		}).Label(T("只读模式"))
 	})
 	ui.Spacer().Style(style.Height(7))
 	mcpRow(T("MCP 地址"), func() {
 		// Committed on Enter or on leaving the field, not per keystroke: the
 		// listener is rebuilt from this value, and restarting it on every typed
 		// character would drop the port mid-address.
-		singleLineInput(&a.prefs.MCPAddr).Placeholder(channel.DefaultMCPAddr()).
+		a.ensureForms().input("mcp-addr", a.prefs.MCPAddr, func(v string) { a.prefs.MCPAddr = v }).
+			Placeholder(channel.DefaultMCPAddr()).
 			Style(style.Font("monospace"), style.FontSize(12), style.Grow(1), style.MinWidth(0)).Label(T("MCP 地址")).
 			Tooltip("host:port").OnChange(func() {
 			a.mcpApply()
@@ -254,9 +261,9 @@ func (a *app) mcpGroupsGroup() {
 		for _, g := range mcpToolGroups {
 			g := g
 			on := all || sliceHas(a.prefs.MCPGroups, g.key)
-			checkboxField(&on, g.label).Label(g.label).OnChange(func() {
+			a.ensureForms().checkbox("mcp-group:"+g.key, on, g.label, func(v bool) {
 				switch {
-				case on:
+				case v:
 					// Taking a box on with everything already on narrows the
 					// list to just this one; otherwise it is added.
 					if all {
@@ -265,7 +272,7 @@ func (a *app) mcpGroupsGroup() {
 						a.prefs.MCPGroups = append(a.prefs.MCPGroups, g.key)
 					}
 					a.mcpApply()
-				case !on:
+				case !v:
 					// Turning one off starts from the full list when nothing was
 					// configured, so the rest stay on.
 					base := a.prefs.MCPGroups
@@ -277,13 +284,16 @@ func (a *app) mcpGroupsGroup() {
 					}
 					if len(base) <= 1 {
 						a.setStatus(T("至少保留一个工具组"), true)
+						// The box was ticked on the screen: put it back, since
+						// the model kept the group on.
+						a.ensureForms().bools.wrote("mcp-group:"+g.key, true)
+						a.ensureForms().bools.sync("mcp-group:"+g.key, true)
 						break
 					}
 					a.prefs.MCPGroups = sliceWithout(base, g.key)
 					a.mcpApply()
 				}
-
-			})
+			}).Label(g.label)
 		}
 	})
 	mcpHint(T("不用的组不注册，可缩小 AI 的工具列表。"))
@@ -291,10 +301,10 @@ func (a *app) mcpGroupsGroup() {
 
 func (a *app) mcpConsentGroup() {
 	require := !a.prefs.MCPConsentDisabled
-	checkboxField(&require, T("写操作或发送请求前弹窗确认")).Label(T("写操作或发送请求前弹窗确认")).OnChange(func() {
-		a.prefs.MCPConsentDisabled = !require
+	a.ensureForms().checkbox("mcp-require-confirm", require, T("写操作或发送请求前弹窗确认"), func(v bool) {
+		a.prefs.MCPConsentDisabled = !v
 		a.mcpSave()
-	})
+	}).Label(T("写操作或发送请求前弹窗确认"))
 	mcpHint(T("关闭后退回纯静态白名单（等同旧行为），请谨慎。"))
 }
 
@@ -341,19 +351,17 @@ func (a *app) mcpAllowGroup() {
 				row = row.Style(style.BorderWidth(0, 0, 1, 0)).Style(style.BorderColor(style.Palette.Border))
 			}
 			row.Children(func() {
-				checkboxField(&on, "").Label(T("MCP 可见集合 ") + col.Name).OnChange(func() {
-					a.mcpSetRootAllowed(col, on)
-
-				})
+				a.ensureForms().checkbox("mcp-root-allow:"+collectionKey(col), on, "", func(v bool) {
+					a.mcpSetRootAllowed(col, v)
+				}).Label(T("MCP 可见集合 ") + col.Name)
 				ui.Textf("%d. %s", i+1, col.Name).Style(style.FontSize(12), style.Grow(1), style.SingleLine(true)).Tooltip(redact.Path(col.Dir))
 				// 只读开关只在「可以写」的前提下有意义：全局写入关掉时整列都不可写，
 				// 再给每行一个开关只会让人以为还有别的路。
 				if on && a.mcpWritable {
 					ro := a.mcpCollectionReadOnly(col)
-					checkboxField(&ro, T("只读")).Label(T("只读集合 ") + col.Name).OnChange(func() {
-						a.mcpSetRootReadOnly(col, ro)
-
-					})
+					a.ensureForms().checkbox("mcp-root-readonly:"+collectionKey(col), ro, T("只读"), func(v bool) {
+						a.mcpSetRootReadOnly(col, v)
+					}).Label(T("只读集合 ") + col.Name)
 				}
 				ui.Textf(T("%d 请求"), len(allRequests(col))).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 			})
@@ -426,7 +434,8 @@ func (a *app) mcpSetRootAllowed(col *collection, allow bool) {
 
 func (a *app) mcpAuthGroup() {
 	mcpRow(T("访问令牌"), func() {
-		singleLineInput(&a.prefs.MCPToken).Style(style.Font("monospace"), style.FontSize(11.5), style.Grow(1), style.MinWidth(0)).ReadOnly(true).Label(T("访问令牌"))
+		a.ensureForms().input("mcp-token", a.prefs.MCPToken, func(v string) { a.prefs.MCPToken = v }).
+			Style(style.Font("monospace"), style.FontSize(11.5), style.Grow(1), style.MinWidth(0)).ReadOnly(true).Label(T("访问令牌"))
 		ui.Button(T("重新生成")).Label(T("重新生成 MCP 令牌")).Style(style.Height(28)).OnClick(func() {
 			a.newMCPToken()
 			// The listener was built with the old token: it has to come back up
@@ -438,10 +447,11 @@ func (a *app) mcpAuthGroup() {
 	ui.Spacer().Style(style.Height(7))
 	mcpRow(T("浏览器来源"), func() {
 		origins := strings.Join(a.prefs.MCPAllowOrigins, ", ")
-		singleLineInput(&origins).Placeholder(T("留空表示拒绝一切浏览器来源")).
+		a.ensureForms().input("mcp-origins", origins, func(v string) {
+			a.prefs.MCPAllowOrigins = splitList(v)
+		}).Placeholder(T("留空表示拒绝一切浏览器来源")).
 			Style(style.Font("monospace"), style.FontSize(11.5), style.Grow(1), style.MinWidth(0)).Label(T("浏览器来源")).
 			OnChange(func() {
-				a.prefs.MCPAllowOrigins = splitList(origins)
 				a.mcpApply()
 			})
 	})
@@ -569,12 +579,13 @@ func (a *app) mcpAuditGroup(tall bool) {
 		}
 	}
 	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-		singleLineInput(&a.mcpAuditFilter).Placeholder(T("按工具名或错误过滤")).
+		f := a.ensureForms()
+		f.input("mcp-audit-filter", a.mcpAuditFilter, func(v string) { a.mcpAuditFilter = v }).
+			Placeholder(T("按工具名或错误过滤")).
 			Style(style.FontSize(12), style.Grow(1), style.MinWidth(0)).Label(T("审计过滤"))
 		limit := fmt.Sprintf(T("%d 条"), a.mcpAuditLimit)
-		limit, changed := selectString(limit, []string{T("20 条"), T("50 条"), T("100 条")}, T("审计条数"))
-		if changed {
-			switch limit {
+		f.selectStr("mcp-audit-limit", limit, []string{T("20 条"), T("50 条"), T("100 条")}, func(v string) {
+			switch v {
 			case T("50 条"):
 				a.mcpAuditLimit = 50
 			case T("100 条"):
@@ -582,7 +593,7 @@ func (a *app) mcpAuditGroup(tall bool) {
 			default:
 				a.mcpAuditLimit = 20
 			}
-		}
+		}).Style(style.Width(160), style.Height(appControlHeight)).Label(T("审计条数"))
 	})
 	ui.Spacer().Style(style.Height(7))
 	ui.Textf(T("显示 %d 条（参数中的 token/password/secret 已打码；文件超过 2 MB 自动轮转）"), len(entries)).

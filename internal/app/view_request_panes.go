@@ -21,7 +21,7 @@ func (a *app) paramsPane(tab *tab) {
 			a.openBulkEdit("query", &tab.Req.Params, T("批量编辑参数"))
 		})
 	})
-	a.kvTable(tab, &tab.Req.Params, kvTableOpts{key: "query", withDesc: true})
+	a.kvTable(tab, func() *[]KV { return &tab.Req.Params }, kvTableOpts{key: "query", withDesc: true})
 }
 
 func (a *app) headersPane(tab *tab) {
@@ -30,22 +30,26 @@ func (a *app) headersPane(tab *tab) {
 			a.openBulkEdit("header", &tab.Req.Headers, T("批量编辑请求头部"))
 		})
 	})
-	a.kvTable(tab, &tab.Req.Headers, kvTableOpts{key: "header", withDesc: true})
+	a.kvTable(tab, func() *[]KV { return &tab.Req.Headers }, kvTableOpts{key: "header", withDesc: true})
 }
 
 func (a *app) varsPane(tab *tab) {
 	ui.Text(T("发送前赋值的变量（值支持双花括号变量）；同名覆盖环境变量。")).
 		Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(0, 2, 4, 2))
-	a.kvTable(tab, &tab.Req.Vars, kvTableOpts{key: "var"})
+	a.kvTable(tab, func() *[]KV { return &tab.Req.Vars }, kvTableOpts{key: "var"})
 }
 
 func (a *app) scriptPane(tab *tab) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
 		ui.Text(T("前置脚本（发送前）")).Style(s.FontSize(12), s.FontWeight(s.Bold))
-		textAreaField(&tab.Req.ScriptPre).Placeholder("bru.setVar('ts', Date.now())").Style(s.Height(96), s.Font("monospace")).Label(T("前置脚本"))
+		f := tab.ensureForms()
+		f.textarea("script-pre", tab.Req.ScriptPre, func(v string) {
+			tab.Req.ScriptPre = v
+		}).Placeholder("bru.setVar('ts', Date.now())").Style(s.Height(96), s.Font("monospace")).Label(T("前置脚本"))
 		ui.Text(T("后置脚本（收到响应后）")).Style(s.FontSize(12), s.FontWeight(s.Bold))
-		textAreaField(&tab.Req.ScriptPost).
-			Placeholder(T("响应回来后执行，例如把字段写入变量")).Style(s.Height(96), s.Font("monospace")).Label(T("后置脚本"))
+		f.textarea("script-post", tab.Req.ScriptPost, func(v string) {
+			tab.Req.ScriptPost = v
+		}).Placeholder(T("响应回来后执行，例如把字段写入变量")).Style(s.Height(96), s.Font("monospace")).Label(T("后置脚本"))
 
 		ui.Text(T("验证版展示分段与草稿；断言在下方「断言」页即时判定。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
@@ -69,11 +73,11 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 			// The select writes the request's own field back on change, so the
 			// choice takes effect at once instead of being compared once at
 			// build time.
-			selectField(&tab.Req.BodyType, bodyTypes).Style(s.Height(appControlHeight), s.Width(150)).Label(T("请求体类型")).
-				OnChange(func() {
-					tab.Dirty = true
-					tab.touchEditor()
-				})
+			tab.ensureForms().selectStr("body-type", tab.Req.BodyType, bodyTypes, func(v string) {
+				tab.Req.BodyType = v
+				tab.Dirty = true
+				tab.touchEditor()
+			}).Style(s.Height(appControlHeight), s.Width(150)).Label(T("请求体类型"))
 			ui.Button(T("格式化")).Label(T("格式化请求体")).Style(s.Height(26)).OnClick(func() {
 				a.formatRequestBody(tab)
 			})
@@ -84,7 +88,7 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 		})
 		if tab.Req.BodyType == "form" || tab.Req.BodyType == "multipart" {
 			ui.Text(T("表单字段（multipart 的值为文件路径时按文件发送）")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-			a.kvTable(tab, &tab.Req.BodyForm, kvTableOpts{
+			a.kvTable(tab, func() *[]KV { return &tab.Req.BodyForm }, kvTableOpts{
 				key: "form", withDesc: true, files: tab.Req.BodyType == "multipart",
 			})
 			return
@@ -93,7 +97,11 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 		// field table used to hang under the text area and pushed it out of the
 		// pane as soon as the fields ran long.
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			compactSegmented(&tab.BodyMode, T("原文"), T("字段表格")).Label(T("请求体显示")).OnChange(func() {
+			// The segment binds the tab's persistent int signal; picking a view
+			// writes tab.BodyMode and rebuilds the body editor.
+			bodyModeSig := tab.ensureForms().ints.get("body-mode", tab.BodyMode)
+			compactSegmentedSignal(bodyModeSig, T("原文"), T("字段表格")).Label(T("请求体显示")).OnChange(func() {
+				tab.BodyMode = bodyModeSig.Get()
 				tab.touchEditor()
 			})
 			ui.Switch(tab.bodyTreeOnSignal(), T("树形")).Label(T("树形")).OnChange(func() {
@@ -123,7 +131,7 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 			ui.Text(T("无请求体（空字符串与 none 同义）")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		}
 		if tab.BodyMode == 1 {
-			a.fieldTable(&tab.Req.Fields, tab)
+			a.fieldTable(tab)
 			return
 		}
 		// 树形 is the same JSON tree the response pane draws, reused here so a
@@ -169,9 +177,23 @@ func fieldTableCols() []tableCol {
 // fieldTable edits the request body's field list. It keeps the heading row and
 // the add button outside the scroll region, so a long list scrolls under a
 // fixed header.
-func (a *app) fieldTable(fields *[]Field, tab *tab) {
+//
+// The rows bind persistent cell signals kept on the tab (form_cells.go) and
+// their actions write the model through the selector at the time they run, so
+// the table follows the request even after an undo swapped it.
+func (a *app) fieldTable(tab *tab) {
+	if tab == nil {
+		return
+	}
 	c := ui.Current()
 	_ = c
+	rowsFn := func() *[]Field { return &tab.Req.Fields }
+	rowsSig := tab.rowsSignal()
+	cells := tab.fieldCellSet()
+	touch := func() {
+		tab.Dirty = true
+		tab.touchRows()
+	}
 	cols := fieldTableCols()
 	widths := tableColWidths(tab, "fields", cols)
 	ui.Column().Style(s.Width(s.Fill), s.Gap(0), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(10)).Children(func() {
@@ -184,67 +206,136 @@ func (a *app) fieldTable(fields *[]Field, tab *tab) {
 			ui.Box().Style(s.Width(20))
 		})
 		ui.ScrollView().Style(s.Width(s.Fill), s.Height(240)).Children(func() {
-			if len(*fields) == 0 {
+			// The cell state starts in line with the model (the build is the
+			// component's body, where a row's signals may be made), and a
+			// Watch on the row revision reconciles whenever a row is added,
+			// removed or changed elsewhere, then bumps the synced signal the
+			// list reads.
+			cells.reconcile(*rowsFn())
+			first := true
+			ui.WatchFunc(func() int { return rowsSig.Get() }, func(_, _ int) {
+				if first {
+					first = false
+					return
+				}
+				cells.reconcile(*rowsFn())
+				cells.synced.Set(cells.synced.Peek() + 1)
+			}, nil)
+			ui.Show(func() bool {
+				rowsSig.Get()
+				return len(*rowsFn()) == 0
+			}, func() {
 				ui.Text(T("没有字段表。可在请求体写 JSON，然后点「生成数据表格」。")).
 					Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(10))
+			})
+			items := func() []rowItem {
+				cells.synced.Get()
+				return cells.list(*rowsFn())
 			}
-			for i := range *fields {
-				i := i
-				row := ui.Row().Style(s.Height(34), s.Padding(0, 10), s.Gap(8), s.Align(s.Center))
-				if i < len(*fields)-1 {
-					row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
+			ui.For(items, func(it rowItem) string { return it.key }, func(it rowItem) {
+				cell := cells.cell(it)
+				if cell == nil {
+					return
 				}
-				hovered := false
-				if hovered {
-					row.Style(s.Background(s.Palette.Surface))
-				}
-				row.Children(func() {
-					tableCols(widths, cols, 0, func(ci int) {
-						tableBodyCell(func() {
-							switch cols[ci].slot {
-							case "name":
-								a.kvFieldFill(tab, &(*fields)[i].Name, fmt.Sprintf(T("字段名 %d"), i+1))
-							case "type":
-								a.kvFieldFill(tab, &(*fields)[i].Type, fmt.Sprintf(T("字段类型 %d"), i+1))
-							case "required":
-								ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
-									checkboxField(&(*fields)[i].Required, "").Label(fmt.Sprintf(T("字段必填 %d"), i+1))
-								})
-							case "example":
-								a.kvFieldFill(tab, &(*fields)[i].Example, fmt.Sprintf(T("字段示例 %d"), i+1))
-							case "desc":
-								a.kvFieldFill(tab, &(*fields)[i].Description, fmt.Sprintf(T("字段说明 %d"), i+1))
-							}
-						})
-					})
-					del := ui.ButtonBase().Label(fmt.Sprintf(T("删除字段%d"), i+1)).Style(s.Width(20), s.Height(20), s.Radius(5), s.Justify(s.Center), s.Align(s.Center)).IgnoreInput(!hovered)
-					opacity := float32(0)
-					if hovered {
-						opacity = 1
-					}
-					del.Style(ui.LiveOpacity(opacity))
-					del.Children(func() {
-						ui.Icon(iconTrash).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
-					})
-					del.OnClick(func() {
-						*fields = append((*fields)[:i], (*fields)[i+1:]...)
-						if tab != nil {
-							tab.Dirty = true
-						}
-					})
-				})
-			}
+				a.fieldRow(tab, rowsFn, cell, touch, widths, cols, it)
+			})
 		})
 	})
 	ui.Spacer().Style(s.Height(8))
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		linkButton(T("添加字段")).OnClick(func() {
-			*fields = append(*fields, Field{Type: "string", Required: true})
-			if tab != nil {
-				tab.Dirty = true
+			rs := rowsFn()
+			*rs = append(*rs, Field{Type: "string", Required: true})
+			touch()
+		})
+		ui.Text(func() string {
+			rowsSig.Get()
+			return Tf("共 %d 个字段", len(*rowsFn()))
+		}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	})
+}
+
+// fieldRow draws one row of the body field table, binding the row's persistent
+// cells and writing the model by the row's place when the handler runs.
+func (a *app) fieldRow(tab *tab, rowsFn func() *[]Field, cell *fieldRowCells, touch func(), widths []*ui.Signal[float32], cols []tableCol, it rowItem) {
+	i := it.idx
+	key := it.key
+	row := ui.Row().Style(s.Height(34), s.Padding(0, 10), s.Gap(8), s.Align(s.Center))
+	if i < len(*rowsFn())-1 {
+		row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
+	}
+	hovered := ui.NewSignal(false)
+	row.OnHover(func(in bool) { hovered.Set(in) })
+	row.Children(func() {
+		tableCols(widths, cols, 0, func(ci int) {
+			tableBodyCell(func() {
+				switch cols[ci].slot {
+				case "name":
+					a.rowCellText(tab, cell.name, fmt.Sprintf(T("字段名 %d"), i+1), key, rowsFn, func(r *Field, v string) { r.Name = v }, func(v string) { cell.mName = v }, -1)
+				case "type":
+					a.rowCellText(tab, cell.typ, fmt.Sprintf(T("字段类型 %d"), i+1), key, rowsFn, func(r *Field, v string) { r.Type = v }, func(v string) { cell.mTyp = v }, -1)
+				case "required":
+					ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
+						ui.Checkbox(cell.required, "").Label(fmt.Sprintf(T("字段必填 %d"), i+1)).OnChange(func() {
+							v := cell.required.Get()
+							if j := rowPosOf(key); j >= 0 && j < len(*rowsFn()) {
+								(*rowsFn())[j].Required = v
+							}
+							cell.mRequired = v
+						})
+					})
+				case "example":
+					a.rowCellText(tab, cell.example, fmt.Sprintf(T("字段示例 %d"), i+1), key, rowsFn, func(r *Field, v string) { r.Example = v }, func(v string) { cell.mExample = v }, -1)
+				case "desc":
+					a.rowCellText(tab, cell.desc, fmt.Sprintf(T("字段说明 %d"), i+1), key, rowsFn, func(r *Field, v string) { r.Description = v }, func(v string) { cell.mDesc = v }, -1)
+				}
+			})
+		})
+		del := ui.ButtonBase().Label(fmt.Sprintf(T("删除字段%d"), i+1)).Style(s.Width(20), s.Height(20), s.Radius(5), s.Justify(s.Center), s.Align(s.Center)).IgnoreInput(func() bool { return !hovered.Get() })
+		del.Style(ui.LiveOpacity(func() float32 {
+			if hovered.Get() {
+				return 1
+			}
+			return 0
+		}))
+		del.Children(func() {
+			ui.Icon(iconTrash).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
+		})
+		del.OnClick(func() {
+			rs := rowsFn()
+			if j := rowPosOf(key); j >= 0 && j < len(*rs) {
+				*rs = append((*rs)[:j], (*rs)[j+1:]...)
+				touch()
 			}
 		})
-		ui.Textf(T("共 %d 个字段"), len(*fields)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	})
+}
+
+// rowCellText builds one text cell bound to sig and writing rowsFn's row by
+// place. w > 0 makes it a fixed-width field (the assertions table's 名称),
+// w < 0 the flexible fill cell of the field tables, and w == 0 the growing
+// expression field; each keeps the styles the old helpers drew.
+func (a *app) rowCellText[T any](tab *tab, sig *ui.Signal[string], label, key string, rowsFn func() *[]T, set func(*T, string), snap func(string), w float32) {
+	in := textInputSignal(sig).Label(label)
+	in.Style(s.FontSize(11.5), s.Height(26), s.Padding(2, 8), s.Background(s.Palette.
+		Background), s.BorderWidth(1.5), s.BorderColor(s.Palette.
+		Border), s.MinWidth(0))
+	switch {
+	case w > 0:
+		in.Style(s.Width(w), s.NoShrink(true))
+	case w < 0:
+		in.Style(s.Grow(1), s.Shrink(1))
+	default:
+		in.Style(s.Grow(1)).Style(s.MinWidth(100))
+	}
+	a.attachVarTooltip(tab, in.Element, sig.Peek())
+	in.OnChange(func() {
+		v := sig.Get()
+		rs := rowsFn()
+		if j := rowPosOf(key); j >= 0 && j < len(*rs) {
+			set(&(*rs)[j], v)
+		}
+		snap(v)
 	})
 }
 
@@ -264,11 +355,11 @@ func (a *app) authEditor(tab *tab) {
 			// form below is rebuilt for the chosen scheme: the old shape compared
 			// a copy once at build time, so switching to bearer/basic/apikey did
 			// nothing and their fields never appeared.
-			selectField(&tab.Req.AuthType, authTypes).Style(s.Height(appControlHeight), s.Width(200)).Label(T("认证方式")).
-				OnChange(func() {
-					tab.Dirty = true
-					tab.touchEditor()
-				})
+			tab.ensureForms().selectStr("auth-type", tab.Req.AuthType, authTypes, func(v string) {
+				tab.Req.AuthType = v
+				tab.Dirty = true
+				tab.touchEditor()
+			}).Style(s.Height(appControlHeight), s.Width(200)).Label(T("认证方式"))
 		})
 		ui.Dynamic(func() {
 			tab.editorSignal().Get()
@@ -289,23 +380,28 @@ func (a *app) authFields(tab *tab) {
 			}
 		case "basic":
 			formRow(T("用户名"), func() {
-				a.attachVarTooltip(tab, singleLineInput(&tab.Req.AuthUser).Label(T("用户名")).Placeholder(T("用户名")).Style(s.Grow(1), s.MinWidth(120)).Element, tab.Req.AuthUser)
+				in := tab.ensureForms().input("auth-user", tab.Req.AuthUser, func(v string) { tab.Req.AuthUser = v }).Label(T("用户名")).Placeholder(T("用户名")).Style(s.Grow(1), s.MinWidth(120))
+				a.attachVarTooltip(tab, in.Element, tab.Req.AuthUser)
 			})
 			formRow(T("密码"), func() {
-				a.attachVarTooltip(tab, singleLineInput(&tab.Req.AuthPass).Label(T("密码")).Placeholder(T("密码")).Style(s.Grow(1), s.MinWidth(120)).Element, tab.Req.AuthPass)
+				in := tab.ensureForms().input("auth-pass", tab.Req.AuthPass, func(v string) { tab.Req.AuthPass = v }).Label(T("密码")).Placeholder(T("密码")).Style(s.Grow(1), s.MinWidth(120))
+				a.attachVarTooltip(tab, in.Element, tab.Req.AuthPass)
 			})
 		case "bearer":
 			// 行标签与输入框的可访问名都写「令牌」：一个说 Token、一个说令牌，
 			// 读屏念出来对不上，按名字定位控件的测试也会两处两样。
 			formRow(T("令牌"), func() {
-				a.attachVarTooltip(tab, singleLineInput(&tab.Req.AuthToken).Label(T("令牌")).Placeholder(T("Bearer token，可用 {{token}}")).Style(s.Grow(1), s.MinWidth(120)).Element, tab.Req.AuthToken)
+				in := tab.ensureForms().input("auth-token", tab.Req.AuthToken, func(v string) { tab.Req.AuthToken = v }).Label(T("令牌")).Placeholder(T("Bearer token，可用 {{token}}")).Style(s.Grow(1), s.MinWidth(120))
+				a.attachVarTooltip(tab, in.Element, tab.Req.AuthToken)
 			})
 		case "apikey":
 			formRow(T("键名"), func() {
-				a.attachVarTooltip(tab, singleLineInput(&tab.Req.AuthKey).Label(T("键名")).Placeholder("X-API-Key").Style(s.Width(200)).Element, tab.Req.AuthKey)
+				in := tab.ensureForms().input("auth-key", tab.Req.AuthKey, func(v string) { tab.Req.AuthKey = v }).Label(T("键名")).Placeholder("X-API-Key").Style(s.Width(200))
+				a.attachVarTooltip(tab, in.Element, tab.Req.AuthKey)
 			})
 			formRow(T("键值"), func() {
-				a.attachVarTooltip(tab, singleLineInput(&tab.Req.AuthValue).Label(T("键值")).Placeholder("{{apikey}}").Style(s.Grow(1), s.MinWidth(120)).Element, tab.Req.AuthValue)
+				in := tab.ensureForms().input("auth-value", tab.Req.AuthValue, func(v string) { tab.Req.AuthValue = v }).Label(T("键值")).Placeholder("{{apikey}}").Style(s.Grow(1), s.MinWidth(120))
+				a.attachVarTooltip(tab, in.Element, tab.Req.AuthValue)
 			})
 			formRow(T("位置"), func() {
 				loc := tab.Req.AuthIn
@@ -315,11 +411,10 @@ func (a *app) authFields(tab *tab) {
 				// The choice is written back on change: assigning the copy right
 				// after the call did nothing, since the picker only changes it
 				// when the user picks.
-				selectField(&loc, []string{"header", "query"}).Style(s.Height(appControlHeight), s.Width(120)).Label(T("位置")).
-					OnChange(func() {
-						tab.Req.AuthIn = loc
-						tab.Dirty = true
-					})
+				tab.ensureForms().selectStr("auth-in", loc, []string{"header", "query"}, func(v string) {
+					tab.Req.AuthIn = v
+					tab.Dirty = true
+				}).Style(s.Height(appControlHeight), s.Width(120)).Label(T("位置"))
 			})
 		default:
 			ui.Text(T("不发送认证信息。")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))

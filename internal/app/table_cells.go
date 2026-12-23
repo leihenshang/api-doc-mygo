@@ -172,10 +172,16 @@ func (c *kvTableCells) list(rows []KV) []kvRowItem {
 }
 
 // envVarCells is the environment dialog's table state: the variables of one
-// environment by key, with the same snapshot rule as the request tables.
+// environment by key, with the same snapshot rule as the request tables, and
+// the signal of the environment's own name field.
 type envVarCells struct {
 	rows    map[string]*envVarRowCells
 	nextGen int
+	// name is the editing signal of the environment's 环境名 field; nameAt is
+	// the model name it was seeded from (or written to), so a rename made
+	// elsewhere (a reload, a test) starts it over when the pane is built.
+	name   *ui.Signal[string]
+	nameAt string
 }
 
 // envVarRowCells is the editing state of one environment variable row.
@@ -275,6 +281,18 @@ func (a *app) envCellTable(env *environment) *envVarCells {
 		a.envCells[env] = c
 	}
 	return c
+}
+
+// envNameSignal returns the env dialog's 环境名 field signal for env: the one
+// kept while it still holds the model name, a fresh one seeded from the model
+// otherwise. It creates a signal, so it runs while the pane is built.
+func (a *app) envNameSignal(env *environment) *ui.Signal[string] {
+	c := a.envCellTable(env)
+	if c.name == nil || c.nameAt != env.Name {
+		c.name = ui.NewSignal(env.Name)
+		c.nameAt = env.Name
+	}
+	return c.name
 }
 
 // pruneEnvCells drops the table state kept for environments a collection no

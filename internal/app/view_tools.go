@@ -199,13 +199,13 @@ func (a *app) toolWorkspace() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(10)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
 				ui.Text(T("输入")).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
-				textAreaField(&a.toolInput).
+				a.ensureForms().textarea("tool-input", a.toolInput, func(v string) { a.toolInput = v }).
 					Placeholder(a.toolPlaceholder(id)).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Font("monospace")).
 					Label(T("工具输入"))
 			})
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
 				ui.Text(T("结果")).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
-				textAreaField(&a.toolOutput).
+				a.ensureForms().textarea("tool-output", a.toolOutput, func(v string) { a.toolOutput = v }).
 					ReadOnly(true).Placeholder(T("结果会显示在这里")).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Font("monospace")).
 					Label(T("工具结果"))
 			})

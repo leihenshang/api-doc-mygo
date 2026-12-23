@@ -35,20 +35,22 @@ func (a *app) requestSettingsPane(tab *tab) {
 						follow = T("不跟随")
 					}
 				}
-				follow, changed := selectString(follow, []string{T("跟随全局"), T("跟随"), T("不跟随")}, T("跟随重定向"))
-				if changed {
-					switch follow {
+				// The picker binds the tab's persistent form signal and writes
+				// the request's three-state field on change.
+				tab.ensureForms().selectStr("req-follow", follow, []string{T("跟随全局"), T("跟随"), T("不跟随")}, func(v string) {
+					cur := tab.Req
+					switch v {
 					case T("跟随"):
-						v := true
-						r.FollowRedirects = &v
+						t := true
+						cur.FollowRedirects = &t
 					case T("不跟随"):
-						v := false
-						r.FollowRedirects = &v
+						t := false
+						cur.FollowRedirects = &t
 					default:
-						r.FollowRedirects = nil
+						cur.FollowRedirects = nil
 					}
 					tab.Dirty = true
-				}
+				}).Style(s.Width(160), s.Height(appControlHeight)).Label(T("跟随重定向"))
 			})
 			formRow(T("最大重定向次数"), func() {
 				maxR := float64(r.MaxRedirects)
@@ -66,21 +68,20 @@ func (a *app) requestSettingsPane(tab *tab) {
 						enc = T("不编码")
 					}
 				}
-				var changed bool
-				enc, changed = selectString(enc, []string{T("跟随全局"), T("编码"), T("不编码")}, T("URL 编码"))
-				if changed {
-					switch enc {
+				tab.ensureForms().selectStr("req-encode", enc, []string{T("跟随全局"), T("编码"), T("不编码")}, func(v string) {
+					cur := tab.Req
+					switch v {
 					case T("编码"):
-						v := true
-						r.EncodeURL = &v
+						t := true
+						cur.EncodeURL = &t
 					case T("不编码"):
-						v := false
-						r.EncodeURL = &v
+						t := false
+						cur.EncodeURL = &t
 					default:
-						r.EncodeURL = nil
+						cur.EncodeURL = nil
 					}
 					tab.Dirty = true
-				}
+				}).Style(s.Width(160), s.Height(appControlHeight)).Label(T("URL 编码"))
 			})
 			formRow(T("证书校验"), func() {
 				mode := T("跟随全局")
@@ -88,15 +89,16 @@ func (a *app) requestSettingsPane(tab *tab) {
 					mode = T("忽略校验")
 				}
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					if picked, changed := selectString(mode, []string{T("跟随全局"), T("忽略校验")}, T("证书校验")); changed {
-						if picked == T("忽略校验") {
-							v := true
-							r.InsecureSSL = &v
+					tab.ensureForms().selectStr("req-insecure", mode, []string{T("跟随全局"), T("忽略校验")}, func(v string) {
+						cur := tab.Req
+						if v == T("忽略校验") {
+							t := true
+							cur.InsecureSSL = &t
 						} else {
-							r.InsecureSSL = nil
+							cur.InsecureSSL = nil
 						}
 						tab.Dirty = true
-					}
+					}).Style(s.Width(160), s.Height(appControlHeight)).Label(T("证书校验"))
 					// The hint names the global switch, which can be changed from
 					// the settings dialog while this pane is up: the text is a
 					// binding that follows the switch.
@@ -112,13 +114,4 @@ func (a *app) requestSettingsPane(tab *tab) {
 			})
 		})
 	})
-}
-
-// selectString renders a label + select and returns the selected value. The
-// caller applies the returned value, so this stays a pure widget helper.
-func selectString(value string, options []string, label string) (string, bool) {
-	// 与步进器 / 输入框同高：MyGo 的 Select 走 Button 样式（上下 padding Space(1.5)
-	// 加下拉箭头），默认比单行 TextInput 高约 6 DIP，不显式设高就会高低不齐。
-	selectField(&value, options).Style(s.Width(160), s.Height(appControlHeight)).Label(label)
-	return value, false
 }

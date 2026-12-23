@@ -32,9 +32,10 @@ var iconSaveDisk = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" 
 // softField is an input that reads as text until the pointer is on it: no
 // border and no background at rest, a hairline on hover, the accent on focus.
 // Only the summary row uses it — a table cell has to show that it can be
-// edited, so kvField draws its outline at rest.
-func softField(value *string, label, placeholder string, size, grow float32) ui.Element {
-	in := textInputField(value).Placeholder(placeholder).Label(label).
+// edited, so kvField draws its outline at rest. It binds the tab's persistent
+// field signal (see form_cells.go) rather than seeding a new one per build.
+func softField(f *formCells, key, cur string, set func(string), label, placeholder string, size, grow float32) ui.Element {
+	in := f.input(key, cur, set).Placeholder(placeholder).Label(label).
 		Style(s.FontSize(size), s.Height(26), s.Padding(2, 8), s.Background(s.Transparent), s.BorderWidth(1), s.BorderColor(s.Transparent), s.MinWidth(0))
 	if grow > 0 {
 		in.Style(s.Grow(grow))
@@ -65,16 +66,19 @@ func (a *app) requestTitle(tab *tab) {
 	gap := min(max(nameW*0.10, 6), 24)
 	ui.Row().Style(s.Gap(gap), s.Padding(0, 2), s.Align(s.Center)).Children(func() {
 		// 两者都是可编辑输入框，过长时框内裁剪；不再挂 Tooltip 显示全文。
-		name := softField(&tab.Req.Name, T("请求名称"), T("请求名称"), 14.625, 0).
+		f := tab.ensureForms()
+		name := softField(f, "req-name", tab.Req.Name, func(v string) {
+			tab.Req.Name = v
+		}, T("请求名称"), T("请求名称"), 14.625, 0).
 			Style(s.Width(nameW))
 		name.OnChange(func() {
 			tab.Dirty = true
-
 		})
-		summary := softField(&tab.Req.Summary, T("请求概述"), T("添加概要…"), 11, 1).Style(s.TextColor(s.Palette.TextMuted))
+		summary := softField(f, "req-summary", tab.Req.Summary, func(v string) {
+			tab.Req.Summary = v
+		}, T("请求概述"), T("添加概要…"), 11, 1).Style(s.TextColor(s.Palette.TextMuted))
 		summary.OnChange(func() {
 			tab.Dirty = true
-
 		})
 		// 空串也占位：保存时间从无到有时概述宽度不变。
 		saved := ""
@@ -358,14 +362,14 @@ func (a *app) httpRequestHead(tab *tab) {
 	// The URL shrinks and the buttons keep their size, as the design has it: a
 	// wrapping row would let flexbox squeeze the URL down to its first token.
 	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(0, 2)).Children(func() {
-		// The picker writes the request's own field back on change: the old
-		// shape compared a copy at build time, so picking another method did
-		// nothing.
-		selectField(&tab.Req.Method, methods).Style(s.Height(appControlHeight), s.Width(88)).Label(T("请求方法")).
-			OnChange(func() {
-				tab.Dirty = true
-				tab.touchEditor()
-			})
+		// The picker binds the tab's persistent field signal and writes the
+		// request's own field on change: the old shape compared a copy at
+		// build time, so picking another method did nothing.
+		tab.ensureForms().selectStr("req-method", tab.Req.Method, methods, func(v string) {
+			tab.Req.Method = v
+			tab.Dirty = true
+			tab.touchEditor()
+		}).Style(s.Height(appControlHeight), s.Width(88)).Label(T("请求方法"))
 		a.urlInput(tab)
 		// 保存 → ⋯ → 发送, as the design orders them: the disk is an icon so
 		// the row keeps its width for the URL.
@@ -458,7 +462,12 @@ func (a *app) httpRequestSection(tab *tab) {
 // editable; the toggle falls back to the original plain text input.
 func (a *app) urlInput(tab *tab) {
 	if !a.urlHighlight {
-		in := singleLineInput(&tab.Req.URL).Placeholder("https://api.example.com/users").Style(s.Grow(1), s.NoShrink(true), s.MinWidth(200), s.Font("monospace"), s.FontSize(12)).Label(T("请求地址"))
+		// The plain field binds the tab's persistent URL signal: a change
+		// writes the request, and the usual URL/parameter sync picks it up.
+		f := tab.ensureForms()
+		in := f.input("req-url", tab.Req.URL, func(v string) {
+			tab.Req.URL = v
+		}).Placeholder("https://api.example.com/users").Style(s.Grow(1), s.NoShrink(true), s.MinWidth(200), s.Font("monospace"), s.FontSize(12)).Label(T("请求地址"))
 		in.OnChange(func() {
 			tab.Dirty = true
 		})

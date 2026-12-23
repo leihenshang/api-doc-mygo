@@ -27,6 +27,16 @@ func (a *app) grpcRequestPane(tab *tab) {
 		tab.Req.GRPC = &grpcConfig{Stream: "unary"}
 	}
 	g := tab.Req.GRPC
+	// Every field binds the tab's persistent form signal (form_cells.go): a
+	// change writes the gRPC config, and a value set elsewhere (an import, a
+	// method pick) is synced or reseeded instead of staying on a build snapshot.
+	f := tab.ensureForms()
+	grpcCfg := func() *grpcConfig {
+		if tab.Req.GRPC == nil {
+			tab.Req.GRPC = &grpcConfig{Stream: "unary"}
+		}
+		return tab.Req.GRPC
+	}
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Badge("gRPC").Style(s.TextColor(s.RGB(0x7c, 0x3a, 0xed)))
 		controlPrimaryButton(T("发送"), T("发送 gRPC")).Disabled(tab.Sending).OnClick(func() {
@@ -40,29 +50,31 @@ func (a *app) grpcRequestPane(tab *tab) {
 		ui.Column().Style(s.Gap(8)).Children(func() {
 			ui.Text(T("连接")).Style(s.FontWeight(s.Bold), s.FontSize(12))
 			ui.Row().Style(s.Gap(8)).Children(func() {
-				singleLineInput(&g.Target).Placeholder("127.0.0.1:50051").Style(s.Grow(1)).Label(T("gRPC 地址"))
+				f.input("grpc-target", g.Target, func(v string) { grpcCfg().Target = v }).
+					Placeholder("127.0.0.1:50051").Style(s.Grow(1)).Label(T("gRPC 地址"))
 				stream := g.Stream
 				if stream == "" {
 					stream = "unary"
 				}
-				selectField(&stream, grpcStreams).Style(s.Height(appControlHeight), s.Width(120)).Label(T("gRPC 流类型"))
-				if stream != g.Stream {
-					g.Stream = stream
+				f.selectStr("grpc-stream", stream, grpcStreams, func(v string) {
+					grpcCfg().Stream = v
 					tab.Dirty = true
-				}
+				}).Style(s.Height(appControlHeight), s.Width(120)).Label(T("gRPC 流类型"))
 			})
 			ui.Row().Style(s.Gap(8)).Children(func() {
-				singleLineInput(&g.Service).Placeholder("demo.Greeter").Style(s.Grow(1)).Label(T("gRPC 服务"))
-				singleLineInput(&g.Method).Placeholder("SayHello").Style(s.Width(220)).Label(T("gRPC 方法"))
+				f.input("grpc-service", g.Service, func(v string) { grpcCfg().Service = v }).
+					Placeholder("demo.Greeter").Style(s.Grow(1)).Label(T("gRPC 服务"))
+				f.input("grpc-method", g.Method, func(v string) { grpcCfg().Method = v }).
+					Placeholder("SayHello").Style(s.Width(220)).Label(T("gRPC 方法"))
 			})
 			ui.Row().Style(s.Gap(8)).Children(func() {
-				singleLineInput(&g.Proto).Placeholder("protos/greeter.proto").Style(s.Grow(1)).Label(T("proto 路径"))
+				f.input("grpc-proto", g.Proto, func(v string) { grpcCfg().Proto = v }).
+					Placeholder("protos/greeter.proto").Style(s.Grow(1)).Label(T("proto 路径"))
 				imports := strings.Join(g.Imports, ", ")
-				singleLineInput(&imports).Placeholder(T("额外 import 目录，逗号分隔")).Style(s.Grow(1)).Label(T("proto import 目录")).OnChange(func() {
-					g.Imports = splitList(imports)
+				f.input("grpc-imports", imports, func(v string) {
+					grpcCfg().Imports = splitList(v)
 					tab.Dirty = true
-
-				})
+				}).Placeholder(T("额外 import 目录，逗号分隔")).Style(s.Grow(1)).Label(T("proto import 目录"))
 			})
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 				controlButton(T("导入 .proto"), T("选择 .proto 并生成方法")).OnClick(func() {
@@ -94,46 +106,65 @@ func (a *app) grpcRequestPane(tab *tab) {
 				})
 			}
 			ui.Text(T("元数据")).Style(s.FontWeight(s.Bold), s.FontSize(12))
-			a.kvTable(tab, &g.Metadata, kvTableOpts{key: "metadata", withDesc: true})
+			a.kvTable(tab, func() *[]KV {
+				if tab != nil && tab.Req != nil && tab.Req.GRPC != nil {
+					return &tab.Req.GRPC.Metadata
+				}
+				return &g.Metadata
+			}, kvTableOpts{key: "metadata", withDesc: true})
 			ui.Text(T("请求消息（protojson）")).Style(s.FontWeight(s.Bold), s.FontSize(12))
-			textAreaField(&g.Message).Placeholder(`{"name":"alice"}`).Style(s.Height(140), s.Font("monospace")).Label(T("gRPC 请求消息"))
+			f.textarea("grpc-message", g.Message, func(v string) { grpcCfg().Message = v }).
+				Placeholder(`{"name":"alice"}`).Style(s.Height(140), s.Font("monospace")).Label(T("gRPC 请求消息"))
 			ui.Row().Style(s.Gap(8)).Children(func() {
 				compress := g.Compress
 				if compress == "" {
 					compress = "identity"
 				}
-				selectField(&compress, []string{"identity", "gzip"}).Style(s.Height(appControlHeight), s.Width(120)).Label(T("gRPC 压缩"))
-				if compress != g.Compress {
-					if compress == "identity" {
-						compress = ""
+				f.selectStr("grpc-compress", compress, []string{"identity", "gzip"}, func(v string) {
+					if v == "identity" {
+						v = ""
 					}
-					g.Compress = compress
+					grpcCfg().Compress = v
 					tab.Dirty = true
-				}
+				}).Style(s.Height(appControlHeight), s.Width(120)).Label(T("gRPC 压缩"))
 				tlsMode := "none"
 				if g.TLS != nil && g.TLS.Mode != "" {
 					tlsMode = g.TLS.Mode
 				}
-				selectField(&tlsMode, []string{"none", "tls"}).Style(s.Height(appControlHeight), s.Width(100)).Label("gRPC TLS")
 				if tlsMode != "none" && tlsMode != "tls" {
 					tlsMode = "none"
 				}
-				if g.TLS == nil || g.TLS.Mode != tlsMode {
+				f.selectStr("grpc-tls-mode", tlsMode, []string{"none", "tls"}, func(v string) {
 					// Keep the struct across a mode toggle. Setting TLS to nil
 					// on "none" threw away CA/Cert/Key/InsecureSkipVerify, so
 					// flipping the mode to check something lost the cert paths.
-					if g.TLS == nil {
-						g.TLS = &grpcTLS{}
+					cfg := grpcCfg()
+					if cfg.TLS == nil {
+						cfg.TLS = &grpcTLS{}
 					}
-					g.TLS.Mode = tlsMode
+					cfg.TLS.Mode = v
 					tab.Dirty = true
-				}
+					// The CA/cert/key fields and the skip-verify box show only
+					// while TLS is on: ask for the pane again so they appear.
+					a.uiBump()
+				}).Style(s.Height(appControlHeight), s.Width(100)).Label("gRPC TLS")
 			})
 			if g.TLS != nil && g.TLS.Mode != "none" {
-				singleLineInput(&g.TLS.CA).Placeholder(T("CA 证书路径（可选）")).Style(s.Width(420)).Label("gRPC CA")
-				singleLineInput(&g.TLS.Cert).Placeholder(T("客户端证书路径（mTLS）")).Style(s.Width(420)).Label(T("gRPC 客户端证书"))
-				singleLineInput(&g.TLS.Key).Placeholder(T("客户端私钥路径（mTLS）")).Style(s.Width(420)).Label(T("gRPC 客户端私钥"))
-				checkboxField(&g.TLS.InsecureSkipVerify, T("跳过证书校验")).Label(T("gRPC 跳过证书校验"))
+				grpcTLS := func() *grpcTLS {
+					cfg := grpcCfg()
+					if cfg.TLS == nil {
+						cfg.TLS = &grpcTLS{}
+					}
+					return cfg.TLS
+				}
+				f.input("grpc-tls-ca", g.TLS.CA, func(v string) { grpcTLS().CA = v }).
+					Placeholder(T("CA 证书路径（可选）")).Style(s.Width(420)).Label("gRPC CA")
+				f.input("grpc-tls-cert", g.TLS.Cert, func(v string) { grpcTLS().Cert = v }).
+					Placeholder(T("客户端证书路径（mTLS）")).Style(s.Width(420)).Label(T("gRPC 客户端证书"))
+				f.input("grpc-tls-key", g.TLS.Key, func(v string) { grpcTLS().Key = v }).
+					Placeholder(T("客户端私钥路径（mTLS）")).Style(s.Width(420)).Label(T("gRPC 客户端私钥"))
+				f.checkbox("grpc-tls-skip", g.TLS.InsecureSkipVerify, T("跳过证书校验"), func(v bool) { grpcTLS().InsecureSkipVerify = v }).
+					Label(T("gRPC 跳过证书校验"))
 			}
 			ui.Text(T("说明：proto 相对集合根目录；服务端流只支持 unary/server。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		})

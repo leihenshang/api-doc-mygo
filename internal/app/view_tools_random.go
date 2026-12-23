@@ -25,15 +25,14 @@ func (a *app) randomToolOptions() {
 		ui.Text(T("类型")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		kinds := randomToolKinds()
 		kind := kinds[a.randomOptions().Kind]
-		selectField(&kind, kinds).Style(s.Height(appControlHeight), s.Width(120)).Label(T("随机字符类型")).OnChange(func() {
+		a.ensureForms().selectStr("random-kind", kind, kinds, func(v string) {
 			for i, label := range kinds {
-				if label == kind {
+				if label == v {
 					a.randomTool.Kind = i
 					break
 				}
 			}
-
-		})
+		}).Style(s.Height(appControlHeight), s.Width(120)).Label(T("随机字符类型"))
 		ui.Text(T("长度")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.PaddingStart(6))
 		length := a.randomOptions().Len
 		a.numberStepper(T("随机长度"), &length, 1, randomMaxLen, 1, func() {

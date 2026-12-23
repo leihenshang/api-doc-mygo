@@ -23,7 +23,8 @@ func (a *app) shareDialog() {
 	appModalAt(a.shareOpen, appDialogMedium, T("打开只读分享"), func() {
 		ui.Text(T("粘贴服务端生成的分享链接（/api/share/<token> 或 /#/share/<token>）。分享内容只在内存里浏览：不落盘、不入同步、发送不写历史。")).
 			Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-		in := singleLineInput(&a.shareInput).Placeholder("https://api.example.com/#/share/…").Style(style.Width(style.Fill)).AutoFocus().Label(T("分享链接"))
+		in := a.ensureForms().input("share-input", a.shareInput, func(v string) { a.shareInput = v }).
+			Placeholder("https://api.example.com/#/share/…").Style(style.Width(style.Fill)).AutoFocus().Label(T("分享链接"))
 		in.OnSubmit(func() {
 			a.openShare()
 		})

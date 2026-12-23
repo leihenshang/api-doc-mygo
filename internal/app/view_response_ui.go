@@ -130,13 +130,14 @@ func (a *app) responseToolRow(tab *tab, res *result) {
 		if !tab.Raw {
 			labels := []string{T("全部展开"), T("折叠 1 层"), T("折叠 2 层"), T("折叠 3 层")}
 			fold := labels[tab.jsonTree.depth]
-			selectField(&fold, labels).Style(s.Height(appControlHeight), s.Width(104)).Label(T("内容折叠"))
-			for i, label := range labels {
-				if fold == label && tab.jsonTree.depth != i {
-					tab.jsonTree.setDepth(i)
-					tab.jsonDoc = nil
+			tab.ensureForms().selectStr("resp-fold", fold, labels, func(v string) {
+				for i, label := range labels {
+					if v == label && tab.jsonTree.depth != i {
+						tab.jsonTree.setDepth(i)
+						tab.jsonDoc = nil
+					}
 				}
-			}
+			}).Style(s.Height(appControlHeight), s.Width(104)).Label(T("内容折叠"))
 		}
 	})
 }

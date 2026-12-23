@@ -55,7 +55,10 @@ func (a *app) mockPanelBody(t *ui.Theme) {
 		ui.Text(T("按集合启用；只有启用的集合会生成路由。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Text(T("监听地址")).Style(style.FontSize(12))
-			singleLineInput(&a.prefs.MockAddr).Style(style.Width(220)).Label(T("Mock 监听地址"))
+			// The address field binds the app's persistent form signal; a
+			// change writes the prefs field the mock server is started from.
+			a.ensureForms().input("mockserver-addr", a.prefs.MockAddr, func(v string) { a.prefs.MockAddr = v }).
+				Style(style.Width(220)).Label(T("Mock 监听地址"))
 			state := T("启动")
 			if a.mockOn {
 				state = T("停止")
@@ -147,10 +150,12 @@ func (a *app) mockCollectionBody(t *ui.Theme) {
 			return
 		}
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-			on := a.mockRootEnabled(col)
-			checkboxField(&on, T("为这个集合启用 Mock")).Label(T("集合 Mock 开关")).OnChange(func() {
-				a.setMockRootEnabled(col, on)
-			})
+			// The row's box binds a persistent form signal keyed by the
+			// collection: setMockRootEnabled records the model and bumps the
+			// panel's revision, and the cell follows the model on rebuilds.
+			a.ensureForms().checkbox(mockRootFormKey("col", col), a.mockRootEnabled(col), T("为这个集合启用 Mock"), func(v bool) {
+				a.setMockRootEnabled(col, v)
+			}).Label(T("集合 Mock 开关"))
 			ui.Text(T("关掉后这个集合的请求不会生成任何路由；别的集合不受影响。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 			ui.Spacer().Style(style.Grow(1))
 			if a.mockOn {
@@ -271,9 +276,11 @@ func (a *app) mockRuleEditor(t *ui.Theme, col *collection, routes []mockRoute) {
 		ui.Text(T("Mock 规则 · ")+req.Name).Style(style.FontWeight(style.Bold), style.FontSize(12))
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Text(T("状态码")).Style(style.FontSize(11.5), style.TextColor(t.TextMuted))
-			singleLineInput(&a.mockEditCode).Style(style.Width(80)).Label(T("Mock 状态码")).Placeholder("200")
+			a.ensureForms().input("mock-edit-code", a.mockEditCode, func(v string) { a.mockEditCode = v }).
+				Style(style.Width(80)).Label(T("Mock 状态码")).Placeholder("200")
 			ui.Text(T("延迟（毫秒）")).Style(style.FontSize(11.5), style.TextColor(t.TextMuted))
-			singleLineInput(&a.mockEditDelay).Style(style.Width(90)).Label(T("Mock 延迟")).Placeholder("0")
+			a.ensureForms().input("mock-edit-delay", a.mockEditDelay, func(v string) { a.mockEditDelay = v }).
+				Style(style.Width(90)).Label(T("Mock 延迟")).Placeholder("0")
 			ui.Spacer().Style(style.Grow(1))
 			controlButton(T("清除规则"), T("清除 Mock 规则")).OnClick(func() {
 				req.Mock = nil
@@ -290,7 +297,7 @@ func (a *app) mockRuleEditor(t *ui.Theme, col *collection, routes []mockRoute) {
 				a.applyMockRule(col, req)
 			})
 		})
-		textAreaField(&a.mockEditBody).
+		a.ensureForms().textarea("mock-edit-body", a.mockEditBody, func(v string) { a.mockEditBody = v }).
 			Placeholder(T("留空则用响应示例或字段表；支持静态 JSON")).Style(style.Height(90), style.Font("monospace")).
 			Label(T("Mock 响应体"))
 	})
@@ -380,10 +387,9 @@ func (a *app) mockPanelGroup(t *ui.Theme, title string, cols []*collection) {
 				row = row.Style(style.BorderWidth(0, 0, 1, 0)).Style(style.BorderColor(t.Border))
 			}
 			row.Children(func() {
-				on := a.mockRootEnabled(col)
-				checkboxField(&on, "").Label(T("Mock 启用 ") + a.mockPanelLabel(col)).OnChange(func() {
-					a.setMockRootEnabled(col, on)
-				})
+				a.ensureForms().checkbox(mockRootFormKey("list", col), a.mockRootEnabled(col), "", func(v bool) {
+					a.setMockRootEnabled(col, v)
+				}).Label(T("Mock 启用 ") + a.mockPanelLabel(col))
 				ui.Text(a.mockPanelLabel(col)).Style(style.Grow(1), style.MinWidth(0), style.FontSize(12), style.SingleLine(true)).Tooltip(col.Dir)
 				ui.Textf(T("%d 个请求"), len(allRequests(col))).Style(style.FontSize(11), style.TextColor(t.TextMuted), style.NoShrink(true))
 			})

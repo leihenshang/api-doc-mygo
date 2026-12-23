@@ -91,7 +91,10 @@ type app struct {
 	envSel map[string]*ui.Signal[string]
 	// envCells is the environment dialog's variable table state, by
 	// environment (table_cells.go); dropped when the environment is gone.
-	envCells       map[*environment]*envVarCells
+	envCells map[*environment]*envVarCells
+	// forms holds the persistent editing signals of bound form fields in
+	// dialogs and panels not tied to a tab (see form_cells.go).
+	forms          *formCells
 	envRev         *ui.Signal[int]
 	envShowSecretS *ui.Signal[bool]
 	docModes       map[string]int         // document ID -> editor mode
@@ -321,12 +324,10 @@ type app struct {
 	// syncNowFn reads the clock the poll loop and its due times use: nil is
 	// time.Now, a Tester's Now in tests so due times follow its virtual clock.
 	syncNowFn func() time.Time
-	// syncPollCtx is the window context the loop was started on: its After
-	// schedules the next wakeup and its Post brings a probe's results back to
-	// the main thread (a Tester has no a.win).
-	syncPollCtx *ui.Context
-	// syncPollCancel stops the armed wakeup; nil while none is armed.
-	syncPollCancel func()
+	// syncPollLoop is the window-timer loop that wakes the poll (periodic.go):
+	// its window context schedules the wakeup and brings a probe's results
+	// back to the main thread, and closing the window stops it.
+	syncPollLoop periodicLoop
 	// syncPollInFlight is whether a probe batch is on its way, and
 	// syncPollPending holds the collections that came due meanwhile: one more
 	// batch runs when the batch in flight lands, however often it was asked
@@ -341,11 +342,9 @@ type app struct {
 	// times with: nil is time.Now, a Tester's Now in tests so due times follow
 	// its virtual clock.
 	autoSaveNowFn func() time.Time
-	// autoSaveCtx is the window context the loop was started on and
-	// autoSaveCancel stops its armed wakeup (nil while none is armed); the
-	// timer belongs to the window, so closing it stops the loop.
-	autoSaveCtx      *ui.Context
-	autoSaveCancel   func()
+	// autoSaveLoop is the window-timer loop that wakes auto-saving
+	// (periodic.go), stopped when the window goes like syncPollLoop.
+	autoSaveLoop     periodicLoop
 	watchCancel      context.CancelFunc
 	mcpGrants        map[string]time.Time // group -> 15-minute grant expiry
 	mcpConfirmGroup  string
@@ -559,14 +558,15 @@ func (a *app) view() {
 			ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Children(func() {
 				a.activityBar().Style(style.Width(appActivityWidth), style.Height(style.Percent(100)), style.NoShrink(true))
 				split := ui.Split(a.sidebarWidthSignal(), func() {
-					// The sidebar and the work area are rebuilt whenever the app's
-					// revision moves: everything they show — which collection is
-					// selected, which tabs are open, which row is lit — lives in plain
-					// fields the once-run view cannot follow (see app.uiBump).
-					// DynamicOn, not Dynamic: the body is made again when the app's
-					// revision moves, and what it reads while it makes its elements
-					// (a scroll position, a hover) does not make it again every frame.
-					ui.DynamicOn(a.revKey, func([2]int) {
+					// The sidebar is rebuilt whenever the app's revision or the sync
+					// surfaces' moves: the tree shows each root's sync badge, the sync
+					// sidebar its blocks — everything else here (which collection is
+					// active, which row is lit) lives in plain fields the once-run view
+					// cannot follow (see app.uiBump). DynamicOn, not Dynamic: the body
+					// is made again when the key moves, and what it reads while it
+					// makes its elements (a scroll position, a hover) does not make it
+					// again every frame.
+					ui.DynamicOn(a.sidebarKey, func([2]int) {
 						switch a.activity {
 						case activityTools:
 							a.toolsSidebar().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
@@ -580,7 +580,10 @@ func (a *app) view() {
 					// Fill the pane's height: without this the column centers its
 					// children vertically, leaving a blank band above the tab bar.
 					ui.Column().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0)).Children(func() {
-						ui.DynamicOn(a.revKey, func([2]int) {
+						// The tab bar and the work area follow the app's revision only:
+						// a sync state change redraws the sidebar and the overview's sync
+						// card, not the request or document being edited.
+						ui.DynamicOn(a.workspaceKey, func(int) {
 							if a.activity == activityTools {
 								a.toolWorkspace()
 								return

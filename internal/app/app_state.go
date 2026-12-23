@@ -231,10 +231,21 @@ func (a *app) setFindText(s string) {
 	a.findTextSignal().Set(s)
 }
 
-// revKey is what the sidebar and the work area are rebuilt from: the app's
-// revision and the sync surfaces' own.
-func (a *app) revKey() [2]int {
+// sidebarKey is what the left sidebar (the tree, or the sync surface) is
+// rebuilt from: the app's revision and the sync surfaces' own. The tree rows
+// carry each root's sync badge (paused, newer server state), so a sync change
+// redraws them with everything else the sidebar shows.
+func (a *app) sidebarKey() [2]int {
 	return [2]int{a.uiRevSignal().Get(), a.syncRevSignal().Get()}
+}
+
+// workspaceKey is what the tab bar and the work area are rebuilt from: the
+// app's revision alone. A sync state change (a poll's answer, a run starting
+// or ending) does not redraw the tab strip or the request/document the user is
+// looking at; the places that show sync state follow syncRev on their own (the
+// overview's sync card and the sync dialogs).
+func (a *app) workspaceKey() int {
+	return a.uiRevSignal().Get()
 }
 
 // filterSignal mirrors a.filter for the tree body. The filter field itself

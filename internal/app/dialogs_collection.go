@@ -78,7 +78,8 @@ func (a *app) saveAsDialog() {
 		}
 
 		dialogField(T("名称"), func() {
-			in := singleLineInput(&a.saveAsName).Placeholder(T("请求名")).Style(s.Width(s.Fill)).AutoFocus().Label(T("另存为名称"))
+			in := a.ensureForms().input("saveas-name", a.saveAsName, func(v string) { a.saveAsName = v }).
+				Placeholder(T("请求名")).Style(s.Width(s.Fill)).AutoFocus().Label(T("另存为名称"))
 			in.OnSubmit(func() {
 				a.saveAs(a.saveAsName)
 			})
@@ -109,12 +110,15 @@ func (a *app) newDocDialog() {
 			a.newDocLoc = locLabel(a.newDocFolder)
 		}
 		dialogField(T("保存位置"), func() {
-			selectField(&a.newDocLoc, locs).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("文档位置"))
+			a.ensureForms().selectStr("newdoc-loc", a.newDocLoc, locs, func(v string) {
+				a.newDocLoc = v
+			}).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("文档位置"))
 		})
 
 		var in *appInput
 		dialogField(T("文档名"), func() {
-			in = singleLineInput(&a.newDocName).Placeholder(T("文档名")).Style(s.Width(s.Fill)).AutoFocus().Label(T("文档名称"))
+			in = a.ensureForms().input("newdoc-name", a.newDocName, func(v string) { a.newDocName = v }).
+				Placeholder(T("文档名")).Style(s.Width(s.Fill)).AutoFocus().Label(T("文档名称"))
 		})
 		submit := func() {
 			// The dialog carries a folder path, but the Select shows labels.
@@ -151,8 +155,10 @@ func (a *app) responseExampleDialog() {
 	}
 	appModalAt(a.exampleOpen, appDialogNarrow, title, func() {
 		ui.Text(T("示例保存在本集合的 examples 目录；名称在同一请求内唯一。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-		in := singleLineInput(&a.exampleNameDraft).Placeholder(T("示例名称")).Style(s.Width(s.Fill)).AutoFocus().Label(T("示例名称"))
-		singleLineInput(&a.exampleNoteDraft).Placeholder(T("备注（可选）")).Style(s.Width(s.Fill)).Label(T("示例备注"))
+		in := a.ensureForms().input("example-name", a.exampleNameDraft, func(v string) { a.exampleNameDraft = v }).
+			Placeholder(T("示例名称")).Style(s.Width(s.Fill)).AutoFocus().Label(T("示例名称"))
+		a.ensureForms().input("example-note", a.exampleNoteDraft, func(v string) { a.exampleNoteDraft = v }).
+			Placeholder(T("备注（可选）")).Style(s.Width(s.Fill)).Label(T("示例备注"))
 		if a.exampleErr != "" {
 			ui.Text(a.exampleErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
 		}

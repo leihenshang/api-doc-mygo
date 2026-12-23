@@ -103,44 +103,21 @@ func (a *app) syncNow() time.Time {
 // collection due sends no request).
 const syncPollMaxWait = 15 * time.Second
 
-// startSyncPoll records the window's context and arms the update-poll loop
-// when auto polling is on. The view calls it once; a second call re-arms the
-// one loop rather than starting another. The timer belongs to the window, so
-// closing it stops the loop.
+// startSyncPoll hands the update-poll loop to the window's periodic loop
+// (periodic.go): it wakes at the earliest due collection or the heartbeat,
+// re-arms itself after each wakeup, and stops when the window goes. The view
+// calls it once; a second call re-arms the one loop rather than stacking
+// another.
 func (a *app) startSyncPoll(c *ui.Context) {
-	a.syncPollCtx = c
-	if !a.syncAutoPoll {
-		return
-	}
-	a.armSyncPoll()
+	a.syncPollLoop.enabled = func() bool { return a.syncAutoPoll }
+	a.syncPollLoop.wait = func() time.Duration { return a.nextSyncPollWait(a.syncNow()) }
+	a.syncPollLoop.wake = a.syncPollWake
+	a.syncPollLoop.start(c)
 }
 
 // rearmSyncPoll reschedules the armed wakeup after the poll times changed (an
 // interval edited) or a test turned the loop on after the view was built.
-func (a *app) rearmSyncPoll() {
-	if !a.syncAutoPoll || a.syncPollCtx == nil {
-		return
-	}
-	a.armSyncPoll()
-}
-
-// armSyncPoll cancels the armed wakeup, if any, and arms the next one: the
-// earliest due collection, or the heartbeat when nothing is due sooner.
-func (a *app) armSyncPoll() {
-	if a.syncPollCancel != nil {
-		a.syncPollCancel()
-		a.syncPollCancel = nil
-	}
-	c := a.syncPollCtx
-	if c == nil || !a.syncAutoPoll {
-		return
-	}
-	a.syncPollCancel = c.After(a.nextSyncPollWait(a.syncNow()), func() {
-		// This wakeup has fired: nothing is armed until syncPollWake re-arms.
-		a.syncPollCancel = nil
-		a.syncPollWake(c)
-	})
-}
+func (a *app) rearmSyncPoll() { a.syncPollLoop.rearm() }
 
 // nextSyncPollWait is how long the loop may sleep until the earliest manual
 // collection's next probe, capped at the heartbeat. A manual collection with
@@ -163,14 +140,13 @@ func (a *app) nextSyncPollWait(now time.Time) time.Duration {
 }
 
 // syncPollWake is one wakeup of the timer loop: it fires the due probes (or
-// leaves one pending batch when a batch is in flight) and arms the next
-// wakeup.
-func (a *app) syncPollWake(c *ui.Context) {
+// leaves one pending batch when a batch is in flight); the loop arms its next
+// wakeup after this returns. The window context posts the results back.
+func (a *app) syncPollWake() {
 	if !a.syncAutoPoll {
 		return
 	}
-	a.syncPollStep(a.syncNow(), c.Post)
-	a.armSyncPoll()
+	a.syncPollStep(a.syncNow(), a.syncPollLoop.window().Post)
 }
 
 // syncPollStep probes the manual collections due at now, or leaves them as one

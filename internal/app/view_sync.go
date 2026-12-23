@@ -484,7 +484,8 @@ func (a *app) syncPassphraseForm() {
 		status = T("已设置（") + redact.Path(path) + "，0600）"
 	}
 	ui.Text(status).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-	singleLineInput(&a.syncPassphrase).Password(true).Placeholder(T("同步口令（至少 8 位）")).Style(s.Width(300)).Label(T("同步口令"))
+	a.ensureForms().input("sync-passphrase", a.syncPassphrase, func(v string) { a.syncPassphrase = v }).
+		Password(true).Placeholder(T("同步口令（至少 8 位）")).Style(s.Width(300)).Label(T("同步口令"))
 	ui.Row().Style(s.Gap(8)).Children(func() {
 		controlButton(T("保存口令"), T("保存同步口令")).OnClick(func() {
 			if len(strings.TrimSpace(a.syncPassphrase)) < 8 {
@@ -768,10 +769,9 @@ func (a *app) syncPanelGroup(t *ui.Theme, title string, cols []*collection) {
 				row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(t.Border))
 			}
 			row.Children(func() {
-				on := a.syncRootEnabled(col)
-				checkboxField(&on, "").Label(T("同步启用 ") + a.mockPanelLabel(col)).OnChange(func() {
-					a.setSyncRootEnabled(col, on)
-				})
+				a.ensureForms().checkbox("sync-root-on:"+mockRootKey(col), a.syncRootEnabled(col), "", func(v bool) {
+					a.setSyncRootEnabled(col, v)
+				}).Label(T("同步启用 ") + a.mockPanelLabel(col))
 				ui.Text(a.mockPanelLabel(col)).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.SingleLine(true)).Tooltip(col.Dir)
 				state := T("未绑定")
 				color := t.TextMuted
@@ -829,16 +829,14 @@ func (a *app) syncConflictCleanupRow(col *collection, t *ui.Theme) {
 	ui.Column().Style(s.Gap(4)).Children(func() {
 		b := col.Binding
 		auto := !b.DisableConflictAutoClean
-		cb := checkboxField(&auto, T("自动清理已处理冲突副本")).Label(T("自动清理已处理冲突副本"))
-		cb.OnChange(func() {
-			b.DisableConflictAutoClean = !auto
+		a.ensureForms().checkbox("sync-conflict-auto:"+mockRootKey(col), auto, T("自动清理已处理冲突副本"), func(v bool) {
+			b.DisableConflictAutoClean = !v
 			if err := a.setSyncBinding(col, b); err != nil {
 				a.setStatus(T("保存冲突清理设置失败：")+err.Error(), true)
 				return
 			}
 			a.setStatus(T("冲突清理设置已保存"), false)
-
-		})
+		}).Label(T("自动清理已处理冲突副本"))
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 			ui.Text(T("冲突副本保留天数")).Style(s.FontSize(11), s.TextColor(t.TextMuted))
 			days := float64(conflictRetentionDays(col.Binding))

@@ -119,15 +119,17 @@ func (a *app) codeDialog() {
 			ui.Text(T("语言")).Style(style.FontSize(12))
 			langs := []string{"curl", "fetch", "axios", "go", "python"}
 			lang := a.codeLang
-			selectField(&lang, langs).Style(style.Height(appControlHeight), style.Width(130)).Label(T("代码语言"))
-			if lang != a.codeLang {
-				a.codeLang = lang
+			a.ensureForms().selectStr("code-lang", lang, langs, func(v string) {
+				a.codeLang = v
 				if tb := a.activeTab(); tb != nil && tb.Req != nil {
-					a.codeText = codeSnippet(a.codeRequest(tb), lang)
+					a.codeText = codeSnippet(a.codeRequest(tb), v)
+					// The code field's cell follows the regenerated text.
+					a.ensureForms().strs.sync("code-text", a.codeText)
 				}
-			}
+			}).Style(style.Height(appControlHeight), style.Width(130)).Label(T("代码语言"))
 		})
-		textAreaField(&a.codeText).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(220), style.Font("monospace")).Label(T("生成代码"))
+		a.ensureForms().textarea("code-text", a.codeText, func(v string) { a.codeText = v }).
+			Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(220), style.Font("monospace")).Label(T("生成代码"))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			controlButton(T("复制"), T("复制生成代码")).OnClick(func() {
 				mygo.Clipboard.WriteText(a.codeText)
@@ -143,7 +145,8 @@ func (a *app) codeDialog() {
 func (a *app) curlImportDialog() {
 	appModalAt(a.curlOpen, appDialogWide, T("从 cURL 导入"), func() {
 		ui.Text(T("支持 -X、-H、-d/--data、--data-raw、-u 与 URL；导入到当前请求草稿。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-		textAreaField(&a.curlText).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(160), style.Font("monospace")).Label(T("cURL 命令"))
+		a.ensureForms().textarea("curl-text", a.curlText, func(v string) { a.curlText = v }).
+			Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(160), style.Font("monospace")).Label(T("cURL 命令"))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			controlButton(T("取消"), T("取消 cURL 导入")).OnClick(func() {
 				a.curlOpen.Set(false)

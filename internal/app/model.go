@@ -78,6 +78,13 @@ type tab struct {
 	// kvCellSets is the editing state of the tab's key/value tables, by table
 	// key (query, header, var, ...): the cells the controls bind (table_cells.go).
 	kvCellSets map[string]*kvTableCells
+	// forms holds the persistent editing signals of the tab's bound form
+	// fields, and the three cell sets below those of its plain-struct tables
+	// (body fields, response fields, assertions) — see form_cells.go.
+	forms          *formCells
+	fieldCells     *rowCellSet[Field, fieldRowCells]
+	respParamCells *rowCellSet[respParam, respParamRowCells]
+	assertCells    *rowCellSet[Assertion, assertRowCells]
 	// dirtySig mirrors the tab's unsaved mark for the strip: the dot beside the
 	// title follows it, since the view is built once and typing in the editor
 	// only sets a plain field.

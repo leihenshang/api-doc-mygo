@@ -252,11 +252,9 @@ func (a *app) exportScopeTree(col *collection) {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		total := allReq + allDoc
 		state := exportCheckState(len(reqs)+len(docs), total)
-		cb := checkboxStateField(&state, T("全选")).Label(T("导出全选勾选")).Style(s.FontSize(11.5))
-		cb.OnChange(func() {
-			a.setAllExportSelected(col, state == ui.CheckOn)
-
-		})
+		a.ensureForms().checkboxState("export-all:"+collectionKey(col), state, T("全选"), func(v ui.CheckState) {
+			a.setAllExportSelected(col, v == ui.CheckOn)
+		}).Label(T("导出全选勾选")).Style(s.FontSize(11.5))
 		ui.Textf(T("已选 %d/%d 个请求 · %d/%d 个文档"), len(reqs), allReq, len(docs), allDoc).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 	})
 	ui.ScrollView().Style(s.Grow(1), s.MinHeight(160), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius), s.Padding(6)).Children(func() {
@@ -299,12 +297,9 @@ func (a *app) exportScopeTree(col *collection) {
 				if group != "" {
 					label = exportGroupLabel(group)
 				}
-				cb := checkboxStateField(&state, label).Label(T("导出分组 ") + group).Style(s.FontSize(11.5))
-				cb.Style(s.FontWeight(s.Bold))
-				cb.OnChange(func() {
-					a.setExportGroupSelected(col, group, state == ui.CheckOn)
-
-				})
+				a.ensureForms().checkboxState("export-group:"+collectionKey(col)+":"+group, state, label, func(v ui.CheckState) {
+					a.setExportGroupSelected(col, group, v == ui.CheckOn)
+				}).Label(T("导出分组 ") + group).Style(s.FontSize(11.5)).Style(s.FontWeight(s.Bold))
 				ui.Textf("%d/%d", selectedInGroup, totalInGroup).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 			})
 			if !open {
@@ -318,10 +313,9 @@ func (a *app) exportScopeTree(col *collection) {
 				on := a.exportSelected[key]
 				ui.Row().Style(s.Height(24), s.Gap(5), s.PaddingStart(8+exportIndent*float32(depth+1)), s.Align(s.Center)).Children(func() {
 					a.exportGuides(depth+1, false, false, 24)
-					checkboxField(&on, "").Label(T("导出请求 ") + r.Name).OnChange(func() {
-						a.exportSelected[key] = on
-
-					})
+					a.ensureForms().checkbox("export-req:"+collectionKey(col)+":"+key, on, "", func(v bool) {
+						a.exportSelected[key] = v
+					}).Label(T("导出请求 ") + r.Name)
 					ui.Textf("%s %s", r.Method, r.Name).Style(s.FontSize(11), s.Grow(1), s.SingleLine(true))
 				})
 			}
@@ -333,10 +327,9 @@ func (a *app) exportScopeTree(col *collection) {
 				on := a.exportSelected[key]
 				ui.Row().Style(s.Height(24), s.Gap(5), s.PaddingStart(8+exportIndent*float32(depth+1)), s.Align(s.Center)).Children(func() {
 					a.exportGuides(depth+1, false, false, 24)
-					checkboxField(&on, "").Label(T("导出文档 ") + d.Name).OnChange(func() {
-						a.exportSelected[key] = on
-
-					})
+					a.ensureForms().checkbox("export-doc:"+collectionKey(col)+":"+key, on, "", func(v bool) {
+						a.exportSelected[key] = v
+					}).Label(T("导出文档 ") + d.Name)
 					ui.Text(T("文档 ")+d.Name).Style(s.FontSize(11), s.Grow(1), s.SingleLine(true))
 				})
 			}

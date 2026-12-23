@@ -97,11 +97,11 @@ func (a *app) runnerTable(t *ui.Theme) {
 		// 表头：全选 + 四列
 		ui.Row().Style(s.Height(30), s.Width(s.Fill), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Background(t.Surface), s.BorderColor(t.Border), s.BorderWidth(0, 0, 1, 0)).Children(func() {
 			all := a.runnerAllSelected()
-			checkboxField(&all, "").Style(s.Padding(4), s.Width(colCheck)).Label(T("Runner 全选")).OnChange(func() {
-				if all != a.runnerAllSelected() {
-					a.runnerSelectAll(all)
+			a.ensureForms().checkbox("runner-all:"+a.runnerPanelKey(), all, "", func(v bool) {
+				if v != a.runnerAllSelected() {
+					a.runnerSelectAll(v)
 				}
-			})
+			}).Style(s.Padding(4), s.Width(colCheck)).Label(T("Runner 全选"))
 			ui.Text(T("方法")).Style(s.Width(colMeth), s.FontSize(11), s.TextColor(t.TextMuted))
 			ui.Text(T("请求")).Style(s.Grow(1), s.MinWidth(0), s.FontSize(11), s.TextColor(t.TextMuted))
 			ui.Text(T("结果")).Style(s.Width(colRes), s.FontSize(11), s.TextColor(t.TextMuted))
@@ -134,12 +134,12 @@ func (a *app) runnerTable(t *ui.Theme) {
 				rec, has := byID[r.ID]
 				ui.Row().Style(s.Height(34), s.Width(s.Fill), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.BorderColor(t.Border.Alpha(0.6)), s.BorderWidth(0, 0, 1, 0)).Children(func() {
 					on := a.runnerSelected[r.ID]
-					checkboxField(&on, "").Style(s.Padding(4), s.Width(colCheck)).
-						Disabled(a.runnerRunning).Label(T("Runner 选择 ") + r.Name).OnChange(func() {
-						if on != a.runnerSelected[r.ID] {
-							a.runnerSelected[r.ID] = on
+					a.ensureForms().checkbox("runner-row:"+a.runnerPanelKey()+":"+r.ID, on, "", func(v bool) {
+						if v != a.runnerSelected[r.ID] {
+							a.runnerSelected[r.ID] = v
 						}
-					})
+					}).Style(s.Padding(4), s.Width(colCheck)).
+						Disabled(a.runnerRunning).Label(T("Runner 选择 ") + r.Name)
 					ui.Text(r.Method).Style(s.Width(colMeth), s.FontSize(10.5), s.FontWeight(s.Bold), s.TextColor(t.TextMuted), s.SingleLine(true))
 					ui.Text(r.Name).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.SingleLine(true))
 					a.runnerResultCell(t, rec, has, colRes)

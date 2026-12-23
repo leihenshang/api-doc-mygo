@@ -69,6 +69,12 @@ func (a *app) undoActive() {
 	t.undoBase = prev.Clone()
 	t.undoAt = time.Now()
 	t.Dirty = true
+	// The tables and the bound request fields resolve the request they draw
+	// through the tab: the row revision tells them the model was swapped, so
+	// they reconcile against what the tab holds now instead of waiting for the
+	// next unrelated rebuild.
+	t.touchRows()
+	t.syncTabForms()
 	a.setStatus(T("已撤销"), false)
 }
 
@@ -85,6 +91,8 @@ func (a *app) redoActive() {
 	t.undoBase = next.Clone()
 	t.undoAt = time.Now()
 	t.Dirty = true
+	t.touchRows()
+	t.syncTabForms()
 	a.setStatus(T("已重做"), false)
 }
 
@@ -105,54 +113,30 @@ func (a *app) autoSaveNow() time.Time {
 // nothing.
 const autoSaveHeartbeat = time.Second
 
-// startAutoSave records the window's context and arms the auto-save loop when
-// auto-saving on a timer is on. The view calls it once; a second call re-arms
-// the one loop rather than stacking another. The timer belongs to the window,
-// so closing it stops the loop.
+// startAutoSave hands the auto-save loop to the window's periodic loop
+// (periodic.go): one heartbeat between checks, re-armed after each wakeup and
+// stopped when the window goes. The view calls it once; a second call re-arms
+// the one loop rather than stacking another.
 func (a *app) startAutoSave(c *ui.Context) {
-	a.autoSaveCtx = c
-	if !a.autoSavePoll {
-		return
-	}
-	a.armAutoSave()
+	a.autoSaveLoop.enabled = func() bool { return a.autoSavePoll }
+	a.autoSaveLoop.wait = func() time.Duration { return autoSaveHeartbeat }
+	a.autoSaveLoop.wake = a.autoSaveWake
+	a.autoSaveLoop.start(c)
 }
 
 // rearmAutoSave reschedules the armed wakeup (a test turning the loop on after
 // the view was built).
-func (a *app) rearmAutoSave() {
-	if !a.autoSavePoll || a.autoSaveCtx == nil {
-		return
-	}
-	a.armAutoSave()
-}
-
-// armAutoSave cancels the armed wakeup, if any, and arms the next check one
-// heartbeat from now. The preferences AutoSaveSec and NoAutoSave are read on
-// every wakeup, so an edit in the settings dialog is seen by the next check.
-func (a *app) armAutoSave() {
-	if a.autoSaveCancel != nil {
-		a.autoSaveCancel()
-		a.autoSaveCancel = nil
-	}
-	c := a.autoSaveCtx
-	if c == nil || !a.autoSavePoll {
-		return
-	}
-	a.autoSaveCancel = c.After(autoSaveHeartbeat, func() {
-		// This wakeup has fired: nothing is armed until autoSaveWake re-arms.
-		a.autoSaveCancel = nil
-		a.autoSaveWake(c)
-	})
-}
+func (a *app) rearmAutoSave() { a.autoSaveLoop.rearm() }
 
 // autoSaveWake is one wakeup of the timer loop: it saves what is due at the
-// app's clock and arms the next check.
-func (a *app) autoSaveWake(c *ui.Context) {
+// app's clock; the loop arms its next check after this returns. The
+// preferences AutoSaveSec and NoAutoSave are read on every wakeup, so an edit
+// in the settings dialog is seen by the next check.
+func (a *app) autoSaveWake() {
 	if !a.autoSavePoll {
 		return
 	}
 	a.autoSaveTickAt(a.autoSaveNow())
-	a.armAutoSave()
 }
 
 // autoSaveTick saves a dirty request tab after the configured idle period at

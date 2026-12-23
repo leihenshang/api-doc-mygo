@@ -22,24 +22,29 @@ func (a *app) responseFieldsPane(tab *tab) {
 	doc := tab.Req.EnsureRespDoc()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
-			compactSegmented(&tab.RespFieldsMode, T("响应数据"), T("响应头"), T("字段表格")).
-				Label(T("响应字段显示"))
+			respFieldsSig := tab.ensureForms().ints.get("resp-fields-mode", tab.RespFieldsMode)
+			compactSegmentedSignal(respFieldsSig, T("响应数据"), T("响应头"), T("字段表格")).
+				Label(T("响应字段显示")).OnChange(func() {
+				tab.RespFieldsMode = respFieldsSig.Get()
+			})
 			ui.Spacer().Style(s.Grow(1))
 			ui.Text(T("响应类型")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			current := T("未设置")
 			if doc.ContentType != "" {
 				current = respTypeName(doc.ContentType)
 			}
-			sel := current
-			selectField(&sel, append([]string{T("未设置")}, respTypeLabels()...)).Style(s.Height(appControlHeight), s.Width(104)).Label(T("响应类型"))
-			if sel != current {
-				if sel == T("未设置") {
-					doc.ContentType = ""
+			// The picker binds a persistent form signal of the tab and writes
+			// the doc's own field when the choice changes: the old shape
+			// compared a local copy at build time, so picking a type did nothing.
+			tab.ensureForms().selectStr("resp-type", current, append([]string{T("未设置")}, respTypeLabels()...), func(v string) {
+				d := tab.Req.EnsureRespDoc()
+				if v == T("未设置") {
+					d.ContentType = ""
 				} else {
-					doc.ContentType = respTypeFromName(sel)
+					d.ContentType = respTypeFromName(v)
 				}
 				tab.Dirty = true
-			}
+			}).Style(s.Height(appControlHeight), s.Width(104)).Label(T("响应类型"))
 		})
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			ui.Button(T("生成数据表格")).Style(s.Height(26)).OnClick(func() {
@@ -72,7 +77,12 @@ func (a *app) responseFieldsPane(tab *tab) {
 			Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		switch tab.RespFieldsMode {
 		case 1:
-			a.kvTable(tab, &doc.Headers, kvTableOpts{key: "respheader"})
+			a.kvTable(tab, func() *[]KV {
+				if tab != nil && tab.Req != nil && tab.Req.RespDoc != nil {
+					return &tab.Req.RespDoc.Headers
+				}
+				return &doc.Headers
+			}, kvTableOpts{key: "respheader"})
 		case 2:
 			a.respParamsTable(tab, doc)
 		default:
@@ -108,6 +118,18 @@ func (a *app) responseFieldsPane(tab *tab) {
 // be dragged and the header rules sit on the column boundaries exactly as they
 // do in the request tables.
 func (a *app) respParamsTable(tab *tab, doc *respDoc) {
+	rowsFn := func() *[]respParam {
+		if tab != nil && tab.Req != nil && tab.Req.RespDoc != nil {
+			return &tab.Req.RespDoc.Params
+		}
+		return &doc.Params
+	}
+	rowsSig := tab.rowsSignal()
+	cells := tab.respParamCellSet()
+	touch := func() {
+		tab.Dirty = true
+		tab.touchRows()
+	}
 	cols := []tableCol{
 		{slot: "name", def: 40, pct: 40, min: 55, head: T("字段名")},
 		{slot: "type", def: 76, min: 50, head: T("类型")},
@@ -124,64 +146,100 @@ func (a *app) respParamsTable(tab *tab, doc *respDoc) {
 			})
 			ui.Box().Style(s.Width(20))
 		})
-		if len(doc.Params) == 0 {
+		// Same shape as the body field table: the rows bind persistent cells
+		// kept on the tab, and the row revision reconciles them with the model
+		// (the undo/redo swap, a generated table) before the list is read.
+		cells.reconcile(*rowsFn())
+		first := true
+		ui.WatchFunc(func() int { return rowsSig.Get() }, func(_, _ int) {
+			if first {
+				first = false
+				return
+			}
+			cells.reconcile(*rowsFn())
+			cells.synced.Set(cells.synced.Peek() + 1)
+		}, nil)
+		ui.Show(func() bool {
+			rowsSig.Get()
+			return len(*rowsFn()) == 0
+		}, func() {
 			ui.Text(T("还没有字段表。粘贴响应数据后点「生成数据表格」。")).
 				Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(10))
+		})
+		items := func() []rowItem {
+			cells.synced.Get()
+			return cells.list(*rowsFn())
 		}
-		// Same delayed delete as the shared kv table: `range` fixes the length
-		// up front, so removing a row inside the loop indexed past the end.
-		fieldDel := -1
-		for i := range doc.Params {
-			i := i
-			row := ui.Row().Style(s.Height(34), s.Padding(0, 10), s.Gap(8), s.Align(s.Center))
-			if i < len(doc.Params)-1 {
-				row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
+		ui.For(items, func(it rowItem) string { return it.key }, func(it rowItem) {
+			cell := cells.cell(it)
+			if cell == nil {
+				return
 			}
-			hovered := false
-			if hovered {
-				row.Style(s.Background(s.Palette.Surface))
-			}
-			row.Children(func() {
-				tableCols(widths, cols, 0, func(ci int) {
-					tableBodyCell(func() {
-						switch cols[ci].slot {
-						case "name":
-							a.kvFieldFill(tab, &doc.Params[i].FieldName, fmt.Sprintf(T("响应字段名 %d"), i+1))
-						case "type":
-							a.kvFieldFill(tab, &doc.Params[i].Type, fmt.Sprintf(T("响应字段类型 %d"), i+1))
-						case "required":
-							ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
-								checkboxField(&doc.Params[i].Required, "").Label(fmt.Sprintf(T("响应字段必填 %d"), i+1))
-							})
-						case "desc":
-							a.kvFieldFill(tab, &doc.Params[i].Description, fmt.Sprintf(T("响应字段说明 %d"), i+1))
-						}
-					})
-				})
-				del := ui.ButtonBase().Label(fmt.Sprintf(T("删除响应字段%d"), i+1)).Style(s.Width(20), s.Height(20), s.Radius(5), s.Justify(s.Center), s.Align(s.Center)).IgnoreInput(!hovered)
-				opacity := float32(0)
-				if hovered {
-					opacity = 1
-				}
-				del.Style(ui.LiveOpacity(opacity))
-				del.Children(func() {
-					ui.Icon(iconTrash).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
-				})
-				del.OnClick(func() {
-					fieldDel = i
-					tab.Dirty = true
-				})
-			})
-		}
-		if fieldDel >= 0 {
-			doc.Params = rowDeleteAt(doc.Params, fieldDel)
-		}
+			a.respParamRow(tab, rowsFn, cell, touch, widths, cols, it)
+		})
 	})
 	ui.Spacer().Style(s.Height(8))
 	ui.Row().Children(func() {
 		linkButton(T("添加一行")).OnClick(func() {
-			doc.Params = append(doc.Params, respParam{Type: "string"})
-			tab.Dirty = true
+			rs := rowsFn()
+			*rs = append(*rs, respParam{Type: "string"})
+			touch()
+		})
+	})
+}
+
+// respParamRow draws one documented response field row bound to its cell
+// signals; writes go back into the model by the row's place at the time they
+// run.
+func (a *app) respParamRow(tab *tab, rowsFn func() *[]respParam, cell *respParamRowCells, touch func(), widths []*ui.Signal[float32], cols []tableCol, it rowItem) {
+	i := it.idx
+	key := it.key
+	row := ui.Row().Style(s.Height(34), s.Padding(0, 10), s.Gap(8), s.Align(s.Center))
+	if i < len(*rowsFn())-1 {
+		row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
+	}
+	hovered := ui.NewSignal(false)
+	row.OnHover(func(in bool) { hovered.Set(in) })
+	row.Children(func() {
+		tableCols(widths, cols, 0, func(ci int) {
+			tableBodyCell(func() {
+				switch cols[ci].slot {
+				case "name":
+					a.rowCellText(tab, cell.name, fmt.Sprintf(T("响应字段名 %d"), i+1), key, rowsFn, func(r *respParam, v string) { r.FieldName = v }, func(v string) { cell.mName = v }, -1)
+				case "type":
+					a.rowCellText(tab, cell.typ, fmt.Sprintf(T("响应字段类型 %d"), i+1), key, rowsFn, func(r *respParam, v string) { r.Type = v }, func(v string) { cell.mTyp = v }, -1)
+				case "required":
+					ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
+						ui.Checkbox(cell.required, "").Label(fmt.Sprintf(T("响应字段必填 %d"), i+1)).OnChange(func() {
+							v := cell.required.Get()
+							rs := rowsFn()
+							if j := rowPosOf(key); j >= 0 && j < len(*rs) {
+								(*rs)[j].Required = v
+							}
+							cell.mRequired = v
+						})
+					})
+				case "desc":
+					a.rowCellText(tab, cell.desc, fmt.Sprintf(T("响应字段说明 %d"), i+1), key, rowsFn, func(r *respParam, v string) { r.Description = v }, func(v string) { cell.mDesc = v }, -1)
+				}
+			})
+		})
+		del := ui.ButtonBase().Label(fmt.Sprintf(T("删除响应字段%d"), i+1)).Style(s.Width(20), s.Height(20), s.Radius(5), s.Justify(s.Center), s.Align(s.Center)).IgnoreInput(func() bool { return !hovered.Get() })
+		del.Style(ui.LiveOpacity(func() float32 {
+			if hovered.Get() {
+				return 1
+			}
+			return 0
+		}))
+		del.Children(func() {
+			ui.Icon(iconTrash).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
+		})
+		del.OnClick(func() {
+			rs := rowsFn()
+			if j := rowPosOf(key); j >= 0 && j < len(*rs) {
+				*rs = rowDeleteAt(*rs, j)
+				touch()
+			}
 		})
 	})
 }
@@ -243,47 +301,17 @@ func (a *app) assertEditor(tab *tab) {
 				ui.Text(T("表达式")).Style(s.Grow(1), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				ui.Box().Style(s.Width(20))
 			})
-			if len(tab.Req.Assertions) == 0 {
-				ui.Text(T("还没有断言，可点下方的示例。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(10))
-			}
-			// Same delayed delete: see the field table above.
-			assertDel := -1
-			for i := range tab.Req.Assertions {
-				i := i
-				row := ui.Row().Style(s.Height(34), s.Padding(0, 10), s.Gap(8), s.Align(s.Center))
-				if i < len(tab.Req.Assertions)-1 {
-					row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
-				}
-				hovered := false
-				if hovered {
-					row.Style(s.Background(s.Palette.Surface))
-				}
-				row.Children(func() {
-					a.kvField(tab, &tab.Req.Assertions[i].Name, 180, fmt.Sprintf(T("断言名称 %d"), i+1))
-					a.kvField(tab, &tab.Req.Assertions[i].Expr, 0, fmt.Sprintf(T("断言表达式 %d"), i+1))
-					del := ui.ButtonBase().Label(fmt.Sprintf(T("删除断言%d"), i+1)).Style(s.Width(20), s.Height(20), s.Radius(5), s.Justify(s.Center), s.Align(s.Center)).IgnoreInput(!hovered)
-					opacity := float32(0)
-					if hovered {
-						opacity = 1
-					}
-					del.Style(ui.LiveOpacity(opacity))
-					del.Children(func() {
-						ui.Icon(iconTrash).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
-					})
-					del.OnClick(func() {
-						assertDel = i
-						tab.Dirty = true
-					})
-				})
-			}
-			if assertDel >= 0 {
-				tab.Req.Assertions = rowDeleteAt(tab.Req.Assertions, assertDel)
-			}
+			// The assertion rows bind persistent cells kept on the tab (see
+			// form_cells.go): an edit writes the model row by place, and a row
+			// changed elsewhere (an undo swap, the sample buttons) is rebuilt
+			// over the model when the row revision moves.
+			a.assertRows(tab)
 		})
 		ui.Row().Children(func() {
 			linkButton(T("添加一行")).OnClick(func() {
 				tab.Req.Assertions = append(tab.Req.Assertions, Assertion{Expr: "response.status === 200"})
 				tab.Dirty = true
+				tab.touchRows()
 			})
 		})
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
@@ -297,6 +325,7 @@ func (a *app) assertEditor(tab *tab) {
 				ui.Button(sample.label).Label(T("断言示例：") + sample.label).Style(s.Height(26)).OnClick(func() {
 					tab.Req.Assertions = append(tab.Req.Assertions, Assertion{Name: sample.label, Expr: sample.expr})
 					tab.Dirty = true
+					tab.touchRows()
 				})
 			}
 		})
@@ -340,7 +369,8 @@ func (a *app) requestDocsBody(tab *tab) {
 			})
 		})
 		if tab.DocsMode == 1 {
-			textAreaField(&tab.Req.Docs).Placeholder(T("## 说明")).
+			tab.ensureForms().textarea("req-docs", tab.Req.Docs, func(v string) { tab.Req.Docs = v }).
+				Placeholder(T("## 说明")).
 				OnChange(func() { tab.Dirty = true }).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(180), s.Font("monospace")).Label(T("文档"))
 
 			return
@@ -376,4 +406,71 @@ func (a *app) downloadRequestDocs(tab *tab) {
 		return
 	}
 	a.setStatus(T("已导出文档 ")+filepath.Base(path), false)
+}
+
+// assertRows draws the assertion table rows bound to persistent cells kept on
+// the tab: the cells start in line with the model (this is the component's
+// body), and a Watch on the row revision reconciles them again whenever a row
+// is added, removed or replaced elsewhere.
+func (a *app) assertRows(tab *tab) {
+	rowsFn := func() *[]Assertion { return &tab.Req.Assertions }
+	rowsSig := tab.rowsSignal()
+	cells := tab.assertCellSet()
+	touch := func() {
+		tab.Dirty = true
+		tab.touchRows()
+	}
+	cells.reconcile(*rowsFn())
+	first := true
+	ui.WatchFunc(func() int { return rowsSig.Get() }, func(_, _ int) {
+		if first {
+			first = false
+			return
+		}
+		cells.reconcile(*rowsFn())
+		cells.synced.Set(cells.synced.Peek() + 1)
+	}, nil)
+	ui.Show(func() bool {
+		rowsSig.Get()
+		return len(*rowsFn()) == 0
+	}, func() {
+		ui.Text(T("还没有断言，可点下方的示例。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(10))
+	})
+	items := func() []rowItem {
+		cells.synced.Get()
+		return cells.list(*rowsFn())
+	}
+	ui.For(items, func(it rowItem) string { return it.key }, func(it rowItem) {
+		cell := cells.cell(it)
+		if cell == nil {
+			return
+		}
+		row := ui.Row().Style(s.Height(34), s.Padding(0, 10), s.Gap(8), s.Align(s.Center))
+		if it.idx < len(*rowsFn())-1 {
+			row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
+		}
+		hovered := ui.NewSignal(false)
+		row.OnHover(func(in bool) { hovered.Set(in) })
+		row.Children(func() {
+			a.rowCellText(tab, cell.name, fmt.Sprintf(T("断言名称 %d"), it.idx+1), it.key, rowsFn, func(r *Assertion, v string) { r.Name = v }, func(v string) { cell.mName = v }, 180)
+			a.rowCellText(tab, cell.expr, fmt.Sprintf(T("断言表达式 %d"), it.idx+1), it.key, rowsFn, func(r *Assertion, v string) { r.Expr = v }, func(v string) { cell.mExpr = v }, 0)
+			del := ui.ButtonBase().Label(fmt.Sprintf(T("删除断言%d"), it.idx+1)).Style(s.Width(20), s.Height(20), s.Radius(5), s.Justify(s.Center), s.Align(s.Center)).IgnoreInput(func() bool { return !hovered.Get() })
+			del.Style(ui.LiveOpacity(func() float32 {
+				if hovered.Get() {
+					return 1
+				}
+				return 0
+			}))
+			del.Children(func() {
+				ui.Icon(iconTrash).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
+			})
+			del.OnClick(func() {
+				rs := rowsFn()
+				if j := rowPosOf(it.key); j >= 0 && j < len(*rs) {
+					*rs = rowDeleteAt(*rs, j)
+					touch()
+				}
+			})
+		})
+	})
 }

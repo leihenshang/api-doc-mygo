@@ -138,7 +138,8 @@ func (a *app) newFolderDialog() {
 	}
 	appModalAt(a.newFolderOpen, appDialogNarrow, title, func() {
 		ui.Text(T("会创建目录并写入 folder.yml（info.name / type / seq）。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-		in := singleLineInput(&a.newFolderName).Placeholder(T("分组名")).Style(style.Width(style.Fill)).AutoFocus().Label(T("分组名"))
+		in := a.ensureForms().input("newfolder-name", a.newFolderName, func(v string) { a.newFolderName = v }).
+			Placeholder(T("分组名")).Style(style.Width(style.Fill)).AutoFocus().Label(T("分组名"))
 		in.OnSubmit(func() {
 			a.newFolderAt(a.newFolderParent)
 		})
@@ -161,7 +162,8 @@ func (a *app) renameDialog() {
 	}
 	appModalAt(a.renameOpen, appDialogNarrow, title, func() {
 		ui.Text(T("名称会同时改动文件名与内容里的 name。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-		in := singleLineInput(&a.renameName).Placeholder(T("新名称")).Style(style.Width(style.Fill)).AutoFocus().Label(T("新名称"))
+		in := a.ensureForms().input("rename-name", a.renameName, func(v string) { a.renameName = v }).
+			Placeholder(T("新名称")).Style(style.Width(style.Fill)).AutoFocus().Label(T("新名称"))
 		in.OnSubmit(func() {
 			a.applyRename()
 		})

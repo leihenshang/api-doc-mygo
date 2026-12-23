@@ -23,11 +23,12 @@ func (a *app) streamRequestPane(tab *tab) {
 			method = "GET"
 			tab.Req.Method = method
 		}
-		selectField(&method, methods).Style(s.Height(appControlHeight), s.Width(100)).Label(T("流请求方法"))
-		if method != tab.Req.Method {
-			tab.Req.Method = method
+		// The picker binds the tab's persistent method field signal (the same
+		// one the normal request header uses) and writes the request on change.
+		tab.ensureForms().selectStr("req-method", method, methods, func(v string) {
+			tab.Req.Method = v
 			tab.Dirty = true
-		}
+		}).Style(s.Height(appControlHeight), s.Width(100)).Label(T("流请求方法"))
 		a.urlInput(tab)
 	})
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -54,15 +55,16 @@ func (a *app) streamRequestPane(tab *tab) {
 	ui.ScrollView().Style(s.Grow(1), s.Padding(6, 2)).Children(func() {
 		ui.Column().Style(s.Gap(8)).Children(func() {
 			ui.Text(T("URL 参数")).Style(s.FontWeight(s.Bold), s.FontSize(12))
-			a.kvTable(tab, &tab.Req.Params, kvTableOpts{key: "stream-query", withDesc: true})
+			a.kvTable(tab, func() *[]KV { return &tab.Req.Params }, kvTableOpts{key: "stream-query", withDesc: true})
 			ui.Text(T("请求头")).Style(s.FontWeight(s.Bold), s.FontSize(12))
-			a.kvTable(tab, &tab.Req.Headers, kvTableOpts{key: "stream-header", withDesc: true})
+			a.kvTable(tab, func() *[]KV { return &tab.Req.Headers }, kvTableOpts{key: "stream-header", withDesc: true})
 			if kind == "websocket" {
 				ui.Text(T("连接后发送的消息")).Style(s.FontWeight(s.Bold), s.FontSize(12))
-				textAreaField(&tab.Req.BodyRaw).Placeholder("hello").Style(s.Height(80), s.Font("monospace")).Label(T("WebSocket 发送消息"))
+				tab.ensureForms().textarea("ws-body-raw", tab.Req.BodyRaw, func(v string) { tab.Req.BodyRaw = v }).
+					Placeholder("hello").Style(s.Height(80), s.Font("monospace")).Label(T("WebSocket 发送消息"))
 			}
 			ui.Text(T("请求变量")).Style(s.FontWeight(s.Bold), s.FontSize(12))
-			a.kvTable(tab, &tab.Req.Vars, kvTableOpts{key: "stream-var"})
+			a.kvTable(tab, func() *[]KV { return &tab.Req.Vars }, kvTableOpts{key: "stream-var"})
 			if kind == "websocket" {
 				ui.Text(T("连接建立后自动发送上面的消息，随后显示收到的每条消息。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			} else {

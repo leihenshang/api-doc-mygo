@@ -154,10 +154,12 @@ func (a *app) historyFilters(t *ui.Theme) {
 				a.setHistoryFilter(a.historyFilterSignal().Get())
 			})
 		})
-		sel := selectField(&cur, labels).Style(s.Width(164), s.Height(appControlHeight)).Label(T("集合范围"))
-		sel.OnChange(func() {
+		// The picker binds the app's persistent form signal and applies the
+		// choice in its own handler: the old local copy was compared at build
+		// time, so picking another collection range did nothing.
+		a.ensureForms().selectStr("history-scope", cur, labels, func(v string) {
 			for i, lbl := range labels {
-				if lbl == cur {
+				if v == lbl {
 					a.historyRootFilter = scopes[i].Root
 					break
 				}
@@ -165,7 +167,7 @@ func (a *app) historyFilters(t *ui.Theme) {
 			a.historySelected = 0
 			a.historySelectedKey = ""
 			a.touchHistory()
-		})
+		}).Style(s.Width(164), s.Height(appControlHeight)).Label(T("集合范围"))
 	})
 }
 

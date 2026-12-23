@@ -269,25 +269,30 @@ func overviewLink(label string, run func()) {
 }
 
 func (a *app) overviewSyncCard(col *collection) {
-	bound := col.Binding.IsBound()
-	overviewInfoCard(T("同步"), func() {
-		ui.Text(a.overviewSyncLine(col)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-	}, func() {
-		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
-			label := T("绑定同步")
-			if bound {
-				label = T("立即同步")
-			}
-			ui.Button(label).Style(style.Height(appControlHeight)).OnClick(func() {
+	// The card follows the sync surfaces' revision (binding, last run, newer
+	// server state) on its own: the work area as a whole is no longer rebuilt
+	// for a sync change, only this card is.
+	ui.DynamicOn(a.syncRevSignal().Get, func(int) {
+		bound := col.Binding.IsBound()
+		overviewInfoCard(T("同步"), func() {
+			ui.Text(a.overviewSyncLine(col)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+		}, func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
+				label := T("绑定同步")
 				if bound {
-					a.startSync(col, true, true)
-				} else {
-					a.openSyncDialog(col.Dir)
+					label = T("立即同步")
+				}
+				ui.Button(label).Style(style.Height(appControlHeight)).OnClick(func() {
+					if bound {
+						a.startSync(col, true, true)
+					} else {
+						a.openSyncDialog(col.Dir)
+					}
+				})
+				if bound {
+					overviewTag(T("同步正常"), style.Palette.Success, 0.22)
 				}
 			})
-			if bound {
-				overviewTag(T("同步正常"), style.Palette.Success, 0.22)
-			}
 		})
 	})
 }

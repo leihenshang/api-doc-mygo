@@ -33,6 +33,9 @@ type ScopeState struct {
 	// reordered, so the rows are drawn again over the model.
 	kvCellSets map[string]*kvTableCells
 	rowsSig    *ui.Signal[int]
+	// forms holds this editor's persistent bound form signals: the scripts
+	// and the auth fields (see form_cells.go).
+	forms *formCells
 }
 
 // folderSelection is the synthetic selection a folder row gets while its
@@ -189,61 +192,68 @@ func (a *app) scopeSettingsBody(s *ScopeState) {
 		s.Settings = &ScopeDefaults{}
 	}
 	tableHead(T("参数"), nil)
-	a.scopeKVTable(s, &s.Settings.Params, kvTableOpts{key: "scope-query", withDesc: true})
+	a.scopeKVTable(s, func() *[]KV { return &s.Settings.Params }, kvTableOpts{key: "scope-query", withDesc: true})
 	tableHead(T("请求头"), nil)
-	a.scopeKVTable(s, &s.Settings.Headers, kvTableOpts{key: "scope-header", withDesc: true})
+	a.scopeKVTable(s, func() *[]KV { return &s.Settings.Headers }, kvTableOpts{key: "scope-header", withDesc: true})
 	tableHead(T("变量"), nil)
-	a.scopeKVTable(s, &s.Settings.Vars, kvTableOpts{key: "scope-var"})
+	a.scopeKVTable(s, func() *[]KV { return &s.Settings.Vars }, kvTableOpts{key: "scope-var"})
 
 	ui.Text(T("脚本")).Style(style.FontSize(12), style.FontWeight(style.Bold))
-	textAreaField(&s.Settings.ScriptPre).Placeholder("bru.setVar('ts', Date.now())").
+	f := s.ensureForms()
+	f.textarea("scope-script-pre", s.Settings.ScriptPre, func(v string) {
+		s.Settings.ScriptPre = v
+	}).Placeholder("bru.setVar('ts', Date.now())").
 		Style(style.Height(88), style.Font("monospace")).Label(T("范围前置脚本"))
-	textAreaField(&s.Settings.ScriptPost).Placeholder(T("响应回来后执行的脚本")).
+	f.textarea("scope-script-post", s.Settings.ScriptPost, func(v string) {
+		s.Settings.ScriptPost = v
+	}).Placeholder(T("响应回来后执行的脚本")).
 		Style(style.Height(88), style.Font("monospace")).Label(T("范围后置脚本"))
 
 	ui.Text(T("认证")).Style(style.FontSize(12), style.FontWeight(style.Bold))
-	auth := s.Settings.Auth
-	if auth == nil {
-		auth = &AuthDefaults{Type: "none"}
+	// Every control binds ScopeState's persistent form signals and writes the
+	// scope's own model fields through ensureAuth when it changes.
+	ensureAuth := func() *AuthDefaults {
+		if s.Settings.Auth == nil {
+			s.Settings.Auth = &AuthDefaults{Type: "none"}
+		}
+		return s.Settings.Auth
 	}
+	auth := ensureAuth()
 	at := auth.Type
-	selectField(&at, authTypes).Style(style.Height(appControlHeight), style.Width(200)).Label(T("范围认证方式"))
-	if at != auth.Type {
-		auth.Type = at
-		s.Dirty = true
+	if at == "" {
+		at = "none"
 	}
+	f.selectStr("scope-auth-type", at, authTypes, func(v string) {
+		ensureAuth().Type = v
+		s.Dirty = true
+	}).Style(style.Height(appControlHeight), style.Width(200)).Label(T("范围认证方式"))
 	switch at {
 	case "basic":
 		formRow(T("用户名"), func() {
-			singleLineInput(&auth.User).Label(T("范围用户名")).Placeholder(T("用户名")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
+			f.input("scope-auth-user", auth.User, func(v string) { ensureAuth().User = v }).Label(T("范围用户名")).Placeholder(T("用户名")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
 				s.Dirty = true
-
 			})
 		})
 		formRow(T("密码"), func() {
-			singleLineInput(&auth.Pass).Label(T("范围密码")).Placeholder(T("密码")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
+			f.input("scope-auth-pass", auth.Pass, func(v string) { ensureAuth().Pass = v }).Label(T("范围密码")).Placeholder(T("密码")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
 				s.Dirty = true
-
 			})
 		})
 	case "bearer":
 		formRow(T("令牌"), func() {
-			singleLineInput(&auth.Token).Label(T("范围令牌")).Placeholder(T("Bearer token")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
+			f.input("scope-auth-token", auth.Token, func(v string) { ensureAuth().Token = v }).Label(T("范围令牌")).Placeholder(T("Bearer token")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
 				s.Dirty = true
-
 			})
 		})
 	case "apikey":
 		formRow(T("键名"), func() {
-			singleLineInput(&auth.Key).Label(T("范围键名")).Placeholder("X-API-Key").Style(style.Width(200)).OnChange(func() {
+			f.input("scope-auth-key", auth.Key, func(v string) { ensureAuth().Key = v }).Label(T("范围键名")).Placeholder("X-API-Key").Style(style.Width(200)).OnChange(func() {
 				s.Dirty = true
-
 			})
 		})
 		formRow(T("键值"), func() {
-			singleLineInput(&auth.Value).Label(T("范围键值")).Placeholder(T("键值")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
+			f.input("scope-auth-value", auth.Value, func(v string) { ensureAuth().Value = v }).Label(T("范围键值")).Placeholder(T("键值")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
 				s.Dirty = true
-
 			})
 		})
 		loc := auth.In
@@ -251,11 +261,10 @@ func (a *app) scopeSettingsBody(s *ScopeState) {
 			loc = "header"
 		}
 		formRow(T("位置"), func() {
-			selectField(&loc, []string{"header", "query"}).Style(style.Height(appControlHeight), style.Width(120)).Label(T("范围认证位置"))
-			if loc != auth.In {
-				auth.In = loc
+			f.selectStr("scope-auth-in", loc, []string{"header", "query"}, func(v string) {
+				ensureAuth().In = v
 				s.Dirty = true
-			}
+			}).Style(style.Height(appControlHeight), style.Width(120)).Label(T("范围认证位置"))
 		})
 	}
 	s.Settings.Auth = auth

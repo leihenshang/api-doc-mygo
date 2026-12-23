@@ -222,8 +222,9 @@ func (a *app) transferDialog() {
 				// The chip writes the mode on change and rebuilds the dialog: the
 				// old shape compared a copy at build time, so picking 导出 never
 				// switched anything.
-				compactSegmented(&mode, T("导入"), T("导出")).Label(T("导入导出模式")).OnChange(func() {
-					if mode == 0 {
+				modeSig := a.ensureForms().ints.get("transfer-mode", mode)
+				compactSegmentedSignal(modeSig, T("导入"), T("导出")).Label(T("导入导出模式")).OnChange(func() {
+					if modeSig.Get() == 0 {
 						a.transferMode = transferImport
 					} else {
 						a.transferMode = transferExport
@@ -245,7 +246,8 @@ func (a *app) transferDialog() {
 						ui.Text(T("支持 Postman v2 JSON、OpenAPI 3 JSON/YAML；脚本与断言不导入，会在结果里提示。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 						dialogField(T("文件或目录"), func() {
 							ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-								singleLineInput(&a.transferPath).Placeholder(T("通过右侧按钮选择文件或目录")).
+								a.ensureForms().input("transfer-path", a.transferPath, func(v string) { a.transferPath = v }).
+									Placeholder(T("通过右侧按钮选择文件或目录")).
 									Style(s.Grow(1)).ReadOnly(true).Label(T("导入文件路径"))
 								controlButton(T("选择文件…"), T("选择导入文件")).OnClick(func() {
 									a.chooseImportFile()
@@ -256,7 +258,8 @@ func (a *app) transferDialog() {
 							})
 						})
 						dialogField(T("目标分组"), func() {
-							singleLineInput(&a.transferFolder).Placeholder(T("留空为集合根")).
+							a.ensureForms().input("transfer-folder", a.transferFolder, func(v string) { a.transferFolder = v }).
+								Placeholder(T("留空为集合根")).
 								Style(s.Width(s.Fill)).Label(T("导入目标分组"))
 						})
 						opts := make([]string, len(importFormatOptions))
@@ -265,9 +268,9 @@ func (a *app) transferDialog() {
 						}
 						shown := importFormatLabel(a.importFormat)
 						dialogField(T("导入格式"), func() {
-							selectField(&shown, opts).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("导入格式")).OnChange(func() {
-								a.importFormat = importFormatFromLabel(shown)
-							})
+							a.ensureForms().selectStr("import-format", shown, opts, func(v string) {
+								a.importFormat = importFormatFromLabel(v)
+							}).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("导入格式"))
 						})
 					} else {
 						ui.Text(T("勾选导出范围；Markdown 按集合目录结构打成 ZIP；HTML/PDF 含请求、字段、文档；OpenAPI 为 3.0 JSON。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
@@ -275,10 +278,12 @@ func (a *app) transferDialog() {
 						a.exportScopeTree(col)
 						dialogField(T("导出格式"), func() {
 							shown := exportFormatLabel(exportFormat)
-							selectField(&shown, exportFormatLabels()).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("导出格式")).OnChange(func() {
-								exportFormat = exportFormatFromLabel(shown)
-
-							})
+							a.ensureForms().selectStr("export-format", shown, exportFormatLabels(), func(v string) {
+								a.transferFormat = exportFormatFromLabel(v)
+								// A raw export drops the scope tree, so the dialog
+								// is drawn again for the chosen format.
+								a.transferTouch()
+							}).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("导出格式"))
 						})
 						a.transferFormat = exportFormat
 						if exportFormat == fmtExportRawDir || exportFormat == fmtExportRawZip {

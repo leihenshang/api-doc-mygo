@@ -229,7 +229,7 @@ func (a *app) envList(col *collection) {
 			// The inline field and the button are the two branches of the same
 			// signal, so the button really swaps for the field it opens.
 			ui.Show(a.envNewOpen, func() {
-				in := singleLineInput(&a.envNewName).
+				in := a.ensureForms().input("env-new-name", a.envNewName, func(v string) { a.envNewName = v }).
 					Placeholder(T("环境名，回车创建")).Label(T("新建环境"))
 				in.Style(s.Grow(1))
 				in.OnSubmit(func() {
@@ -283,8 +283,17 @@ func (a *app) envPaneBody(col *collection, env *environment) {
 			}
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 				ui.Text(T("环境名")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-				singleLineInput(&env.Name).Style(s.Width(280)).
-					Label(T("环境名"))
+				// The name field binds the environment's persistent signal: a
+				// change writes the model, and a rename from elsewhere is
+				// picked up when the pane is built again.
+				nameSig := a.envNameSignal(env)
+				cells := a.envCellTable(env)
+				singleLineInputSignal(nameSig).Style(s.Width(280)).
+					Label(T("环境名")).OnChange(func() {
+					v := nameSig.Get()
+					env.Name = v
+					cells.nameAt = v
+				})
 				ui.Spacer().Style(s.Grow(1))
 				ui.Checkbox(a.envShowSecretSig(), T("显示敏感值")).Label(T("显示敏感值")).OnChange(func() {
 					a.envShowSecret = a.envShowSecretSig().Get()
