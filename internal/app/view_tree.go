@@ -310,29 +310,38 @@ func (a *app) treeMenuButton(label, key string, menu func(*ui.Menu)) ui.Element 
 // rowActionVisible is the one visibility rule all four row kinds follow: a
 // row's "···" and gear show while the row or the button itself is hovered or
 // focused, while the row is selected, or while its menu is open.
-func rowActionVisible(row ui.Element, menuOpen, selected bool, acts ...ui.Element) bool {
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if menuOpen || selected || false || row.Focused() {
-		return true
-	}
-	for _, e := range acts {
-		if false || e.Focused() {
+//
+// It answers a function of the state rather than a bool: 1.0 draws a view once,
+// so the row's hover has to reach the buttons as a signal — a bool read as the
+// row was made could only ever say "hidden".
+func rowActionVisible(row ui.Element, hovered func() bool, menuOpen, selected bool, acts ...ui.Element) func() bool {
+	return func() bool {
+		if menuOpen || selected || (hovered != nil && hovered()) || row.Focused() {
 			return true
 		}
+		for _, e := range acts {
+			if e.Focused() {
+				return true
+			}
+		}
+		return false
 	}
-	return false
 }
 
 // hideRowActions takes actions out of sight but leaves them in the layout: the
 // row keeps its 20px slot so the name never jumps sideways, and the nodes stay
 // alive because the "···" owns its popover menu. IgnoreInput keeps a click on
-// the invisible chip from opening a menu nobody asked for.
-func hideRowActions(visible bool, acts ...ui.Element) {
-	if visible {
-		return
-	}
+// the invisible chip from opening a menu nobody asked for. Both the opacity and
+// the press follow the visibility function, so hovering a row really brings
+// its buttons in and lets them be pressed.
+func hideRowActions(visible func() bool, acts ...ui.Element) {
 	for _, e := range acts {
-		e.Style(ui.LiveOpacity(float32(0))).IgnoreInput(true)
+		e.Style(ui.LiveOpacity(func() float32 {
+			if visible() {
+				return 1
+			}
+			return 0
+		})).IgnoreInput(func() bool { return !visible() })
 	}
 }
 
@@ -633,7 +642,9 @@ func (a *app) collectionNode(tree *compatTree, col *collection, idx int) {
 			a.setActiveCollection(idx)
 			a.openOverview()
 		})
-		hideRowActions(rowActionVisible(row, menuOpen, active, more, gear), more, gear)
+		hovered := ui.NewSignal(false)
+		row.OnHover(func(in bool) { hovered.Set(in) })
+		hideRowActions(rowActionVisible(row, hovered.Get, menuOpen, active, more, gear), more, gear)
 	})
 	// TODO(mygo 1.0): this handler changes open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	row.OnClick(func() {
@@ -739,7 +750,9 @@ func (a *app) folderNode(tree *compatTree, col *collection, f *folder, depth int
 		// The gear right of "···" opens the folder's settings in a tab and
 		// selects the folder row.
 		gear := rowGearButton(T("分组面板 ")+f.Name, func() { a.openFolderScope(f) })
-		hideRowActions(rowActionVisible(row, menuOpen, selected, more, gear), more, gear)
+		hovered := ui.NewSignal(false)
+		row.OnHover(func(in bool) { hovered.Set(in) })
+		hideRowActions(rowActionVisible(row, hovered.Get, menuOpen, selected, more, gear), more, gear)
 	})
 	row.OnDragOver(func(_ treeDrag, over bool) {
 		if over {
@@ -832,7 +845,9 @@ func (a *app) requestNode(tree *compatTree, col *collection, r *Request, depth i
 		}
 		lifecycleBadge(r)
 		more := a.treeMenuButton(T("请求菜单 ")+r.Name, requestMenuKey(r), func(m *ui.Menu) { a.requestMenu(m, col, r) })
-		hideRowActions(rowActionVisible(row, menuOpen, selected || multi, more), more)
+		hovered := ui.NewSignal(false)
+		row.OnHover(func(in bool) { hovered.Set(in) })
+		hideRowActions(rowActionVisible(row, hovered.Get, menuOpen, selected || multi, more), more)
 	})
 	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -881,7 +896,9 @@ func (a *app) docNode(tree *compatTree, col *collection, d *mdDoc, depth int, la
 			name.Style(s.FontWeight(500))
 		}
 		more := a.treeMenuButton(T("文档菜单 ")+d.Name, docMenuKey(d), func(m *ui.Menu) { a.docMenu(m, col, d) })
-		hideRowActions(rowActionVisible(row, menuOpen, selected || multi, more), more)
+		hovered := ui.NewSignal(false)
+		row.OnHover(func(in bool) { hovered.Set(in) })
+		hideRowActions(rowActionVisible(row, hovered.Get, menuOpen, selected || multi, more), more)
 	})
 	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
