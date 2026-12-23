@@ -73,15 +73,21 @@ func TestMCPPanelGroupsAndAudit(t *testing.T) {
 	a.panelOpen.Set(true)
 	a.panel = "mcp"
 	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
 	for _, want := range []string{
-		"只读模式",          // 服务
-		"允许写集合",         // 可访问的集合
-		"访问令牌",          // 鉴权
-		"list_requests", // 调用审计
+		"只读模式",  // 服务
+		"允许写集合", // 可访问的集合
+		"访问令牌",  // 鉴权
 	} {
 		if !tt.HasText(want) {
 			t.Errorf("panel missing %q", want)
 		}
+	}
+	// The audit table is virtualized now: its rows mount once the card is in
+	// view, so scroll the panel to the bottom first.
+	mcpScrollToBottom(tt)
+	if !tt.HasText("list_requests") {
+		t.Errorf("panel missing %q", "list_requests")
 	}
 }
 

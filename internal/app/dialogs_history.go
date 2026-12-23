@@ -186,96 +186,101 @@ func historyScopeLabels(scopes []historyScope) []string {
 	return labels
 }
 
+// historyItem is one row of the history list: the row's stable key, its
+// position in the filtered list, the entry, the day header it starts (if any),
+// and whether it is the selected row. Changing selected or day changes the
+// item, so ui.List replaces only that row.
+type historyItem struct {
+	key      string
+	index    int
+	day      string
+	entry    *result
+	selected bool
+}
+
 // historyList draws the left column: day headers plus one 72-high row per entry.
 func (a *app) historyList(t *ui.Theme, rows []*result) {
-	scroll := ui.ScrollView().Style(s.Width(392), s.MinHeight(120), s.Height(s.Fill), s.Background(t.Surface), s.Align(s.Start))
-	scroll.Children(func() {
-		if len(rows) == 0 {
+	if len(rows) == 0 {
+		ui.Column().Style(s.Width(392), s.MinHeight(120), s.Height(s.Fill), s.Background(t.Surface)).Children(func() {
 			ui.Text(T("没有匹配的记录")).Style(s.FontSize(12), s.TextColor(t.TextMuted), s.Padding(32, 16))
-			return
+		})
+		return
+	}
+	items := make([]historyItem, len(rows))
+	lastDay := ""
+	for i, h := range rows {
+		day := ""
+		if d := historyDayLabel(h.At); d != lastDay {
+			lastDay = d
+			day = d
 		}
-		type historyItem struct {
-			key      string
-			index    int
-			day      string
-			entry    *result
-			selected bool
-		}
-		items := make([]historyItem, len(rows))
-		lastDay := ""
-		for i, h := range rows {
-			day := ""
-			if d := historyDayLabel(h.At); d != lastDay {
-				lastDay = d
-				day = d
-			}
-			items[i] = historyItem{key: historyRowKey(h), index: i, day: day, entry: h, selected: i == a.historySelected}
-		}
-		ui.For(items, func(it historyItem) string { return it.key }, func(it historyItem) {
-			i, h := it.index, it.entry
-			if it.day != "" {
-				day := it.day
-				ui.Row().Style(s.Height(34), s.Width(s.Fill), s.Padding(0, 12), s.Align(s.Center)).Children(func() {
-					ui.Text(day).Style(s.FontSize(11), s.TextColor(t.TextMuted))
-				})
-			}
-			selected := it.selected
-			row := ui.ButtonBase().Label(fmt.Sprintf(T("历史记录 %d"), i+1)).
-				Style(s.Width(s.Fill), s.Height(72), s.Padding(12), s.Radius(0))
-			if selected {
-				row = row.Style(s.Background(t.Accent.Alpha(0.16)))
-			}
-			row.Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-					// 主行：方法徽标 + 路径 + 状态码
-					ui.Row().Style(s.Height(18), s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
-						bg, fg := historyMethodColors(h.Method, selected, t)
-						// Centre the label in the badge: a Box places its child at the
-						// top-left, so "GET" sat against the corner and looked one
-						// pixel high-next to the path on the same line.
-						ui.Box().Style(s.Width(40), s.Height(18), s.Radius(4), s.Background(bg), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
-							// 批量行没有 HTTP 方法，徽标写「批量」比一个 RUN 更好认。
-							short := historyMethodShort(h.Method)
-							if h.Batch() {
-								short = T("批量")
-							}
-							ui.Text(short).Style(s.FontSize(10), s.FontWeight(s.Bold), s.TextColor(fg), s.Font("monospace"), s.SingleLine(true))
-						})
-						if h.Batch() {
-							// 批量行没有单个状态码：用汇总代替路径与状态。
-							ui.Text(h.Digest).Style(s.FontSize(12), s.TextColor(t.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(h.Digest)
-						} else {
-							ui.Text(historyPath(h.URL)).Style(s.Font("monospace"), s.FontSize(12.5), s.TextColor(t.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-							ui.Text(fmt.Sprint(h.Status)).Style(s.Font("monospace"), s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(statusColor(h.Status, h.Err != nil, t.Danger, t.Success, t.TextMuted)))
-						}
-					})
-					// 次行：集合 · 时间 / 耗时 · 大小
-					ui.Row().Style(s.Height(18), s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
-						meta := historyRowMeta(h)
-						if h.Channel != "" {
-							meta += " · " + h.Channel
-						}
-						ui.Text(meta).Style(s.FontSize(11), s.TextColor(t.TextMuted), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-						if h.Batch() {
-							label := fmt.Sprintf(T("%d 通过 / %d 失败"), h.Passed, h.Failed)
-							col := t.Success
-							if h.Failed > 0 {
-								col = t.Danger
-							}
-							ui.Text(label).Style(s.FontSize(11), s.TextColor(col), s.SingleLine(true))
-							return
-						}
-						ui.Text(historyRowTiming(h)).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(t.TextMuted), s.SingleLine(true))
-					})
-				})
+		items[i] = historyItem{key: historyRowKey(h), index: i, day: day, entry: h, selected: i == a.historySelected}
+	}
+	list := ui.List(items, func(it historyItem) string { return it.key }, func(it historyItem, _ ui.ListRow) {
+		i, h := it.index, it.entry
+		if it.day != "" {
+			day := it.day
+			ui.Row().Style(s.Height(34), s.Width(s.Fill), s.Padding(0, 12), s.Align(s.Center)).Children(func() {
+				ui.Text(day).Style(s.FontSize(11), s.TextColor(t.TextMuted))
 			})
-			row.OnClick(func() {
-				a.historySelected = i
-				a.historySelectedKey = historyRowKey(h)
-				a.touchHistory()
+		}
+		selected := it.selected
+		row := ui.ButtonBase().Label(fmt.Sprintf(T("历史记录 %d"), i+1)).
+			Style(s.Width(s.Fill), s.Height(72), s.Padding(12), s.Radius(0))
+		if selected {
+			row = row.Style(s.Background(t.Accent.Alpha(0.16)))
+		}
+		row.Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+				// 主行：方法徽标 + 路径 + 状态码
+				ui.Row().Style(s.Height(18), s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+					bg, fg := historyMethodColors(h.Method, selected, t)
+					// Centre the label in the badge: a Box places its child at the
+					// top-left, so "GET" sat against the corner and looked one
+					// pixel high-next to the path on the same line.
+					ui.Box().Style(s.Width(40), s.Height(18), s.Radius(4), s.Background(bg), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
+						// 批量行没有 HTTP 方法，徽标写「批量」比一个 RUN 更好认。
+						short := historyMethodShort(h.Method)
+						if h.Batch() {
+							short = T("批量")
+						}
+						ui.Text(short).Style(s.FontSize(10), s.FontWeight(s.Bold), s.TextColor(fg), s.Font("monospace"), s.SingleLine(true))
+					})
+					if h.Batch() {
+						// 批量行没有单个状态码：用汇总代替路径与状态。
+						ui.Text(h.Digest).Style(s.FontSize(12), s.TextColor(t.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(h.Digest)
+					} else {
+						ui.Text(historyPath(h.URL)).Style(s.Font("monospace"), s.FontSize(12.5), s.TextColor(t.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+						ui.Text(fmt.Sprint(h.Status)).Style(s.Font("monospace"), s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(statusColor(h.Status, h.Err != nil, t.Danger, t.Success, t.TextMuted)))
+					}
+				})
+				// 次行：集合 · 时间 / 耗时 · 大小
+				ui.Row().Style(s.Height(18), s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+					meta := historyRowMeta(h)
+					if h.Channel != "" {
+						meta += " · " + h.Channel
+					}
+					ui.Text(meta).Style(s.FontSize(11), s.TextColor(t.TextMuted), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+					if h.Batch() {
+						label := fmt.Sprintf(T("%d 通过 / %d 失败"), h.Passed, h.Failed)
+						col := t.Success
+						if h.Failed > 0 {
+							col = t.Danger
+						}
+						ui.Text(label).Style(s.FontSize(11), s.TextColor(col), s.SingleLine(true))
+						return
+					}
+					ui.Text(historyRowTiming(h)).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(t.TextMuted), s.SingleLine(true))
+				})
 			})
 		})
+		row.OnClick(func() {
+			a.historySelected = i
+			a.historySelectedKey = historyRowKey(h)
+			a.touchHistory()
+		})
 	})
+	list.Style(s.Width(392), s.MinHeight(120), s.Height(s.Fill), s.Background(t.Surface), s.Overflow(s.Scroll))
 }
 
 // historyDetail draws the right column: status line, URL, meta, then the

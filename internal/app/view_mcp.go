@@ -606,11 +606,23 @@ func (a *app) mcpAuditGroup(tall bool) {
 		if tall {
 			tableH = 96 // three rows
 		}
-		ui.ScrollView().Style(style.Height(tableH)).Children(func() {
-			for i, e := range entries {
-				a.mcpAuditRow(e, i == len(entries)-1)
+		type auditItem struct {
+			key   string
+			entry mcp.AuditEntry
+			last  bool
+		}
+		items := make([]auditItem, len(entries))
+		for i, e := range entries {
+			items[i] = auditItem{
+				key:   fmt.Sprintf("%d|%s|%d|%d", e.Time.UnixNano(), e.Tool, e.DurationMs, i),
+				entry: e,
+				last:  i == len(entries)-1,
 			}
+		}
+		list := ui.List(items, func(it auditItem) string { return it.key }, func(it auditItem, _ ui.ListRow) {
+			a.mcpAuditRow(it.entry, it.last)
 		})
+		list.Style(style.Height(tableH), style.Width(style.Fill), style.Overflow(style.Scroll))
 	})
 }
 

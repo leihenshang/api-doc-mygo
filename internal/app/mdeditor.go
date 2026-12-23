@@ -692,9 +692,8 @@ func (e *mdEditor) splitSync() {
 		// a scrolled preview back at its top instead of aligning to padding.
 		e.setAnchorSignal("")
 		if e.previewScroll != nil {
-			y := ui.Untrack(func() float32 { return e.previewScroll.Y() })
+			x, y := e.previewScrollPosition()
 			if y > 0 {
-				x := ui.Untrack(func() float32 { return e.previewScroll.X() })
 				e.previewScroll.ScrollTo(x, 0)
 			}
 		}
@@ -729,12 +728,30 @@ func (e *mdEditor) lineCount() int {
 	return strings.Count(e.code.Buffer.String(), "\n") + 1
 }
 
-// previewView 是只读的 Markdown 渲染视图。
+// previewScrollPosition returns where the preview is, or where a ScrollTo
+// still on its way is going: Target covers a pending scroll before the next
+// layout lands, and falls back to the last shown place at rest.
+func (e *mdEditor) previewScrollPosition() (float32, float32) {
+	var x, y float32
+	ui.Untrack(func() struct{} {
+		if tx, ty, pending := e.previewScroll.Target(); pending {
+			x, y = tx, ty
+			return struct{}{}
+		}
+		x, y = e.previewScroll.X(), e.previewScroll.Y()
+		return struct{}{}
+	})
+	return x, y
+}
+
+// previewView 是只读的 Markdown 渲染视图。它和分屏共用 previewScroll，
+// 所以切到预览或从预览切回分屏时停在原来的位置。
 func (e *mdEditor) previewView() {
 	c := ui.Current()
 	_ = c
 	t := ui.Untrack(c.Theme)
-	ui.ScrollView().Style(s.Grow(1), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius), s.Background(s.Palette.Background)).Children(func() {
+	ui.ScrollView().Style(s.Grow(1), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius), s.Background(s.Palette.Background)).
+		TrackScroll(e.previewScroll).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12, 16)).Children(func() {
 			markdown.View(e.source, &e.mdOpts)
 		})
