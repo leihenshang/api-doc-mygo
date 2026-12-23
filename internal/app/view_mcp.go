@@ -308,12 +308,9 @@ func (a *app) mcpAlwaysGroup() {
 		for i, g := range a.prefs.MCPAlwaysGroups {
 			g := g
 			last := i == len(a.prefs.MCPAlwaysGroups)-1
-			row := ui.Row().Style(style.Height(32), style.Padding(0, 10), style.Gap(8), style.Align(style.Center))
+			row := ui.Row().Style(style.Height(32), style.Padding(0, 10), style.Gap(8), style.Align(style.Center), style.Hover(style.Background(style.Palette.Surface)))
 			if !last {
 				row = row.Style(style.BorderWidth(0, 0, 1, 0)).Style(style.BorderColor(style.Palette.Border))
-			}
-			if false {
-				row.Style(style.Background(style.Palette.Surface))
 			}
 			row.Children(func() {
 				ui.Text(g).Style(style.Font("monospace"), style.FontSize(11.5), style.Width(120), style.NoShrink(true))
@@ -339,12 +336,9 @@ func (a *app) mcpAllowGroup() {
 			col := col
 			on := a.mcpRootAllowed(col)
 			last := i == len(a.collections)-1
-			row := ui.Row().Style(style.Height(32), style.Padding(0, 10), style.Gap(8), style.Align(style.Center))
+			row := ui.Row().Style(style.Height(32), style.Padding(0, 10), style.Gap(8), style.Align(style.Center), style.Hover(style.Background(style.Palette.Surface)))
 			if !last {
 				row = row.Style(style.BorderWidth(0, 0, 1, 0)).Style(style.BorderColor(style.Palette.Border))
-			}
-			if false {
-				row.Style(style.Background(style.Palette.Surface))
 			}
 			row.Children(func() {
 				checkboxField(&on, "").Label(T("MCP 可见集合 ") + col.Name).OnChange(func() {
@@ -497,12 +491,9 @@ func (a *app) mcpAuditRow(e mcp.AuditEntry, last bool) {
 	c := ui.Current()
 	_ = c
 	t := ui.Untrack(c.Theme)
-	row := ui.Row().Style(style.Height(32), style.Padding(0, 10), style.Gap(8), style.Align(style.Center))
+	row := ui.Row().Style(style.Height(32), style.Padding(0, 10), style.Gap(8), style.Align(style.Center), style.Hover(style.Background(style.Palette.Surface)))
 	if !last {
 		row = row.Style(style.BorderWidth(0, 0, 1, 0)).Style(style.BorderColor(style.Palette.Border))
-	}
-	if false {
-		row.Style(style.Background(style.Palette.Surface))
 	}
 	row.Children(func() {
 		ui.Text(e.Time.Format("15:04:05")).Style(style.Width(76), style.Font("monospace"), style.FontSize(11), style.TextColor(style.Palette.

@@ -443,11 +443,7 @@ func envRowAction(icon *ui.SVG, label string, hovered bool, rotate float32) ui.E
 	}
 	b := ui.ButtonBase().Label(label).Style(s.Width(20), s.Height(20), s.Radius(5), s.Justify(s.Center), s.Align(s.Center), s.Opacity(opacity)).IgnoreInput(!hovered)
 	b.Children(func() {
-		c2 := s.Palette.TextMuted
-		if false {
-			c2 = s.Palette.Text
-		}
-		ic := ui.Icon(icon).Style(s.FontSize(11), s.TextColor(c2))
+		ic := ui.Icon(icon).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)))
 		if rotate != 0 {
 			ic.Style(s.Rotate(rotate))
 		}
@@ -496,11 +492,7 @@ func (a *app) envGlobals(col *collection) {
 				}
 				del := ui.ButtonBase().Label(Tf("删除全局变量 %s", g.Name)).Style(s.Width(22), s.Height(22), s.Padding(2), s.Radius(5), s.NoShrink(true))
 				del.Children(func() {
-					ce := s.Palette.TextMuted
-					if false {
-						ce = s.Palette.Danger
-					}
-					ui.Icon(envIconTrash).Style(s.FontSize(12), s.TextColor(ce))
+					ui.Icon(envIconTrash).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
 				})
 				del.OnClick(func() {
 					if err := a.deleteGlobalVariableForSync(col, i); err != nil {

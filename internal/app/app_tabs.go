@@ -567,10 +567,7 @@ func (a *app) tabStepButton(delta int) {
 	}
 	// 点击区域比可见图标大 25%，落在 25×34 的按钮上：图标只占中间，四周
 	// 留白供误点，交互逻辑（循环切换下一个/上一个）保持不变。
-	b := ui.ButtonBase().Label(label).Style(s.Width(25), s.Height(appTabHeight), s.Padding(0), s.Radius(0), s.NoShrink(true))
-	if false {
-		b.Style(s.Background(s.Palette.SurfaceHover))
-	}
+	b := ui.ButtonBase().Label(label).Style(s.Width(25), s.Height(appTabHeight), s.Padding(0), s.Radius(0), s.NoShrink(true), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
 		el := ui.Icon(icon).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
 		if delta < 0 {
@@ -592,10 +589,7 @@ func (a *app) tabStepButton(delta int) {
 }
 
 func (a *app) tabListButton() {
-	b := ui.ButtonBase().Label(T("标签列表")).Style(s.Width(24), s.Height(appTabHeight), s.Padding(0), s.Radius(0), s.NoShrink(true))
-	if false {
-		b.Style(s.Background(s.Palette.SurfaceHover))
-	}
+	b := ui.ButtonBase().Label(T("标签列表")).Style(s.Width(24), s.Height(appTabHeight), s.Padding(0), s.Radius(0), s.NoShrink(true), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
 		ui.Icon(iconMore).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 	})
@@ -617,17 +611,9 @@ func (a *app) tabListButton() {
 }
 
 func (a *app) tabAddButton() {
-	b := ui.ButtonBase().Label(T("新建请求")).Style(s.Width(30), s.Height(appTabHeight), s.Padding(0), s.Radius(0), s.NoShrink(true)).Tooltip(T("新建请求（HTTP / gRPC / WS / SSE）"))
-	if false {
-		b.Style(s.Background(s.Palette.SurfaceHover))
-	}
+	b := ui.ButtonBase().Label(T("新建请求")).Style(s.Width(30), s.Height(appTabHeight), s.Padding(0), s.Radius(0), s.NoShrink(true), s.Hover(s.Background(s.Palette.SurfaceHover))).Tooltip(T("新建请求（HTTP / gRPC / WS / SSE）"))
 	b.Children(func() {
-		icon := ui.Icon(iconPlus).Style(s.FontSize(14))
-		if false {
-			icon.Style(s.TextColor(s.Palette.Accent))
-		} else {
-			icon.Style(s.TextColor(s.Palette.TextMuted))
-		}
+		ui.Icon(iconPlus).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Accent)))
 	})
 	b.PopoverMenuButton(func(m *ui.Menu) {
 		m.Item(T("新建请求")).OnClick(func() {

@@ -143,10 +143,7 @@ func overviewTag(label string, col style.Color, alpha float32) {
 func overviewPathLine(a *app, col *collection) {
 	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 		ui.Text(pathShort(col.Dir)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).Tooltip(col.Dir)
-		b := ui.ButtonBase().Label(T("复制集合路径")).Style(style.Width(20), style.Height(20), style.Radius(appControlRadius), style.Justify(style.Center), style.NoShrink(true))
-		if false {
-			b.Style(style.Background(style.Palette.SurfaceHover))
-		}
+		b := ui.ButtonBase().Label(T("复制集合路径")).Style(style.Width(20), style.Height(20), style.Radius(appControlRadius), style.Justify(style.Center), style.NoShrink(true), style.Hover(style.Background(style.Palette.SurfaceHover)))
 		b.Children(func() {
 			ui.Icon(overviewIconCopy).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		})
@@ -454,10 +451,7 @@ func overviewRecentRow(it overviewRecent) {
 	if it.kind == "MD" {
 		tint = style.Palette.Success
 	}
-	b := ui.ButtonBase().Label(it.name).Style(style.Width(style.Fill), style.Padding(6, 12), style.Gap(10), style.Justify(style.Start), style.Align(style.Center))
-	if false {
-		b.Style(style.Background(style.Palette.SurfaceHover))
-	}
+	b := ui.ButtonBase().Label(it.name).Style(style.Width(style.Fill), style.Padding(6, 12), style.Gap(10), style.Justify(style.Start), style.Align(style.Center), style.Hover(style.Background(style.Palette.SurfaceHover)))
 	b.Children(func() {
 		ui.Box().Style(style.Width(28), style.Height(18), style.Radius(4), style.Background(tint.Alpha(0.12)), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
 			ui.Text(it.kind).Style(style.FontSize(9), style.FontWeight(style.Bold), style.TextColor(tint), style.SingleLine(true))
@@ -518,8 +512,8 @@ func (a *app) overviewScopeSettings(col *collection) {
 	card.Children(func() {
 		// Summary row: the disclosure, what is configured, and the save state.
 		row := ui.ButtonBase().Label(T("展开集合设置")).Style(style.Width(style.Fill), style.Padding(10, 12), style.Gap(8), style.Align(style.Center), style.Radius(appCardRadius))
-		if false && !open {
-			row.Style(style.Background(style.Palette.SurfaceHover))
+		if !open {
+			row.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
 		}
 		row.Children(func() {
 			arrow := ui.Icon(iconChevron).Style(style.FontSize(10), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))

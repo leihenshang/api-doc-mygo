@@ -360,12 +360,9 @@ func jsonTreeRow(t *jsonTree, row jsonListRow, dark bool) {
 }
 
 func jsonTriangle(t *jsonTree, n *jsonTreeNode, open bool) {
-	b := ui.ButtonBase().Label(T("收起")).Style(style.Width(14), style.Height(16), style.Padding(0), style.Radius(3), style.NoShrink(true))
+	b := ui.ButtonBase().Label(T("收起")).Style(style.Width(14), style.Height(16), style.Padding(0), style.Radius(3), style.NoShrink(true), style.Hover(style.Background(style.Palette.SurfaceHover)))
 	if !open {
 		b.Label(T("展开"))
-	}
-	if false {
-		b.Style(style.Background(style.Palette.SurfaceHover))
 	}
 	b.Children(func() {
 		icon := ui.Icon(iconJSONTriangle).Style(style.FontSize(9), style.TextColor(style.Palette.TextMuted))

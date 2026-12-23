@@ -221,11 +221,7 @@ func (a *app) fieldTable(fields *[]Field, tab *tab) {
 					}
 					del.Style(ui.LiveOpacity(opacity))
 					del.Children(func() {
-						col := s.Palette.TextMuted
-						if false {
-							col = s.Palette.Danger
-						}
-						ui.Icon(iconTrash).Style(s.FontSize(12), s.TextColor(col))
+						ui.Icon(iconTrash).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
 					})
 					del.OnClick(func() {
 						*fields = append((*fields)[:i], (*fields)[i+1:]...)

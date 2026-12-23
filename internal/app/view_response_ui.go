@@ -103,11 +103,7 @@ func iconbuttonGhost(icon *ui.SVG, label, tip string) ui.Element {
 	b := ui.ButtonBase().Label(label).Style(s.Width(28), s.Height(28), s.Padding(0), s.Radius(appControlRadius), s.NoShrink(true)).Tooltip(tip)
 	b.Style(s.Pressed(s.Background(s.Palette.SurfacePressed)), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
-		col := s.Palette.TextMuted
-		if false {
-			col = s.Palette.Text
-		}
-		ui.Icon(icon).Style(s.FontSize(15), s.TextColor(col))
+		ui.Icon(icon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)))
 	})
 	return b
 }

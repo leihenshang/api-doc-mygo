@@ -159,11 +159,7 @@ func (a *app) respParamsTable(tab *tab, doc *respDoc) {
 				}
 				del.Style(ui.LiveOpacity(opacity))
 				del.Children(func() {
-					col := s.Palette.TextMuted
-					if false {
-						col = s.Palette.Danger
-					}
-					ui.Icon(iconTrash).Style(s.FontSize(12), s.TextColor(col))
+					ui.Icon(iconTrash).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
 				})
 				del.OnClick(func() {
 					fieldDel = i
@@ -266,11 +262,7 @@ func (a *app) assertEditor(tab *tab) {
 					}
 					del.Style(ui.LiveOpacity(opacity))
 					del.Children(func() {
-						col := s.Palette.TextMuted
-						if false {
-							col = s.Palette.Danger
-						}
-						ui.Icon(iconTrash).Style(s.FontSize(12), s.TextColor(col))
+						ui.Icon(iconTrash).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
 					})
 					del.OnClick(func() {
 						assertDel = i

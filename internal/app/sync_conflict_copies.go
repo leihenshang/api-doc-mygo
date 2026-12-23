@@ -100,11 +100,7 @@ func (a *app) syncConflictCopyRow(col *collection, rec conflictRecord, t *ui.The
 	}
 	row := ui.ButtonBase().Label(T("冲突副本 ")+rec.Name).
 		Style(s.Width(s.Fill), s.Height(34), s.Padding(0, 6), s.Radius(5), s.Gap(6), s.Justify(s.Start), s.BorderWidth(1), s.BorderColor(accent.Alpha(0.45)))
-	if false {
-		row.Style(s.Background(accent.Alpha(0.12)))
-	} else {
-		row.Style(s.Background(accent.Alpha(0.06)))
-	}
+	row.Style(s.Background(accent.Alpha(0.06)), s.Hover(s.Background(accent.Alpha(0.12))))
 	row.Children(func() {
 		if rec.FromPull {
 			a.syncPendingDeleteBadge(1, t)

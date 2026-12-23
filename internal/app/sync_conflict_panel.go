@@ -123,10 +123,8 @@ func (a *app) syncConflictRecordRow(col *collection, rec conflictRecord, t *ui.T
 			Style(s.Width(s.Fill), s.Height(34), s.Padding(0, 6), s.Radius(5), s.Gap(6), s.Justify(s.Start), s.BorderWidth(1), s.BorderColor(accent.Alpha(0.45)))
 		if open {
 			row.Style(s.Background(accent.Alpha(0.14)))
-		} else if false {
-			row.Style(s.Background(accent.Alpha(0.10)))
 		} else {
-			row.Style(s.Background(accent.Alpha(0.06)))
+			row.Style(s.Background(accent.Alpha(0.06)), s.Hover(s.Background(accent.Alpha(0.10))))
 		}
 		row.Children(func() {
 			if rec.FromPull {

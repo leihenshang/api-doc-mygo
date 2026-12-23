@@ -152,8 +152,8 @@ func (a *app) toolsSidebar() ui.Element {
 				b := ui.ButtonBase().Label(toolLabel(id)).Style(s.Width(s.Fill), s.Height(28), s.Padding(0, 6), s.Radius(5), s.Gap(6), s.Justify(s.Start))
 				if active {
 					b.Style(s.Background(s.Palette.SurfacePressed))
-				} else if false {
-					b.Style(s.Background(s.Palette.SurfaceHover))
+				} else {
+					b.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 				}
 				b.Children(func() {
 					col := s.Palette.TextMuted

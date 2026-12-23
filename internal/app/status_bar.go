@@ -61,10 +61,7 @@ func (a *app) openPlaceholder(title, body string) {
 }
 
 func statusAction(icon *ui.SVG, label string, running bool, run func()) {
-	b := ui.ButtonBase().Label(label).Style(s.Height(20), s.Padding(0, 6), s.Radius(4), s.Gap(4), s.NoShrink(true))
-	if false {
-		b.Style(s.Background(s.Palette.SurfaceHover))
-	}
+	b := ui.ButtonBase().Label(label).Style(s.Height(20), s.Padding(0, 6), s.Radius(4), s.Gap(4), s.NoShrink(true), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
 		ui.Icon(icon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		ui.Text(label).Style(s.FontSize(11), s.Font("monospace"), s.TextColor(s.Palette.TextMuted))

@@ -760,12 +760,9 @@ func (a *app) syncPanelGroup(t *ui.Theme, title string, cols []*collection) {
 	ui.Column().Style(s.BorderWidth(1), s.BorderColor(t.Border), s.Radius(appControlRadius)).Children(func() {
 		for i, col := range cols {
 			col := col
-			row := ui.Row().Style(s.Height(32), s.Width(s.Fill), s.Padding(0, 10), s.Gap(8), s.Align(s.Center))
+			row := ui.Row().Style(s.Height(32), s.Width(s.Fill), s.Padding(0, 10), s.Gap(8), s.Align(s.Center), s.Hover(s.Background(t.Surface)))
 			if i < len(cols)-1 {
 				row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(t.Border))
-			}
-			if false {
-				row.Style(s.Background(t.Surface))
 			}
 			row.Children(func() {
 				on := a.syncRootEnabled(col)

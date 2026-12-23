@@ -375,12 +375,9 @@ func (a *app) mockPanelGroup(t *ui.Theme, title string, cols []*collection) {
 	ui.Column().Style(style.BorderWidth(1), style.BorderColor(t.Border), style.Radius(appControlRadius)).Children(func() {
 		for i, col := range cols {
 			col := col
-			row := ui.Row().Style(style.Height(32), style.Width(style.Fill), style.Padding(0, 10), style.Gap(8), style.Align(style.Center))
+			row := ui.Row().Style(style.Height(32), style.Width(style.Fill), style.Padding(0, 10), style.Gap(8), style.Align(style.Center), style.Hover(style.Background(t.Surface)))
 			if i < len(cols)-1 {
 				row = row.Style(style.BorderWidth(0, 0, 1, 0)).Style(style.BorderColor(t.Border))
-			}
-			if false {
-				row.Style(style.Background(t.Surface))
 			}
 			row.Children(func() {
 				on := a.mockRootEnabled(col)

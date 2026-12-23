@@ -372,10 +372,7 @@ func tableHead(title string, actions func()) {
 }
 
 func linkButton(label string) ui.Element {
-	b := ui.ButtonBase().Label(label).Style(s.Height(22), s.Padding(0, 4), s.Radius(5), s.NoShrink(true))
-	if false {
-		b.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
-	}
+	b := ui.ButtonBase().Label(label).Style(s.Height(22), s.Padding(0, 4), s.Radius(5), s.NoShrink(true), s.Hover(s.Background(s.Palette.Accent.Alpha(0.12))))
 	b.Children(func() {
 		ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.Accent))
 	})

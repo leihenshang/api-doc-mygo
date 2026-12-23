@@ -263,8 +263,8 @@ func (a *app) syncQuickPullPushButtons(col *collection, t *ui.Theme) {
 	} {
 		q := quick
 		b := ui.ButtonBase().Label(q.a11y).Style(s.Width(22), s.Height(22), s.Padding(3), s.Radius(appControlRadius), s.NoShrink(true)).Tooltip(q.label).Disabled(q.disable)
-		if !q.disable && false {
-			b.Style(s.Background(t.SurfaceHover))
+		if !q.disable {
+			b.Style(s.Hover(s.Background(t.SurfaceHover)))
 		}
 		b.Children(func() {
 			ui.Icon(q.icon).Style(s.FontSize(16), s.TextColor(t.TextMuted))
