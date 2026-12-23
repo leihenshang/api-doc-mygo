@@ -3,7 +3,11 @@
 > 面向 `github.com/egoist/mygo`。每个 Issue 一节，正文为英文，可直接复制到 GitHub 的 New issue。
 > 基线版本：`github.com/egoist/mygo v1.0.0-beta.15`（Linux X11 + Go 1.27.4；涉及平台差异的条目已注明）。
 > 每节里的 `Title` 用于填标题，`Body` 整段复制即可；各节相互独立，不依赖上下文。
-> 建议顺序：先提 1、2、3（小而明确，容易直接修），4、5 次之，6–10 适合作为讨论或文档/API 请求。
+>
+> **去重核实（2026-12-23）**：用 GitHub Search API 检索了 `repo:egoist/mygo` 的 issue 与 PR（关键词含 `Dialog MaxWidth`、`CodeBlockView`、`TitleBarHeight`、`TreeBase`、`Async`、`NewAsync`、`Reconcile table`、`DynamicOn`、`ScrollState Target`、`HideWindowButtons`、`MaximizeButton`、`fontconfig`、`gtk-icon-size` 等）。
+> 结果：本文 7 节均未找到相同 issue/PR；另有 3 个原草案已被现有文档或已关闭 PR 覆盖，已移到文末「已排除」不再提交。
+>
+> 建议提交顺序：1、2、3（小而明确，容易直接修）→ 5、6（讨论/测试或 DX）→ 4、7（Feature/文档请求，低优先）。
 
 ---
 
@@ -51,6 +55,8 @@ panel.Style(style.Width(frame(960)), style.MaxWidth(frame(960)))
 ### Suggested fix
 
 Drop the default `MaxWidth(560)` from `dialogStyle()`, or lift/override the maximum in `Width` when the caller sets a larger width. Either way, document the default cap if it stays.
+
+---
 
 ---
 
@@ -113,6 +119,8 @@ That silences the warning and is correct for a static hook, but every hook autho
 
 ---
 
+---
+
 ## Issue 3：Linux 下 TitleBarHeight 只改窗口按钮槽位，不改图标大小
 
 **Title**
@@ -151,48 +159,9 @@ In the Linux titlebar implementation, derive the window-control CSS from `TitleB
 
 ---
 
-## Issue 4：TreeBase 键盘导航依赖显式 Select，未绑定时左右键静默无效
-
-**Title**
-
-`TreeBase: arrow-key navigation silently does nothing unless a Select signal is attached`
-
-**Body**
-
-### Summary
-
-`ui.TreeBase`'s keyboard handler exits early while the tree has no selection (`ui/tree.go` `keyDown`: `if l.ch.sel == nil { return }`). A tree built with `Expanded`, labels and rows but without a `Select` signal receives focus, responds to the pointer, and then silently ignores `Left`/`Right`/`Up`/`Down` in the keyboard. There is no warning or docs hint at the call site.
-
-### Repro
-
-```go
-open := ui.NewSet[string]()
-ui.TreeBase(...).Expanded(open).Items(...).Label("Requests")
-// focus the tree, press Right / Down: nothing happens
-```
-
-### Expected
-
-Either keyboard navigation works with a default internal cursor, or building/focusing a tree without `Select` produces a dev-mode hint.
-
-### Workaround
-
-Pass a selection signal and keep it across rebuilds:
-
-```go
-ui.TreeBase(...).Select(a.treeSelSignal()).Label("Requests")
-```
-
-We also had to watch the expanded set (`ui.WatchFunc(func() []string { return set.Keys() }, ...)`) to mirror keyboard expand/collapse back into our own `treeOpen` map.
-
-### Suggested fix
-
-- Make `TreeBase` keep an internal selection when `Select` is not called, or
-- document the `Select` requirement next to keyboard navigation and emit a dev hint when a focused tree has no selection signal.
-
 ---
 
-## Issue 5：Async.Get() 在组件体里静默返回零值
+## Issue 4：Async.Get() 在组件体里静默返回零值
 
 **Title**
 
@@ -243,7 +212,9 @@ The `Async` + `RefreshCoalesced` combination itself works well for a project pic
 
 ---
 
-## Issue 6：文本栈首次初始化缓存平台字体配置，测试顺序会影响渲染
+---
+
+## Issue 5：文本栈首次初始化缓存平台字体配置，测试顺序会影响渲染
 
 **Title**
 
@@ -280,7 +251,9 @@ This works but is non-obvious, and only fixes it if the app has a single one-tim
 
 ---
 
-## Issue 7：可编辑表格缺少官方的“持久行单元格 + 模型对账”模式
+---
+
+## Issue 6：可编辑表格缺少官方的“持久行单元格 + 模型对账”模式
 
 **Title**
 
@@ -304,58 +277,9 @@ Is there an intended idiom for this that should be documented, or a planned help
 
 ---
 
-## Issue 8：Dynamic 与 DynamicOn 的区别容易误用（整块重建导致丢焦点/点击）
-
-**Title**
-
-`ui.Dynamic tracks every signal read in its subtree; docs/examples should point to DynamicOn for keyed rebuilds`
-
-**Body**
-
-### Summary
-
-`ui.Dynamic` tracks all signals read while building its subtree, so reading any unrelated state signal causes the whole subtree to be rebuilt on every change. In a retained UI that is a real interaction bug: rebuilding a panel on a hover/hover-state or per-frame state signal drops the press/click that caused the rebuild (we hit "click does nothing" after migrating old immediate-mode code).
-
-`ui.DynamicOn(key, fn)` exists and fixes it, but it is not obvious from the `Dynamic` docs, and nothing in the dev checker warns about a `Dynamic` whose body reads broad app-level state.
-
-### Request
-
-- Add a short "Dynamic vs DynamicOn" section in the docs (with the panel-rebuild/click-loss example), and
-- consider a dev hint when a `Dynamic` subtree reads signals that are not part of its key (or at least an example of moving hover/scroll state out of `Dynamic` into `DynamicOn`).
-
-We are happy to turn our before/after into a docs example or test if useful.
-
 ---
 
-## Issue 9：ScrollState 的下一帧生效语义（ScrollTo/Y/Target）值得在文档里写得更显眼
-
-**Title**
-
-`ScrollState docs: ScrollTo applies next frame and Y() returns the previous frame; Target() deserves a worked example`
-
-**Body**
-
-### Summary
-
-The new `ScrollState.Target()` fixed the usual "pending scroll" problem, but the timing semantics still catch people out:
-
-- `ScrollTo` takes effect on the next frame, not in the same frame;
-- `Y()` during build returns the previous frame's value, so comparing it right after a scroll request is misleading;
-- pending scrolls have to be checked with `Target()` (we hit this in find-hit jumps, Markdown split-pane sync and jump-to-top checks).
-
-### Request
-
-Clarify in the `ScrollState` docs (or as a short example in `docs/ui/motion.md`/`scroll` section):
-
-- when `ScrollTo` lands relative to `Frame`/build,
-- what `Y()`/`X()` return during a build after a pending scroll,
-- the recommended pattern for "scroll once, then clear a flag" using `Target()`.
-
-A tiny `TestScrollToFrameTiming` example in the repo docs would probably be enough.
-
----
-
-## Issue 10：隐藏系统按钮后，自绘窗口控制缺少响应式最大化状态/标准组件
+## Issue 7：隐藏系统按钮后，自绘窗口控制缺少响应式最大化状态/标准组件
 
 **Title**
 
@@ -382,3 +306,20 @@ A small standard path — e.g. a `Window.Maximized()` reader/signal (or `TitleBa
 - three buttons built with the same helper as the toolbar icons, calling `CurrentWindow().Minimize()`, `ToggleMaximize()`, `Close()`;
 - `DynamicOn(maximized.Get, ...)` swaps the maximize/restore icon and sets `.MaximizeButton()`;
 - tests click the buttons with no window (no-op) and assert labels change when the signal flips.
+
+---
+
+## 附：已核实不提交（避免重复）
+
+- **TreeBase 键盘导航依赖 `Select`**：`docs/ui/tree.md` 的「Keyboard」一节已明确写着 “A tree choosing items (`Select`, `SelectMany`) is one stop of Tab. While focused: …”，相关 PR 是 #1155（引入 `TreeBase`）与 #1132（其前身需求）。这是文档化的设计；若仍想反馈，最多在 focus 无 `Select` 时加 dev 提示，不值得单开 issue。
+- **`Dynamic` 与 `DynamicOn` 区分 / 整块重建**：`docs/ui/views.md:385`、`docs/ui/performance.md:43`、`docs/ui/README.md:83` 已有说明，`ui.DynamicOn` 在 PR #2811 引入，相关修复 #3466/#3119 已处理重建保焦点；不需要再提文档 issue。
+- **`ScrollState` 的 `Target()` 与下一帧语义**：`docs/ui/scroll.md:229-249` 已写明 `X()/Y()` 读上一帧、`Target()` 读待落地滚动；`Target()` 由 PR #3372 加入并关闭了 #3368，相关还有 #3367。无需重复提交。
+
+## 附：相关但不重复的已关闭条目（提交时可引用）
+
+- Dialog / 宽度相关：PR #2835 仅顺带提到 `Dialog` 的 `MinWidth(280)` 在窄窗溢出，未处理 `MaxWidth(560)` 夹住显式 `Width`。
+- markdown 开发模式告警：PR #3636 用 `ui.Untrack` 修了 render 插件里的同类告警，可说明这是同类问题在 `markdown.Options.Code` 公开钩子上的复现。
+- Linux 标题栏按钮：已关闭 #2188（按钮区留白过宽）、#3026 / PR #3032（COSMIC 只显示关闭）、#4120（Xfce Wayland 无按钮）、PR #3715（Breeze hover），均与图标尺寸无关。
+- 字体/测试顺序：已关闭 PR #2628（其他顺序依赖测试）、#1944（每个 Tester 重复注册字体）、#1902（Tester 文本系统不释放）、#1826（Tester 未用注册字体）、#4137 / #4390（Linux 文本 hint），均未覆盖“首次字体初始化缓存环境、测试需 TestMain 预热”。
+- Async：PR #4078 加了 `Async.Err` / `AsyncSource.Stale`，PR #3788 支持缓存/订阅源，均未处理组件体里 `Get()` 静默返回零值。
+- 自定义窗口按钮：PR #553 引入 `HideWindowButtons` / `MaximizeButton`，`docs/ui/windows.md:84` 已给出自绘步骤；当前没有反应式 `Window.Maximized()` 读取或标准控件 helper。
