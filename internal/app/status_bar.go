@@ -43,8 +43,7 @@ func (a *app) statusBar() {
 		// The dot follows the listener, the same way Mock's follows its server,
 		// so the bar answers "is it up?" without opening the panel.
 		statusAction(iconPlug, "MCP", a.mcpOn, func() {
-			a.panel = "mcp"
-			a.panelOpen.Set(true)
+			a.setPanel("mcp")
 		})
 		// 状态栏的 Cookie 按钮总是弹出 Cookie 管理弹窗：之前有响应时只切到
 		// 响应区的 Cookie 分段，按钮看着像没反应，也找不到 cookie 管理入口。

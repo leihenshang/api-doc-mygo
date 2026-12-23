@@ -175,7 +175,7 @@ func TestJSONTreeReusedByBodyAndSample(t *testing.T) {
 	if tab.BodyTreeOn {
 		t.Fatal("tree should be off by default")
 	}
-	tab.BodyTreeOn = true
+	tab.setBodyTreeOn(true)
 	tt.Frame()
 	for _, want := range []string{`"name": "api"`, `"nested": {`, `"id": 1`} {
 		if !tt.HasText(want) {
@@ -200,7 +200,7 @@ func TestJSONTreeReusedByBodyAndSample(t *testing.T) {
 
 	tab.setSection(4)
 	tt.Frame()
-	tab.RespSampleTreeOn = true
+	tab.setRespSampleTreeOn(true)
 	tt.Frame()
 	for _, want := range []string{`"code": 0`, `"data": [`, `"id": 7`} {
 		if !tt.HasText(want) {
@@ -231,7 +231,7 @@ func TestJSONTreeBodyFallsBackForNonJSON(t *testing.T) {
 	a.openRequest(r)
 	tab := a.activeTab()
 	tab.setSection(1)
-	tab.BodyTreeOn = true
+	tab.setBodyTreeOn(true)
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 	if !tt.HasText("内容不是 JSON 对象或数组，无法显示树形") {

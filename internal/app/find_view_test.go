@@ -169,7 +169,7 @@ func TestFindVirtualViewPlainBody(t *testing.T) {
 		lines = append(lines, "line payload value 12345")
 	}
 	body := strings.Join(lines, "\n")
-	tab.Raw = true
+	tab.setRaw(true)
 	tab.Res = &result{Status: 200, StatusText: "OK", Method: "GET", URL: "http://example.test/api", Body: body, ContentType: "text/plain"}
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()

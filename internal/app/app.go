@@ -1168,6 +1168,19 @@ func (a *app) syncRootEnabled(c *collection) bool {
 	return c.Dir != "" // 内置示例没有目录，没什么可同步
 }
 
+// setPanel opens one of the window's panels by name: "mcp" is the only one, and
+// naming it is what the modal shows. A name this build has no panel for leaves
+// the dialog closed, which is what the -panel flag always did.
+func (a *app) setPanel(name string) {
+	a.panel = name
+	switch name {
+	case "":
+		a.panelOpen.Set(false)
+	case "mcp":
+		a.panelOpen.Set(true)
+	}
+}
+
 // setSyncRootEnabled turns one collection's part in sync on or off, in the map
 // the rest of the app reads and in the sidebar's rebuild: the sidebar, the
 // activity bar's count and the overview row all follow this.

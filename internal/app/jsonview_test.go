@@ -36,7 +36,7 @@ func TestResponseJSONHighlightAndRawToggle(t *testing.T) {
 		t.Errorf("formatted body should be indented, got %q", doc.Text)
 	}
 
-	tab.Raw = true
+	tab.setRaw(true)
 	tt.Frame()
 	if tt.HasText("\"msg\": \"ok\"") {
 		t.Error("raw view should not show formatted key/value rows")
