@@ -330,9 +330,9 @@ func TestSyncBindSealsTokenAndPulls(t *testing.T) {
 
 	c := syncTestCollection(t)
 	a := newAppForTest(t, c)
-	a.syncServerDraft = ts.URL
-	a.syncTokenDraft = "super-secret-pat"
-	a.syncProjectDraft = "7"
+	a.setSyncServerDraft(ts.URL)
+	a.setSyncTokenDraft("super-secret-pat")
+	a.setSyncProjectDraft("7")
 	a.bindSync(c)
 
 	if !c.Binding.IsBound() {
@@ -517,12 +517,12 @@ func TestSyncPanelUI(t *testing.T) {
 	}
 	// Plain http is allowed; the form shows a warning so the user knows the
 	// token travels unencrypted on the network.
-	a.syncServerDraft = "http://remote.example.com"
+	a.setSyncServerDraft("http://remote.example.com")
 	tt.Frame()
 	if !tt.HasText("当前服务器地址使用 http（明文传输）") {
 		t.Errorf("http warning missing: %q", tt.Texts())
 	}
-	a.syncServerDraft = "https://api-doc.example.com"
+	a.setSyncServerDraft("https://api-doc.example.com")
 	tt.Frame()
 	for _, line := range tt.Texts() {
 		if strings.Contains(line, "当前服务器地址使用 http") {
@@ -755,8 +755,8 @@ func TestSyncBindFormListsProjects(t *testing.T) {
 
 	c := syncTestCollection(t)
 	a := newAppForTest(t, c)
-	a.syncServerDraft = ts.URL
-	a.syncTokenDraft = "test-token"
+	a.setSyncServerDraft(ts.URL)
+	a.setSyncTokenDraft("test-token")
 	a.syncOpen.Set(true)
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
@@ -799,8 +799,8 @@ func TestSyncBindFormProjectListFailureFallsBackToID(t *testing.T) {
 
 	c := syncTestCollection(t)
 	a := newAppForTest(t, c)
-	a.syncServerDraft = ts.URL
-	a.syncTokenDraft = "bad-token"
+	a.setSyncServerDraft(ts.URL)
+	a.setSyncTokenDraft("bad-token")
 	a.syncOpen.Set(true)
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()

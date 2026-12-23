@@ -70,6 +70,18 @@ type tab struct {
 	// seeded from its field the first time the view asks.
 	sectionSig     *ui.Signal[int]
 	respSectionSig *ui.Signal[int]
+	// respSig counts what the response pane shows changing: a send starting or
+	// arriving, an example or a history entry picked, a format toggle. The pane
+	// is rebuilt from it, because Res and Sending are plain fields.
+	respSig *ui.Signal[int]
+	// editorSig counts changes to how the request body is shown (its type, the
+	// source/field-table segment, the JSON tree switch): the editor is rebuilt
+	// from it, since those choices live in plain fields.
+	editorSig *ui.Signal[int]
+	// rowsSig counts edits to the request's tables (a row added, removed,
+	// reordered or switched to a file): the rows are rebuilt from it, since the
+	// slices they come from are plain fields.
+	rowsSig        *ui.Signal[int]
 	DocsMode       int // request docs segment: 0 rendered, 1 Markdown source
 	BodyMode       int // request body segment: 0 source, 1 field table
 	RespFieldsMode int // response fields segment: 0 sample, 1 headers, 2 field table
@@ -111,6 +123,57 @@ func (t *tab) respSectionSignal() *ui.Signal[int] {
 func (t *tab) setRespSection(i int) {
 	t.RespSection = i
 	t.respSectionSignal().Set(i)
+}
+
+// respSignal is the revision of the response pane.
+func (t *tab) respSignal() *ui.Signal[int] {
+	if t.respSig == nil {
+		t.respSig = ui.NewSignal(0)
+	}
+	return t.respSig
+}
+
+// touchResp rebuilds the response pane after what it shows changed.
+func (t *tab) touchResp() {
+	if t == nil {
+		return
+	}
+	sig := t.respSignal()
+	sig.Set(sig.Peek() + 1)
+}
+
+// editorSignal is the revision of the request body editor.
+func (t *tab) editorSignal() *ui.Signal[int] {
+	if t.editorSig == nil {
+		t.editorSig = ui.NewSignal(0)
+	}
+	return t.editorSig
+}
+
+// touchEditor rebuilds the body editor after its type or view mode changed.
+func (t *tab) touchEditor() {
+	if t == nil {
+		return
+	}
+	sig := t.editorSignal()
+	sig.Set(sig.Peek() + 1)
+}
+
+// rowsSignal is the revision of the tab's key/value tables.
+func (t *tab) rowsSignal() *ui.Signal[int] {
+	if t.rowsSig == nil {
+		t.rowsSig = ui.NewSignal(0)
+	}
+	return t.rowsSig
+}
+
+// touchRows tells the tables that a row was added, removed or reordered.
+func (t *tab) touchRows() {
+	if t == nil {
+		return
+	}
+	sig := t.rowsSignal()
+	sig.Set(sig.Peek() + 1)
 }
 
 func (t *tab) isDoc() bool      { return t != nil && t.Doc != nil }

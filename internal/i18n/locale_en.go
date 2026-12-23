@@ -56,6 +56,8 @@ var enText = map[string]string{
 	"未启用": "Disabled",
 	"按集合启用；只有启用的集合会生成路由。": "Enabled per collection; only enabled collections serve routes.",
 	"Mock · ":      "Mock · ",
+	"Mock":         "Mock",
+	"请先选择一个集合。":    "Pick a collection first.",
 	"Mock 响应体":     "Mock response body",
 	"Mock 延迟":      "Mock delay",
 	"Mock 状态码":     "Mock status code",

@@ -44,7 +44,7 @@ func TestCommitBranchOpenWritesBack(t *testing.T) {
 func TestCommitBranchOpenIgnoresFilter(t *testing.T) {
 	a := newApp(nil)
 	a.treeOpen = map[string]bool{"k": false}
-	a.filter = "alpha"
+	a.setFilter("alpha")
 	a.commitBranchOpen("k", true)
 	if a.branchOpen("k") {
 		t.Error("搜索期间的临时展开被写进了用户的折叠状态")

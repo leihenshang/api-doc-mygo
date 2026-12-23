@@ -7,7 +7,7 @@ func TestPerRootFilterAndSelection(t *testing.T) {
 	second := demoCollection()
 	second.Name = "第二个集合"
 	a := newApp([]*collection{first, second})
-	a.filter = "first-filter"
+	a.setFilter("first-filter")
 	a.selected = "first-id"
 
 	a.setActiveCollection(1)
@@ -17,7 +17,7 @@ func TestPerRootFilterAndSelection(t *testing.T) {
 	if a.filter != "" || a.selected != overviewSelection(second) {
 		t.Fatalf("second root should start on its overview: filter=%q selected=%q", a.filter, a.selected)
 	}
-	a.filter = "second-filter"
+	a.setFilter("second-filter")
 	a.selected = "second-id"
 
 	a.setActiveCollection(0)

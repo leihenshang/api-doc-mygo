@@ -18,7 +18,7 @@ func urlSyncApp(t *testing.T, rawURL string, params []KV) (*app, *ui.Tester) {
 	r.Params = params
 	a.openRequest(r)
 	if tb := a.activeTab(); tb != nil {
-		tb.Section = 0
+		tb.setSection(0)
 	}
 	tt := ui.NewTester(a.view, 1440, 900)
 	tt.Frame()

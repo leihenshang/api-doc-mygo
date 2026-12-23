@@ -66,7 +66,7 @@ func TestSettingsSectionGolden(t *testing.T) {
 				t.Run(name, func(t *testing.T) {
 					a := testApp()
 					a.settingsOpen.Set(true)
-					a.settingsSection = sec.idx
+					a.setSettingsSection(sec.idx)
 					tt := ui.NewTesterWith(a.view, float32(size.w), float32(size.h), ui.TesterOptions{Dark: dark})
 					img := tt.Image()
 					if img == nil {

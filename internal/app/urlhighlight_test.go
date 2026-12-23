@@ -198,7 +198,7 @@ func TestURLVariableHoverShowsWinningScope(t *testing.T) {
 	env := &environment{Name: "dev", Vars: []KV{{Name: "region", Value: "env-us", Enabled: true}}}
 	c.Envs["dev"], c.EnvOrder = env, []string{"dev"}
 	a := newApp([]*collection{c})
-	a.envNames[c.Name] = "dev"
+	a.setEnvSelected(c, "dev")
 	r := &Request{ID: "r.yml", Name: "r", URL: "{{region}}", Method: "GET", Kind: "http"}
 	a.openRequest(r)
 	tt := ui.NewTester(a.view, 1120, 760)

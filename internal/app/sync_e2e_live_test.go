@@ -624,7 +624,7 @@ func TestSyncE2ELiveServer(t *testing.T) {
 	if a.envNames == nil {
 		a.envNames = map[string]string{}
 	}
-	a.envNames[envKey(col)] = "dev"
+	a.setEnvSelected(col, "dev")
 	if env := col.Envs["dev"]; env != nil {
 		kept := env.Vars[:0]
 		for _, v := range env.Vars {

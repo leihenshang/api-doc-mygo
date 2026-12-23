@@ -15,14 +15,14 @@ func TestPerRootTabsAndOverview(t *testing.T) {
 	a := newApp([]*collection{first, second})
 
 	a.openRequest(r1)
-	a.filter = "one"
+	a.setFilter("one")
 	a.setActiveCollection(1)
 	// 第二个 root 没有快照：概览作为普通页签打开，所以恰好只有一个概览 tab。
 	if len(a.tabs) != 1 || !a.tabs[0].isOverview() || a.filter != "" || !a.overview {
 		t.Fatalf("second root should start on overview: tabs=%d filter=%q overview=%v", len(a.tabs), a.filter, a.overview)
 	}
 	a.openRequest(r2)
-	a.filter = "two"
+	a.setFilter("two")
 
 	a.setActiveCollection(0)
 	if len(a.tabs) != 1 || a.tabs[0].Req.Name != "根一请求" || a.filter != "one" {

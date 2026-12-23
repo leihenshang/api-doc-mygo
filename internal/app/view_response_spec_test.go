@@ -56,7 +56,7 @@ func respTestApp(t *testing.T, section, w, h int) (*app, *ui.Tester) {
 	})
 	if tb := a.activeTab(); tb != nil {
 		tb.Res = respRows()
-		tb.RespSection = section
+		tb.setRespSection(section)
 	}
 	tt := ui.NewTester(a.view, float32(w), float32(h))
 	tt.Frame()
@@ -169,7 +169,7 @@ func collectRespSpecDiffs(t *testing.T, tt *ui.Tester, a *app) []string {
 	}
 
 	// ⑤ 响应头表：表头 + 复制全部（切到该分段后查）。
-	a.activeTab().RespSection = 1
+	a.activeTab().setRespSection(1)
 	tt.Frame()
 	if !respHasText(tt, T("名称")) || !respHasText(tt, T("值")) {
 		add("[响应头] 缺表头（名称 / 值）")
@@ -179,7 +179,7 @@ func collectRespSpecDiffs(t *testing.T, tt *ui.Tester, a *app) []string {
 	}
 
 	// ⑥ Cookie 分页：四列表头 + 底部说明。
-	a.activeTab().RespSection = 2
+	a.activeTab().setRespSection(2)
 	tt.Frame()
 	for _, col := range []string{T("名称"), T("值"), T("域"), T("路径")} {
 		if !respHasText(tt, col) {
@@ -191,7 +191,7 @@ func collectRespSpecDiffs(t *testing.T, tt *ui.Tester, a *app) []string {
 	}
 
 	// ⑦ 断言分页：三列表头 + 通过与失败 pill。
-	a.activeTab().RespSection = 3
+	a.activeTab().setRespSection(3)
 	tt.Frame()
 	for _, col := range []string{T("结果"), T("断言"), T("详情")} {
 		if !respHasText(tt, col) {
@@ -255,7 +255,7 @@ func respTestAppDark(t *testing.T, section, w, h int, dark bool) (*app, *ui.Test
 	})
 	if tb := a.activeTab(); tb != nil {
 		tb.Res = respRows()
-		tb.RespSection = section
+		tb.setRespSection(section)
 	}
 	tt := ui.NewTesterWith(a.view, float32(w), float32(h), ui.TesterOptions{Dark: dark})
 	tt.Frame()

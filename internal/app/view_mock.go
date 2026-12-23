@@ -10,11 +10,49 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// mockRevision is the revision the Mock dialogs rebuild from.
+func (a *app) mockRevision() *ui.Signal[int] {
+	if a.mockRev == nil {
+		a.mockRev = ui.NewSignal(0)
+	}
+	return a.mockRev
+}
+
+func (a *app) mockTouch() {
+	sig := a.mockRevision()
+	sig.Set(sig.Peek() + 1)
+}
+
+// setMockRootEnabled turns one collection's Mock on or off: the map, the routes
+// served and the dialogs that show it all follow.
+func (a *app) setMockRootEnabled(col *collection, on bool) {
+	if col == nil {
+		return
+	}
+	if a.mockRoots == nil {
+		a.mockRoots = map[string]bool{}
+	}
+	a.mockRoots[mockRootKey(col)] = on
+	a.syncMockRoutes()
+	a.mockTouch()
+}
+
 func (a *app) mockPanel() {
 	c := ui.Current()
 	_ = c
 	appModalAt(a.mockPanelOpen, appDialogWide, T("本地 Mock"), func() {
 		t := c.Theme()
+		// A collection switched here moves between the two groups and the
+		// summary line below, so the panel's body follows the revision.
+		ui.Dynamic(func() {
+			a.mockRevision().Get()
+			a.mockPanelBody(t)
+		})
+	})
+}
+
+func (a *app) mockPanelBody(t *ui.Theme) {
+	{
 		ui.Text(T("按集合启用；只有启用的集合会生成路由。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Text(T("监听地址")).Style(style.FontSize(12))
@@ -51,7 +89,7 @@ func (a *app) mockPanel() {
 				a.mockPanelOpen.Set(false)
 			})
 		})
-	})
+	}
 }
 
 // openMockSettings opens the per-collection Mock dialog for col.
@@ -88,8 +126,25 @@ func mockRouteSource(r mockRoute) string {
 func (a *app) mockCollectionDialog() {
 	c := ui.Current()
 	_ = c
-	appModalAt(a.mockColOpen, appDialogWide, T("Mock"), func() {
+	// The title names the collection the dialog belongs to, which is known when
+	// the dialog opens, not when the view was built: it is given as a function of
+	// the state so the heading follows.
+	appModalAtCloseT(a.mockColOpen, appDialogWide, func() string {
+		if a.mockCol == nil {
+			return T("Mock")
+		}
+		return T("Mock · ") + a.mockCol.Name
+	}, nil, func() {
 		t := c.Theme()
+		ui.Dynamic(func() {
+			a.mockRevision().Get()
+			a.mockCollectionBody(t)
+		})
+	})
+}
+
+func (a *app) mockCollectionBody(t *ui.Theme) {
+	{
 		col := a.mockCol
 		if col == nil {
 			ui.Text(T("请先选择一个集合。")).Style(style.TextColor(style.Palette.TextMuted))
@@ -101,9 +156,7 @@ func (a *app) mockCollectionDialog() {
 			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			checkboxField(&on, T("为这个集合启用 Mock")).Label(T("集合 Mock 开关")).OnChange(func() {
-				a.mockRoots[mockRootKey(col)] = on
-				a.syncMockRoutes()
-
+				a.setMockRootEnabled(col, on)
 			})
 			ui.Text(T("关掉后这个集合的请求不会生成任何路由；别的集合不受影响。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 			ui.Spacer().Style(style.Grow(1))
@@ -176,11 +229,12 @@ func (a *app) mockCollectionDialog() {
 				a.mockColOpen.Set(false)
 			})
 		})
-	})
+	}
 }
 
 // selectMockRoute loads the chosen route's request into the editor buffers.
 func (a *app) selectMockRoute(col *collection, r mockRoute) {
+	defer a.mockTouch()
 	a.mockSelID = mockSelKey(r.Path, r.Method)
 	var req *Request
 	for _, x := range allRequests(col) {
@@ -354,9 +408,7 @@ func (a *app) mockPanelGroup(t *ui.Theme, title string, cols []*collection) {
 				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				checkboxField(&on, "").Label(T("Mock 启用 ") + a.mockPanelLabel(col)).OnChange(func() {
-					a.mockRoots[mockRootKey(col)] = on
-					a.syncMockRoutes()
-
+					a.setMockRootEnabled(col, on)
 				})
 				ui.Text(a.mockPanelLabel(col)).Style(style.Grow(1), style.MinWidth(0), style.FontSize(12), style.SingleLine(true)).Tooltip(col.Dir)
 				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

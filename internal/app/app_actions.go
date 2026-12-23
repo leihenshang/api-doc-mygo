@@ -22,6 +22,7 @@ func (a *app) send() {
 	t.Sending = true
 	t.Res = nil
 	t.StreamEvents = nil
+	t.touchResp()
 	// A new send produces a live response, so the example/history selection is
 	// no longer what the pane shows. Clear both marks; otherwise the dropdown
 	// keeps the old example name or checked item after the response arrives.
@@ -68,6 +69,7 @@ func (a *app) send() {
 		apply := func() {
 			if target := a.tabBySeq(seq); target != nil {
 				target.StreamEvents = append(target.StreamEvents, ev)
+				target.touchResp()
 			}
 		}
 		if a.win != nil {
@@ -109,6 +111,7 @@ func (a *app) send() {
 			target.Sending = false
 			target.sendCancel = nil
 			target.Res = res
+			target.touchResp()
 			// Request failures are reported in the response pane; repeating
 			// them in the bottom status bar made the same error appear twice.
 			if res.Err == nil {

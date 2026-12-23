@@ -19,6 +19,20 @@ func respSectionLabels() []string {
 }
 
 func (a *app) responsePane(tab *tab) {
+	// The pane is rebuilt when what it shows changes: the send starting or
+	// arriving, an example or a history entry picked, a format toggle. Those
+	// live in plain fields on the tab, so the pane's own revision says when.
+	ui.Dynamic(func() {
+		tab.respSignal().Get()
+		// The chosen segment is read here too: the body's early returns (the
+		// JSON tree, the find list) decide what the pane draws below the tab
+		// row, so picking another segment has to rebuild the whole pane.
+		tab.respSectionSignal().Get()
+		a.responsePaneBody(tab)
+	})
+}
+
+func (a *app) responsePaneBody(tab *tab) {
 	// Wrap, not a plain row: at the minimum window width the title, the type
 	// picker and three buttons do not fit on one line, and a row without wrap
 	// draws them past the window edge instead of moving them down.
@@ -28,6 +42,7 @@ func (a *app) responsePane(tab *tab) {
 	// would always think everything fits and squeeze the buttons to "…".
 	c := ui.Current()
 	_ = c
+	sec := tab.respSectionSignal().Get()
 	a.responseStatusRow(tab)
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if tab.Sending {
@@ -98,7 +113,7 @@ func (a *app) responsePane(tab *tab) {
 	// The tree view is JSON's default and has its own scroll/list, so it sits
 	// outside the shared Scroll: the body's outer Scroll would measure every
 	// row, and a 400KB body has tens of thousands.
-	if tab.RespSection == 0 && res.Err == nil && !res.Binary && !responseLooksBinary(res) &&
+	if sec == 0 && res.Err == nil && !res.Binary && !responseLooksBinary(res) &&
 		!tab.Raw && !(a.findOpen && a.findText != "") {
 		body := res.Body
 		if tab.formattedBody != "" && tab.formattedSrc == res.Body {
@@ -114,7 +129,7 @@ func (a *app) responsePane(tab *tab) {
 	// While the find bar is open the flat body is drawn as a virtualized line
 	// list: a single RichText over 400KB of syntax spans made the shared text
 	// layout walk every span for every line, freezing each keystroke.
-	if tab.RespSection == 0 && a.findOpen && res.Err == nil &&
+	if sec == 0 && a.findOpen && res.Err == nil &&
 		!res.Binary && !responseLooksBinary(res) {
 		body := res.Body
 		if tab.formattedBody != "" && tab.formattedSrc == res.Body {

@@ -148,7 +148,7 @@ func TestSyncSidebarUnboundIsHidden(t *testing.T) {
 
 func TestSyncSidebarPausedDisablesButtons(t *testing.T) {
 	a, tt, aCol, _, _, _, _ := syncSidebarFixture(t)
-	a.syncRoots[mockRootKey(aCol)] = false
+	a.setSyncRootEnabled(aCol, false)
 	tt.Frame()
 
 	if !tt.HasText("同步已暂停") {
@@ -358,7 +358,7 @@ func TestSyncSidebarUpdateBadgeSumsCollections(t *testing.T) {
 		t.Errorf("activity bar badge should sum collections: %v", tt.Texts())
 	}
 	// 暂停的集合不计入。
-	a.syncRoots[mockRootKey(bCol)] = false
+	a.setSyncRootEnabled(bCol, false)
 	tt.Frame()
 	if _, ok := tt.Find("更新 2"); !ok {
 		t.Errorf("paused collection should not count toward activity bar badge: %v", tt.Texts())

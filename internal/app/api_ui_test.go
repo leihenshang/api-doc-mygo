@@ -98,7 +98,7 @@ func section(t *testing.T, a *app, tt *ui.Tester, i int) *tab {
 	if tb == nil {
 		t.Fatal("没有打开的标签")
 	}
-	tb.Section = i
+	tb.setSection(i)
 	tt.Frame()
 	return tb
 }
@@ -343,6 +343,9 @@ func TestUIDisabledRowsNotSent(t *testing.T) {
 		{Name: "keep", Value: "1", Enabled: true},
 		{Name: "drop", Value: "2", Enabled: true},
 	}
+	// 1.0: the table body rebuilds when the tab's row revision changes, so a
+	// slice written past the view's back tells it with touchRows.
+	tb.touchRows()
 	tt.Frame()
 	// 界面上取消「drop」这行的启用勾选。
 	if err := tt.Click("query 启用 2"); err != nil {

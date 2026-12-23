@@ -93,7 +93,7 @@ func collectRespVisualDiffs(t *testing.T, tt *ui.Tester, img *image.RGBA, a *app
 	}
 
 	// ② 响应头：表头底色与首行不同，且相邻行有斑马差异。
-	a.activeTab().RespSection = 1
+	a.activeTab().setRespSection(1)
 	tt.Frame()
 	img = tt.Image()
 	hName, okH := respBoxIn(tt, T("名称"), left)
@@ -116,7 +116,7 @@ func collectRespVisualDiffs(t *testing.T, tt *ui.Tester, img *image.RGBA, a *app
 	}
 
 	// ③ 状态 pill：文字两侧的底色与面板底色不同（有胶囊底），且位于同一行。
-	a.activeTab().RespSection = 0
+	a.activeTab().setRespSection(0)
 	tt.Frame()
 	img = tt.Image()
 	if pill, ok := respBoxIn(tt, "200 OK", left); ok {

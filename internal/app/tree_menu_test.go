@@ -156,7 +156,7 @@ func TestTreeEntriesOrderAndFilter(t *testing.T) {
 		t.Fatalf("root order = %+v", root)
 	}
 
-	a.filter = "d1"
+	a.setFilter("d1")
 	vis := a.visibleEntries(c, nil)
 	if len(vis) != 1 || vis[0].kind != entryFolder {
 		t.Fatalf("filter should keep the folder for a matching document: %+v", vis)

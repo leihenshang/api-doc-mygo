@@ -61,7 +61,7 @@ func TestRequestInsecureSSLOverride(t *testing.T) {
 func TestRequestCertificateSettingDefaultsToGlobal(t *testing.T) {
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])
-	a.activeTab().Section = 9
+	a.activeTab().setSection(9)
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 	if !tt.HasText("跟随全局") || !tt.HasText("证书校验") {

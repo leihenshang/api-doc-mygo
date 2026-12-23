@@ -45,7 +45,7 @@ func TestRememberWritesSettings(t *testing.T) {
 	a := newApp([]*collection{c})
 	a.persist = true
 	a.zoom = 1.25
-	a.envNames[c.Name] = "dev"
+	a.setEnvSelected(c, "dev")
 	a.remember()
 
 	prefs, ok := loadAppSettings()
@@ -58,7 +58,9 @@ func TestRememberWritesSettings(t *testing.T) {
 	if len(prefs.LastCollections) != 1 || prefs.LastCollections[0].Dir != c.Dir {
 		t.Errorf("remembered collections = %+v", prefs.LastCollections)
 	}
-	if prefs.Envs[c.Name] != "dev" {
+	// 1.0: envNames is keyed by envKey (col:<dir>), and saveSettings copies the
+	// map into prefs.Envs as it is.
+	if prefs.Envs[envKey(c)] != "dev" {
 		t.Errorf("remembered envs = %+v", prefs.Envs)
 	}
 }

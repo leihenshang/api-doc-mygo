@@ -155,7 +155,7 @@ func TestLargeCollectionStaysResponsive(t *testing.T) {
 
 	// Filtering the tree is a per-keystroke path.
 	start = time.Now()
-	a.filter = "请求05"
+	a.setFilter("请求05")
 	tt.Frame()
 	filterTook := time.Since(start)
 	t.Logf("filter to 请求05: %v", filterTook)

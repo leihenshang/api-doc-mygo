@@ -5,6 +5,9 @@ import (
 	"net"
 	"net/http"
 	"runtime/debug"
+	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -47,13 +50,29 @@ type app struct {
 	// uiRev is the revision the sidebar and the work area rebuild from; see
 	// uiRevSignal. filterSig mirrors a.filter for the tree's own rebuild, so
 	// typing in the filter does not rebuild the field the user is typing in.
-	uiRev       *ui.Signal[int]
-	filterSig   *ui.Signal[string]
-	tabAction   func() // close/reorder requested while the strip is built
-	seq         int
-	selected    string            // ID of the request selected in the tree
-	selectedIDs map[string]bool   // multi-select keys: req|id / doc|path
-	envNames    map[string]string // collection name -> selected env
+	uiRev     *ui.Signal[int]
+	filterSig *ui.Signal[string]
+	// activitySig mirrors a.activity for the rail, and syncBadge is the number
+	// on the sync icon (see view_tools.go).
+	activitySig *ui.Signal[int]
+	syncBadge   *ui.Signal[int]
+	// syncServerSig and syncTokenSig mirror the binding form's drafts for the
+	// view, and syncFormSig rebuilds the parts of it that depend on them (the
+	// http warning, the project list) — see view_sync.go.
+	// mockRev is the revision of the Mock dialogs: a route chosen for editing
+	// or a collection switched on or off rebuilds them (see view_mock.go).
+	mockRev *ui.Signal[int]
+	// toastSig is the revision of the error toast stack: a toast arriving or
+	// being dismissed rebuilds the corner stack.
+	toastSig      *ui.Signal[int]
+	syncServerSig *ui.Signal[string]
+	syncTokenSig  *ui.Signal[string]
+	syncFormSig   *ui.Signal[int]
+	tabAction     func() // close/reorder requested while the strip is built
+	seq           int
+	selected      string            // ID of the request selected in the tree
+	selectedIDs   map[string]bool   // multi-select keys: req|id / doc|path
+	envNames      map[string]string // collection name -> selected env
 	// envSel mirrors envNames for the env dialog's view, and envRev counts the
 	// dialog's edits to a variable list kept in a plain slice; both are made on
 	// first use (see dialogs_env.go).
@@ -244,8 +263,10 @@ type app struct {
 	// syncRev is bumped whenever something the sync sidebar shows changes (a
 	// run starting or ending, a conflict handled, a block folded): the sidebar
 	// is rebuilt from it, because the collections, reports and conflict lists it
-	// reads are plain fields a once-run view cannot follow.
-	syncRev *ui.Signal[int]
+	// reads are plain fields a once-run view cannot follow. syncFingerprint is
+	// the last state the per-frame bridge has seen (see syncStateFingerprint).
+	syncRev         *ui.Signal[int]
+	syncFingerprint string
 	// syncSidebarFold holds the per-collection fold state of the sync
 	// sidebar blocks, keyed by root; only blocks with issues can fold.
 	syncSidebarFold  map[string]bool
@@ -538,8 +559,13 @@ func (a *app) activeRequestTab() *tab {
 // fact that something failed, so its text is cleared rather than duplicated.
 func (a *app) setStatus(s string, err bool) {
 	a.statusMu.Lock()
-	defer a.statusMu.Unlock()
+	before := len(a.errToasts)
 	a.setStatusLocked(s, err)
+	grew := len(a.errToasts) != before
+	a.statusMu.Unlock()
+	if grew {
+		a.toastBump()
+	}
 }
 
 // setStatusLocked is setStatus for callers already holding statusMu (the error
@@ -607,16 +633,30 @@ func (a *app) pushErrorToastLocked(msg string) {
 	}
 }
 
+// toastSignal is the revision the error toast stack rebuilds from.
+func (a *app) toastSignal() *ui.Signal[int] {
+	if a.toastSig == nil {
+		a.toastSig = ui.NewSignal(0)
+	}
+	return a.toastSig
+}
+
+// toastBump rebuilds the toast stack after a toast arrived or was dismissed.
+func (a *app) toastBump() {
+	sig := a.toastSignal()
+	sig.Set(sig.Peek() + 1)
+}
+
 // dismissErrorToast closes one entry by index. The stack is rebuilt rather
 // than sliced in place so the click handlers that captured an index cannot
 // remove the wrong entry after an earlier one went away.
 func (a *app) dismissErrorToast(i int) {
 	a.statusMu.Lock()
-	defer a.statusMu.Unlock()
-	if i < 0 || i >= len(a.errToasts) {
-		return
+	if i >= 0 && i < len(a.errToasts) {
+		a.errToasts = append(a.errToasts[:i], a.errToasts[i+1:]...)
 	}
-	a.errToasts = append(a.errToasts[:i], a.errToasts[i+1:]...)
+	a.statusMu.Unlock()
+	a.toastBump()
 }
 
 // toggleTheme flips between a forced light and dark appearance. mygo's
@@ -732,6 +772,122 @@ func (a *app) view() {
 	// After the dialogs so a floating error stays visible over a modal that is
 	// still open behind it.
 	a.errToastStack()
+	// The bridge that carries a write made straight into a plain field over to
+	// the signal its view follows; see uiBridge.
+	ui.AfterFrame(a.uiBridge)
+}
+
+// uiBridge copies a state change that bypassed the app's own setters into the
+// signal the view reads. The migration left a good many of these states as
+// plain fields (a tab's section, the tree's filter and selection, the dialog
+// states that hold a collection or an environment name) whose views follow a
+// mirror signal: a handler that goes through the app's setter writes both, but
+// older code paths still write the field alone. Running after each frame, this
+// notices the difference and sets the signal, so the next frame draws it.
+//
+// It writes nothing while the two agree, and a signal set to the value it
+// already holds asks for no frame, so an idle window stays idle. As the tree,
+// the panes and the dialogs grow their own signals this can shrink away.
+func (a *app) uiBridge() {
+	for _, tb := range a.tabs {
+		if tb == nil {
+			continue
+		}
+		if tb.sectionSig != nil && tb.sectionSig.Peek() != tb.Section {
+			tb.sectionSig.Set(tb.Section)
+		}
+		if tb.respSectionSig != nil && tb.respSectionSig.Peek() != tb.RespSection {
+			tb.respSectionSig.Set(tb.RespSection)
+		}
+	}
+	if a.settingsSectionSig != nil && a.settingsSectionSig.Peek() != a.settingsSection {
+		a.settingsSectionSig.Set(a.settingsSection)
+	}
+	if a.filterSig != nil && a.filterSig.Peek() != a.filter {
+		a.filterSig.Set(a.filter)
+	}
+	if a.envShowSecretS != nil && a.envShowSecretS.Peek() != a.envShowSecret {
+		a.envShowSecretS.Set(a.envShowSecret)
+	}
+	for key, sig := range a.envSel {
+		if sig == nil {
+			continue
+		}
+		if v, ok := a.envNames[key]; ok && sig.Peek() != v {
+			sig.Set(v)
+		}
+	}
+	if a.syncServerSig != nil && a.syncServerSig.Peek() != a.syncServerDraft {
+		a.syncServerSig.Set(a.syncServerDraft)
+		a.touchSyncForm()
+	}
+	if a.syncTokenSig != nil && a.syncTokenSig.Peek() != a.syncTokenDraft {
+		a.syncTokenSig.Set(a.syncTokenDraft)
+		a.touchSyncForm()
+	}
+	// The sync sidebar reads a good deal of state kept in plain maps (which
+	// roots take part, which collection is running, what the server reported):
+	// a change to any of it only needs the sidebar rebuilt, so the state is
+	// fingerprinted and the sidebar's revision bumped when it moves.
+	if fp := a.syncStateFingerprint(); fp != a.syncFingerprint {
+		a.syncFingerprint = fp
+		a.syncUIBump()
+	}
+}
+
+// syncStateFingerprint is a cheap signature of the state the sync sidebar and
+// the activity bar's sync badge show. It reads only what lives in memory, not
+// the conflict lists, which walk the collection's files.
+func (a *app) syncStateFingerprint() string {
+	var b strings.Builder
+	for _, col := range a.collections {
+		if col == nil {
+			continue
+		}
+		key := mockRootKey(col)
+		b.WriteString(key)
+		if a.syncRootEnabled(col) {
+			b.WriteString("|on")
+		} else {
+			b.WriteString("|off")
+		}
+		if a.syncIsRunning(col) {
+			b.WriteString("|run")
+		}
+		if col.Binding.IsBound() {
+			b.WriteString("|bound")
+			if col.Binding.IsReadOnly() {
+				b.WriteString("|ro")
+			}
+		}
+		b.WriteString(strconv.Itoa(a.syncRemoteUpdateCount(col)))
+		// The report map is written by background runs under syncStateMu.
+		a.syncStateMu.Lock()
+		rep, ok := a.lastSyncReports[key]
+		a.syncStateMu.Unlock()
+		if ok {
+			b.WriteString("|r")
+			b.WriteString(strconv.Itoa(rep.Conflicts))
+			b.WriteString(strconv.Itoa(len(rep.Errors)))
+			b.WriteString(rep.At.String())
+		}
+		b.WriteString(";")
+	}
+	if a.syncSidebarFold != nil {
+		keys := make([]string, 0, len(a.syncSidebarFold))
+		for k := range a.syncSidebarFold {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			b.WriteString(k)
+			if a.syncSidebarFold[k] {
+				b.WriteString("|fold")
+			}
+			b.WriteString(";")
+		}
+	}
+	return b.String()
 }
 
 // Top bar: the brand block is fixed to the sidebar's width, then the
@@ -979,6 +1135,20 @@ func (a *app) syncRootEnabled(c *collection) bool {
 		return v
 	}
 	return c.Dir != "" // 内置示例没有目录，没什么可同步
+}
+
+// setSyncRootEnabled turns one collection's part in sync on or off, in the map
+// the rest of the app reads and in the sidebar's rebuild: the sidebar, the
+// activity bar's count and the overview row all follow this.
+func (a *app) setSyncRootEnabled(col *collection, on bool) {
+	if col == nil {
+		return
+	}
+	if a.syncRoots == nil {
+		a.syncRoots = map[string]bool{}
+	}
+	a.syncRoots[mockRootKey(col)] = on
+	a.syncUIBump()
 }
 
 // syncRootsByState splits open collections the same way the mock overview does.

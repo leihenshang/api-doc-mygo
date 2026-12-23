@@ -210,9 +210,11 @@ func TestConfirmDeleteFolderOffersCascadeOnlyWhenUseful(t *testing.T) {
 
 	// 1.0: Open is a *ui.Signal[bool] kept across runs, so clear the choice's
 	// fields and close it instead of replacing the struct (which would drop
-	// the signal the dialog binds).
+	// the signal the dialog binds); clearing the struct used to zero Open to
+	// false, so set the kept signal to false too.
 	sig := a.folderDel.Open
 	a.folderDel = folderDeleteChoice{Open: sig}
+	a.folderDel.Open.Set(false)
 	a.confirmOpen.Set(false)
 	a.confirmDeleteFolder(c, findFolderByUID(c, "group-empty"))
 	if a.folderDel.Open.Get() {

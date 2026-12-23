@@ -19,7 +19,7 @@ func TestGlobalVariableRanksBelowEnvironment(t *testing.T) {
 	c.EnvOrder = []string{"dev"}
 
 	a := newApp([]*collection{c})
-	a.envNames[c.Name] = "dev"
+	a.setEnvSelected(c, "dev")
 	r := &Request{ID: "r.yml", Name: "r", URL: "{{region}}", Method: "GET", Kind: "http"}
 	a.openRequest(r)
 	tb := a.activeTab()

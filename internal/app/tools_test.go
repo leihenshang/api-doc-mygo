@@ -88,7 +88,7 @@ func TestActivityBarSwitchesToolsAndCollection(t *testing.T) {
 
 func TestJSONToolActions(t *testing.T) {
 	a := testApp()
-	a.activity = activityTools
+	a.setActivity(activityTools)
 	a.activeTool = toolJSON
 	a.toolInput = `{"b":2,"a":1}`
 	a.formatToolJSON()
@@ -147,7 +147,7 @@ func TestRandomToolGeneratesByKindAndLength(t *testing.T) {
 
 func TestRandomToolUI(t *testing.T) {
 	a := testApp()
-	a.activity = activityTools
+	a.setActivity(activityTools)
 	a.activeTool = toolRandom
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()

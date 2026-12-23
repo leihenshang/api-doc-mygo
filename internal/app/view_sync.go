@@ -23,6 +23,17 @@ func (a *app) syncDialog() {
 		a.syncTargetDir = ""
 	}, func() {
 		t := c.Theme()
+		// The panel is rebuilt when the sync state moves: a binding saved, a run
+		// starting or ending, a conflict row opened or closed.
+		ui.Dynamic(func() {
+			a.syncRevSignal().Get()
+			a.syncDialogBody(c, t)
+		})
+	})
+}
+
+func (a *app) syncDialogBody(c *ui.Context, t *ui.Theme) {
+	{
 		col := a.syncDialogCollection()
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if col == nil {
@@ -69,7 +80,7 @@ func (a *app) syncDialog() {
 		a.syncLogView(col)
 
 		closeRow()
-	})
+	}
 }
 
 // syncDialogCollection resolves which collection the sync dialog edits. An
@@ -193,19 +204,93 @@ func (a *app) syncBoundPanel(col *collection, b syncBinding) {
 // The project is picked from the server's project list (fetched once the
 // server + token are valid) instead of typing an ID; a free-text fallback is
 // kept for servers that do not answer the project list.
+// syncServerSignal mirrors a.syncServerDraft: the http warning and the project
+// picker follow it, so typing or a direct write to the field both show.
+func (a *app) syncServerSignal() *ui.Signal[string] {
+	if a.syncServerSig == nil {
+		a.syncServerSig = ui.NewSignal(a.syncServerDraft)
+	}
+	return a.syncServerSig
+}
+
+// syncTokenSignal mirrors a.syncTokenDraft for the project list's cache key.
+func (a *app) syncTokenSignal() *ui.Signal[string] {
+	if a.syncTokenSig == nil {
+		a.syncTokenSig = ui.NewSignal(a.syncTokenDraft)
+	}
+	return a.syncTokenSig
+}
+
+// syncFormSignal is the revision of the parts of the binding form that are
+// rebuilt when the drafts change: the project list arrives, fails, or is asked
+// for again.
+func (a *app) syncFormSignal() *ui.Signal[int] {
+	if a.syncFormSig == nil {
+		a.syncFormSig = ui.NewSignal(0)
+	}
+	return a.syncFormSig
+}
+
+func (a *app) touchSyncForm() {
+	sig := a.syncFormSignal()
+	sig.Set(sig.Peek() + 1)
+}
+
+// setSyncServerDraft writes the server draft in the field and in the signal the
+// warning and the project list follow.
+func (a *app) setSyncServerDraft(v string) {
+	a.syncServerDraft = v
+	a.syncServerSignal().Set(v)
+	a.touchSyncForm()
+}
+
+// setSyncTokenDraft writes the token draft the same way.
+func (a *app) setSyncTokenDraft(v string) {
+	a.syncTokenDraft = v
+	a.syncTokenSignal().Set(v)
+	a.touchSyncForm()
+}
+
+// setSyncProjectDraft writes the chosen project id and rebuilds the picker.
+func (a *app) setSyncProjectDraft(v string) {
+	a.syncProjectDraft = v
+	a.touchSyncForm()
+}
+
 func (a *app) syncBindForm(col *collection) {
 	c := ui.Current()
 	_ = c
 	t := c.Theme()
 	ui.Text(T("绑定项目")).Style(s.FontWeight(s.Bold), s.FontSize(12))
-	singleLineInput(&a.syncServerDraft).Placeholder("https://api-doc.example.com").Style(s.Width(420)).Label(T("同步服务器"))
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if syncing.UsesPlainHTTP(a.syncServerDraft) {
+	// The drafts are typed into, so the fields themselves are not rebuilt (the
+	// caret stays where it is); what depends on them follows their signals.
+	server := ui.TextInput(a.syncServerSignal())
+	server.Placeholder("https://api-doc.example.com").Label(T("同步服务器")).Style(s.Width(420)).OnChange(func() {
+		a.syncServerDraft = a.syncServerSignal().Get()
+		a.touchSyncForm()
+	})
+	ui.Show(func() bool {
+		// Subscribe to the draft's signal, then read the draft itself: a write
+		// that went straight into the field (the app's own older paths, or a
+		// test) is picked up by the bridge, and the warning then follows the
+		// field as it stands instead of the copy the signal was made with.
+		a.syncServerSignal().Get()
+		return syncing.UsesPlainHTTP(a.syncServerDraft)
+	}, func() {
 		ui.Text(T("当前服务器地址使用 http（明文传输），访问令牌会以明文在网络中传输；非本机服务建议改用 https。")).
 			Style(s.FontSize(10.5), s.TextColor(s.Palette.Warning))
-	}
-	singleLineInput(&a.syncTokenDraft).Password(true).Placeholder(T("PAT 或个人访问令牌")).Style(s.Width(420)).Label(T("同步令牌"))
-	a.syncProjectPicker(t)
+	})
+	token := ui.TextInput(a.syncTokenSignal())
+	token.Password(true).Placeholder(T("PAT 或个人访问令牌")).Label(T("同步令牌")).Style(s.Width(420)).OnChange(func() {
+		a.syncTokenDraft = a.syncTokenSignal().Get()
+		a.touchSyncForm()
+	})
+	// The picker is rebuilt when the drafts change: its list is fetched for
+	// them, and arriving projects replace the spinner.
+	ui.Dynamic(func() {
+		a.syncFormSignal().Get()
+		a.syncProjectPicker(t)
+	})
 	ui.Text(T("绑定后定时只检查服务器是否有更新；拉取和推送都在这里点击执行。")).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		controlPrimaryButton(T("绑定"), T("绑定同步")).OnClick(func() {
@@ -326,11 +411,14 @@ func (a *app) syncProjectPicker(t *ui.Theme) {
 				}
 			}
 		}
-		// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep cur in a *ui.Signal and pass it
-		selectField(&cur, names).Style(s.Height(appControlHeight), s.Width(420)).Label(label)
-		if i := indexOf(names, cur); i >= 0 {
-			a.syncProjectDraft = strconv.FormatUint(a.syncProjects[i].ID, 10)
-		}
+		// The picker writes the chosen project back on change; the old shape
+		// compared the value once at build time, so picking another project did
+		// nothing.
+		selectField(&cur, names).Style(s.Height(appControlHeight), s.Width(420)).Label(label).OnChange(func() {
+			if i := indexOf(names, cur); i >= 0 {
+				a.setSyncProjectDraft(strconv.FormatUint(a.syncProjects[i].ID, 10))
+			}
+		})
 		return
 	case a.syncProjectsErr != "":
 		// TODO(mygo 1.0): .TextColor(t.Warning) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -354,10 +442,12 @@ func (a *app) syncProjectPicker(t *ui.Theme) {
 func (a *app) fetchSyncProjects(key string) {
 	a.syncProjectsBusy = true
 	a.syncProjectsErr = ""
+	a.touchSyncForm()
 	base, err := syncing.ValidateServerURL(a.syncServerDraft)
 	if err != nil {
 		a.syncProjectsBusy = false
 		a.syncProjectsErr = err.Error()
+		a.touchSyncForm()
 		return
 	}
 	token := strings.TrimSpace(a.syncTokenDraft)
@@ -375,10 +465,12 @@ func (a *app) fetchSyncProjects(key string) {
 			a.syncProjectsBusy = false
 			if cerr != nil {
 				a.syncProjectsErr = cerr.Error()
+				a.touchSyncForm()
 				return
 			}
 			a.syncProjects = list
 			a.syncProjectsErr = ""
+			a.touchSyncForm()
 		}
 		if a.win != nil {
 			a.win.Update(apply)
@@ -637,6 +729,15 @@ func (a *app) syncPanel() {
 	_ = c
 	appModalAt(a.syncPanelOpen, appDialogWide, T("同步总览"), func() {
 		t := c.Theme()
+		ui.Dynamic(func() {
+			a.syncRevSignal().Get()
+			a.syncPanelBody(t)
+		})
+	})
+}
+
+func (a *app) syncPanelBody(t *ui.Theme) {
+	{
 		ui.Text(T("这里只管每个集合是否参与同步；服务器、项目与令牌在集合概览的「同步设置」里。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -697,12 +798,8 @@ func (a *app) syncPanelGroup(t *ui.Theme, title string, cols []*collection) {
 			}
 			row.Children(func() {
 				on := a.syncRootEnabled(col)
-				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
-				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				checkboxField(&on, "").Label(T("同步启用 ") + a.mockPanelLabel(col)).OnChange(func() {
-					a.syncRoots[mockRootKey(col)] = on
-
+					a.setSyncRootEnabled(col, on)
 				})
 				ui.Text(a.mockPanelLabel(col)).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.SingleLine(true)).Tooltip(col.Dir)
 				state := T("未绑定")

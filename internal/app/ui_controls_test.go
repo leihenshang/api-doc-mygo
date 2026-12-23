@@ -171,7 +171,7 @@ func ctrlScenes() []ctrlScene {
 				r.AuthType = "bearer"
 				a.openRequest(r)
 				if tb := a.activeTab(); tb != nil {
-					tb.Section = 3
+					tb.setSection(3)
 				}
 				return a
 			},

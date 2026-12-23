@@ -209,7 +209,7 @@ func TestResponseSampleHiddenBeforeSending(t *testing.T) {
 		t.Errorf("removed sample hint still visible: %q", joined)
 	}
 	tb := a.activeTab()
-	tb.Section = 4
+	tb.setSection(4)
 	tt.Frame()
 	if _, ok := tt.Find("响应类型"); !ok {
 		t.Errorf("the 响应字段 segment should carry the editable response type: %q", tt.Texts())

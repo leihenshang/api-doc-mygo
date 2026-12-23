@@ -131,7 +131,7 @@ func TestTreeFilterMatches(t *testing.T) {
 
 	// 递归统计整棵可见树：子项在文件夹里，只数根层会漏。
 	count := func(filter string) (folders, requests, docs int) {
-		a.filter = filter
+		a.setFilter(filter)
 		var walk func(f *folder)
 		walk = func(f *folder) {
 			for _, e := range a.visibleEntries(col, f) {
@@ -174,7 +174,7 @@ func TestTreeFilterMatches(t *testing.T) {
 	if f, r, _ := count("绝对不存在的关键字"); f+r != 0 {
 		t.Errorf("无匹配时应为空：folders=%d requests=%d", f, r)
 	}
-	a.filter = ""
+	a.setFilter("")
 }
 
 // ---- 模型层：展开状态 ----

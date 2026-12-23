@@ -84,7 +84,7 @@ func collectRespGeomDiffs(t *testing.T, tt *ui.Tester, a *app, winW float32) []s
 	}
 
 	// ③ 响应头：表头与内容列左缘对齐，键列宽等于 respKeyCol。
-	a.activeTab().RespSection = 1
+	a.activeTab().setRespSection(1)
 	tt.Frame()
 	const tol = 0.8
 	left := respPaneLeft(tt)
@@ -115,7 +115,7 @@ func collectRespGeomDiffs(t *testing.T, tt *ui.Tester, a *app, winW float32) []s
 	}
 
 	// ④ Cookie：四列表头与内容对齐。
-	a.activeTab().RespSection = 2
+	a.activeTab().setRespSection(2)
 	tt.Frame()
 	left = respPaneLeft(tt)
 	cName, c1 := respBoxIn(tt, T("名称"), left)

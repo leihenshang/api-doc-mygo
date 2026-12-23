@@ -88,6 +88,7 @@ func (a *app) responseFieldsPane(tab *tab) {
 			}
 			h := tab.RespSampleHL
 			h.sync(&doc.Sample, &tab.Dirty)
+			h.bind(&doc.Sample, &tab.Dirty)
 			h.applyLanguage(sampleIsJSON(doc))
 			h.applyTheme(c.Theme(), a.lineNumbers)
 			h.view(&tab.sampleEditHeight)

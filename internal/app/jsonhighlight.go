@@ -22,6 +22,12 @@ type jsonHighlight struct {
 	state *editor.State
 	last  string
 	json  bool
+	// dst and dirty are where the edited text belongs: the editor keeps the
+	// text itself, so a per-frame hook copies an edit out to the request or
+	// the sample it is bound to. Without it a typed body never reached the
+	// request that is sent.
+	dst   *string
+	dirty *bool
 }
 
 func newJSONHighlight(text, label, placeholder string) *jsonHighlight {
@@ -57,6 +63,12 @@ func (h *jsonHighlight) sync(dst *string, dirty *bool) bool {
 		return true
 	}
 	return false
+}
+
+// bind says where the edited text goes: the field to write and the dirty flag
+// to raise. view installs the per-frame copy that follows the editor's buffer.
+func (h *jsonHighlight) bind(dst *string, dirty *bool) {
+	h.dst, h.dirty = dst, dirty
 }
 
 // applyLanguage swaps the lexer without touching the buffer, so pasting the
@@ -108,6 +120,14 @@ const (
 func (h *jsonHighlight) view(height *float32) {
 	if *height <= 0 {
 		*height = jsonEditorDefaultHeight
+	}
+	if h.dst != nil {
+		// The editor owns the text while it is being typed into; this copies an
+		// edit out to the field after each frame, so what is sent, saved or
+		// compared is what the user sees.
+		ui.AfterFrame(func() {
+			h.sync(h.dst, h.dirty)
+		})
 	}
 	ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.NoShrink(true)).Children(func() {
 		// The 1 DIP padding keeps the editor's own background off the border,

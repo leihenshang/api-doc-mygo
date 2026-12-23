@@ -21,11 +21,20 @@ const (
 func (a *app) errToastStack() {
 	c := ui.Current()
 	_ = c
+	t := c.Theme()
+	// The stack is rebuilt when a toast arrives or is dismissed: the list is a
+	// plain slice behind a mutex, so its revision says when to read it again.
+	ui.Dynamic(func() {
+		a.toastSignal().Get()
+		a.errToastStackBody(t)
+	})
+}
+
+func (a *app) errToastStackBody(t *ui.Theme) {
 	toasts := a.errToastSnapshot()
 	if len(toasts) == 0 {
 		return
 	}
-	t := c.Theme()
 	ui.Overlay(func() {
 		// Bottom-up column, left-aligned: the newest message sits at the
 		// bottom left, clear of the status bar's action buttons on the right.

@@ -40,68 +40,103 @@ func toolIcon(id string) *ui.SVG {
 // top, and the settings gear now lives in the top bar with the other app
 // actions. The dialog itself is unchanged.
 func (a *app) activityBar() ui.Element {
+	// The chosen item's accent and the sync badge follow signals: the rail is
+	// built once, like the rest of the view, so an ordinary bool read here
+	// would never change again.
+	active := func(which int) func() bool {
+		return func() bool { return a.activitySignal().Get() == which }
+	}
 	return ui.Column().Style(s.Background(s.Palette.Background), s.BorderColor(s.Palette.
 		Border), s.Align(s.Center), s.Padding(6, 0), s.Gap(4), s.BorderWidth(0, 1, 0, 0)).Children(func() {
 		// Switching activities swaps the whole sidebar and work area, which
 		// rebuild from the app's revision: the handlers bump it.
-		a.activityAction(iconbutton.Folder, T("集合"), a.activity == activityCollection, func() {
-			a.activity = activityCollection
-			a.uiBump()
+		a.activityAction(iconbutton.Folder, T("集合"), active(activityCollection), func() {
+			a.setActivity(activityCollection)
 		})
-		a.activityAction(iconbutton.Code, T("工具"), a.activity == activityTools, func() {
-			a.activity = activityTools
+		a.activityAction(iconbutton.Code, T("工具"), active(activityTools), func() {
+			a.setActivity(activityTools)
 			if a.activeTool == "" {
 				a.activeTool = toolJSON
 			}
 			a.uiBump()
 		})
-		a.activityActionBadge(iconbutton.Layers, T("同步管理"), a.activity == activitySync, a.syncPendingRemoteCount(), func() {
-			a.activity = activitySync
-			a.uiBump()
+		a.activityActionBadge(iconbutton.Layers, T("同步管理"), active(activitySync), func() int {
+			return a.syncBadgeSignal().Get()
+		}, func() {
+			a.setActivity(activitySync)
 		})
 	})
 }
 
-func (a *app) activityAction(icon *ui.SVG, label string, active bool, run func()) {
-	a.activityActionBadge(icon, label, active, 0, run)
+// activitySignal mirrors a.activity for the rail's chosen item. Each button
+// draws its own accent from this signal, so the highlight moves on a click
+// without rebuilding the rail.
+func (a *app) activitySignal() *ui.Signal[int] {
+	if a.activitySig == nil {
+		a.activitySig = ui.NewSignal(a.activity)
+	}
+	return a.activitySig
 }
 
-func (a *app) activityActionBadge(icon *ui.SVG, label string, active bool, badge int, run func()) {
-	color := s.Palette.TextMuted
-	b := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Width(34), s.Height(32), s.Padding(0), s.Radius(6), s.NoShrink(true))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	switch {
-	case active:
-		color = s.Palette.Accent
-		// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(s.Background(s.Palette.SurfacePressed)).Style(s.BorderWidth(0, 0, 0, 2)).Style(s.BorderColor(s.Palette.Accent))
-	case false:
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(s.Background(s.Palette.SurfaceHover))
+// setActivity switches the activity and tells the rail, which repaints the
+// chosen item and the sidebar and work area that follow.
+func (a *app) setActivity(v int) {
+	a.activity = v
+	a.activitySignal().Set(v)
+	a.uiBump()
+}
+
+// syncBadgeSignal is the number on the sync icon: the newer-server items of
+// every bound, enabled collection. syncUIBump refreshes it.
+func (a *app) syncBadgeSignal() *ui.Signal[int] {
+	if a.syncBadge == nil {
+		a.syncBadge = ui.NewSignal(0)
 	}
+	return a.syncBadge
+}
+
+func (a *app) activityAction(icon *ui.SVG, label string, active func() bool, run func()) {
+	a.activityActionBadge(icon, label, active, nil, run)
+}
+
+func (a *app) activityActionBadge(icon *ui.SVG, label string, active func() bool, badge func() int, run func()) {
+	isActive := func() bool { return active != nil && active() }
+	b := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Width(34), s.Height(32), s.Padding(0), s.Radius(6), s.NoShrink(true),
+		s.When(isActive, s.Background(s.Palette.SurfacePressed), s.BorderWidth(0, 0, 0, 2), s.BorderColor(s.Palette.Accent)),
+		s.When(func() bool { return !isActive() }, s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
-		ui.Icon(icon).Style(s.FontSize(18), s.TextColor(color))
-		if badge > 0 {
-			text := strconv.Itoa(badge)
-			if badge > 99 {
-				text = "99+"
+		ui.Icon(icon).Style(s.FontSize(18), s.TextColor(func() s.Color {
+			if isActive() {
+				return s.Palette.Accent
 			}
+			return s.Palette.TextMuted
+		}))
+		// The count is drawn while it is above zero and goes with it, so the
+		// badge appears and disappears as the server has news.
+		ui.Show(func() bool { return badge != nil && badge() > 0 }, func() {
 			ui.Row().Style(s.Position(s.Absolute), s.Right(1), s.Top(1), s.Height(14), s.Padding(0, 4), s.Radius(7), s.Background(s.Palette.
 				Danger), s.BorderWidth(1), s.BorderColor(s.Palette.
-				Background), s.Align(s.Center)).Label(T("更新 ") + text).
-				Tooltip(Tf("服务器有 %d 项更新", badge)).Children(func() {
-				ui.Text(text).Style(s.FontSize(9), s.FontWeight(600), s.TextColor(s.Palette.AccentText), s.SingleLine(true))
+				Background), s.Align(s.Center)).
+				Label(func() string { return T("更新 ") + badgeText(badge()) }).
+				Tooltip(Tf("服务器有 %d 项更新", badge())).Children(func() {
+				ui.Text(func() string { return badgeText(badge()) }).Style(s.FontSize(9), s.FontWeight(600), s.TextColor(s.Palette.AccentText), s.SingleLine(true))
 			})
-		}
+		})
 	})
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	b.OnClick(func() {
 		if run != nil {
 			run()
 		}
 	})
+}
+
+// badgeText is the number on a badge, capped so a huge count never widens the
+// pill past the icon.
+func badgeText(n int) string {
+	if n > 99 {
+		return "99+"
+	}
+	return strconv.Itoa(n)
 }
 
 // toolsSidebar lists the local utilities. It owns the same resizable column as

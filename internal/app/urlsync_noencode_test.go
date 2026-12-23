@@ -79,7 +79,7 @@ func TestToggleParamKeepsRawURL(t *testing.T) {
 	}
 	a.openRequest(r)
 	tb := a.activeTab()
-	tb.Section = 0
+	tb.setSection(0)
 	tt := ui.NewTester(a.view, 1440, 900)
 	tt.Frame()
 
@@ -163,7 +163,7 @@ func TestURLVarHostImportsParamsAndStaysRaw(t *testing.T) {
 		tb := a.activeTab()
 		tt := ui.NewTester(a.view, 1440, 900)
 		tt.Frame()
-		tb.Section = 0
+		tb.setSection(0)
 		tt.Frame()
 		if len(tb.Req.Params) == 0 {
 			t.Errorf("%q：URL 的 query 没有导入参数表", u)

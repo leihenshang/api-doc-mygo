@@ -56,15 +56,26 @@ func (a *app) scriptPane(tab *tab) {
 func (a *app) bodyEditor(tab *tab) {
 	c := ui.Current()
 	_ = c
+	// The editor is rebuilt when its type or its view mode changes: the type
+	// decides whether there is a source field or a form table, and the segment
+	// decides between the source and the field table.
+	ui.Dynamic(func() {
+		tab.editorSignal().Get()
+		a.bodyEditorBody(tab, c)
+	})
+}
+
+func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			bt := tab.Req.BodyType
-			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep bt in a *ui.Signal and pass it
-			selectField(&bt, bodyTypes).Style(s.Height(appControlHeight), s.Width(150)).Label(T("请求体类型"))
-			if bt != tab.Req.BodyType {
-				tab.Req.BodyType = bt
-				tab.Dirty = true
-			}
+			// The select writes the request's own field back on change, so the
+			// choice takes effect at once instead of being compared once at
+			// build time.
+			selectField(&tab.Req.BodyType, bodyTypes).Style(s.Height(appControlHeight), s.Width(150)).Label(T("请求体类型")).
+				OnChange(func() {
+					tab.Dirty = true
+					tab.touchEditor()
+				})
 			ui.Button(T("格式化")).Label(T("格式化请求体")).Style(s.Height(26)).OnClick(func() {
 				a.formatRequestBody(tab)
 			})
@@ -85,10 +96,12 @@ func (a *app) bodyEditor(tab *tab) {
 		// field table used to hang under the text area and pushed it out of the
 		// pane as soon as the fields ran long.
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			compactSegmented(&tab.BodyMode, T("原文"), T("字段表格")).Label(T("请求体显示"))
-			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep tab.BodyTreeOn in a *ui.Signal and pass it
-			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: switchField(on, "Label")
-			switchField(&tab.BodyTreeOn).Label(T("树形"))
+			compactSegmented(&tab.BodyMode, T("原文"), T("字段表格")).Label(T("请求体显示")).OnChange(func() {
+				tab.touchEditor()
+			})
+			switchField(&tab.BodyTreeOn, T("树形")).Label(T("树形")).OnChange(func() {
+				tab.touchEditor()
+			})
 			ui.Text(T("树形")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			ui.Spacer().Style(s.Grow(1))
 			// TODO(mygo 1.0): this handler changes tab.Req.Fields, tab.BodyMode, tab.Dirty, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
@@ -97,6 +110,7 @@ func (a *app) bodyEditor(tab *tab) {
 					tab.Req.Fields = derived
 					tab.BodyMode = 1
 					tab.Dirty = true
+					tab.touchEditor()
 					a.setStatus(fmt.Sprintf(T("生成 %d 个字段"), len(derived)), false)
 				} else {
 					a.setStatus(err.Error(), true)
@@ -128,6 +142,7 @@ func (a *app) bodyEditor(tab *tab) {
 		}
 		h := tab.BodyHL
 		h.sync(&tab.Req.BodyRaw, &tab.Dirty)
+		h.bind(&tab.Req.BodyRaw, &tab.Dirty)
 		h.applyLanguage(tab.Req.BodyType == "json")
 		h.applyTheme(c.Theme(), a.lineNumbers)
 		h.view(&tab.bodyEditHeight)
@@ -257,15 +272,26 @@ func formRow(label string, ctl func()) {
 func (a *app) authEditor(tab *tab) {
 	ui.Column().Style(s.Gap(10)).Children(func() {
 		formRow(T("认证方式"), func() {
-			at := tab.Req.AuthType
-			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep at in a *ui.Signal and pass it
-			selectField(&at, authTypes).Style(s.Height(appControlHeight), s.Width(200)).Label(T("认证方式"))
-			if at != tab.Req.AuthType {
-				tab.Req.AuthType = at
-				tab.Dirty = true
-			}
+			// The picker writes the request's own field back on change, and the
+			// form below is rebuilt for the chosen scheme: the old shape compared
+			// a copy once at build time, so switching to bearer/basic/apikey did
+			// nothing and their fields never appeared.
+			selectField(&tab.Req.AuthType, authTypes).Style(s.Height(appControlHeight), s.Width(200)).Label(T("认证方式")).
+				OnChange(func() {
+					tab.Dirty = true
+					tab.touchEditor()
+				})
 		})
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		ui.Dynamic(func() {
+			tab.editorSignal().Get()
+			a.authFields(tab)
+		})
+	})
+}
+
+// authFields draws the fields of the request's chosen auth scheme.
+func (a *app) authFields(tab *tab) {
+	{
 		switch tab.Req.AuthType {
 		case "inherit":
 			if tab.Req.DefaultAuth != nil {
@@ -298,15 +324,20 @@ func (a *app) authEditor(tab *tab) {
 				if loc == "" {
 					loc = "header"
 				}
-				// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep loc in a *ui.Signal and pass it
-				selectField(&loc, []string{"header", "query"}).Style(s.Height(appControlHeight), s.Width(120)).Label(T("位置"))
-				tab.Req.AuthIn = loc
+				// The choice is written back on change: assigning the copy right
+				// after the call did nothing, since the picker only changes it
+				// when the user picks.
+				selectField(&loc, []string{"header", "query"}).Style(s.Height(appControlHeight), s.Width(120)).Label(T("位置")).
+					OnChange(func() {
+						tab.Req.AuthIn = loc
+						tab.Dirty = true
+					})
 			})
 		default:
 			ui.Text(T("不发送认证信息。")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		}
 		ui.Text(T("认证值中的 {{变量}} 在发送前替换。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-	})
+	}
 }
 
 // formatRequestBody indents the body in place. The snapshot is pushed before

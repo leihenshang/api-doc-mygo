@@ -25,7 +25,7 @@ func envUITestApp() *app {
 	st := &environment{Name: "staging", Vars: []KV{{Name: "host", Value: "https://staging.example.com", Enabled: true}}}
 	col.Envs["staging"] = st
 	col.EnvOrder = append(col.EnvOrder, "staging")
-	a.envNames[col.Name] = "dev"
+	a.setEnvSelected(col, "dev")
 	a.envOpen.Set(true)
 	return a
 }

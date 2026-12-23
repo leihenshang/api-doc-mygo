@@ -234,7 +234,7 @@ func TestRequestHeaderHasNoVariableChips(t *testing.T) {
 func TestRequestSettingsDropsReadOnlyLifecycleAndRespDoc(t *testing.T) {
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])
-	a.activeTab().Section = 9
+	a.activeTab().setSection(9)
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 	for _, gone := range []string{"生命周期", "响应文档"} {

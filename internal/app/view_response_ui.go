@@ -200,6 +200,7 @@ func (a *app) responseExamplesMenu(tab *tab) {
 				tab.exampleName, tab.exampleUID = ex.Name, ex.UID
 				tab.Res = exampleResult(ex)
 				tab.Raw = false
+				tab.touchResp()
 			})
 		}
 		if len(recent) > 0 {
@@ -214,6 +215,7 @@ func (a *app) responseExamplesMenu(tab *tab) {
 					tab.setRespSection(0)
 					tab.Raw = false
 					tab.exampleName, tab.exampleUID = "", ""
+					tab.touchResp()
 				})
 			}
 		}

@@ -150,8 +150,8 @@ func TestBindFormTestsConnection(t *testing.T) {
 	if !tt.HasText("测试连接") {
 		t.Fatalf("bind form missing test connection button: %v", tt.Texts())
 	}
-	a.syncServerDraft = ts.URL
-	a.syncTokenDraft = "tok"
+	a.setSyncServerDraft(ts.URL)
+	a.setSyncTokenDraft("tok")
 	tt.Frame()
 	if err := tt.Click("测试连接"); err != nil {
 		t.Fatalf("click test connection: %v", err)
@@ -163,7 +163,7 @@ func TestBindFormTestsConnection(t *testing.T) {
 	if c.Binding.IsBound() {
 		t.Error("test connection must not bind the collection")
 	}
-	a.syncServerDraft = "not a url"
+	a.setSyncServerDraft("not a url")
 	a.syncTestMsg = ""
 	a.testSyncConnection()
 	if !strings.Contains(a.syncTestMsg, "连接失败：") {

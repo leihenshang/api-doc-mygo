@@ -45,7 +45,7 @@ func TestRequestDocsPreviewMermaid(t *testing.T) {
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])
 	tb := a.activeTab()
-	tb.Section = 8
+	tb.setSection(8)
 	tb.Req.Docs = "```mermaid\nsequenceDiagram\n A->>B: 请求\n B-->>A: 响应\n```\n"
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()

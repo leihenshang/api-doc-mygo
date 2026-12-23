@@ -170,7 +170,7 @@ func TestJSONTreeReusedByBodyAndSample(t *testing.T) {
 	tab := a.activeTab()
 	tt := ui.NewTester(a.view, 1120, 760)
 
-	tab.Section = 1
+	tab.setSection(1)
 	tt.Frame()
 	if tab.BodyTreeOn {
 		t.Fatal("tree should be off by default")
@@ -198,7 +198,7 @@ func TestJSONTreeReusedByBodyAndSample(t *testing.T) {
 		t.Errorf("folded body tree row missing: %q", tt.Texts())
 	}
 
-	tab.Section = 4
+	tab.setSection(4)
 	tt.Frame()
 	tab.RespSampleTreeOn = true
 	tt.Frame()
@@ -230,7 +230,7 @@ func TestJSONTreeBodyFallsBackForNonJSON(t *testing.T) {
 	r.BodyRaw = `hello world`
 	a.openRequest(r)
 	tab := a.activeTab()
-	tab.Section = 1
+	tab.setSection(1)
 	tab.BodyTreeOn = true
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()

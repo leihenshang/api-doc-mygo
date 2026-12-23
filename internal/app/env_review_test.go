@@ -114,7 +114,7 @@ func TestEnvSelectionIsPerDirectory(t *testing.T) {
 	if envKey(a) == envKey(b) {
 		t.Fatal("同名集合的 envKey 相同")
 	}
-	app.envNames[envKey(a)] = "prod"
+	app.setEnvSelected(a, "prod")
 	if app.envNames[envKey(b)] == "prod" {
 		t.Error("同名集合共用了环境选择")
 	}
@@ -129,7 +129,7 @@ func TestCurrentEnvFallsBack(t *testing.T) {
 	c.Envs["prod"] = env
 	c.EnvOrder = []string{"prod"}
 	a := newApp([]*collection{c})
-	a.envNames[envKey(c)] = ""
+	a.setEnvSelected(c, "")
 
 	got := a.currentEnv()
 	if got == nil {

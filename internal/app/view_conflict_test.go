@@ -65,7 +65,7 @@ func TestConflictDiffTabOpensFromSidebar(t *testing.T) {
 	if err != nil || len(recs) != 1 {
 		t.Fatalf("setup: %+v / %v", recs, err)
 	}
-	a.activity = activitySync
+	a.setActivity(activitySync)
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
 	// 需求 5：点击侧栏冲突行直接在右侧打开差异详情页签，不在侧栏内嵌展开。

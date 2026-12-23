@@ -105,7 +105,7 @@ func TestBodyAndSampleEditorsAreInTheUI(t *testing.T) {
 	tt := ui.NewTester(a.view, 1120, 760)
 
 	tb := a.activeTab()
-	tb.Section = 1
+	tb.setSection(1)
 	tt.Frame()
 	if tb.BodyHL == nil || tb.BodyHL.state.Buffer.String() != r.BodyRaw {
 		t.Fatalf("request body editor missing or out of sync: %+v", tb.BodyHL)
@@ -114,7 +114,7 @@ func TestBodyAndSampleEditorsAreInTheUI(t *testing.T) {
 		t.Fatal("请求体内容 editor not found")
 	}
 
-	tb.Section = 4
+	tb.setSection(4)
 	tt.Frame()
 	if tb.RespSampleHL == nil || tb.RespSampleHL.state.Buffer.String() != r.EnsureRespDoc().Sample {
 		t.Fatalf("response sample editor missing or out of sync: %+v", tb.RespSampleHL)
@@ -144,7 +144,7 @@ func TestJSONEditorDragResizesHeight(t *testing.T) {
 			a.openRequest(r)
 			tt := ui.NewTester(a.view, 1120, 900)
 			tb := a.activeTab()
-			tb.Section = tc.section
+			tb.setSection(tc.section)
 			tt.Frame()
 
 			grip, ok := tt.AccessNamed("拖动调整编辑器高度")

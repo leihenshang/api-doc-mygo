@@ -368,13 +368,14 @@ func (a *app) httpRequestHead(tab *tab) {
 	// The URL shrinks and the buttons keep their size, as the design has it: a
 	// wrapping row would let flexbox squeeze the URL down to its first token.
 	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(0, 2)).Children(func() {
-		method := tab.Req.Method
-		// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep method in a *ui.Signal and pass it
-		selectField(&method, methods).Style(s.Height(appControlHeight), s.Width(88)).Label(T("请求方法"))
-		if method != tab.Req.Method {
-			tab.Req.Method = method
-			tab.Dirty = true
-		}
+		// The picker writes the request's own field back on change: the old
+		// shape compared a copy at build time, so picking another method did
+		// nothing.
+		selectField(&tab.Req.Method, methods).Style(s.Height(appControlHeight), s.Width(88)).Label(T("请求方法")).
+			OnChange(func() {
+				tab.Dirty = true
+				tab.touchEditor()
+			})
 		a.urlInput(tab)
 		// 保存 → ⋯ → 发送, as the design orders them: the disk is an icon so
 		// the row keeps its width for the URL.
@@ -687,15 +688,10 @@ var pickUploadFile = func() ([]string, error) {
 // the row. The dialog is modal, so running it inside the click handler is the
 // same behaviour the user gets from any native file picker.
 func pickUploadPath(value *string, tab *tab) {
-	c := ui.Current()
-	_ = c
 	paths, err := pickUploadFile()
 	if err != nil || len(paths) == 0 {
 		return
 	}
 	*value = paths[0]
 	tab.Dirty = true
-	if c != nil {
-		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
-	}
 }

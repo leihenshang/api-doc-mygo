@@ -57,6 +57,15 @@ func appModalAt(open *ui.Signal[bool], width float32, title string, body func())
 }
 
 func appModalAtClose(open *ui.Signal[bool], width float32, title string, onClosed func(), body func()) {
+	appModalAtCloseT(open, width, title, onClosed, body)
+}
+
+// appModalAtCloseT is appModalAtClose with a title that follows the state: a
+// title can be a string or a function of signals, as ui.Text takes either. A
+// dialog whose title names the thing it edits (the collection a Mock dialog
+// belongs to) needs the second form, since the view runs once, before the
+// dialog was given its subject.
+func appModalAtCloseT[V ui.StringValue](open *ui.Signal[bool], width float32, title V, onClosed func(), body func()) {
 	c := ui.Current()
 	_ = c
 	h := c.Size().Get().Height

@@ -110,6 +110,7 @@ func (a *app) recordSyncLogLocked(line string) {
 // recordCollectionSyncLog is recordSyncLog scoped to one collection, so the
 // sync sidebar can show each collection's own recent runs.
 func (a *app) recordCollectionSyncLog(key, line string) {
+	defer a.syncUIBumpAnywhere()
 	a.syncStateMu.Lock()
 	defer a.syncStateMu.Unlock()
 	a.recordSyncLogLocked(line)
@@ -129,6 +130,7 @@ func (a *app) recordCollectionSyncLog(key, line string) {
 // saveSyncReport stores one run's report and log line atomically; concurrent
 // collection syncs each finish on their own goroutine.
 func (a *app) saveSyncReport(key string, rep syncReport) {
+	defer a.syncUIBumpAnywhere()
 	a.syncStateMu.Lock()
 	defer a.syncStateMu.Unlock()
 	r := rep
@@ -146,6 +148,7 @@ func (a *app) saveSyncReport(key string, rep syncReport) {
 
 // setCollectionSyncReport stores a collection's latest run report by root key.
 func (a *app) setCollectionSyncReport(key string, rep syncReport) {
+	defer a.syncUIBumpAnywhere()
 	if key == "" {
 		return
 	}
@@ -223,11 +226,31 @@ func (a *app) syncRevSignal() *ui.Signal[int] {
 func (a *app) syncUIBump() {
 	rev := a.syncRevSignal()
 	rev.Set(rev.Peek() + 1)
+	// Record what the surfaces were just rebuilt from, so the per-frame bridge
+	// does not see the same change and rebuild them a second time.
+	a.syncFingerprint = a.syncStateFingerprint()
+	// The rail's sync badge is the sum over the collections, so it moves with
+	// the same state the sidebar reads.
+	badge := a.syncBadgeSignal()
+	badge.Set(a.syncPendingRemoteCount())
+}
+
+// syncUIBumpAnywhere is syncUIBump for a caller that may be a background
+// goroutine: a run records its report and log off the window's thread, so the
+// bump is handed to the window when there is one. A headless run (tests) has no
+// window and drives everything on one goroutine.
+func (a *app) syncUIBumpAnywhere() {
+	if a.win != nil {
+		a.win.Update(a.syncUIBump)
+		return
+	}
+	a.syncUIBump()
 }
 
 // setSyncRunning marks one collection as running or idle while keeping the
 // global busy flag in step for callers that only ask "anything busy".
 func (a *app) setSyncRunning(col *collection, running bool) {
+	defer a.syncUIBumpAnywhere()
 	if a == nil || col == nil {
 		return
 	}
@@ -532,6 +555,7 @@ func (a *app) setSyncRemoteUpdate(col *collection, has bool) {
 }
 
 func (a *app) setSyncRemoteUpdateCount(col *collection, has bool, count int) {
+	defer a.syncUIBumpAnywhere()
 	if a == nil || col == nil {
 		return
 	}

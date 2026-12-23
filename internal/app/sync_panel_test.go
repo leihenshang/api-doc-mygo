@@ -29,7 +29,7 @@ func syncPanelApp(t *testing.T) (*app, *ui.Tester, *collection, *collection) {
 	x := mk("甲集合", 11, time.Date(2026, 12, 5, 18, 0, 0, 0, time.Local))
 	y := mk("乙集合", 22, time.Time{})
 	a := newApp([]*collection{x, y})
-	a.syncRoots[mockRootKey(y)] = false
+	a.setSyncRootEnabled(y, false)
 	a.syncPanelOpen.Set(true)
 	tt := ui.NewTester(a.view, 1440, 900)
 	tt.Frame()
@@ -85,7 +85,7 @@ func TestSyncPollTargetsRespectSwitch(t *testing.T) {
 	if len(targets) != 1 || targets[0] != on {
 		t.Fatalf("enabled targets = %+v, want only %q", targets, on.Name)
 	}
-	a.syncRoots[mockRootKey(on)] = false
+	a.setSyncRootEnabled(on, false)
 	if got := a.manualSyncTargets(); len(got) != 0 {
 		t.Errorf("paused targets still polled: %+v", got)
 	}
@@ -95,7 +95,7 @@ func TestSyncPollTargetsRespectSwitch(t *testing.T) {
 // TestSyncDetailPausedDisablesRun 暂停后，集合详情里的执行按钮要禁用并说明原因。
 func TestSyncDetailPausedDisablesRun(t *testing.T) {
 	a, tt, on, _ := syncPanelApp(t)
-	a.syncRoots[mockRootKey(on)] = false
+	a.setSyncRootEnabled(on, false)
 	a.setActiveCollection(0)
 	a.syncOpen.Set(true)
 	tt.Frame()
@@ -139,11 +139,11 @@ func TestSyncBadgeShowsPaused(t *testing.T) {
 	if label, _ := a.syncBadgeFor(on); label != "云端" {
 		t.Logf("绑定徽标当前为 %q（模式标签随绑定而定）", label)
 	}
-	a.syncRoots[mockRootKey(on)] = false
+	a.setSyncRootEnabled(on, false)
 	if label, ro := a.syncBadgeFor(on); label != "同步已暂停" || !ro {
 		t.Errorf("暂停后徽标 = %q（只读=%v），应为「同步已暂停」", label, ro)
 	}
-	a.syncRoots[mockRootKey(on)] = true
+	a.setSyncRootEnabled(on, true)
 	if label, _ := a.syncBadgeFor(on); label == "同步已暂停" {
 		t.Error("恢复后徽标还是暂停")
 	}

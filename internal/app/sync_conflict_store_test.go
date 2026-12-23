@@ -106,7 +106,7 @@ func TestConflictListHandlesCorruptDir(t *testing.T) {
 	if _, err := loadConflictRecords(c); err == nil {
 		t.Error("corrupt conflict record should be reported")
 	}
-	a.activity = activitySync
+	a.setActivity(activitySync)
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
 	if !tt.HasText("冲突副本读取失败") {
@@ -121,7 +121,7 @@ func TestSidebarListsAndHandlesConflictCopy(t *testing.T) {
 	if err != nil || len(recs) != 1 {
 		t.Fatalf("setup: %+v / %v", recs, err)
 	}
-	a.activity = activitySync
+	a.setActivity(activitySync)
 	tt := ui.NewTester(a.view, 1200, 900)
 	tt.Frame()
 	if !tt.HasText("冲突副本") || !tt.HasText(recs[0].Name) {
