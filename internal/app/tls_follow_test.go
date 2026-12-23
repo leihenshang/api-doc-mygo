@@ -16,7 +16,7 @@ func TestRequestInsecureSSLFollowsGlobal(t *testing.T) {
 	defer srv.Close()
 
 	a := testApp()
-	a.prefs.InsecureSSL = true
+	a.setInsecureSSL(true)
 	cli, err := newHTTPClient(clientOptions(a.prefs))
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +40,7 @@ func TestRequestInsecureSSLOverride(t *testing.T) {
 	defer srv.Close()
 
 	a := testApp()
-	a.prefs.InsecureSSL = false
+	a.setInsecureSSL(false)
 	cli, err := newHTTPClient(clientOptions(a.prefs))
 	if err != nil {
 		t.Fatal(err)
@@ -70,7 +70,7 @@ func TestRequestCertificateSettingDefaultsToGlobal(t *testing.T) {
 	if !tt.HasText("全局：校验") {
 		t.Fatalf("global follow hint missing: %q", tt.Texts())
 	}
-	a.prefs.InsecureSSL = true
+	a.setInsecureSSL(true)
 	tt.Frame()
 	if !tt.HasText("全局：忽略校验") {
 		t.Fatalf("global ignore hint missing: %q", tt.Texts())
