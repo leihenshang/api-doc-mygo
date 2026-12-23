@@ -19,6 +19,10 @@
 
 **Body**
 
+### Environment
+
+- `github.com/egoist/mygo v1.0.0-beta.15` (Go 1.27.4, Linux X11, native UI)
+
 ### Summary
 
 `ui.Dialog`'s panel style sets `MaxWidth(560)` in `dialogStyle()` (`ui/overlay.go:156`). Passing a wider `Width` to the panel is silently clamped to 560 (times zoom), with no warning. A large settings dialog has to pass a matching `MaxWidth` to escape it.
@@ -67,6 +71,10 @@ Drop the default `MaxWidth(560)` from `dialogStyle()`, or lift/override the maxi
 `markdown: reading CodeBlockView.Code()/Open() inside an Options.Code hook warns about reading a signal outside a binding`
 
 **Body**
+
+### Environment
+
+- `github.com/egoist/mygo v1.0.0-beta.15` (Go 1.27.4, Linux X11, native UI)
 
 ### Summary
 
@@ -129,6 +137,10 @@ That silences the warning and is correct for a static hook, but every hook autho
 
 **Body**
 
+### Environment
+
+- `github.com/egoist/mygo v1.0.0-beta.15` (Go 1.27.4, Linux X11, native UI)
+
 ### Summary
 
 With `TitleBarStyle: mygo.TitleBarHidden` and a custom `TitleBarHeight` (e.g. 52), the Linux GTK header bar grows the buttons' hit/slot area only; the minimize/maximize/close glyphs stay at the GTK theme size (about 8 px in the default Adwaita setup). The buttons read smaller than the app's own top-bar icons even though they share the same band and row height.
@@ -168,6 +180,10 @@ In the Linux titlebar implementation, derive the window-control CSS from `TitleB
 `ui.Async: Get() in a component body returns the zero value silently, making first-frame empty lists easy to write by mistake`
 
 **Body**
+
+### Environment
+
+- `github.com/egoist/mygo v1.0.0-beta.15` (Go 1.27.4, Linux X11, native UI)
 
 ### Summary
 
@@ -222,6 +238,10 @@ The `Async` + `RefreshCoalesced` combination itself works well for a project pic
 
 **Body**
 
+### Environment
+
+- `github.com/egoist/mygo v1.0.0-beta.15` (Go 1.27.4, Linux X11, native UI)
+
 ### Summary
 
 In a single test binary, the first time the text stack initialises it reads the platform's font configuration (on Linux, `XDG_CONFIG_HOME` / fontconfig) and keeps that result for the rest of the process. Tests that temporarily point `XDG_CONFIG_HOME` at a temp dir and create a window/app first leave the text stack initialised against an empty font config, so later screenshot tests render slightly different fallback metrics and fail pixel baselines — while the full suite passes because an earlier test happened to initialise in the real environment.
@@ -261,6 +281,10 @@ This works but is non-obvious, and only fixes it if the app has a single one-tim
 
 **Body**
 
+### Environment
+
+- `github.com/egoist/mygo v1.0.0-beta.15` (Go 1.27.4, Linux X11, native UI)
+
 ### Summary
 
 Putting text inputs / checkboxes in `ui.For` or `ui.Table` rows is a common need, but the obvious bindings break in several situations:
@@ -286,6 +310,10 @@ Is there an intended idiom for this that should be documented, or a planned help
 `Feature: expose reactive maximized state (or a small WindowControls helper) for HideWindowButtons`
 
 **Body**
+
+### Environment
+
+- `github.com/egoist/mygo v1.0.0-beta.15` (Go 1.27.4, Linux X11, native UI)
 
 ### Summary
 
