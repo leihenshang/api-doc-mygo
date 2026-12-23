@@ -43,6 +43,7 @@ func appWindowOptions(titlebar string, content mygo.Content) mygo.WindowOptions 
 	if titlebar == "hidden" {
 		opts.TitleBarStyle = mygo.TitleBarHidden
 		opts.TitleBarHeight = appToolbarTitleHeight
+		opts.HideWindowButtons = true
 	} else {
 		opts.TitleBarStyle = mygo.TitleBarDefault
 	}
@@ -64,9 +65,6 @@ func Main() {
 	langFlag := flag.String("lang", "", "界面语言：zh / en（留空沿用设置里的选择）")
 	panelFlag := flag.String("panel", "", "启动时打开面板：mcp")
 	flag.Parse()
-	if *titlebarFlag == "hidden" {
-		applyTitleBarStyle()
-	}
 	channel.Detect(os.Args[0])
 	appBrand = channel.Brand()
 	if v := strings.TrimSpace(mygo.App.Version()); v != "" {
@@ -248,6 +246,8 @@ func Main() {
 		a.autoSavePoll = true
 		a.win = mygo.NewWindow(appWindowOptions(*titlebarFlag, ui.View(a.view)))
 		installWindowIcon(a.win)
+		a.win.OnMaximize(func() { a.winMaximized.Set(true) })
+		a.win.OnUnmaximize(func() { a.winMaximized.Set(false) })
 		// Follow the active root for external edits once the app is running;
 		// WatchFiles needs a live app, so it cannot start before this point.
 		if col := a.currentCollection(); col != nil && !*noWatchFlag {

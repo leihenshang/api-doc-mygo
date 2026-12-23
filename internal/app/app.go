@@ -36,6 +36,7 @@ type errToast struct {
 // thread; send results come back through Window.Update.
 type app struct {
 	win          *mygo.Window
+	winMaximized ui.Signal[bool]
 	collections  []*collection
 	activeCol    int // index into collections shown by the top bar
 	tabs         []*tab

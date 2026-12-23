@@ -46,6 +46,9 @@ func (a *app) toolbar() {
 			a.toggleSplit()
 		})
 		a.themeButton()
+		if a.titlebarMode != "default" {
+			a.windowButtons()
+		}
 	})
 }
 
@@ -219,6 +222,39 @@ func (a *app) topbarIcon(icon *ui.SVG, label, tip string) ui.Element {
 		ui.Icon(icon).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
 	})
 	return b
+}
+
+// windowButtons draws the minimize, maximize and close controls itself, as
+// the window hides the system's (HideWindowButtons): they share topbarIcon's
+// size, hover state and line icons so they line up with the gear, split and
+// theme toggles to their left. Each platform's window manager handles the
+// result through mygo's Window methods.
+func (a *app) windowButtons() {
+	ui.Spacer().Style(style.Width(2), style.NoShrink(true))
+	a.topbarIcon(iconWinMinimize, T("最小化窗口"), T("最小化")).OnClick(func() {
+		if w := mygo.CurrentWindow(); w != nil {
+			w.Minimize()
+		}
+	})
+	ui.DynamicOn(a.winMaximized.Get, func(maximized bool) {
+		icon, label, tip := iconWinMaximize, T("最大化窗口"), T("最大化")
+		if maximized {
+			icon, label, tip = iconWinRestore, T("还原窗口"), T("还原")
+		}
+		b := a.topbarIcon(icon, label, tip)
+		// Lets Windows 11 show the snap layouts over the button.
+		b.MaximizeButton()
+		b.OnClick(func() {
+			if w := mygo.CurrentWindow(); w != nil {
+				w.ToggleMaximize()
+			}
+		})
+	})
+	a.topbarIcon(iconWinClose, T("关闭窗口"), T("关闭")).OnClick(func() {
+		if w := mygo.CurrentWindow(); w != nil {
+			w.Close()
+		}
+	})
 }
 
 func (a *app) themeButton() {

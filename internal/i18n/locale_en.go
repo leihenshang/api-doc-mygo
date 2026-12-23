@@ -1832,4 +1832,10 @@ var enText = map[string]string{
 	"覆盖记录未能保存：":        "Failed to save the overwrite record: ",
 	"这个集合当前不可写，无法撤销覆盖": "This collection is not writable; the overwrite cannot be undone",
 	"有 %d 项覆盖可以撤销":     "%d overwrites can be undone",
+	"关闭窗口":             "Close window",
+	"最小化":              "Minimize",
+	"最小化窗口":            "Minimize window",
+	"最大化":              "Maximize",
+	"最大化窗口":            "Maximize window",
+	"还原窗口":             "Restore window",
 }

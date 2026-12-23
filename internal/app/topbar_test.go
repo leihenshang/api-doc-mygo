@@ -279,9 +279,50 @@ func TestTopbarIconsShiftRightAfterGearMove(t *testing.T) {
 	if theme.Bounds.X <= split.Bounds.X {
 		t.Errorf("theme icon X %.1f is not right of 分栏 X %.1f", theme.Bounds.X, split.Bounds.X)
 	}
+	min, ok := tt.AccessNamed("最小化窗口")
+	if !ok {
+		t.Fatal("最小化窗口 button missing")
+	}
+	max, ok := tt.AccessNamed("最大化窗口")
+	if !ok {
+		t.Fatal("最大化窗口 button missing")
+	}
+	closeBtn, ok := tt.AccessNamed("关闭窗口")
+	if !ok {
+		t.Fatal("关闭窗口 button missing")
+	}
+	if min.Bounds.X <= theme.Bounds.X || max.Bounds.X <= min.Bounds.X || closeBtn.Bounds.X <= max.Bounds.X {
+		t.Errorf("window buttons not right of theme in order: theme %.1f min %.1f max %.1f close %.1f",
+			theme.Bounds.X, min.Bounds.X, max.Bounds.X, closeBtn.Bounds.X)
+	}
 	// Flush right: the only space left is the bar's own right padding.
 	winRight := float32(1120) // the tester's width, in the units Bounds uses
-	if rightGap := winRight - (theme.Bounds.X + theme.Bounds.W); rightGap > 8*a.zoom {
-		t.Errorf("theme icon leaves %.1f DIP to the right edge, want ≤ %.1f", rightGap, 8*a.zoom)
+	if rightGap := winRight - (closeBtn.Bounds.X + closeBtn.Bounds.W); rightGap > 8*a.zoom {
+		t.Errorf("close button leaves %.1f DIP to the right edge, want ≤ %.1f", rightGap, 8*a.zoom)
+	}
+}
+
+func TestTopbarWindowButtonsToggleRestoreIcon(t *testing.T) {
+	a := testApp()
+	tt := ui.NewTester(a.view, 1120, 760)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	has := func(name string) bool { _, ok := tt.AccessNamed(name); return ok }
+	if !has("最大化窗口") {
+		t.Fatal("windowed window should show the maximize control")
+	}
+	// Clicking without a live window is a no-op rather than a panic.
+	if err := tt.Click("最小化窗口"); err != nil {
+		t.Fatalf("click minimize: %v", err)
+	}
+	a.winMaximized.Set(true)
+	tt.Frame()
+	if !has("还原窗口") || has("最大化窗口") {
+		t.Fatal("maximized window should swap the maximize control for restore")
+	}
+	a.winMaximized.Set(false)
+	tt.Frame()
+	if !has("最大化窗口") {
+		t.Fatal("restored window should show the maximize control again")
 	}
 }
