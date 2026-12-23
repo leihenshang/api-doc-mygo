@@ -39,7 +39,22 @@ func normalizeLang(tag string) string {
 
 // setUILang switches the interface language. It accepts POSIX locales as well
 // as BCP 47 tags so `-lang en_US.UTF-8` works like `-lang en`.
-func setUILang(tag string) { uiLang = normalizeLang(tag) }
+func setUILang(tag string) {
+	uiLang = normalizeLang(tag)
+	for _, fn := range langHooks {
+		fn()
+	}
+}
+
+// langHooks are told when the language changes, so a view built in the old
+// language can be drawn again. The app registers the rebuild here.
+var langHooks []func()
+
+// OnLangChange registers fn to run after the language changes, for as long as
+// the caller lives. It is called on the thread that changed it.
+func OnLangChange(fn func()) {
+	langHooks = append(langHooks, fn)
+}
 
 // langIsEN reports whether English is showing; the few places that need a
 // different sentence structure (not just a different word) branch on it.

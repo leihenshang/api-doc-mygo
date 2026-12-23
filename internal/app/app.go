@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"api-doc-mygo/internal/channel"
+	"api-doc-mygo/internal/i18n"
 	"api-doc-mygo/internal/jobs"
 	"api-doc-mygo/internal/mcp"
 	"api-doc-mygo/internal/settings"
@@ -62,9 +63,15 @@ type app struct {
 	// findOpenSig and findTextSig mirror the response search for the view: the
 	// bar and the virtual find list follow them, and the bridge carries a
 	// write made straight into the fields.
-	findOpenSig  *ui.Signal[bool]
-	findTextSig  *ui.Signal[string]
-	findIndexSig *ui.Signal[int]
+	// appearanceSig is the language and appearance the whole view was built in:
+	// the toolbar's theme button, the settings panes and every label follow it,
+	// so a switch of either draws the view again. The bridge notices a change
+	// made outside the app's own setters too.
+	appearanceSig *ui.Signal[string]
+	langHooked    bool
+	findOpenSig   *ui.Signal[bool]
+	findTextSig   *ui.Signal[string]
+	findIndexSig  *ui.Signal[int]
 	// mockRev is the revision of the Mock dialogs: a route chosen for editing
 	// or a collection switched on or off rebuilds them (see view_mock.go).
 	mockRev *ui.Signal[int]
@@ -474,6 +481,20 @@ func boolInt(v bool) int {
 	return 0
 }
 
+// appearanceKey is the language and appearance the view is drawn in.
+func (a *app) appearanceKey() string {
+	return i18n.Current() + "|" + string(a.themeSource)
+}
+
+// appearanceSignal is the signal the view is rebuilt on: it carries the
+// language and the appearance (see appearanceKey).
+func (a *app) appearanceSignal() *ui.Signal[string] {
+	if a.appearanceSig == nil {
+		a.appearanceSig = ui.NewSignal(a.appearanceKey())
+	}
+	return a.appearanceSig
+}
+
 // findOpenSignal mirrors a.findOpen for the view.
 func (a *app) findOpenSignal() *ui.Signal[bool] {
 	if a.findOpenSig == nil {
@@ -803,66 +824,83 @@ func (a *app) view() {
 		}
 	})
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-		a.toolbar()
-		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Children(func() {
-			a.activityBar().Style(style.Width(appActivityWidth), style.Height(style.Percent(100)), style.NoShrink(true))
-			// TODO(mygo 1.0): ui.Split takes a signal in 1.0, not a pointer: keep a.sidebarWidth in a *ui.Signal and pass it
-			// TODO(mygo 1.0): SplitReset is a split's .Reset in 1.0, called before Style
-			// TODO(mygo 1.0): SplitLimits is a split's .Limits in 1.0, called before Style
-			split := ui.Split(splitSignal(&a.sidebarWidth), func() {
-				// The sidebar and the work area are rebuilt whenever the app's
-				// revision moves: everything they show — which collection is
-				// selected, which tabs are open, which row is lit — lives in plain
-				// fields the once-run view cannot follow (see app.uiBump).
-				// DynamicOn, not Dynamic: the body is made again when the app's
-				// revision moves, and what it reads while it makes its elements
-				// (a scroll position, a hover) does not make it again every frame.
-				ui.DynamicOn(a.revKey, func([2]int) {
-					switch a.activity {
-					case activityTools:
-						a.toolsSidebar().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
-					case activitySync:
-						a.syncSidebar().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
-					default:
-						a.tree().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
-					}
-				})
-			}, func() {
-				// Fill the pane's height: without this the column centers its
-				// children vertically, leaving a blank band above the tab bar.
-				ui.Column().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0)).Children(func() {
+		// The toolbar, the work area and the dialogs are drawn again when the
+		// language or the appearance changes: every label is looked up in the
+		// language of its build, and the toolbar's theme button names the state
+		// the other one is in.
+		ui.DynamicOn(a.appearanceSignal().Get, func(string) {
+			a.toolbar()
+			ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Children(func() {
+				a.activityBar().Style(style.Width(appActivityWidth), style.Height(style.Percent(100)), style.NoShrink(true))
+				// TODO(mygo 1.0): ui.Split takes a signal in 1.0, not a pointer: keep a.sidebarWidth in a *ui.Signal and pass it
+				// TODO(mygo 1.0): SplitReset is a split's .Reset in 1.0, called before Style
+				// TODO(mygo 1.0): SplitLimits is a split's .Limits in 1.0, called before Style
+				split := ui.Split(splitSignal(&a.sidebarWidth), func() {
+					// The sidebar and the work area are rebuilt whenever the app's
+					// revision moves: everything they show — which collection is
+					// selected, which tabs are open, which row is lit — lives in plain
+					// fields the once-run view cannot follow (see app.uiBump).
+					// DynamicOn, not Dynamic: the body is made again when the app's
+					// revision moves, and what it reads while it makes its elements
+					// (a scroll position, a hover) does not make it again every frame.
 					ui.DynamicOn(a.revKey, func([2]int) {
-						if a.activity == activityTools {
-							a.toolWorkspace()
-							return
+						switch a.activity {
+						case activityTools:
+							a.toolsSidebar().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
+						case activitySync:
+							a.syncSidebar().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
+						default:
+							a.tree().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
 						}
-						a.tabBar()
-						a.workspace()
 					})
-				})
-			}).Limits(ui.SplitLimits{
-				FirstMin: appSidebarMin, FirstMax: appSidebarMax, SecondMin: 360,
-			}).Reset(appSidebarWidth).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Label(T("调整集合侧栏宽度"))
-			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-			split.OnChange(func() {
-				a.prefs.SidebarWidth = a.sidebarWidth
-				a.sidebarSaveAt = time.Now().Add(600 * time.Millisecond)
+				}, func() {
+					// Fill the pane's height: without this the column centers its
+					// children vertically, leaving a blank band above the tab bar.
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0)).Children(func() {
+						ui.DynamicOn(a.revKey, func([2]int) {
+							if a.activity == activityTools {
+								a.toolWorkspace()
+								return
+							}
+							a.tabBar()
+							a.workspace()
+						})
+					})
+				}).Limits(ui.SplitLimits{
+					FirstMin: appSidebarMin, FirstMax: appSidebarMax, SecondMin: 360,
+				}).Reset(appSidebarWidth).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Label(T("调整集合侧栏宽度"))
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				split.OnChange(func() {
+					a.prefs.SidebarWidth = a.sidebarWidth
+					a.sidebarSaveAt = time.Now().Add(600 * time.Millisecond)
 
+				})
+				if !a.sidebarSaveAt.IsZero() && time.Now().After(a.sidebarSaveAt) {
+					a.sidebarSaveAt = time.Time{}
+					a.saveSettings()
+				}
 			})
-			if !a.sidebarSaveAt.IsZero() && time.Now().After(a.sidebarSaveAt) {
-				a.sidebarSaveAt = time.Time{}
-				a.saveSettings()
-			}
+			a.statusBar()
 		})
-		a.statusBar()
 	})
-	a.dialogs()
-	// After the dialogs so a floating error stays visible over a modal that is
-	// still open behind it.
-	a.errToastStack()
+	ui.DynamicOn(a.appearanceSignal().Get, func(string) {
+		a.dialogs()
+		// After the dialogs so a floating error stays visible over a modal that is
+		// still open behind it.
+		a.errToastStack()
+	})
 	// The bridge that carries a write made straight into a plain field over to
 	// the signal its view follows; see uiBridge.
 	ui.AfterFrame(a.uiBridge)
+	// A language switch reaches the view at once, not on the next frame: the
+	// picker in the settings dialog, and a test calling i18n.SetLang, both go
+	// through i18n.
+	if !a.langHooked {
+		a.langHooked = true
+		i18n.OnLangChange(func() {
+			a.appearanceSignal().Set(a.appearanceKey())
+		})
+	}
 }
 
 // uiBridge copies a state change that bypassed the app's own setters into the
@@ -950,6 +988,9 @@ func (a *app) uiBridge() {
 	if a.syncTokenSig != nil && a.syncTokenSig.Peek() != a.syncTokenDraft {
 		a.syncTokenSig.Set(a.syncTokenDraft)
 		a.touchSyncForm()
+	}
+	if key := a.appearanceKey(); a.appearanceSig != nil && a.appearanceSig.Peek() != key {
+		a.appearanceSig.Set(key)
 	}
 	// The sync sidebar reads a good deal of state kept in plain maps (which
 	// roots take part, which collection is running, what the server reported):

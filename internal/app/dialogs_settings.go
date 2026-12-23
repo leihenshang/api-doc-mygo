@@ -155,17 +155,22 @@ func (a *app) settingsDialog() {
 				// The section body is rebuilt when the section changes: each pane
 				// binds the prefs it edits when it is made, so it has to be made
 				// again for the new section's controls to appear.
-				ui.Dynamic(func() {
-					switch section.Get() {
-					case 0:
-						a.settingsAppearance()
-					case 1:
-						a.settingsNetwork()
-					case 2:
-						a.settingsLocal()
-					case 3:
-						a.settingsAbout()
-					}
+				// The pane is one child of the scroll's content: elements made
+				// straight in a Dynamic's group take no layout from the scroll,
+				// and the pane's controls came out sizeless and unclickable.
+				ui.DynamicOn(section.Get, func(int) {
+					ui.Column().Style(style.Width(style.Fill)).Children(func() {
+						switch section.Get() {
+						case 0:
+							a.settingsAppearance()
+						case 1:
+							a.settingsNetwork()
+						case 2:
+							a.settingsLocal()
+						case 3:
+							a.settingsAbout()
+						}
+					})
 				})
 			})
 		})
