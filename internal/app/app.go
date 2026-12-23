@@ -325,6 +325,7 @@ type app struct {
 	bulkText         string
 	paletteOpen      *ui.Signal[bool]
 	paletteQuery     string
+	paletteQuerySig  *ui.Signal[string]
 	paletteSelected  int
 	// paletteTotal is how many rows matched before the display cap (shows "12 of N").
 	paletteTotal int
@@ -510,6 +511,15 @@ func (a *app) urlParamsTick() {
 	if paramsSignature(tab.Req.Params) != beforeRows {
 		tab.touchRows()
 	}
+}
+
+// paletteQuerySignal mirrors a.paletteQuery for the command palette's list: a
+// keystroke in its search field draws the matching rows again.
+func (a *app) paletteQuerySignal() *ui.Signal[string] {
+	if a.paletteQuerySig == nil {
+		a.paletteQuerySig = ui.NewSignal(a.paletteQuery)
+	}
+	return a.paletteQuerySig
 }
 
 // insecureSignal mirrors prefs.InsecureSSL for the hint that names the global

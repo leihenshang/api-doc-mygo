@@ -20,9 +20,13 @@ func (a *app) paletteDialog() {
 			// been candidates here. Saying what the panel actually searches is
 			// better than sending people after a result that cannot appear.
 			Placeholder(T("搜索已打开集合的请求、文档与命令")).Style(s.Width(s.Fill)).AutoFocus().Label(T("命令搜索"))
-		if a.paletteQuery != before {
+		_ = before
+		// The rows follow the query: typing in the field draws the matches as
+		// they narrow, and the chosen row goes back to the first.
+		in.OnChange(func() {
 			a.paletteSelected = 0
-		}
+			a.paletteQuerySignal().Set(a.paletteQuery)
+		})
 		actions := a.paletteCommands()
 		if a.paletteSelected >= len(actions) {
 			a.paletteSelected = max(0, len(actions)-1)
@@ -67,38 +71,44 @@ func (a *app) paletteDialog() {
 		if maxList < 120 {
 			maxList = 120
 		}
-		ui.ScrollView().Style(s.MinHeight(120), s.MaxHeight(maxList)).Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if len(actions) == 0 {
-				ui.Text(T("没有匹配项")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(8))
-				return
+		ui.DynamicOn(a.paletteQuerySignal().Get, func(string) {
+			actions := a.paletteCommands()
+			if a.paletteSelected >= len(actions) {
+				a.paletteSelected = max(0, len(actions)-1)
 			}
-			lastGroup := ""
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			for i, cmd := range actions {
-				i, cmd := i, cmd
-				if group := paletteGroup(cmd); group != lastGroup {
-					ui.Text(group).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.Padding(2, 8, 2, 8))
-					lastGroup = group
+			ui.ScrollView().Style(s.MinHeight(120), s.MaxHeight(maxList)).Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+				if len(actions) == 0 {
+					ui.Text(T("没有匹配项")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(8))
+					return
 				}
-				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-				row := ui.ButtonBase().Label(cmd.label).Style(s.Padding(6, 8), s.Radius(t.Radius), s.Width(s.Fill))
-				if i == a.paletteSelected {
-					row.Style(s.Background(s.Palette.SurfaceHover))
-				} else {
-					row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
-				}
-				row.Children(func() {
-					ui.Text(cmd.label).Style(s.FontSize(12.5), s.Grow(1), s.SingleLine(true))
-					if cmd.hint != "" {
-						ui.Text(cmd.hint).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true), s.SingleLine(true))
+				lastGroup := ""
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+				for i, cmd := range actions {
+					i, cmd := i, cmd
+					if group := paletteGroup(cmd); group != lastGroup {
+						ui.Text(group).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.Padding(2, 8, 2, 8))
+						lastGroup = group
 					}
-				})
-				row.OnClick(func() {
-					a.runCommand(cmd)
-				})
-			}
-			ui.Box().Style(s.Height(6))
+					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
+					row := ui.ButtonBase().Label(cmd.label).Style(s.Padding(6, 8), s.Radius(t.Radius), s.Width(s.Fill))
+					if i == a.paletteSelected {
+						row.Style(s.Background(s.Palette.SurfaceHover))
+					} else {
+						row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
+					}
+					row.Children(func() {
+						ui.Text(cmd.label).Style(s.FontSize(12.5), s.Grow(1), s.SingleLine(true))
+						if cmd.hint != "" {
+							ui.Text(cmd.hint).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true), s.SingleLine(true))
+						}
+					})
+					row.OnClick(func() {
+						a.runCommand(cmd)
+					})
+				}
+				ui.Box().Style(s.Height(6))
+			})
 		})
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			// The list is capped, so say when there is more: a query that

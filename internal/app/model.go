@@ -93,6 +93,7 @@ type tab struct {
 	// slices they come from are plain fields.
 	rowsSig        *ui.Signal[int]
 	DocsMode       int // request docs segment: 0 rendered, 1 Markdown source
+	docsModeSig    *ui.Signal[int]
 	BodyMode       int // request body segment: 0 source, 1 field table
 	RespFieldsMode int // response fields segment: 0 sample, 1 headers, 2 field table
 	RespSection    int
@@ -201,6 +202,21 @@ func (t *tab) dirtySignal() *ui.Signal[bool] {
 func (t *tab) setDirty(v bool) {
 	t.Dirty = v
 	t.dirtySignal().Set(v)
+}
+
+// docsModeSignal mirrors DocsMode for the request docs pane: 编辑 and 完成
+// swap the pane between the rendered Markdown and its source.
+func (t *tab) docsModeSignal() *ui.Signal[int] {
+	if t.docsModeSig == nil {
+		t.docsModeSig = ui.NewSignal(t.DocsMode)
+	}
+	return t.docsModeSig
+}
+
+// setDocsMode switches the request docs pane between rendered (0) and source (1).
+func (t *tab) setDocsMode(v int) {
+	t.DocsMode = v
+	t.docsModeSignal().Set(v)
 }
 
 // rawSignal mirrors Raw for the response pane.

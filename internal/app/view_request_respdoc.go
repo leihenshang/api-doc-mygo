@@ -343,19 +343,26 @@ func (a *app) assertEditor(tab *tab) {
 // document or save this one. Preview shares the app's Mermaid options, so a
 // ```mermaid fence renders exactly as it does in a document tab.
 func (a *app) requestDocs(tab *tab) {
+	// The pane is drawn again for 编辑 / 完成: what it shows (the source field, the
+	// rendered Markdown, the button that flips them) follows the mode.
+	ui.DynamicOn(tab.docsModeSignal().Get, func(int) {
+		a.requestDocsBody(tab)
+	})
+}
+
+func (a *app) requestDocsBody(tab *tab) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Spacer().Style(s.Grow(1))
 			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if tab.DocsMode == 1 {
-				// TODO(mygo 1.0): this handler changes tab.DocsMode, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				ui.Button(T("完成")).Label(T("完成文档编辑")).Style(s.Height(26)).OnClick(func() {
-					tab.DocsMode = 0
+					tab.setDocsMode(0)
 				})
 			} else {
 				ui.Button(T("编辑")).Label(T("编辑文档")).Style(s.Height(26)).OnClick(func() {
-					tab.DocsMode = 1
+					tab.setDocsMode(1)
 				})
 			}
 			ui.Button(T("生成接口文档")).Label(T("生成接口文档")).Style(s.Height(26)).OnClick(func() {
