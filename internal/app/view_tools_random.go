@@ -25,9 +25,6 @@ func (a *app) randomToolOptions() {
 		ui.Text(T("类型")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		kinds := randomToolKinds()
 		kind := kinds[a.randomOptions().Kind]
-		// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep kind in a *ui.Signal and pass it
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		selectField(&kind, kinds).Style(s.Height(appControlHeight), s.Width(120)).Label(T("随机字符类型")).OnChange(func() {
 			for i, label := range kinds {
 				if label == kind {

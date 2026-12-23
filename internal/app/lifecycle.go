@@ -49,7 +49,6 @@ func lifecycleBadge(r *Request) {
 	case "published":
 		color = s.Palette.Success
 	}
-	// TODO(mygo 1.0): .Background(color.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Text(label).Style(s.FontSize(9.5), s.Padding(1, 5), s.Radius(4), s.Background(color.Alpha(0.12)), s.TextColor(color), s.NoShrink(true)).
 		Tooltip(lifecycleTooltip(r))
 }

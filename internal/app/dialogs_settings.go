@@ -79,16 +79,13 @@ func (a *app) settingsDialog() {
 		}
 		return v / a.zoom
 	}
-	// TODO(mygo 1.0): .Width(frame(960)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Height(frame(760)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Dialog(a.settingsOpen, func(panel ui.Element) {
 		panel.Style(style.Width(frame(960)), style.Height(frame(760)), style.Padding(0, 20), style.Gap(0))
-		t := c.Theme()
+		t := ui.Untrack(c.Theme)
 		// The section the dialog shows, as a signal: the navigation chip, the
 		// section body and the pane it builds all follow it.
 		section := a.settingsSectionSignal()
 		// Title band with the "设置" heading centred across it.
-		// TODO(mygo 1.0): .Height(frame(appSettingsTitleBar)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Row().Style(style.Height(frame(appSettingsTitleBar)), style.Align(style.Center)).Children(func() {
 			ui.Text(T("设置")).Style(style.FontWeight(style.Bold), style.FontSize(appSettingsTitleSize), style.Grow(1))
 			dialogCloseButton(T("关闭设置窗口"), func() {
@@ -98,8 +95,6 @@ func (a *app) settingsDialog() {
 		ui.Row().Style(style.Grow(1), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
 			// 148 DIP navigation: no background of its own, the chosen item is a
 			// solid accent chip, and a hairline separates it from the content.
-			// TODO(mygo 1.0): .Width(frame(148)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .Padding(frame(8)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Column().Style(style.Width(frame(148)), style.Padding(0, frame(8)), style.Gap(2)).Children(func() {
 				// The labels are fixed, so the loop is the same set of elements
 				// every time: only the chosen-chip styling follows the section
@@ -108,7 +103,6 @@ func (a *app) settingsDialog() {
 					i, label := i, label
 					// Left aligned, not the base's centered text: a menu reads
 					// as a list.
-					// TODO(mygo 1.0): .Padding(frame(8)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					b := ui.ButtonBase().Label(T("设置分区：")+T(label)).Style(style.Height(appControlHeight), style.Padding(0, frame(8)), style.Radius(appControlRadius), style.Gap(8), style.Justify(style.Start),
 						style.When(func() bool { return section.Get() == i }, style.Background(style.Palette.Accent)))
 					b.Children(func() {
@@ -121,7 +115,6 @@ func (a *app) settingsDialog() {
 							}
 							return style.Palette.Text
 						}
-						// TODO(mygo 1.0): .Size(frame(15)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Icon(settingsNavIcons[i]).Style(style.Width(frame(15)), style.Height(frame(15)), style.TextColor(col), style.NoShrink(true))
 						ui.Text(T(label)).Style(style.FontSize(12.5), style.TextColor(col))
 					})
@@ -130,7 +123,6 @@ func (a *app) settingsDialog() {
 					})
 				}
 			})
-			// TODO(mygo 1.0): .Width(frame(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(style.Width(frame(1)), style.Background(style.Palette.Border))
 			// The content is padded 16/20 and takes whatever the title band and
 			// the footer leave — the panel now has no vertical padding and no
@@ -139,16 +131,13 @@ func (a *app) settingsDialog() {
 			// than the window, while a height would stand a short section at the
 			// top of a box sized by a formula.
 			panelH := frame(760)
-			// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-			if sz := c.Size().Get(); sz.Height > 0 {
+			if sz := c.Size().Peek(); sz.Height > 0 {
 				winH := sz.Height
 				panelH = min(panelH, winH-t.Space(10))
 			}
 			bodyH := panelH - frame(appSettingsTitleBar) - frame(appSettingsFooter)
-			// TODO(mygo 1.0): .Padding(frame(16)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			scroll := ui.ScrollView().Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Padding(frame(16), frame(20)))
 			if bodyH > 0 {
-				// TODO(mygo 1.0): .MaxHeight is an attribute now: put s.MaxHeight(…) in the element's Style, given a signal or a function of the state
 				scroll = scroll.Style(style.MaxHeight(bodyH))
 			}
 			scroll.Children(func() {
@@ -160,7 +149,7 @@ func (a *app) settingsDialog() {
 				// and the pane's controls came out sizeless and unclickable.
 				ui.DynamicOn(section.Get, func(int) {
 					ui.Column().Style(style.Width(style.Fill)).Children(func() {
-						switch section.Get() {
+						switch section.Peek() {
 						case 0:
 							a.settingsAppearance()
 						case 1:
@@ -175,10 +164,7 @@ func (a *app) settingsDialog() {
 			})
 		})
 		// 54 DIP footer: no rule, no status line, just the two actions.
-		// TODO(mygo 1.0): .Height(frame(appSettingsFooter)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Padding(frame(14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Row().Style(style.Height(frame(appSettingsFooter)), style.Align(style.Center), style.Justify(style.End), style.Padding(0, frame(14)), style.Gap(8)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.client, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			controlButton(T("保存"), T("保存设置")).OnClick(func() {
 				a.saveSettings()
 				if client, err := newHTTPClient(clientOptions(a.prefs)); err == nil {
@@ -236,9 +222,8 @@ func settingsGroupBg(t *ui.Theme) style.Color {
 func settingsGroup(title string, body func()) {
 	c := ui.Current()
 	_ = c
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	ui.Column().Style(style.Gap(10)).Children(func() {
-		// TODO(mygo 1.0): .Background(settingsGroupBg(t)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Padding(5, 10), style.Radius(appControlRadius), style.Background(settingsGroupBg(t))).Children(func() {
 			ui.Box().Style(style.Width(3), style.Height(14), style.Radius(2), style.Background(style.Palette.Accent))
 			ui.Text(title).Style(style.FontSize(14), style.FontWeight(style.Bold))

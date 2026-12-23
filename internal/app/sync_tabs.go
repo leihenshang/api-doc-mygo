@@ -403,7 +403,6 @@ func (a *app) serverDeletedBanner(tb *tab) {
 		return
 	}
 
-	// TODO(mygo 1.0): .Background(s.Palette.Warning.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(6, 10), s.Background(s.Palette.Warning.Alpha(0.12)), s.Radius(appControlRadius)).Children(func() {
 		ui.Text(T("这条内容已在服务器上删除，当前页签保留的是本地内容。")).Style(s.FontSize(11), s.TextColor(s.Palette.Warning), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 		if tb.isDoc() {

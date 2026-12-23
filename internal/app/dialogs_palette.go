@@ -14,7 +14,7 @@ func (a *app) paletteDialog() {
 	c := ui.Current()
 	_ = c
 	appModalAt(a.paletteOpen, appDialogWide, T("命令"), func() {
-		t := c.Theme()
+		t := ui.Untrack(c.Theme)
 		before := a.paletteQuery
 		in := singleLineInput(&a.paletteQuery). // The placeholder promised environment search, but environments have never
 			// been candidates here. Saying what the panel actually searches is
@@ -59,8 +59,7 @@ func (a *app) paletteDialog() {
 		// old viewport cut the last row in half (8.8 DIP visible) even at 1440.
 		// The budget has to give back the shell's title bar and body padding, or
 		// the list pushes the footer past the dialog's 88% cap at 520 tall.
-		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		sz := c.Size().Get()
+		sz := c.Size().Peek()
 		_, winH := sz.Width, sz.Height
 		maxList := float32(460)
 		if winH > 0 {
@@ -77,20 +76,17 @@ func (a *app) paletteDialog() {
 				a.paletteSelected = max(0, len(actions)-1)
 			}
 			ui.ScrollView().Style(s.MinHeight(120), s.MaxHeight(maxList)).Children(func() {
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if len(actions) == 0 {
 					ui.Text(T("没有匹配项")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Padding(8))
 					return
 				}
 				lastGroup := ""
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for i, cmd := range actions {
 					i, cmd := i, cmd
 					if group := paletteGroup(cmd); group != lastGroup {
 						ui.Text(group).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.Padding(2, 8, 2, 8))
 						lastGroup = group
 					}
-					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 					row := ui.ButtonBase().Label(cmd.label).Style(s.Padding(6, 8), s.Radius(t.Radius), s.Width(s.Fill))
 					if i == a.paletteSelected {
 						row.Style(s.Background(s.Palette.SurfaceHover))

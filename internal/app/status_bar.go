@@ -62,9 +62,7 @@ func (a *app) openPlaceholder(title, body string) {
 
 func statusAction(icon *ui.SVG, label string, running bool, run func()) {
 	b := ui.ButtonBase().Label(label).Style(s.Height(20), s.Padding(0, 6), s.Radius(4), s.Gap(4), s.NoShrink(true))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if false {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	b.Children(func() {
@@ -74,7 +72,6 @@ func statusAction(icon *ui.SVG, label string, running bool, run func()) {
 			ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(s.Palette.Accent), s.NoShrink(true))
 		}
 	})
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	b.OnClick(func() {
 		if run != nil {
 			run()

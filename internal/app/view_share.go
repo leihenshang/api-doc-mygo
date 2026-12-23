@@ -27,7 +27,6 @@ func (a *app) shareDialog() {
 		in.OnSubmit(func() {
 			a.openShare()
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.shareErr != "" {
 			ui.Text(a.shareErr).Style(style.FontSize(11), style.TextColor(style.Palette.Danger)).Selectable()
 		}
@@ -166,7 +165,6 @@ func (a *app) sharePane() {
 		ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
 			ui.Badge(T("只读分享")).Style(style.TextColor(style.Palette.Accent))
 			ui.Text(sess.Col.Name).Style(style.FontWeight(style.Bold), style.FontSize(15))
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if v := strings.TrimSpace(sess.View.Project.Version); v != "" {
 				ui.Text(v).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 			}
@@ -178,16 +176,13 @@ func (a *app) sharePane() {
 				a.closeShare()
 			})
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if d := strings.TrimSpace(sess.View.Project.Description); d != "" {
 			ui.Text(d).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted)).Selectable()
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if sess.View.ExpireTime != nil {
 			ui.Textf(T("链接有效期至 %s"), sess.View.ExpireTime.Local().Format("2006-01-02 15:04")).
 				Style(style.FontSize(11), style.TextColor(style.Palette.Warning))
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if r == nil {
 			ui.Text(T("这个分享里没有接口，可在左侧浏览文档。")).Style(style.TextColor(style.Palette.TextMuted))
 			return
@@ -203,9 +198,8 @@ func (a *app) sharePane() {
 func (a *app) shareHeader(r *Request) {
 	c := ui.Current()
 	_ = c
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
-		// TODO(mygo 1.0): .TextColor(methodColor(r.Method, t.Dark)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Badge(r.Method).Style(style.TextColor(methodColor(r.Method, t.Dark)))
 		ui.Text(r.Name).Style(style.FontWeight(style.Bold), style.FontSize(14), style.SingleLine(true))
 		ui.Spacer().Style(style.Grow(1))
@@ -226,16 +220,13 @@ func (a *app) shareHeader(r *Request) {
 
 func (a *app) shareSectionsBar(r *Request) {
 	ui.Row().Style(style.Gap(4)).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, label := range shareSectionLabels() {
 			i, label := i, label
 			b := ui.ButtonBase().Label(T("分享分段：")+label).Style(style.Height(appControlHeight), style.Padding(0, 10), style.Radius(appControlRadius))
 			if a.shareSection == i {
-				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				b.Style(style.Background(style.Palette.SurfaceHover))
 			}
 			b.Children(func() { ui.Text(label).Style(style.FontSize(12)) })
-			// TODO(mygo 1.0): this handler changes a.shareSection, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			b.OnClick(func() {
 				a.shareSection = i
 			})
@@ -244,7 +235,6 @@ func (a *app) shareSectionsBar(r *Request) {
 }
 
 func (a *app) shareBody(r *Request) {
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch a.shareSection {
 	case 1:
 		shareKVTable(r.Params)
@@ -289,7 +279,6 @@ func (a *app) shareBody(r *Request) {
 // once the user sends. The sample is what a reader usually wants, so it stays
 // visible until a send replaces it.
 func (a *app) shareResponse(r *Request) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if sess := a.share; sess != nil && sess.Sent != nil {
 		res := sess.Sent
 		if res.Err != nil {
@@ -297,14 +286,12 @@ func (a *app) shareResponse(r *Request) {
 			return
 		}
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(statusColor(res.Status, false, style.Palette.Danger, style.Palette.Success, style.Palette.Text)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Badge(fmt.Sprintf("%d %s", res.Status, res.StatusText)).Style(style.TextColor(statusColor(res.Status, false, style.Palette.Danger, style.Palette.Success, style.Palette.Text)))
 			ui.Text(res.Timing()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		})
 		ui.Text(res.Body).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
 		return
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if sess := a.share; sess != nil && sess.Busy {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Spinner()

@@ -147,7 +147,6 @@ func (h *jsonHighlight) view(height *float32) {
 	ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.NoShrink(true)).Children(func() {
 		// The 1 DIP padding keeps the editor's own background off the border,
 		// so the rounded corners close instead of being painted over.
-		// TODO(mygo 1.0): .Height(*height) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(func() float32 { return hs.Get() }), mygostyle.Padding(1), mygostyle.BorderWidth(1), mygostyle.BorderColor(mygostyle.Palette.Border), mygostyle.Radius(appControlRadius)).Children(func() {
 			editor.View(h.state).Style(mygostyle.Grow(1), mygostyle.Width(mygostyle.Fill))
 		})

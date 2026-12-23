@@ -262,7 +262,6 @@ func (a *app) syncConflictCleanupButton(col *collection, scope string, t *ui.The
 	}
 	b := ui.Button(T("清理已处理")).Label(label).Style(s.Height(22), s.Padding(0, 6), s.NoShrink(true)).
 		Tooltip(T("删除已标为已处理的副本文件，未处理的冲突保留"))
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
 	b.OnClick(func() {
 		removed, err := a.cleanupResolvedConflictCopies(col)
 		if err != nil {

@@ -59,24 +59,19 @@ func (a *app) requestTitle(tab *tab) {
 	// 宽度沿用原字号 16.25 / 加粗的测量值，使标题框宽与概述间距保持不变（只改
 	// 标题的渲染字号 14.625、取消加粗，属于纯样式调整）。最宽不超过可用宽度 1/3；
 	// 概述字号不变、用弱色压暗，占满剩余空间，间距约为标题宽度的 10%。
-	// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
 	nameW := c.ShapeText(tab.Req.Name, s.Of(s.FontSize(16.25), s.FontWeight(700)), 0).Width
 	avail := rowW - savedAtWidth - 8
 	nameW = min(nameW+16, max(avail/3, 24)) // 16 = 输入框左右 padding；至少 24，至多可用宽度 1/3
 	gap := min(max(nameW*0.10, 6), 24)
-	// TODO(mygo 1.0): .Gap(gap) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Gap(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Row().Style(s.Gap(gap), s.Padding(0, 2), s.Align(s.Center)).Children(func() {
 		// 两者都是可编辑输入框，过长时框内裁剪；不再挂 Tooltip 显示全文。
-		// TODO(mygo 1.0): .Width(nameW) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		name := softField(&tab.Req.Name, T("请求名称"), T("请求名称"), 14.625, 0).
 			Style(s.Width(nameW))
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		name.OnChange(func() {
 			tab.Dirty = true
 
 		})
 		summary := softField(&tab.Req.Summary, T("请求概述"), T("添加概要…"), 11, 1).Style(s.TextColor(s.Palette.TextMuted))
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		summary.OnChange(func() {
 			tab.Dirty = true
 
@@ -129,12 +124,9 @@ func requestSectionTabs(tab *tab, paneW float32) {
 	// which is what 800x520 showed. The rule under the segments belongs to the
 	// last row, as it did to the single row before.
 	ui.Column().Style(s.NoShrink(true)).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for ri, row := range rows {
 			r := ui.Row().Style(s.Gap(2), s.Padding(0, 12), s.Height(appTabHeight))
 			if ri == len(rows)-1 {
-				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
-				// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
 				r = r.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
 			}
 			r.Children(func() {
@@ -196,7 +188,6 @@ func requestSectionRows(tab *tab, paneW float32) [][]int {
 func requestSectionTabWidth(tab *tab, i int) float32 {
 	c := ui.Current()
 	_ = c
-	// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
 	w := c.ShapeText(requestSectionLabels()[i], s.Of(s.FontSize(12), s.FontWeight(700)), 0).Width
 	w += 12 + 2
 	if requestSectionHasContent(tab, i) {
@@ -225,8 +216,7 @@ func isHTTPRequest(tb *tab) bool {
 func (a *app) requestPaneWidth(tb *tab) float32 {
 	c := ui.Current()
 	_ = c
-	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	sz := c.Size().Get()
+	sz := c.Size().Peek()
 	winW, _ := sz.Width, sz.Height
 	if winW <= 0 {
 		return 0
@@ -359,7 +349,7 @@ func (a *app) requestPane(tab *tab) {
 func (a *app) httpRequestHead(tab *tab) {
 	c := ui.Current()
 	_ = c
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	a.syncURLAndParams(tab)
 	if tab.serverDeleted {
 		a.serverDeletedBanner(tab)
@@ -385,9 +375,7 @@ func (a *app) httpRequestHead(tab *tab) {
 			saveColor, saveBg, saveBorder = s.Palette.AccentText, s.Palette.Accent, s.Palette.Accent
 		}
 		save := ui.ButtonBase().Label(T("保存")).Tooltip(T("保存")).Style(s.Width(appControlHeight), s.Height(appControlHeight), s.Padding(4), s.Radius(t.Radius), s.Background(saveBg), s.BorderWidth(1), s.BorderColor(saveBorder), s.NoShrink(true))
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if !dirty && false {
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			save.Style(s.Background(s.Palette.SurfaceHover))
 		}
 		save.Children(func() {
@@ -400,14 +388,12 @@ func (a *app) httpRequestHead(tab *tab) {
 			Border), s.NoShrink(true))
 		more.Children(func() {
 			col := s.Palette.TextMuted
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if false {
 				col = s.Palette.Text
 			}
 			ui.Icon(iconMore).Style(s.FontSize(13), s.TextColor(col))
 		})
 		more.PopoverMenuButton(func(m *ui.Menu) {
-			// TODO(mygo 1.0): this handler changes a.curlOpen, a.curlText, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			m.Item(T("导入 CURL")).OnClick(func() {
 				a.curlOpen.Set(true)
 				a.curlText = ""
@@ -423,7 +409,6 @@ func (a *app) httpRequestHead(tab *tab) {
 			})
 		})
 		sendLabel := T("发送")
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if tab.Sending {
 			sendLabel = T("发送中…")
 			ui.Spinner().Style(s.Width(16))

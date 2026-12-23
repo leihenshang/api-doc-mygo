@@ -129,7 +129,7 @@ func TestMDAnchorUnchangedWithoutSourceMove(t *testing.T) {
 // With the switch off the panes scroll on their own, and no anchor is sent.
 func TestMDAnchorOff(t *testing.T) {
 	e, tt := newSplitTester(t, longMDDoc())
-	e.syncScroll = false
+	e.setSyncScroll(false)
 	e.code.SetScrollY(sourceSpan(e) / 2)
 	tt.Frame()
 
@@ -144,11 +144,11 @@ func TestMDAnchorOff(t *testing.T) {
 // Turning the switch back on aligns at once, without waiting for a scroll.
 func TestMDAnchorRealignsWhenTurnedOn(t *testing.T) {
 	e, tt := newSplitTester(t, longMDDoc())
-	e.syncScroll = false
+	e.setSyncScroll(false)
 	e.code.SetScrollY(sourceSpan(e) / 2)
 	tt.Frame()
 
-	e.syncScroll, e.synced = true, false
+	e.setSyncScroll(true)
 	tt.Frame()
 	if e.anchor == "" {
 		t.Error("重新打开同步后没有立即对齐")

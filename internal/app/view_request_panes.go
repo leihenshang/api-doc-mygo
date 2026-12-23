@@ -42,10 +42,8 @@ func (a *app) varsPane(tab *tab) {
 func (a *app) scriptPane(tab *tab) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
 		ui.Text(T("前置脚本（发送前）")).Style(s.FontSize(12), s.FontWeight(s.Bold))
-		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep tab.Req.ScriptPre in a *ui.Signal and pass it
 		textAreaField(&tab.Req.ScriptPre).Placeholder("bru.setVar('ts', Date.now())").Style(s.Height(96), s.Font("monospace")).Label(T("前置脚本"))
 		ui.Text(T("后置脚本（收到响应后）")).Style(s.FontSize(12), s.FontWeight(s.Bold))
-		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep tab.Req.ScriptPost in a *ui.Signal and pass it
 		textAreaField(&tab.Req.ScriptPost).
 			Placeholder(T("响应回来后执行，例如把字段写入变量")).Style(s.Height(96), s.Font("monospace")).Label(T("后置脚本"))
 
@@ -84,7 +82,6 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 				a.setStatus(T("已复制请求体"), false)
 			})
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if tab.Req.BodyType == "form" || tab.Req.BodyType == "multipart" {
 			ui.Text(T("表单字段（multipart 的值为文件路径时按文件发送）")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			a.kvTable(tab, &tab.Req.BodyForm, kvTableOpts{
@@ -104,7 +101,6 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 			})
 			ui.Text(T("树形")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			ui.Spacer().Style(s.Grow(1))
-			// TODO(mygo 1.0): this handler changes tab.Req.Fields, tab.BodyMode, tab.Dirty, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(T("生成数据表格")).Style(s.Height(26)).OnClick(func() {
 				if derived, err := fields.Derive(tab.Req.BodyRaw); err == nil {
 					tab.Req.Fields = derived
@@ -117,7 +113,6 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 				}
 			})
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if tab.Req.BodyType == "none" {
 			// Typing content and then switching the type back to "none" left it
 			// invisible: the body was not sent and nothing said why.
@@ -150,7 +145,7 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 		h.sync(&tab.Req.BodyRaw, &tab.Dirty)
 		h.bind(&tab.Req.BodyRaw, &tab.Dirty)
 		h.applyLanguage(tab.Req.BodyType == "json")
-		h.applyTheme(c.Theme(), a.lineNumbers)
+		h.applyTheme(ui.Untrack(c.Theme), a.lineNumbers)
 		h.view(&tab.bodyEditHeight)
 	})
 }
@@ -186,31 +181,23 @@ func (a *app) fieldTable(fields *[]Field, tab *tab) {
 			ui.Box().Style(s.Width(20))
 		})
 		ui.ScrollView().Style(s.Width(s.Fill), s.Height(240)).Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(*fields) == 0 {
 				ui.Text(T("没有字段表。可在请求体写 JSON，然后点「生成数据表格」。")).
 					Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(10))
 			}
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i := range *fields {
 				i := i
-				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 				row := ui.Row().Style(s.Height(34), s.Padding(0, 10), s.Gap(8), s.Align(s.Center))
 				if i < len(*fields)-1 {
-					// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
-					// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
 					row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
 				}
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				hovered := false
 				if hovered {
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 					row.Style(s.Background(s.Palette.Surface))
 				}
 				row.Children(func() {
 					tableCols(widths, cols, 0, func(ci int) {
 						tableBodyCell(func() {
-							// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 							switch cols[ci].slot {
 							case "name":
 								a.kvFieldFill(tab, &(*fields)[i].Name, fmt.Sprintf(T("字段名 %d"), i+1))
@@ -218,7 +205,6 @@ func (a *app) fieldTable(fields *[]Field, tab *tab) {
 								a.kvFieldFill(tab, &(*fields)[i].Type, fmt.Sprintf(T("字段类型 %d"), i+1))
 							case "required":
 								ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
-									// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep (*fields)[i].Required in a *ui.Signal and pass it
 									checkboxField(&(*fields)[i].Required, "").Label(fmt.Sprintf(T("字段必填 %d"), i+1))
 								})
 							case "example":
@@ -233,17 +219,14 @@ func (a *app) fieldTable(fields *[]Field, tab *tab) {
 					if hovered {
 						opacity = 1
 					}
-					// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 					del.Style(ui.LiveOpacity(opacity))
 					del.Children(func() {
 						col := s.Palette.TextMuted
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 						if false {
 							col = s.Palette.Danger
 						}
 						ui.Icon(iconTrash).Style(s.FontSize(12), s.TextColor(col))
 					})
-					// TODO(mygo 1.0): this handler changes *fields, tab.Dirty, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 					del.OnClick(func() {
 						*fields = append((*fields)[:i], (*fields)[i+1:]...)
 						if tab != nil {

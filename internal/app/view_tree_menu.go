@@ -88,7 +88,6 @@ func (a *app) collectionMenu(m *ui.Menu, col *collection) {
 		a.activateFor(col)
 		a.openNewDoc("")
 	})
-	// TODO(mygo 1.0): this handler changes a.newFolderOpen, a.newFolderName, a.newFolderParent, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	m.Item(T("新建分组")).OnClick(func() {
 		a.activateFor(col)
 		a.newFolderOpen.Set(true)
@@ -152,7 +151,6 @@ func (a *app) folderMenu(m *ui.Menu, col *collection, f *folder) {
 	})
 	m.Separator()
 	// 新建
-	// TODO(mygo 1.0): this handler changes a.newFolderOpen, a.newFolderName, a.newFolderParent, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	m.Item(T("新建子分组")).OnClick(func() {
 		a.newFolderOpen.Set(true)
 		a.newFolderName = ""
@@ -596,7 +594,6 @@ func (a *app) chooseCollectionDir() {
 		}
 		a.addCollection(paths[0])
 		if c != nil {
-			// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 		}
 	}
 	// Without a window (headless tests) there is no dialog to block, and

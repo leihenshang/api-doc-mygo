@@ -81,7 +81,6 @@ const mdDemoSource = "# MyGo MD 编辑器 · 可行性实验\n\n" +
 	"  M-->>U: 预览\n" +
 	"```\n"
 
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // mdEditor 是 MD 编辑器的状态。source 是唯一真相源，其余视图都是它的投影。
 // 它既用于独立实验窗口，也内嵌在集合的文档页签里。
 type mdEditor struct {
@@ -109,7 +108,10 @@ type mdEditor struct {
 	// syncScroll makes the preview follow the source's scroll in split view,
 	// and onSync remembers that choice. Both panes scroll otherwise.
 	syncScroll bool
-	onSync     func(on bool)
+	// syncSig mirrors syncScroll so the split view follows the checkbox and
+	// the alignment watcher wakes when the switch changes.
+	syncSig *ui.Signal[bool]
+	onSync  func(on bool)
 	// previewScroll is what the preview shows from: the scroll container writes
 	// it as the user scrolls, and splitSync follows the source through an
 	// anchor rather than by writing it.
@@ -118,6 +120,12 @@ type mdEditor struct {
 	// view scrolls that block to the top when it changes, which is what keeps
 	// the two panes together where block heights differ.
 	anchor string
+	// anchorSig drives the Markdown preview's Anchor option: the preview view
+	// is built once in 1.0, and this signal is what makes a changed anchor
+	// scroll it. The top block (line 0) is not sent: aligning it is the top
+	// already, and sending "#L1" would move a preview at rest by the block's
+	// top padding.
+	anchorSig *ui.Signal[string]
 	// anchorLine is the line the anchor names, so a frame that does not move
 	// the top line writes nothing.
 	anchorLine int
@@ -154,7 +162,7 @@ func mdModeFromName(name string) int {
 }
 
 func newMDEditor(src string) *mdEditor {
-	e := &mdEditor{source: src, lastMode: mdDefaultMode, status: T("就绪"), showHints: true, splitPercent: 50, syncScroll: true, previewScroll: ui.NewScrollState()}
+	e := &mdEditor{source: src, lastMode: mdDefaultMode, status: T("就绪"), showHints: true, splitPercent: 50, syncScroll: true, syncSig: ui.NewSignal(true), previewScroll: ui.NewScrollState(), anchorSig: ui.NewSignal("")}
 	// Mermaid fences render with native mygo painting; unsupported syntax
 	// falls back to the highlighted code block with an explanation. The same
 	// options serve the request-docs preview in view_request.go.
@@ -188,6 +196,25 @@ func newMDEditor(src string) *mdEditor {
 	return e
 }
 
+// setSyncScroll turns the split-view follow switch on or off. Turning it back
+// on marks the panes unsynced so the next alignment runs at once.
+func (e *mdEditor) setSyncScroll(on bool) {
+	if on && !e.syncScroll {
+		e.synced = false
+	}
+	e.syncScroll = on
+	if e.syncSig != nil {
+		e.syncSig.Set(on)
+	}
+}
+
+// splitSyncKey is what wakes splitSync: the source's top line (a reactive
+// read of the editor's scroll), and whether the follow switch is on.
+type splitSyncKey struct {
+	line int
+	sync bool
+}
+
 // mdAnchorLine reads the line an anchor names, as splitSync writes it: "#L" and
 // the line from 1. It reports false for any other anchor, which then falls back
 // to the heading of that slug.
@@ -219,12 +246,15 @@ func (e *mdEditor) reload(src string) {
 	e.code = &editor.State{Buffer: buf, SoftWrap: true}
 	e.dirty = false
 	e.mode, e.lastMode = mdDefaultMode, mdDefaultMode
-	// A new document starts at its top: drop the offset the last one left in
-	// the preview, and make the next split frame align the two again.
-	if e.previewScroll != nil {
-		e.previewScroll.ScrollTo(e.previewScroll.X(), 0)
-	}
+	// A new document starts at its top: a fresh scroll state makes Y read 0 at
+	// once (ScrollTo would only land on the next layout), and the next split
+	// frame aligns the two again. Callers that keep the editor on screen
+	// rebuild its view so the preview binds the new state.
+	e.previewScroll = ui.NewScrollState()
 	e.anchor, e.anchorLine, e.synced = "", 0, false
+	if e.anchorSig != nil {
+		e.anchorSig.Set("")
+	}
 	e.blocks, e.blocksOf = nil, ""
 }
 
@@ -297,7 +327,6 @@ func (e *mdEditor) bodyNow(standalone bool) {
 	if standalone {
 		pad = []float32{8, 14, 8, 14}
 	}
-	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Style(s.Padding(pad[0], pad[1], pad[2], pad[3])).Children(func() {
 		e.modeSelector()
 		if standalone {
@@ -469,7 +498,7 @@ func (e *mdEditor) syncFromBuffer() {
 func (e *mdEditor) sourceView() {
 	c := ui.Current()
 	_ = c
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius)).Children(func() {
 		editor.View(e.code).Style(s.Grow(1), s.Width(s.Fill))
 	})
@@ -489,7 +518,7 @@ func (e *mdEditor) sourceView() {
 func (e *mdEditor) splitView() {
 	c := ui.Current()
 	_ = c
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	// Before either pane is built: the preview's scroll container adopts the
 	// offset written here while it builds, so both panes move in the same
 	// frame. The source offset is the one the last frame laid out, so the
@@ -498,7 +527,18 @@ func (e *mdEditor) splitView() {
 	// The anchor is the alignment: the view scrolls the block it names into
 	// view when it changes, and leaving it empty keeps the preview where the
 	// user put it (the switch off, or a mode without a source pane).
-	e.mdOpts.Anchor = func() string { return e.anchor }
+	e.mdOpts.Anchor = func() string { return e.anchorSig.Get() }
+	// 1.0 builds the view once: follow the source's top line and the follow
+	// switch through a watch, which runs before the frame lays out and so
+	// aligns the preview in the same frame as the scroll.
+	syncOn := e.syncSig
+	ui.Watch(func() splitSyncKey {
+		return splitSyncKey{line: e.topSourceLine(), sync: syncOn.Get()}
+	}, func(cur, prev splitSyncKey) {
+		if cur != prev {
+			e.splitSync()
+		}
+	})
 
 	left := func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius)).Children(func() {
@@ -515,8 +555,6 @@ func (e *mdEditor) splitView() {
 		})
 	}
 	before := e.splitPercent
-	// TODO(mygo 1.0): ui.SplitPercent takes a signal in 1.0, not a pointer: keep e.splitPercent in a *ui.Signal and pass it
-	// TODO(mygo 1.0): SplitLimits is a split's .Limits in 1.0, called before Style
 	ui.SplitPercent(splitSignal(&e.splitPercent), left, right).
 		Limits(ui.SplitLimits{FirstMin: 120, SecondMin: 120}).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0))
 	if e.splitPercent != before && e.onLayout != nil {
@@ -608,6 +646,7 @@ func (e *mdEditor) splitSync() {
 		// Off: an anchor left over from before would still scroll the preview
 		// when the view next builds, so it is dropped here rather than kept.
 		e.anchor, e.synced = "", false
+		e.anchorSig.Set("")
 		return
 	}
 	line := e.topSourceLine()
@@ -617,6 +656,16 @@ func (e *mdEditor) splitSync() {
 	}
 	e.anchorLine, e.synced = b.line, true
 	e.anchor = "#L" + itoa(b.line+1)
+	if b.line == 0 {
+		// The top block is where the preview starts; clear the anchor and put
+		// a scrolled preview back at its top instead of aligning to padding.
+		e.anchorSig.Set("")
+		if e.previewScroll != nil && e.previewScroll.Y() > 0 {
+			e.previewScroll.ScrollTo(e.previewScroll.X(), 0)
+		}
+		return
+	}
+	e.anchorSig.Set(e.anchor)
 }
 
 // topSourceLine returns the source line at the top of the editor, from 0.
@@ -649,7 +698,7 @@ func (e *mdEditor) lineCount() int {
 func (e *mdEditor) previewView() {
 	c := ui.Current()
 	_ = c
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	ui.ScrollView().Style(s.Grow(1), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius), s.Background(s.Palette.Background)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12, 16)).Children(func() {
 			markdown.View(e.source, &e.mdOpts)
@@ -667,14 +716,11 @@ func (e *mdEditor) statusBar() {
 
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Textf(T("%s · %d 字 · %d 字符 · Markdown %d 字符 · %s"), modeLabels()[e.mode], words, chars, len([]rune(e.source)), e.status).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Grow(1))
-		// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep e.showHints in a *ui.Signal and pass it
 		checkboxField(&e.showHints, T("显示提示")).Label(T("显示提示"))
 		controlButton(T("载入示例"), T("载入示例")).OnClick(func() {
 			e.reset()
 		})
-		// TODO(mygo 1.0): this handler changes e.status, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		controlButton(T("复制 Markdown"), T("复制 Markdown")).OnClick(func() {
-			// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 			c.Clipboard().SetText(e.source)
 			e.status = T("已复制 Markdown 到剪贴板")
 		})
@@ -698,32 +744,21 @@ func (e *mdEditor) docStatusBar() {
 		ui.Textf(T("%d 行 · %d 字%s · %s"), lines, words, mark, modeLabels()[e.mode]).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 		// Only the split view has two panes to sync; the others show nothing
 		// this switch could do.
-		// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep e.syncScroll in a *ui.Signal and pass it
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		checkboxField(&e.syncScroll, T("同步滚动")).Label(T("同步滚动")).OnChange(func() {
-			if e.mode == modeSplit {
-				// Re-align at once when it is turned back on, rather than waiting
-				// for the source to scroll again.
-				e.synced = false
-				if e.onSync != nil {
-					e.onSync(e.syncScroll)
-				}
+		ui.Checkbox(e.syncSig, T("同步滚动")).Label(T("同步滚动")).OnChange(func() {
+			e.setSyncScroll(e.syncSig.Get())
+			if e.mode == modeSplit && e.onSync != nil {
+				e.onSync(e.syncScroll)
 			}
 		})
-		// TODO(mygo 1.0): this handler changes e.status, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		controlButton(T("复制预览"), T("复制预览文本")).OnClick(func() {
-			// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 			c.Clipboard().SetText(richtext.ParseMarkdown(e.currentSource()).PlainText())
 			e.status = T("已复制预览文本")
 		})
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 		controlButton(T("导出"), T("导出文档")).OnClick(func() {
 			if e.onExport != nil {
 				e.onExport()
 			}
 		})
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 		controlPrimaryButton(T("保存文档"), T("保存文档")).OnClick(func() {
 			if e.onSave != nil {
 				e.onSave()

@@ -68,8 +68,7 @@ func methodTag(method string, kind ...string) {
 	if m == "" {
 		m = "GET"
 	}
-	// TODO(mygo 1.0): .TextColor(methodColor(m, c.Theme().Dark)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Text(m).Style(s.FontSize(12.5), s.MinWidth(34), s.SingleLine(true), s.TextColor(methodColor(m, c.Theme().Dark)))
+	ui.Text(m).Style(s.FontSize(12.5), s.MinWidth(34), s.SingleLine(true), s.TextColor(methodColor(m, ui.Untrack(c.Theme).Dark)))
 }
 
 func docTag() {
@@ -91,10 +90,8 @@ func docTag() {
 func rowMoreButton(label string, open *ui.Signal[bool], menu func(*ui.Menu)) ui.Element {
 	c := ui.Current()
 	_ = c
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	b := ui.ButtonBase().Label(label).Style(s.Width(appTreeRowActionWidth), s.Height(appTreeRowActionWidth), s.Padding(1), s.Radius(t.Radius), s.NoShrink(true))
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	b.Style(s.Pressed(s.Background(s.Palette.SurfacePressed)), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
 		ui.Icon(iconMore).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
@@ -115,16 +112,13 @@ func rowMoreButton(label string, open *ui.Signal[bool], menu func(*ui.Menu)) ui.
 func rowGearButton(label string, run func()) ui.Element {
 	c := ui.Current()
 	_ = c
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	b := ui.ButtonBase().Label(label).Style(s.Width(appTreeRowActionWidth), s.Height(appTreeRowActionWidth), s.Padding(1), s.Radius(t.Radius), s.NoShrink(true)).
 		Tooltip(label)
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	b.Style(s.Pressed(s.Background(s.Palette.SurfacePressed)), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
 		ui.Icon(iconGear).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	b.OnClick(func() {
 		if run != nil {
 			run()

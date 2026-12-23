@@ -45,7 +45,6 @@ func (a *app) grpcRequestPane(tab *tab) {
 				if stream == "" {
 					stream = "unary"
 				}
-				// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep stream in a *ui.Signal and pass it
 				selectField(&stream, grpcStreams).Style(s.Height(appControlHeight), s.Width(120)).Label(T("gRPC 流类型"))
 				if stream != g.Stream {
 					g.Stream = stream
@@ -59,7 +58,6 @@ func (a *app) grpcRequestPane(tab *tab) {
 			ui.Row().Style(s.Gap(8)).Children(func() {
 				singleLineInput(&g.Proto).Placeholder("protos/greeter.proto").Style(s.Grow(1)).Label(T("proto 路径"))
 				imports := strings.Join(g.Imports, ", ")
-				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				singleLineInput(&imports).Placeholder(T("额外 import 目录，逗号分隔")).Style(s.Grow(1)).Label(T("proto import 目录")).OnChange(func() {
 					g.Imports = splitList(imports)
 					tab.Dirty = true
@@ -82,12 +80,10 @@ func (a *app) grpcRequestPane(tab *tab) {
 						a.setStatus(T("已复制 grpcurl 命令"), false)
 					}
 				})
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if a.grpcSchemaMsg != "" {
 					ui.Text(a.grpcSchemaMsg).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				}
 			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(a.grpcMethods) > 0 {
 				ui.ScrollView().Style(s.MaxHeight(120), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Padding(6)).Children(func() {
 					for _, m := range a.grpcMethods {
@@ -100,14 +96,12 @@ func (a *app) grpcRequestPane(tab *tab) {
 			ui.Text(T("元数据")).Style(s.FontWeight(s.Bold), s.FontSize(12))
 			a.kvTable(tab, &g.Metadata, kvTableOpts{key: "metadata", withDesc: true})
 			ui.Text(T("请求消息（protojson）")).Style(s.FontWeight(s.Bold), s.FontSize(12))
-			// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep g.Message in a *ui.Signal and pass it
 			textAreaField(&g.Message).Placeholder(`{"name":"alice"}`).Style(s.Height(140), s.Font("monospace")).Label(T("gRPC 请求消息"))
 			ui.Row().Style(s.Gap(8)).Children(func() {
 				compress := g.Compress
 				if compress == "" {
 					compress = "identity"
 				}
-				// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep compress in a *ui.Signal and pass it
 				selectField(&compress, []string{"identity", "gzip"}).Style(s.Height(appControlHeight), s.Width(120)).Label(T("gRPC 压缩"))
 				if compress != g.Compress {
 					if compress == "identity" {
@@ -120,7 +114,6 @@ func (a *app) grpcRequestPane(tab *tab) {
 				if g.TLS != nil && g.TLS.Mode != "" {
 					tlsMode = g.TLS.Mode
 				}
-				// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep tlsMode in a *ui.Signal and pass it
 				selectField(&tlsMode, []string{"none", "tls"}).Style(s.Height(appControlHeight), s.Width(100)).Label("gRPC TLS")
 				if tlsMode != "none" && tlsMode != "tls" {
 					tlsMode = "none"
@@ -136,12 +129,10 @@ func (a *app) grpcRequestPane(tab *tab) {
 					tab.Dirty = true
 				}
 			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if g.TLS != nil && g.TLS.Mode != "none" {
 				singleLineInput(&g.TLS.CA).Placeholder(T("CA 证书路径（可选）")).Style(s.Width(420)).Label("gRPC CA")
 				singleLineInput(&g.TLS.Cert).Placeholder(T("客户端证书路径（mTLS）")).Style(s.Width(420)).Label(T("gRPC 客户端证书"))
 				singleLineInput(&g.TLS.Key).Placeholder(T("客户端私钥路径（mTLS）")).Style(s.Width(420)).Label(T("gRPC 客户端私钥"))
-				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep g.TLS.InsecureSkipVerify in a *ui.Signal and pass it
 				checkboxField(&g.TLS.InsecureSkipVerify, T("跳过证书校验")).Label(T("gRPC 跳过证书校验"))
 			}
 			ui.Text(T("说明：proto 相对集合根目录；服务端流只支持 unary/server。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))

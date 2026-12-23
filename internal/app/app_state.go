@@ -1,0 +1,387 @@
+package app
+
+import (
+	"time"
+
+	"api-doc-mygo/internal/i18n"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// uiRevSignal is the app-wide revision the sidebar and the work area rebuild
+// from. The migration moved the state that drives them (selection, open tabs,
+// filters, fold state) out of a per-frame render loop and into plain fields,
+// so a handler that changes them has to say so: uiBump is that notice.
+//
+// The long-term shape is per-field signals (the dialogs, the settings sections
+// and the env manager already work that way); this revision is the bridge that
+// keeps navigation working until the tree, tab strip and panes are converted.
+func (a *app) uiRevSignal() *ui.Signal[int] {
+	if a.uiRev == nil {
+		a.uiRev = ui.NewSignal(0)
+	}
+	return a.uiRev
+}
+
+// boolInt is 1 for true and 0 for false, so a bool can be part of a rebuild
+// key: DynamicOn keys must be comparable and comparable keys read well.
+func boolInt(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
+}
+
+// urlParamsTick keeps the active request's URL and its parameter table in step
+// after each frame: typing in the URL updates the rows, and a row enabled,
+// disabled, edited, added or removed rewrites the URL. The editor owns the URL
+// while it is being typed into, so what the editor changed is taken first;
+// then the table's view is compared against the URL through syncURLAndParams.
+func (a *app) urlParamsTick() {
+	tab := a.activeRequestTab()
+	if tab == nil || tab.Req == nil {
+		return
+	}
+	h := tab.URLHL
+	if h != nil && h.sync(tab) {
+		a.syncURLAndParams(tab)
+		tab.touchRows()
+		return
+	}
+	beforeURL := tab.Req.URL
+	beforeRows := paramsSignature(tab.Req.Params)
+	a.syncURLAndParams(tab)
+	if tab.Req.URL != beforeURL && h != nil {
+		h.sync(tab)
+	}
+	if paramsSignature(tab.Req.Params) != beforeRows {
+		tab.touchRows()
+	}
+}
+
+// paletteQuerySignal mirrors a.paletteQuery for the command palette's list: a
+// keystroke in its search field draws the matching rows again.
+func (a *app) paletteQuerySignal() *ui.Signal[string] {
+	if a.paletteQuerySig == nil {
+		a.paletteQuerySig = ui.NewSignal(a.paletteQuery)
+	}
+	return a.paletteQuerySig
+}
+
+// insecureSignal mirrors prefs.InsecureSSL for the hint that names the global
+// certificate switch.
+func (a *app) insecureSignal() *ui.Signal[bool] {
+	if a.insecureSig == nil {
+		a.insecureSig = ui.NewSignal(a.prefs.InsecureSSL)
+	}
+	return a.insecureSig
+}
+
+// setInsecureSSL turns the global certificate check on or off (the settings
+// dialog's switch). The request pane's hint names this switch, so the signal
+// the hint follows moves with it.
+func (a *app) setInsecureSSL(v bool) {
+	a.prefs.InsecureSSL = v
+	a.insecureSignal().Set(v)
+}
+
+// appearanceKey is the language and appearance the view is drawn in.
+func (a *app) appearanceKey() string {
+	return i18n.Current() + "|" + string(a.themeSource)
+}
+
+// appearanceSignal is the signal the view is rebuilt on: it carries the
+// language and the appearance (see appearanceKey).
+func (a *app) appearanceSignal() *ui.Signal[string] {
+	if a.appearanceSig == nil {
+		a.appearanceSig = ui.NewSignal(a.appearanceKey())
+	}
+	return a.appearanceSig
+}
+
+// findOpenSignal mirrors a.findOpen for the view.
+func (a *app) findOpenSignal() *ui.Signal[bool] {
+	if a.findOpenSig == nil {
+		a.findOpenSig = ui.NewSignal(a.findOpen)
+	}
+	return a.findOpenSig
+}
+
+// setFindOpen opens or closes the response search bar.
+func (a *app) setFindOpen(v bool) {
+	a.findOpen, a.findFocus = v, v
+	a.findOpenSignal().Set(v)
+}
+
+// findTextSignal mirrors a.findText for the view.
+func (a *app) findTextSignal() *ui.Signal[string] {
+	if a.findTextSig == nil {
+		a.findTextSig = ui.NewSignal(a.findText)
+	}
+	return a.findTextSig
+}
+
+// findIndexSignal mirrors a.findIndex: stepping through the hits scrolls the
+// find list to each one, and that happens when the list is built again.
+func (a *app) findIndexSignal() *ui.Signal[int] {
+	if a.findIndexSig == nil {
+		a.findIndexSig = ui.NewSignal(a.findIndex)
+	}
+	return a.findIndexSig
+}
+
+// setFindIndex moves the current hit to i and scrolls the find list to the line
+// it sits on, so stepping through the hits moves the view as it goes.
+func (a *app) setFindIndex(i int) {
+	a.findIndex = i
+	a.findIndexSignal().Set(i)
+	a.scrollToCurrentFindHit()
+}
+
+// scrollToCurrentFindHit brings the current hit's line into the middle of the
+// open find list. It is a no-op when the list is not up or the hit has no line
+// (the response has not been laid out as lines yet).
+func (a *app) scrollToCurrentFindHit() {
+	tab := a.activeTab()
+	if tab == nil || tab.findList == nil || tab.findView == nil {
+		return
+	}
+	matches := findMatches(a.responseSearchText(), a.findText, a.findCase, a.findRegex)
+	i := a.findIndex
+	if i < 0 || i >= len(matches) {
+		return
+	}
+	line := lineForOffset(tab.findView.starts, matches[i][0])
+	key := findScrollKey(a.findText, i)
+	if tab.findScrollKey == key {
+		return
+	}
+	tab.findScrollKey = key
+	tab.findList.ScrollTo(line, style.Center)
+}
+
+// setFindText sets what the response search looks for.
+func (a *app) setFindText(s string) {
+	a.findText = s
+	a.findTextSignal().Set(s)
+}
+
+// revKey is what the sidebar and the work area are rebuilt from: the app's
+// revision and the sync surfaces' own.
+func (a *app) revKey() [2]int {
+	return [2]int{a.uiRevSignal().Get(), a.syncRevSignal().Get()}
+}
+
+// filterSignal mirrors a.filter for the tree body. The filter field itself
+// keeps its own input element alive, so a keystroke rebuilds only the rows
+// under it rather than the field with the caret in it.
+func (a *app) filterSignal() *ui.Signal[string] {
+	if a.filterSig == nil {
+		a.filterSig = ui.NewSignal(a.filter)
+	}
+	return a.filterSig
+}
+
+// setFilter changes the tree's filter in the field and in the signal the tree
+// body follows.
+func (a *app) setFilter(v string) {
+	a.filter = v
+	a.filterSignal().Set(v)
+}
+
+// uiBump tells the sidebar and the work area that what they show has changed.
+// Call it from handlers, on the window's thread.
+func (a *app) uiBump() {
+	rev := a.uiRevSignal()
+	rev.Set(rev.Peek() + 1)
+}
+
+func (a *app) currentCollection() *collection {
+	if len(a.collections) == 0 {
+		return nil
+	}
+	if a.activeCol < 0 || a.activeCol >= len(a.collections) {
+		return a.collections[0]
+	}
+	return a.collections[a.activeCol]
+}
+
+// collectionIndex finds the slot holding col.
+//
+// It matches on Dir rather than pointer identity, because reloadCollection
+// replaces the struct: a caller that captured a collection before a reload holds
+// a stale pointer, and comparing pointers then finds nothing and the update is
+// dropped without a word. Dir is the one field that survives a reload.
+//
+// Falls back to identity for a collection with no directory (the built-in
+// sample), which cannot be reloaded and so cannot go stale.
+func (a *app) collectionIndex(col *collection) int {
+	if col == nil {
+		return -1
+	}
+	if col.Dir != "" {
+		for i, existing := range a.collections {
+			if existing.Dir == col.Dir {
+				return i
+			}
+		}
+		return -1
+	}
+	for i, existing := range a.collections {
+		if existing == col {
+			return i
+		}
+	}
+	return -1
+}
+
+func (a *app) activeTab() *tab {
+	if a.active < 0 || a.active >= len(a.tabs) {
+		return nil
+	}
+	return a.tabs[a.active]
+}
+
+// tabBySeq finds a tab by its stable identity, so a background result never
+// writes through an index that reordering or closing may have changed.
+func (a *app) tabBySeq(seq int) *tab {
+	for _, t := range a.tabs {
+		if t != nil && t.Seq == seq {
+			return t
+		}
+	}
+	return nil
+}
+
+// activeRequestTab returns the current tab only when it holds a request.
+// Document tabs share a.tabs but have a nil Req, so every HTTP entry point
+// must go through this guard instead of dereferencing activeTab().Req.
+func (a *app) activeRequestTab() *tab {
+	t := a.activeTab()
+	if t == nil || t.isDoc() || t.Req == nil {
+		return nil
+	}
+	return t
+}
+
+// setStatus records the bottom bar's message. A failure goes to the corner
+// stack instead of the bar: the bar is a single line that the next status
+// overwrites, so a message saying a file could not be opened or exported has to
+// live somewhere the user can still read and dismiss. The bar only keeps the
+// fact that something failed, so its text is cleared rather than duplicated.
+func (a *app) setStatus(s string, err bool) {
+	a.statusMu.Lock()
+	before := len(a.errToasts)
+	a.setStatusLocked(s, err)
+	grew := len(a.errToasts) != before
+	a.statusMu.Unlock()
+	if grew {
+		a.toastBump()
+	}
+}
+
+// setStatusLocked is setStatus for callers already holding statusMu (the error
+// path needs to add a toast without releasing the lock in between).
+func (a *app) setStatusLocked(s string, err bool) {
+	if err {
+		a.status, a.statusErr = "", true
+		if s != "" {
+			a.pushErrorToastLocked(s)
+		}
+		return
+	}
+	a.status, a.statusErr = s, false
+}
+
+// clearStatus resets the status line to nothing, keeping error toasts intact.
+func (a *app) clearStatus() {
+	a.setStatus("", false)
+}
+
+// statusSnapshot reads the status line and toast count atomically for the
+// renderer and tests.
+func (a *app) statusSnapshot() (status string, statusErr bool, toastCount int) {
+	a.statusMu.Lock()
+	defer a.statusMu.Unlock()
+	return a.status, a.statusErr, len(a.errToasts)
+}
+
+// errToastSnapshot copies the toast stack so the renderer can iterate it
+// without racing a background status update.
+func (a *app) errToastSnapshot() []errToast {
+	a.statusMu.Lock()
+	defer a.statusMu.Unlock()
+	if len(a.errToasts) == 0 {
+		return nil
+	}
+	out := make([]errToast, len(a.errToasts))
+	copy(out, a.errToasts)
+	return out
+}
+
+// errToastLimit bounds the stack so a burst of failures cannot cover the
+// window. The oldest goes first: the newest error is the one being acted on.
+const errToastLimit = 3
+
+// pushErrorToast adds a system-level error to the corner stack. Repeating the
+// same message replaces the existing entry instead of stacking duplicates,
+// which is what a retried action would otherwise produce.
+func (a *app) pushErrorToast(msg string) {
+	a.statusMu.Lock()
+	defer a.statusMu.Unlock()
+	a.pushErrorToastLocked(msg)
+}
+
+func (a *app) pushErrorToastLocked(msg string) {
+	for i := range a.errToasts {
+		if a.errToasts[i].Text == msg {
+			a.errToasts[i].At = time.Now()
+			return
+		}
+	}
+	a.errToasts = append(a.errToasts, errToast{Text: msg, At: time.Now()})
+	if len(a.errToasts) > errToastLimit {
+		a.errToasts = a.errToasts[len(a.errToasts)-errToastLimit:]
+	}
+}
+
+// toastSignal is the revision the error toast stack rebuilds from.
+func (a *app) toastSignal() *ui.Signal[int] {
+	if a.toastSig == nil {
+		a.toastSig = ui.NewSignal(0)
+	}
+	return a.toastSig
+}
+
+// toastBump rebuilds the toast stack after a toast arrived or was dismissed.
+func (a *app) toastBump() {
+	sig := a.toastSignal()
+	sig.Set(sig.Peek() + 1)
+}
+
+// dismissErrorToast closes one entry by index. The stack is rebuilt rather
+// than sliced in place so the click handlers that captured an index cannot
+// remove the wrong entry after an earlier one went away.
+func (a *app) dismissErrorToast(i int) {
+	a.statusMu.Lock()
+	if i >= 0 && i < len(a.errToasts) {
+		a.errToasts = append(a.errToasts[:i], a.errToasts[i+1:]...)
+	}
+	a.statusMu.Unlock()
+	a.toastBump()
+}
+
+// toggleTheme flips between a forced light and dark appearance. mygo's
+// Theme module repaints every window; widgets read c.Theme() each frame, so
+// the URL editor's token colors and backgrounds follow automatically.
+func (a *app) toggleTheme() {
+	if a.themeSource == mygo.ThemeDark {
+		a.themeSource = mygo.ThemeLight
+	} else {
+		a.themeSource = mygo.ThemeDark
+	}
+	setThemeSource(a.themeSource)
+	a.remember()
+}

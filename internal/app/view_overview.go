@@ -46,7 +46,6 @@ func overviewStatsOf(a *app, col *collection) overviewStats {
 func (a *app) overviewPane() {
 	col := a.currentCollection()
 	ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(14, 20)).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if col == nil {
 			ui.Text(T("还没有打开的集合")).Style(style.FontSize(18), style.FontWeight(style.Bold))
 			ui.Spacer().Style(style.Height(12))
@@ -97,18 +96,14 @@ func (a *app) overviewPane() {
 		// used to sit under the sync card and read as a sync failure (N4).
 		// "No markers" is the summary's way of saying there is nothing to show,
 		// so it does not get a tag of its own.
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if meta := lifecycleSummary(col); meta != "" && meta != T("无生命周期标记") {
 			ui.Spacer().Style(style.Height(10))
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				overviewTag(meta, style.Palette.TextMuted, 0.12)
 			})
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if col.VersionWarning != "" {
 			ui.Spacer().Style(style.Height(10))
-			// TODO(mygo 1.0): .Background(style.Palette.Danger.Alpha(0.08)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .Border(style.Palette.Danger.Alpha(0.35)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Padding(8, 10), style.Background(style.Palette.
 				Danger.Alpha(0.08)), style.BorderWidth(1), style.BorderColor(style.Palette.
 				Danger.Alpha(0.35)), style.Radius(appControlRadius)).Children(func() {
@@ -127,7 +122,6 @@ func (a *app) overviewPane() {
 		// What did I touch last: the open tabs and the sent requests, which are
 		// the only two records of use the client already keeps.
 		overviewSectionTitle(T("最近使用"))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if items := a.recentItems(); len(items) > 0 {
 			overviewRecentList(items)
 		} else {
@@ -139,7 +133,6 @@ func (a *app) overviewPane() {
 // overviewTag draws the small rounded label the page uses for a level (集合概览)
 // and for state (同步正常): a tint of the color behind text in that color.
 func overviewTag(label string, col style.Color, alpha float32) {
-	// TODO(mygo 1.0): .Background(col.Alpha(alpha)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Row().Style(style.Padding(1, 6), style.Radius(10), style.Background(col.Alpha(alpha)), style.NoShrink(true)).Children(func() {
 		ui.Text(label).Style(style.FontSize(10), style.TextColor(col))
 	})
@@ -151,9 +144,7 @@ func overviewPathLine(a *app, col *collection) {
 	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 		ui.Text(pathShort(col.Dir)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).Tooltip(col.Dir)
 		b := ui.ButtonBase().Label(T("复制集合路径")).Style(style.Width(20), style.Height(20), style.Radius(appControlRadius), style.Justify(style.Center), style.NoShrink(true))
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if false {
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			b.Style(style.Background(style.Palette.SurfaceHover))
 		}
 		b.Children(func() {
@@ -212,14 +203,12 @@ func overviewStatCards(st overviewStats) {
 		{T("文档"), st.docs, "Markdown", T("当前集合内的 Markdown 文档数")},
 		{T("环境"), st.envs, T("变量集"), T("当前集合的环境变量集数")},
 	}
-	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	sz := c.Size().Get()
+	sz := c.Size().Peek()
 	winW, _ := sz.Width, sz.Height
 	step := len(cards)
 	if winW > 0 && winW < appNarrowWidth {
 		step = 2
 	}
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for i := 0; i < len(cards); i += step {
 		from, to := i, i+step
 		if to > len(cards) {
@@ -466,13 +455,10 @@ func overviewRecentRow(it overviewRecent) {
 		tint = style.Palette.Success
 	}
 	b := ui.ButtonBase().Label(it.name).Style(style.Width(style.Fill), style.Padding(6, 12), style.Gap(10), style.Justify(style.Start), style.Align(style.Center))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if false {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Style(style.Background(style.Palette.SurfaceHover))
 	}
 	b.Children(func() {
-		// TODO(mygo 1.0): .Background(tint.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(style.Width(28), style.Height(18), style.Radius(4), style.Background(tint.Alpha(0.12)), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)).Children(func() {
 			ui.Text(it.kind).Style(style.FontSize(9), style.FontWeight(style.Bold), style.TextColor(tint), style.SingleLine(true))
 		})
@@ -480,7 +466,6 @@ func overviewRecentRow(it overviewRecent) {
 		ui.Text(it.where).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Shrink(1))
 		ui.Text(overviewAgo(it.at)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.TextAlign(style.End), style.SingleLine(true))
 	})
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	b.OnClick(func() {
 		if it.open != nil {
 			it.open()
@@ -533,26 +518,21 @@ func (a *app) overviewScopeSettings(col *collection) {
 	card.Children(func() {
 		// Summary row: the disclosure, what is configured, and the save state.
 		row := ui.ButtonBase().Label(T("展开集合设置")).Style(style.Width(style.Fill), style.Padding(10, 12), style.Gap(8), style.Align(style.Center), style.Radius(appCardRadius))
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if false && !open {
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			row.Style(style.Background(style.Palette.SurfaceHover))
 		}
 		row.Children(func() {
 			arrow := ui.Icon(iconChevron).Style(style.FontSize(10), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 			if open {
-				// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 				arrow.Style(style.Rotate(90))
 			}
 			ui.Text(T("公共设置")).Style(style.FontSize(12.5), style.FontWeight(500), style.NoShrink(true))
 			ui.Text(overviewScopeSummary(s.Settings)).Style(style.FontSize(11.5), style.TextColor(style.Palette.
 				TextMuted), style.Grow(1), style.SingleLine(true))
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if s.Dirty {
 				ui.Text(T("未保存")).Style(style.FontSize(10.5), style.TextColor(style.Palette.Accent), style.NoShrink(true))
 			}
 		})
-		// TODO(mygo 1.0): this handler changes a.scopeExpanded[key], which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		row.OnClick(func() {
 			a.scopeExpanded[key] = !open
 			// The card is built once: its editor follows the flag, so the page

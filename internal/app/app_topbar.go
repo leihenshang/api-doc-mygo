@@ -17,8 +17,7 @@ import (
 func (a *app) toolbar() {
 	c := ui.Current()
 	_ = c
-	// TODO(mygo 1.0): c.TitleBar() returns a ui.Reader[ui.TitleBar] in 1.0: read it with Get in a binding to follow it
-	bar := c.TitleBar().Get()
+	bar := c.TitleBar().Peek()
 	// The desktop's window buttons take bar.Height of the view's own units, so
 	// the row takes the same: a row of appToolbarHeight DIPs centers its
 	// content a couple of DIP below theirs, which reads as the buttons sitting
@@ -28,7 +27,6 @@ func (a *app) toolbar() {
 	if bar.Height > 0 {
 		barH = bar.Height
 	}
-	// TODO(mygo 1.0): .Padding(6 + bar.Right) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	row := ui.Row().Style(style.Height(barH), style.Padding(0, 6+bar.Right, 0, bar.Left), style.Gap(8), style.Align(style.Center), style.BorderColor(style.Palette.
 		Border), style.Background(style.Palette.
 		Background), style.BorderWidth(0, 0, 1, 0))
@@ -63,9 +61,7 @@ func (a *app) brandBlock() {
 	if brandWidth < 120 {
 		brandWidth = 120
 	}
-	// TODO(mygo 1.0): .Width(brandWidth) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Row().Style(style.Width(brandWidth), style.PaddingStart(13), style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if appIcon != nil {
 			ui.Image(appIcon).Style(style.Width(20), style.Height(20), style.NoShrink(true))
 		} else {
@@ -74,7 +70,6 @@ func (a *app) brandBlock() {
 		ui.Text(appBrand).Style(style.FontSize(16), style.FontWeight(600), style.SingleLine(true))
 		// At a narrow tree the version chip would squeeze the name into an
 		// ellipsis; drop the chip rather than the product name.
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if brandWidth >= 236 {
 			ui.Row().Style(style.Padding(1, 5), style.Radius(4), style.Background(style.Palette.Surface), style.NoShrink(true)).Children(func() {
 				ui.Text(appVersion).Style(style.FontSize(10.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
@@ -96,8 +91,6 @@ func (a *app) chipBase(label string) ui.Element {
 	b := ui.ButtonBase().Label(label).Style(style.Height(appTopbarChipHeight), style.Padding(0, 8), style.Radius(appControlRadius), style.Gap(6), style.BorderWidth(1), style.BorderColor(style.Palette.
 		Border), style.Background(style.Palette.
 		Surface), style.Shrink(1))
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	b.Style(style.Pressed(style.Background(style.Palette.SurfacePressed)), style.Hover(style.Background(style.Palette.SurfaceHover)))
 	return b
 }
@@ -111,7 +104,6 @@ func (a *app) collectionChip() {
 	b.Children(func() {
 		ui.Icon(iconLayers).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 		ui.Text(name).Style(style.FontSize(12.5), style.SingleLine(true), style.MaxWidth(150)).Tooltip(name)
-		// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 		ui.Icon(iconChevron).Style(style.FontSize(10), style.TextColor(style.Palette.TextMuted), style.NoShrink(true)).Style(style.Rotate(90))
 	})
 	b.PopoverMenuButton(func(m *ui.Menu) {
@@ -165,7 +157,6 @@ func (a *app) envChip() {
 	b.Children(func() {
 		ui.Icon(iconGlobe).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 		ui.Text(name).Style(style.FontSize(12.5), style.SingleLine(true), style.MaxWidth(120)).Tooltip(name)
-		// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 		ui.Icon(iconChevron).Style(style.FontSize(10), style.TextColor(style.Palette.TextMuted), style.NoShrink(true)).Style(style.Rotate(90))
 	})
 	b.PopoverMenuButton(func(m *ui.Menu) {
@@ -178,7 +169,6 @@ func (a *app) envChip() {
 			m.Item(T("没有环境")).Disabled(true)
 		}
 		for _, env := range col.EnvOrder {
-			// TODO(mygo 1.0): this handler changes a.envNames[envKey(col)], which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			m.Item(env).Checked(a.envNames[envKey(col)] == env).OnClick(func() {
 				a.envNames[envKey(col)] = env
 				a.remember()
@@ -197,8 +187,6 @@ func (a *app) searchChip() {
 	b := ui.ButtonBase().Label(T("打开命令面板")).Style(style.Width(480), style.MinWidth(160), style.Height(appTopbarChipHeight), style.Padding(0, 7), style.Radius(6), style.Gap(6), style.BorderWidth(1), style.BorderColor(style.Palette.
 		Border), style.Background(style.Palette.
 		Surface), style.Shrink(1))
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	b.Style(style.Pressed(style.Background(style.Palette.SurfacePressed)), style.Hover(style.Background(style.Palette.SurfaceHover)))
 	b.Children(func() {
 		ui.Icon(iconSearch).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
@@ -226,8 +214,6 @@ func kbdChip(s string) {
 
 func (a *app) topbarIcon(icon *ui.SVG, label, tip string) ui.Element {
 	b := ui.ButtonBase().Label(label).Style(style.Width(30), style.Height(30), style.Padding(2), style.Radius(6), style.NoShrink(true)).Tooltip(tip)
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	b.Style(style.Pressed(style.Background(style.Palette.SurfacePressed)), style.Hover(style.Background(style.Palette.SurfaceHover)))
 	b.Children(func() {
 		ui.Icon(icon).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))

@@ -24,8 +24,7 @@ import (
 func envModal(open *ui.Signal[bool], body func()) {
 	c := ui.Current()
 	_ = c
-	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	sz := c.Size().Get()
+	sz := c.Size().Peek()
 	w, h := sz.Width, sz.Height
 	// The design fixes 900, but the smallest supported window is 800: drawing at
 	// the design width there pushed the value column and the footer's 保存 past
@@ -120,7 +119,6 @@ func (a *app) envDialog() {
 	_ = c
 	envModal(a.envOpen, func() {
 		col := a.currentCollection()
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if col == nil {
 			ui.Text(T("请先打开集合。")).Style(s.TextColor(s.Palette.TextMuted))
 			return
@@ -132,14 +130,12 @@ func (a *app) envDialog() {
 		// places, and a long list or a long table scrolls inside rather than
 		// pushing the footer past the window.
 		panelH := envDesignHeight
-		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		if sz := c.Size().Get(); sz.Height > 0 {
+		if sz := c.Size().Peek(); sz.Height > 0 {
 			winH := sz.Height
 			panelH = min(panelH, winH*0.88)
 		}
 		bodyH := max(panelH-envTitleHeight-envFooterHeight, 180)
 		a.envHeader()
-		// TODO(mygo 1.0): .Height(bodyH) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Row().Style(s.Height(bodyH), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 			// The left column is rebuilt when an environment is added or
 			// removed: the list of names lives on the collection, which is not a
@@ -179,7 +175,6 @@ func (a *app) envList(col *collection) {
 	ui.Column().Style(s.Width(envListWidth), s.Padding(10, 8), s.Gap(2), s.MinHeight(0), s.BorderColor(s.Palette.
 		Border), s.BorderWidth(0, 0, 0, 1)).Children(func() {
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, name := range col.EnvOrder {
 				name := name
 				// Stretch, not Center: the button inside is as tall as the row, so
@@ -290,7 +285,6 @@ func (a *app) envPaneBody(col *collection, env *environment) {
 					a.envShowSecret = a.envShowSecretSig().Get()
 				})
 			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if env.SecretsErr != "" {
 				ui.Text(T("敏感值解密失败：")+env.SecretsErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
 			}
@@ -326,7 +320,6 @@ func (a *app) envVarTable(env *environment) {
 			envHeadCell(T("敏感值"), 64, false, s.Center)
 			ui.Row().Style(s.Width(envTailWidth))
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(env.Vars) == 0 {
 			ui.Text(T("这个环境还没有变量")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(14, 10))
 			return
@@ -351,11 +344,8 @@ func (a *app) envVarTable(env *environment) {
 func envHeadCell(label string, w float32, grow bool, align s.Alignment) {
 	cell := ui.Row().Style(s.Justify(align), s.Align(s.Center))
 	if grow {
-		// TODO(mygo 1.0): .MinWidth is an attribute now: put s.MinWidth(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
 		cell = cell.Style(s.Grow(1)).Style(s.MinWidth(0))
 	} else {
-		// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
 		cell = cell.Style(s.Width(w))
 	}
 	cell.Children(func() {
@@ -368,23 +358,18 @@ func envHeadCell(label string, w float32, grow bool, align s.Alignment) {
 func (a *app) envVarRow(env *environment, i int, delAt *int) {
 	c := ui.Current()
 	_ = c
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	v := &env.Vars[i]
 	row := ui.Row().Style(s.Height(envRowHeight), s.Padding(0, 10), s.Gap(8), s.Align(s.Center))
 	if i < len(env.Vars)-1 {
-		// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
 		row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
 	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := false
 	if hovered {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		row.Style(s.Background(s.Palette.Surface))
 	}
 	row.Children(func() {
 		ui.Row().Style(s.Width(46), s.Justify(s.Center)).Children(func() {
-			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep v.Enabled in a *ui.Signal and pass it
 			checkboxField(&v.Enabled, "").Label(fmt.Sprintf(T("环境变量启用 %d"), i+1))
 		})
 		envCellField(&v.Name, fmt.Sprintf(T("环境变量名 %d"), i+1), 180, t)
@@ -398,7 +383,6 @@ func (a *app) envVarRow(env *environment, i int, delAt *int) {
 			envCellField(&v.Value, fmt.Sprintf(T("环境变量值 %d"), i+1), 0, t)
 		})
 		ui.Row().Style(s.Width(64), s.Justify(s.Center)).Children(func() {
-			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep v.Secret in a *ui.Signal and pass it
 			checkboxField(&v.Secret, "").Label(fmt.Sprintf(T("环境变量敏感 %d"), i+1))
 		})
 		ui.Row().Style(s.Width(envTailWidth), s.Gap(4), s.Align(s.Center), s.Justify(s.End)).Children(func() {
@@ -413,7 +397,6 @@ func (a *app) envVarRow(env *environment, i int, delAt *int) {
 			} else {
 				ui.Box().Style(s.Width(20))
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if i < len(env.Vars)-1 {
 				down := envRowAction(iconChevron, fmt.Sprintf(T("下移环境变量 %d"), i+1), hovered, 90)
 				down.OnClick(func() {
@@ -424,7 +407,6 @@ func (a *app) envVarRow(env *environment, i int, delAt *int) {
 				ui.Box().Style(s.Width(20))
 			}
 			del := envRowAction(iconTrash, fmt.Sprintf(T("删除环境变量 %d"), i+1), hovered, 0)
-			// TODO(mygo 1.0): this handler changes *delAt, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			del.OnClick(func() {
 				*delAt = i
 				a.envTouch()
@@ -439,16 +421,11 @@ func (a *app) envVarRow(env *environment, i int, delAt *int) {
 // rest, not only while the row is hovered: a table of borderless inputs reads
 // as plain text, and nothing then says the values can be edited.
 func envCellField(value *string, label string, w float32, t *ui.Theme) {
-	// TODO(mygo 1.0): .Background(t.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Border(t.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	in := singleLineInput(value).
 		Style(s.Background(t.Background), s.BorderWidth(1.5), s.BorderColor(t.Border)).Label(label)
 	if w > 0 {
-		// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
 		in.Style(s.Width(w))
 	} else {
-		// TODO(mygo 1.0): .MinWidth is an attribute now: put s.MinWidth(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
 		in.Style(s.Grow(1)).Style(s.MinWidth(0))
 	}
 }
@@ -467,13 +444,11 @@ func envRowAction(icon *ui.SVG, label string, hovered bool, rotate float32) ui.E
 	b := ui.ButtonBase().Label(label).Style(s.Width(20), s.Height(20), s.Radius(5), s.Justify(s.Center), s.Align(s.Center), s.Opacity(opacity)).IgnoreInput(!hovered)
 	b.Children(func() {
 		c2 := s.Palette.TextMuted
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if false {
 			c2 = s.Palette.Text
 		}
 		ic := ui.Icon(icon).Style(s.FontSize(11), s.TextColor(c2))
 		if rotate != 0 {
-			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 			ic.Style(s.Rotate(rotate))
 		}
 	})
@@ -512,7 +487,6 @@ func (a *app) envGlobals(col *collection) {
 		if len(col.Globals) == 0 {
 			return
 		}
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, g := range col.Globals {
 			i, g := i, g
 			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Height(26)).Children(func() {
@@ -523,7 +497,6 @@ func (a *app) envGlobals(col *collection) {
 				del := ui.ButtonBase().Label(Tf("删除全局变量 %s", g.Name)).Style(s.Width(22), s.Height(22), s.Padding(2), s.Radius(5), s.NoShrink(true))
 				del.Children(func() {
 					ce := s.Palette.TextMuted
-					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					if false {
 						ce = s.Palette.Danger
 					}

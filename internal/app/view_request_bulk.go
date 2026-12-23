@@ -76,7 +76,6 @@ func (a *app) bulkEditDialog() {
 	appModalAt(a.bulkOpen, appDialogWide, title, func() {
 		ui.Text(T("每行一条：名称: 值；以 # 开头的行不启用。应用后整表替换。")).
 			Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.bulkText in a *ui.Signal and pass it
 		textAreaField(&a.bulkText).
 			Placeholder(T("token: {{token}}  ·  以 # 开头的行不启用")).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(260), s.Font("monospace")).
 			Label(T("批量编辑内容"))

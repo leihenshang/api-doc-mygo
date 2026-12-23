@@ -191,10 +191,8 @@ func (a *app) scopeSettingsBody(s *ScopeState) {
 	a.kvTable(nil, &s.Settings.Vars, kvTableOpts{key: "scope-var"})
 
 	ui.Text(T("脚本")).Style(style.FontSize(12), style.FontWeight(style.Bold))
-	// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep s.Settings.ScriptPre in a *ui.Signal and pass it
 	textAreaField(&s.Settings.ScriptPre).Placeholder("bru.setVar('ts', Date.now())").
 		Style(style.Height(88), style.Font("monospace")).Label(T("范围前置脚本"))
-	// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep s.Settings.ScriptPost in a *ui.Signal and pass it
 	textAreaField(&s.Settings.ScriptPost).Placeholder(T("响应回来后执行的脚本")).
 		Style(style.Height(88), style.Font("monospace")).Label(T("范围后置脚本"))
 
@@ -204,24 +202,20 @@ func (a *app) scopeSettingsBody(s *ScopeState) {
 		auth = &AuthDefaults{Type: "none"}
 	}
 	at := auth.Type
-	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep at in a *ui.Signal and pass it
 	selectField(&at, authTypes).Style(style.Height(appControlHeight), style.Width(200)).Label(T("范围认证方式"))
 	if at != auth.Type {
 		auth.Type = at
 		s.Dirty = true
 	}
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch at {
 	case "basic":
 		formRow(T("用户名"), func() {
-			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			singleLineInput(&auth.User).Label(T("范围用户名")).Placeholder(T("用户名")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
 				s.Dirty = true
 
 			})
 		})
 		formRow(T("密码"), func() {
-			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			singleLineInput(&auth.Pass).Label(T("范围密码")).Placeholder(T("密码")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
 				s.Dirty = true
 
@@ -229,7 +223,6 @@ func (a *app) scopeSettingsBody(s *ScopeState) {
 		})
 	case "bearer":
 		formRow(T("令牌"), func() {
-			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			singleLineInput(&auth.Token).Label(T("范围令牌")).Placeholder(T("Bearer token")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
 				s.Dirty = true
 
@@ -237,14 +230,12 @@ func (a *app) scopeSettingsBody(s *ScopeState) {
 		})
 	case "apikey":
 		formRow(T("键名"), func() {
-			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			singleLineInput(&auth.Key).Label(T("范围键名")).Placeholder("X-API-Key").Style(style.Width(200)).OnChange(func() {
 				s.Dirty = true
 
 			})
 		})
 		formRow(T("键值"), func() {
-			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			singleLineInput(&auth.Value).Label(T("范围键值")).Placeholder(T("键值")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
 				s.Dirty = true
 
@@ -255,7 +246,6 @@ func (a *app) scopeSettingsBody(s *ScopeState) {
 			loc = "header"
 		}
 		formRow(T("位置"), func() {
-			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep loc in a *ui.Signal and pass it
 			selectField(&loc, []string{"header", "query"}).Style(style.Height(appControlHeight), style.Width(120)).Label(T("范围认证位置"))
 			if loc != auth.In {
 				auth.In = loc
@@ -266,8 +256,6 @@ func (a *app) scopeSettingsBody(s *ScopeState) {
 	s.Settings.Auth = auth
 
 	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		ui.PrimaryButton(T("保存设置")).Label(T("保存范围设置")).OnClick(func() {
 			if s.save != nil {
 				if strings.TrimSpace(s.Title) != "" {
@@ -283,7 +271,6 @@ func (a *app) scopeSettingsBody(s *ScopeState) {
 				}
 			}
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if s.Dirty {
 			ui.Text(T("有未保存的改动")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		}

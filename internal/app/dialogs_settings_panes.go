@@ -42,7 +42,6 @@ func (a *app) settingsAppearance() {
 					// Segmented is a selector, not an input: its selected state is the
 					// contrast between the t.Surface track and the white selected chip.
 					// Whitening the whole track makes both #ffffff and hides the choice.
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					compactSegmented(&lang, "中文", "English").Label(T("语言")).OnChange(func() {
 						if lang == 1 {
 							a.setLanguage(langEN)
@@ -54,7 +53,6 @@ func (a *app) settingsAppearance() {
 				})
 				settingsField(T("界面缩放"), func() {
 					zoom := zoomLabel(a.zoom)
-					// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep zoom in a *ui.Signal and pass it
 					selectField(&zoom, zoomLabels).Style(s.Height(appControlHeight), s.FontSize(12), s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("界面缩放"))
 					if zoom != zoomLabel(a.zoom) {
 						a.zoom = zoomValue(zoom)
@@ -65,7 +63,6 @@ func (a *app) settingsAppearance() {
 			}, func() {
 				settingsField(T("外观"), func() {
 					mode := themeIndex(a.themeSource)
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					compactSegmented(&mode, T("跟随系统"), T("浅色"), T("深色")).Label(T("外观")).OnChange(func() {
 						a.applyThemeIndex(mode)
 
@@ -96,15 +93,12 @@ func (a *app) settingsAppearance() {
 			})
 			settingsCheckRow(
 				func() {
-					// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.prefs.StartWindowed in a *ui.Signal and pass it
 					checkboxField(&a.prefs.StartWindowed, T("启动时窗口化"))
 				},
 				func() {
-					// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.prefs.CloseToTray in a *ui.Signal and pass it
 					checkboxField(&a.prefs.CloseToTray, T("关闭到托盘"))
 				},
 				func() {
-					// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.lineNumbers in a *ui.Signal and pass it
 					checkboxField(&a.lineNumbers, T("编辑器行号"))
 				})
 		})
@@ -123,7 +117,6 @@ func (a *app) settingsAppearance() {
 					if mdMode == "" || mdMode == "rich" {
 						mdMode = "preview"
 					}
-					// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep mdMode in a *ui.Signal and pass it
 					selectField(&mdMode, []string{"source", "preview", "split"}).Style(s.Height(appControlHeight), s.FontSize(12), s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("Markdown 默认模式"))
 					if mdMode != a.prefs.MdEditorMode {
 						a.prefs.MdEditorMode = mdMode
@@ -144,7 +137,6 @@ func (a *app) settingsAppearance() {
 				settingsField(T("PDF 导出字体（.ttf）"), func() {
 					singleLineInput(&a.prefs.PDFFont).Placeholder(T("留空自动查找系统中文字体")).Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("PDF 导出字体（.ttf）"))
 				})
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if font, ferr := findPDFFont(a.prefs.PDFFont); ferr == nil {
 					ui.Text(Tf("当前字体：%s", font)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted)).Selectable()
 				} else {
@@ -188,16 +180,12 @@ func (a *app) settingsNetwork() {
 				})
 			})
 			settingsGrid(func() {
-				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.prefs.NoFollowRedirects in a *ui.Signal and pass it
 				checkboxField(&a.prefs.NoFollowRedirects, T("不跟随重定向"))
-				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.prefs.NoCookiePersist in a *ui.Signal and pass it
 				checkboxField(&a.prefs.NoCookiePersist, T("不持久化 Cookie"))
 			}, func() {
-				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.prefs.InsecureSSL in a *ui.Signal and pass it
 				checkboxField(&a.prefs.InsecureSSL, T("忽略证书校验")).OnChange(func() {
 					a.setInsecureSSL(a.prefs.InsecureSSL)
 				})
-				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.prefs.NoSealSecrets in a *ui.Signal and pass it
 				checkboxField(&a.prefs.NoSealSecrets, T("不加密敏感值"))
 			})
 			settingsNote(T("修改后点「保存」，新的发送任务会使用新的客户端。"))
@@ -228,8 +216,6 @@ func (a *app) settingsLocal() {
 						// the hint both say what turning it on turns off: an
 						// inverted local copy would make the switch disagree with
 						// the word beside it.
-						// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep a.prefs.NoAutoSave in a *ui.Signal and pass it
-						// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: switchField(on, "Label")
 						switchField(&a.prefs.NoAutoSave).Label(T("关闭自动保存"))
 						ui.Text(T("关闭自动保存")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 					})
@@ -264,8 +250,6 @@ func (a *app) settingsLocal() {
 			settingsGrid(func() {
 				settingsField(T("Mock 开关"), func() {
 					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-						// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep a.prefs.MockEnabled in a *ui.Signal and pass it
-						// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: switchField(on, "Label")
 						switchField(&a.prefs.MockEnabled).Label(T("启动 Mock"))
 						ui.Text(T("启动 Mock")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 					})
@@ -343,7 +327,6 @@ func (a *app) settingsAbout() {
 					a.checkUpdates()
 				})
 			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.aboutStatus != "" {
 				ui.Text(a.aboutStatus).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			}

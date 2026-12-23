@@ -219,7 +219,6 @@ func (a *app) docGenDialog() {
 	c := ui.Current()
 	_ = c
 	appModalAt(a.docGenOpen, appDialogWide, T("接口文档"), func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.docGenReq == nil {
 			ui.Text(T("请先打开一个请求")).Style(style.TextColor(style.Palette.TextMuted))
 			// Keep a way out: this branch used to return before the footer.
@@ -234,8 +233,7 @@ func (a *app) docGenDialog() {
 		// Bound the markdown body by what the shell leaves at this window
 		// height; a flat 420 pushed the footer past the 88% cap at 800x520.
 		bodyMax := float32(420)
-		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		if sz := c.Size().Get(); sz.Height > 0 {
+		if sz := c.Size().Peek(); sz.Height > 0 {
 			winH := sz.Height
 			if v := winH*0.88 - appDialogTitleHeight - 2*appDialogBodyPadV - 140; v < bodyMax {
 				bodyMax = v
@@ -248,7 +246,6 @@ func (a *app) docGenDialog() {
 			ui.Text(a.docGenText).Style(style.Font("monospace"), style.FontSize(11)).Selectable()
 		})
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.docGenText, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			controlButton(T("重新生成"), T("重新生成接口文档")).OnClick(func() {
 				a.docGenText = requestDocMarkdown(a.docGenReq)
 			})

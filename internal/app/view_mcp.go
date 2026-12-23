@@ -76,8 +76,7 @@ func (a *app) mcpPanel() {
 		// the panel would be sizing its scroll and the scroll its panel.
 		bodyH := float32(600)
 		tall := false
-		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		if sz := c.Size().Get(); sz.Height > 0 {
+		if sz := c.Size().Peek(); sz.Height > 0 {
 			h := sz.Height
 			winH := h * a.zoom
 			// The cap is worked out in window DIPs, then divided by the zoom:
@@ -103,7 +102,6 @@ func (a *app) mcpPanel() {
 				// asked for; with it off the whole block would be a lie.
 				if !a.prefs.MCPConsentDisabled {
 					mcpGroupWith(T("永久信任的工具组"), func() {
-						// TODO(mygo 1.0): this handler changes a.prefs.MCPAlwaysGroups, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 						controlButton(T("清空全部"), T("清空全部")).
 							Disabled(len(a.prefs.MCPAlwaysGroups) == 0).OnClick(func() {
 							a.prefs.MCPAlwaysGroups = nil
@@ -119,9 +117,6 @@ func (a *app) mcpPanel() {
 						}
 					}
 					ui.Textf(T("已授权 %d 个"), allowed).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-					// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.mcpWritable in a *ui.Signal and pass it
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					checkboxField(&a.mcpWritable, T("允许写集合")).
 						Disabled(a.prefs.MCPReadOnly).Label(T("允许写集合")).OnChange(func() {
 						a.mcpSave()
@@ -213,7 +208,6 @@ func mcpHint(s string) {
 // mcpPill is a small coloured label, as the audit table uses for risk and
 // result.
 func mcpPill(label string, col style.Color) {
-	// TODO(mygo 1.0): .Background(col.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Row().Style(style.NoShrink(true), style.Padding(1, 7), style.Radius(9), style.Background(col.Alpha(0.12))).Children(func() {
 		ui.Text(label).Style(style.FontSize(10), style.TextColor(col))
 	})
@@ -221,18 +215,12 @@ func mcpPill(label string, col style.Color) {
 
 func (a *app) mcpServiceGroup() {
 	ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
-		// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.prefs.MCPEnabled in a *ui.Signal and pass it
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		checkboxField(&a.prefs.MCPEnabled, T("启用内嵌 MCP 服务")).Label(T("启用内嵌 MCP 服务")).OnChange(func() {
 			// The box is the switch: ticking it starts the listener, clearing it
 			// stops the listener. There is no second start button anywhere.
 			a.mcpApply()
 		})
 		ui.Spacer().Style(style.Grow(1))
-		// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.prefs.MCPReadOnly in a *ui.Signal and pass it
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		checkboxField(&a.prefs.MCPReadOnly, T("只读模式")).Label(T("只读模式")).OnChange(func() {
 			// Read-only wins over the collection write switch: leaving it on
 			// would show a setting that the server ignores.
@@ -248,7 +236,6 @@ func (a *app) mcpServiceGroup() {
 		// Committed on Enter or on leaving the field, not per keystroke: the
 		// listener is rebuilt from this value, and restarting it on every typed
 		// character would drop the port mid-address.
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		singleLineInput(&a.prefs.MCPAddr).Placeholder(channel.DefaultMCPAddr()).
 			Style(style.Font("monospace"), style.FontSize(12), style.Grow(1), style.MinWidth(0)).Label(T("MCP 地址")).
 			Tooltip("host:port").OnChange(func() {
@@ -264,12 +251,9 @@ func (a *app) mcpGroupsGroup() {
 	// server as fully off. How many groups are enabled is what the boxes show.
 	all := len(a.prefs.MCPGroups) == 0
 	ui.Row().Style(style.Gap(18), style.Align(style.Center), style.Wrap(true)).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, g := range mcpToolGroups {
 			g := g
 			on := all || sliceHas(a.prefs.MCPGroups, g.key)
-			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
-			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			checkboxField(&on, g.label).Label(g.label).OnChange(func() {
 				switch {
 				case on:
@@ -307,9 +291,6 @@ func (a *app) mcpGroupsGroup() {
 
 func (a *app) mcpConsentGroup() {
 	require := !a.prefs.MCPConsentDisabled
-	// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep require in a *ui.Signal and pass it
-	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	checkboxField(&require, T("写操作或发送请求前弹窗确认")).Label(T("写操作或发送请求前弹窗确认")).OnChange(func() {
 		a.prefs.MCPConsentDisabled = !require
 		a.mcpSave()
@@ -318,32 +299,25 @@ func (a *app) mcpConsentGroup() {
 }
 
 func (a *app) mcpAlwaysGroup() {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(a.prefs.MCPAlwaysGroups) == 0 {
 		ui.Text(T("暂无永久信任的工具组；风险调用时可在弹窗里选择「总是允许」。")).
 			Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.Padding(10, 8), style.Background(style.Palette.Surface), style.Radius(6))
 		return
 	}
 	ui.Column().Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(7)).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, g := range a.prefs.MCPAlwaysGroups {
 			g := g
 			last := i == len(a.prefs.MCPAlwaysGroups)-1
 			row := ui.Row().Style(style.Height(32), style.Padding(0, 10), style.Gap(8), style.Align(style.Center))
 			if !last {
-				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
-				// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
 				row = row.Style(style.BorderWidth(0, 0, 1, 0)).Style(style.BorderColor(style.Palette.Border))
 			}
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if false {
-				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				row.Style(style.Background(style.Palette.Surface))
 			}
 			row.Children(func() {
 				ui.Text(g).Style(style.Font("monospace"), style.FontSize(11.5), style.Width(120), style.NoShrink(true))
 				ui.Text(T("风险操作不再确认")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.SingleLine(true))
-				// TODO(mygo 1.0): this handler changes a.prefs.MCPAlwaysGroups, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				ui.Button(T("移除")).Label(T("移除信任 ")+g).Style(style.Height(24), style.NoShrink(true)).OnClick(func() {
 					a.prefs.MCPAlwaysGroups = append(append([]string(nil), a.prefs.MCPAlwaysGroups[:i]...),
 						a.prefs.MCPAlwaysGroups[i+1:]...)
@@ -356,31 +330,23 @@ func (a *app) mcpAlwaysGroup() {
 }
 
 func (a *app) mcpAllowGroup() {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(a.collections) == 0 {
 		ui.Text(T("还没有打开的集合。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.Padding(10, 8))
 		return
 	}
 	ui.Column().Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(7)).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, col := range a.collections {
 			col := col
 			on := a.mcpRootAllowed(col)
 			last := i == len(a.collections)-1
 			row := ui.Row().Style(style.Height(32), style.Padding(0, 10), style.Gap(8), style.Align(style.Center))
 			if !last {
-				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
-				// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
 				row = row.Style(style.BorderWidth(0, 0, 1, 0)).Style(style.BorderColor(style.Palette.Border))
 			}
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if false {
-				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				row.Style(style.Background(style.Palette.Surface))
 			}
 			row.Children(func() {
-				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
-				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				checkboxField(&on, "").Label(T("MCP 可见集合 ") + col.Name).OnChange(func() {
 					a.mcpSetRootAllowed(col, on)
 
@@ -390,8 +356,6 @@ func (a *app) mcpAllowGroup() {
 				// 再给每行一个开关只会让人以为还有别的路。
 				if on && a.mcpWritable {
 					ro := a.mcpCollectionReadOnly(col)
-					// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep ro in a *ui.Signal and pass it
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					checkboxField(&ro, T("只读")).Label(T("只读集合 ") + col.Name).OnChange(func() {
 						a.mcpSetRootReadOnly(col, ro)
 
@@ -480,7 +444,6 @@ func (a *app) mcpAuthGroup() {
 	ui.Spacer().Style(style.Height(7))
 	mcpRow(T("浏览器来源"), func() {
 		origins := strings.Join(a.prefs.MCPAllowOrigins, ", ")
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		singleLineInput(&origins).Placeholder(T("留空表示拒绝一切浏览器来源")).
 			Style(style.Font("monospace"), style.FontSize(11.5), style.Grow(1), style.MinWidth(0)).Label(T("浏览器来源")).
 			OnChange(func() {
@@ -533,16 +496,12 @@ func (a *app) mcpAuditActions() {
 func (a *app) mcpAuditRow(e mcp.AuditEntry, last bool) {
 	c := ui.Current()
 	_ = c
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	row := ui.Row().Style(style.Height(32), style.Padding(0, 10), style.Gap(8), style.Align(style.Center))
 	if !last {
-		// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
 		row = row.Style(style.BorderWidth(0, 0, 1, 0)).Style(style.BorderColor(style.Palette.Border))
 	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if false {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		row.Style(style.Background(style.Palette.Surface))
 	}
 	row.Children(func() {
@@ -648,7 +607,6 @@ func (a *app) mcpAuditGroup(tall bool) {
 			ui.Text(T("结果")).Style(style.Width(66), style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 			ui.Text(T("耗时")).Style(style.Width(46), style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(entries) == 0 {
 			ui.Text(T("暂无记录。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.Padding(10))
 			return
@@ -738,8 +696,7 @@ func (a *app) mcpConfirmDialog() {
 func mcpModal(open *ui.Signal[bool], body func()) {
 	c := ui.Current()
 	_ = c
-	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	sz := c.Size().Get()
+	sz := c.Size().Peek()
 	_, h := sz.Width, sz.Height
 	ui.Dialog(open, func(panel ui.Element) {
 		panel.Style(style.Width(900))

@@ -87,7 +87,6 @@ func (t *tab) findViewFor(text string, dark bool, spans []ui.Span) *findViewCach
 	}
 	lines, starts := buildFindViewLines(text, spans)
 	t.findView = &findViewCache{src: text, dark: dark, styled: styled, lines: lines, starts: starts}
-	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 	t.findList = nil
 	t.findScrollKey = ""
 	return t.findView
@@ -160,7 +159,6 @@ func (a *app) findVirtualView(tab *tab, text string, dark bool, spans []ui.Span,
 			})
 			return
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(local) > 0 {
 			ui.Spans(highlightRanges(line.text, local, curLocal, s.Palette.Accent, s.Palette.Text)).
 				Style(s.Font("monospace"), s.FontSize(12)).Selectable()

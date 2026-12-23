@@ -147,16 +147,12 @@ func (a *app) toolsSidebar() ui.Element {
 			ui.Text(T("工具")).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(s.Palette.Text))
 		})
 		ui.ScrollView().Style(s.Grow(1), s.Padding(4, 4, 10, 4)).Children(func() {
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, id := range toolIDs() {
 				active := id == a.activeTool
 				b := ui.ButtonBase().Label(toolLabel(id)).Style(s.Width(s.Fill), s.Height(28), s.Padding(0, 6), s.Radius(5), s.Gap(6), s.Justify(s.Start))
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				if active {
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 					b.Style(s.Background(s.Palette.SurfacePressed))
 				} else if false {
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 					b.Style(s.Background(s.Palette.SurfaceHover))
 				}
 				b.Children(func() {
@@ -167,7 +163,6 @@ func (a *app) toolsSidebar() ui.Element {
 					ui.Icon(toolIcon(id)).Style(s.FontSize(14), s.TextColor(col), s.NoShrink(true))
 					ui.Text(toolLabel(id)).Style(s.FontSize(11), s.TextColor(s.Palette.Text), s.SingleLine(true))
 				})
-				// TODO(mygo 1.0): this handler changes a.activeTool, a.toolInput, a.toolOutput, a.toolMsg, a.toolErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				b.OnClick(func() {
 					if a.activeTool != id {
 						a.activeTool = id
@@ -204,20 +199,17 @@ func (a *app) toolWorkspace() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(10)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
 				ui.Text(T("输入")).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
-				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.toolInput in a *ui.Signal and pass it
 				textAreaField(&a.toolInput).
 					Placeholder(a.toolPlaceholder(id)).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Font("monospace")).
 					Label(T("工具输入"))
 			})
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
 				ui.Text(T("结果")).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
-				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.toolOutput in a *ui.Signal and pass it
 				textAreaField(&a.toolOutput).
 					ReadOnly(true).Placeholder(T("结果会显示在这里")).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Font("monospace")).
 					Label(T("工具结果"))
 			})
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.toolMsg != "" {
 			col := s.Palette.TextMuted
 			if a.toolErr {
@@ -293,7 +285,6 @@ func (a *app) toolActions(id string) {
 			a.generateToolRandom()
 		})
 	}
-	// TODO(mygo 1.0): this handler changes a.toolMsg, a.toolErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	controlButton(T("复制结果"), T("复制工具结果")).OnClick(func() {
 		if strings.TrimSpace(a.toolOutput) == "" {
 			a.toolMsg, a.toolErr = T("没有可复制的结果"), true
@@ -302,7 +293,6 @@ func (a *app) toolActions(id string) {
 			a.toolMsg, a.toolErr = T("已复制结果"), false
 		}
 	})
-	// TODO(mygo 1.0): this handler changes a.toolInput, a.toolOutput, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	controlButton(T("清空"), T("清空工具")).OnClick(func() {
 		a.toolInput, a.toolOutput, a.toolMsg, a.toolErr = "", "", "", false
 	})

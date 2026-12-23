@@ -116,11 +116,9 @@ func (a *app) conflictView(ct *conflictTab) {
 			ui.Text(rec.Name).Style(s.FontSize(14), s.FontWeight(500), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(rec.Name)
 			ui.Text(conflictCopySide(rec)).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if strings.TrimSpace(rec.Reason) != "" {
 			ui.Text(rec.Reason).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(rec.Reason)
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if ct.autoMergeNote != "" {
 			ui.Text(ct.autoMergeNote).Style(s.FontSize(10.5), s.TextColor(s.Palette.Success))
 		}
@@ -157,13 +155,11 @@ func (a *app) conflictViewActions(col *collection, ct *conflictTab) {
 			a.saveConflictMerge(col, ct)
 		})
 	}
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	controlButton(T("用我的"), Tf("%s 用我的", rec.Name)).Disabled(!canWrite).OnClick(func() {
 		if canWrite {
 			a.useLocalConflictRecord(col, rec)
 		}
 	})
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	controlButton(T("用服务端"), Tf("%s 用服务端", rec.Name)).Disabled(!canWrite).OnClick(func() {
 		if canWrite {
 			a.useServerConflictRecord(col, rec)
@@ -172,7 +168,6 @@ func (a *app) conflictViewActions(col *collection, ct *conflictTab) {
 	controlButton(T("标为已处理"), Tf("%s 标为已处理", rec.Name)).OnClick(func() {
 		a.markConflictCopyHandled(col, rec)
 	})
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if col != nil && col.Binding.IsBound() && col.Binding.IsReadOnly() {
 		ui.Text(T("只读模式：可查看与标为已处理，不能写回。")).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 	}

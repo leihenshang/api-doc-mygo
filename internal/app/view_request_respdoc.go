@@ -31,7 +31,6 @@ func (a *app) responseFieldsPane(tab *tab) {
 				current = respTypeName(doc.ContentType)
 			}
 			sel := current
-			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep sel in a *ui.Signal and pass it
 			selectField(&sel, append([]string{T("未设置")}, respTypeLabels()...)).Style(s.Height(appControlHeight), s.Width(104)).Label(T("响应类型"))
 			if sel != current {
 				if sel == T("未设置") {
@@ -43,7 +42,6 @@ func (a *app) responseFieldsPane(tab *tab) {
 			}
 		})
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
-			// TODO(mygo 1.0): this handler changes doc.Params, tab.RespFieldsMode, tab.Dirty, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(T("生成数据表格")).Style(s.Height(26)).OnClick(func() {
 				if strings.TrimSpace(doc.Sample) == "" {
 					a.setStatus(T("先粘贴响应数据，再生成字段表格"), true)
@@ -59,8 +57,6 @@ func (a *app) responseFieldsPane(tab *tab) {
 			ui.Button(T("从当前响应生成")).Style(s.Height(26)).OnClick(func() {
 				a.saveResponseSample(tab)
 			})
-			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep tab.RespSampleTreeOn in a *ui.Signal and pass it
-			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: switchField(on, "Label")
 			switchField(&tab.RespSampleTreeOn).Label(T("树形"))
 			ui.Text(T("树形")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			ui.Spacer().Style(s.Grow(1))
@@ -94,7 +90,7 @@ func (a *app) responseFieldsPane(tab *tab) {
 			h.sync(&doc.Sample, &tab.Dirty)
 			h.bind(&doc.Sample, &tab.Dirty)
 			h.applyLanguage(sampleIsJSON(doc))
-			h.applyTheme(c.Theme(), a.lineNumbers)
+			h.applyTheme(ui.Untrack(c.Theme), a.lineNumbers)
 			h.view(&tab.sampleEditHeight)
 		}
 	})
@@ -122,7 +118,6 @@ func (a *app) respParamsTable(tab *tab, doc *respDoc) {
 			})
 			ui.Box().Style(s.Width(20))
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(doc.Params) == 0 {
 			ui.Text(T("还没有字段表。粘贴响应数据后点「生成数据表格」。")).
 				Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(10))
@@ -130,25 +125,19 @@ func (a *app) respParamsTable(tab *tab, doc *respDoc) {
 		// Same delayed delete as the shared kv table: `range` fixes the length
 		// up front, so removing a row inside the loop indexed past the end.
 		fieldDel := -1
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i := range doc.Params {
 			i := i
 			row := ui.Row().Style(s.Height(34), s.Padding(0, 10), s.Gap(8), s.Align(s.Center))
 			if i < len(doc.Params)-1 {
-				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
-				// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
 				row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
 			}
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			hovered := false
 			if hovered {
-				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				row.Style(s.Background(s.Palette.Surface))
 			}
 			row.Children(func() {
 				tableCols(widths, cols, 0, func(ci int) {
 					tableBodyCell(func() {
-						// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						switch cols[ci].slot {
 						case "name":
 							a.kvFieldFill(tab, &doc.Params[i].FieldName, fmt.Sprintf(T("响应字段名 %d"), i+1))
@@ -156,7 +145,6 @@ func (a *app) respParamsTable(tab *tab, doc *respDoc) {
 							a.kvFieldFill(tab, &doc.Params[i].Type, fmt.Sprintf(T("响应字段类型 %d"), i+1))
 						case "required":
 							ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
-								// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep doc.Params[i].Required in a *ui.Signal and pass it
 								checkboxField(&doc.Params[i].Required, "").Label(fmt.Sprintf(T("响应字段必填 %d"), i+1))
 							})
 						case "desc":
@@ -169,17 +157,14 @@ func (a *app) respParamsTable(tab *tab, doc *respDoc) {
 				if hovered {
 					opacity = 1
 				}
-				// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 				del.Style(ui.LiveOpacity(opacity))
 				del.Children(func() {
 					col := s.Palette.TextMuted
-					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					if false {
 						col = s.Palette.Danger
 					}
 					ui.Icon(iconTrash).Style(s.FontSize(12), s.TextColor(col))
 				})
-				// TODO(mygo 1.0): this handler changes fieldDel, tab.Dirty, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				del.OnClick(func() {
 					fieldDel = i
 					tab.Dirty = true
@@ -192,7 +177,6 @@ func (a *app) respParamsTable(tab *tab, doc *respDoc) {
 	})
 	ui.Spacer().Style(s.Height(8))
 	ui.Row().Children(func() {
-		// TODO(mygo 1.0): this handler changes doc.Params, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		linkButton(T("添加一行")).OnClick(func() {
 			doc.Params = append(doc.Params, respParam{Type: "string"})
 			tab.Dirty = true
@@ -257,26 +241,19 @@ func (a *app) assertEditor(tab *tab) {
 				ui.Text(T("表达式")).Style(s.Grow(1), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				ui.Box().Style(s.Width(20))
 			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(tab.Req.Assertions) == 0 {
 				ui.Text(T("还没有断言，可点下方的示例。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(10))
 			}
 			// Same delayed delete: see the field table above.
 			assertDel := -1
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i := range tab.Req.Assertions {
 				i := i
-				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 				row := ui.Row().Style(s.Height(34), s.Padding(0, 10), s.Gap(8), s.Align(s.Center))
 				if i < len(tab.Req.Assertions)-1 {
-					// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
-					// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
 					row = row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
 				}
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				hovered := false
 				if hovered {
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 					row.Style(s.Background(s.Palette.Surface))
 				}
 				row.Children(func() {
@@ -287,17 +264,14 @@ func (a *app) assertEditor(tab *tab) {
 					if hovered {
 						opacity = 1
 					}
-					// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 					del.Style(ui.LiveOpacity(opacity))
 					del.Children(func() {
 						col := s.Palette.TextMuted
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 						if false {
 							col = s.Palette.Danger
 						}
 						ui.Icon(iconTrash).Style(s.FontSize(12), s.TextColor(col))
 					})
-					// TODO(mygo 1.0): this handler changes assertDel, tab.Dirty, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 					del.OnClick(func() {
 						assertDel = i
 						tab.Dirty = true
@@ -309,7 +283,6 @@ func (a *app) assertEditor(tab *tab) {
 			}
 		})
 		ui.Row().Children(func() {
-			// TODO(mygo 1.0): this handler changes tab.Req.Assertions, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			linkButton(T("添加一行")).OnClick(func() {
 				tab.Req.Assertions = append(tab.Req.Assertions, Assertion{Expr: "response.status === 200"})
 				tab.Dirty = true
@@ -317,7 +290,6 @@ func (a *app) assertEditor(tab *tab) {
 		})
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			ui.Text(T("示例")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, sample := range []struct{ label, expr string }{
 				{T("状态 200"), "response.status === 200"},
 				{T("正文包含"), "response.body contains \"\""},
@@ -331,7 +303,6 @@ func (a *app) assertEditor(tab *tab) {
 			}
 		})
 		ui.Text(T("支持 response.status、response.json.路径、response.body contains。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if tab.Res != nil {
 			ui.Textf(T("上次结果：%d / %d 通过"), tab.Res.Passed, tab.Res.Passed+tab.Res.Failed).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		}
@@ -354,8 +325,6 @@ func (a *app) requestDocsBody(tab *tab) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Spacer().Style(s.Grow(1))
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if tab.DocsMode == 1 {
 				ui.Button(T("完成")).Label(T("完成文档编辑")).Style(s.Height(26)).OnClick(func() {
 					tab.setDocsMode(0)
@@ -372,15 +341,12 @@ func (a *app) requestDocsBody(tab *tab) {
 				a.downloadRequestDocs(tab)
 			})
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if tab.DocsMode == 1 {
-			// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep tab.Req.Docs in a *ui.Signal and pass it
 			textAreaField(&tab.Req.Docs).Placeholder(T("## 说明")).
 				OnChange(func() { tab.Dirty = true }).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(180), s.Font("monospace")).Label(T("文档"))
 
 			return
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if strings.TrimSpace(tab.Req.Docs) == "" {
 			ui.Text(T("还没有文档内容。点右上「编辑」写 Markdown。")).
 				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Margin(s.AutoMargin))

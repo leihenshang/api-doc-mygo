@@ -227,13 +227,14 @@ func TestTabBarWheelScrollsHorizontally(t *testing.T) {
 	tt.Frame()
 
 	title := a.tabs[0].title()
+	// 从条首开始，避免活动页签的 ScrollIntoView 已把它推到末尾。
+	a.tabScroll.ScrollTo(0, 0)
+	tt.Frame()
+	// 复位后再取矩形：首帧的活动页签会自动滚到末尾，之前量的矩形在视口外。
 	r, ok := tt.Find("标签：" + title)
 	if !ok {
 		t.Fatalf("first tab not found; texts %q", tt.Texts())
 	}
-	// 从条首开始，避免活动页签的 ScrollIntoView 已把它推到末尾。
-	a.tabScroll.ScrollTo(0, 0)
-	tt.Frame()
 	before := a.tabScroll.X()
 	tt.Wheel(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0, 120, false, 0)
 	if a.tabScroll.X() <= before {

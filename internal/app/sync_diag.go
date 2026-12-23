@@ -350,7 +350,6 @@ func (a *app) exportSyncDiagnostics(col *collection, path string) error {
 // the bundle there, the same save dialog the other exports use.
 func (a *app) syncDiagnosticsRow(col *collection, t *ui.Theme) {
 	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
 		controlButton(T("导出同步诊断包…"), T("导出同步诊断包")).OnClick(func() {
 			name := "sync-diagnostics-" + time.Now().Format("20060102-150405") + ".zip"
 			path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{DefaultPath: name})
@@ -366,7 +365,6 @@ func (a *app) syncDiagnosticsRow(col *collection, t *ui.Theme) {
 			}
 
 		})
-		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(T("含脱敏后的同步绑定、待删清单、冲突副本与同步日志，不含令牌与密钥")).
 			Style(style.FontSize(10.5), style.TextColor(t.TextMuted))
 	})

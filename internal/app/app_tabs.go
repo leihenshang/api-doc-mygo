@@ -23,7 +23,7 @@ import (
 // silently and showed no unsaved dot.
 func (a *app) docEditor(src string) *mdEditor {
 	ed := newMDEditor(src)
-	ed.syncScroll = !a.prefs.NoSyncScroll
+	ed.setSyncScroll(!a.prefs.NoSyncScroll)
 	ed.onSync = func(on bool) {
 		a.prefs.NoSyncScroll = !on
 		a.remember()
@@ -229,7 +229,6 @@ func (a *app) trimInactiveResponseCaches(active *tab) {
 		t.respSampleTree.reset()
 		t.xmlDoc = nil
 		t.findView = nil
-		// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 		t.findList = nil
 		t.findScrollKey = ""
 		t.formattedBody, t.formattedSrc, t.formattedKind = "", "", ""
@@ -414,12 +413,10 @@ func (a *app) tabBar() {
 		if len(a.tabs) > 0 {
 			a.tabStepButton(-1)
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(a.tabs) == 0 {
 			ui.Text(T("没有打开的标签 — 从左侧树打开，或点右侧 + 新建请求")).
 				Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.SingleLine(true))
 		} else {
-			// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
 			ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0), s.Gap(2)).ScrollbarAxes(false, false).
 				TrackScroll(a.tabScroll).
 				OnScroll(func(ev ui.ScrollEvent) bool {
@@ -461,7 +458,6 @@ func (a *app) tabItem(tb *tab, i int) {
 	wrap.Children(func() {
 		body := ui.ButtonBase().Label(T("标签：")+title).
 			Style(s.Height(appTabHeight), s.Padding(0, 8), s.Gap(4), s.Radius(0), s.Shrink(1), s.MaxWidth(230))
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if !active {
 			body.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 		}
@@ -484,14 +480,12 @@ func (a *app) tabItem(tb *tab, i int) {
 			a.activateTab(i)
 		})
 		if active && a.tabScrollSeq == tb.Seq {
-			// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
 			body.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		}
 		// The action runs at once: the deferral existed for a render loop that
 		// rebuilt the strip every frame, and the view runs once now, so a
 		// deferred action was never run at all.
 		tabCloseButton(T("关闭 ")+title, func() { a.requestCloseTab(i) })
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if active {
 			// Span the body and the close button; a border on the body stopped
 			// at the close button and left the tab looking half selected.
@@ -503,8 +497,6 @@ func (a *app) tabItem(tb *tab, i int) {
 			wrap.Style(s.Background(s.Palette.Accent.Alpha(0.08)))
 		}
 	})
-	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	wrap.OnDrop(func(from int, at ui.Point) {
 		a.moveTab(from, tb.Seq)
 	})
@@ -515,37 +507,30 @@ func (a *app) tabItem(tb *tab, i int) {
 func tabTag(tb *tab) {
 	c := ui.Current()
 	_ = c
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if tb.isOverview() {
 		ui.Icon(iconLayers).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		return
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if tb.Scope != nil {
 		ui.Text("设置").Style(s.FontSize(11.5), s.FontWeight(500), s.TextColor(s.RGB(0x0e, 0x74, 0x90)), s.NoShrink(true))
 		return
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if tb.Conflict != nil {
 		ui.Text("冲突").Style(s.FontSize(11.5), s.FontWeight(500), s.TextColor(s.RGB(0xdc, 0x26, 0x26)), s.NoShrink(true))
 		return
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if tb.isDoc() {
 		ui.Text("MD").Style(s.FontSize(11.5), s.FontWeight(500), s.TextColor(s.RGB(0x00, 0x78, 0xd4)), s.NoShrink(true))
 		return
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if tb.Req != nil && tb.Req.Kind == "grpc" {
 		ui.Text("gRPC").Style(s.FontSize(11.5), s.FontWeight(500), s.TextColor(s.RGB(0x7c, 0x3a, 0xed)), s.NoShrink(true))
 		return
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if tb.Req != nil && tb.Req.Kind == "websocket" {
 		ui.Text("WS").Style(s.FontSize(11.5), s.FontWeight(500), s.TextColor(s.RGB(0x0f, 0x9d, 0x6e)), s.NoShrink(true))
 		return
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if tb.Req != nil && tb.Req.Kind == "sse" {
 		ui.Text("SSE").Style(s.FontSize(11.5), s.FontWeight(500), s.TextColor(s.RGB(0x0f, 0x9d, 0x6e)), s.NoShrink(true))
 		return
@@ -557,19 +542,15 @@ func tabTag(tb *tab) {
 			m = "GET"
 		}
 	}
-	// TODO(mygo 1.0): .TextColor(methodColor(m, c.Theme().Dark)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Text(m).Style(s.FontSize(11.5), s.FontWeight(500), s.TextColor(methodColor(m, c.Theme().Dark)), s.NoShrink(true))
+	ui.Text(m).Style(s.FontSize(11.5), s.FontWeight(500), s.TextColor(methodColor(m, ui.Untrack(c.Theme).Dark)), s.NoShrink(true))
 }
 
 func tabCloseButton(label string, run func()) {
 	b := ui.ButtonBase().Label(label).Style(s.Width(20), s.Height(20), s.Padding(2), s.Radius(3), s.NoShrink(true)).Tooltip(T("关闭"))
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	b.Style(s.Pressed(s.Background(s.Palette.SurfacePressed)), s.Hover(s.Background(s.Palette.Danger.Alpha(0.14))))
 	b.Children(func() {
 		ui.Icon(iconClose).Style(s.FontSize(11), s.Margin(-2, 0, 0, 0), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
 	})
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	b.OnClick(func() {
 		if run != nil {
 			run()
@@ -587,15 +568,12 @@ func (a *app) tabStepButton(delta int) {
 	// 点击区域比可见图标大 25%，落在 25×34 的按钮上：图标只占中间，四周
 	// 留白供误点，交互逻辑（循环切换下一个/上一个）保持不变。
 	b := ui.ButtonBase().Label(label).Style(s.Width(25), s.Height(appTabHeight), s.Padding(0), s.Radius(0), s.NoShrink(true))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if false {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	b.Children(func() {
 		el := ui.Icon(icon).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
 		if delta < 0 {
-			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 			el.Style(s.Rotate(180))
 		}
 	})
@@ -615,9 +593,7 @@ func (a *app) tabStepButton(delta int) {
 
 func (a *app) tabListButton() {
 	b := ui.ButtonBase().Label(T("标签列表")).Style(s.Width(24), s.Height(appTabHeight), s.Padding(0), s.Radius(0), s.NoShrink(true))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if false {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	b.Children(func() {
@@ -642,19 +618,14 @@ func (a *app) tabListButton() {
 
 func (a *app) tabAddButton() {
 	b := ui.ButtonBase().Label(T("新建请求")).Style(s.Width(30), s.Height(appTabHeight), s.Padding(0), s.Radius(0), s.NoShrink(true)).Tooltip(T("新建请求（HTTP / gRPC / WS / SSE）"))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if false {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	b.Children(func() {
 		icon := ui.Icon(iconPlus).Style(s.FontSize(14))
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if false {
-			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 			icon.Style(s.TextColor(s.Palette.Accent))
 		} else {
-			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 			icon.Style(s.TextColor(s.Palette.TextMuted))
 		}
 	})

@@ -51,7 +51,7 @@ func applyUIFont() {
 	if !uiFontOK {
 		return
 	}
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	if t == nil || t.Font == uiFontFamily {
 		return
 	}

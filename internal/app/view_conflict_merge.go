@@ -75,7 +75,6 @@ func clampLine(n, max int) int {
 // conflictHunkActions renders the three per-hunk choices on the active change.
 func (a *app) conflictHunkActions(ct *conflictTab) func(bar ui.Element, h *editor.DiffHunkActions) {
 	return func(bar ui.Element, h *editor.DiffHunkActions) {
-		// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
 		bar.Style(style.Gap(4)).Children(func() {
 			controlButton(T("用本地"), T("这个变更用本地版本")).OnClick(func() {
 				ct.mergeConflictHunk(h.Index, "local")
@@ -207,14 +206,12 @@ func (a *app) conflictAPIFieldsView(col *collection, ct *conflictTab) {
 		return
 	}
 	fields := apiConflictFields(r, ct.rec.Payload)
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(fields) == 0 {
 		ui.Text(T("两版字段内容相同。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		return
 	}
 	ui.ScrollView().Style(style.MaxHeight(220), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(appControlRadius)).Children(func() {
 		ui.Column().Style(style.Gap(0)).Children(func() {
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, f := range fields {
 				f := f
 				row := ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Height(28), style.Padding(0, 8), style.BorderColor(style.Palette.

@@ -85,14 +85,12 @@ func (a *app) numberStepperNamed(key string, value *float64, lo, hi, step float6
 		// Height comes from appControlPadY (see singleLineInput); the field keeps
 		// the same frame as the two step buttons beside it.
 		in := singleLineInput(text).Style(style.Width(72)).Label(key)
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		in.OnChange(func() {
 			if v, err := strconv.ParseFloat(strings.TrimSpace(*text), 64); err == nil {
 				commit(v)
 			}
 
 		})
-		// TODO(mygo 1.0): an element's shortcuts are .OnShortcut(mods, key, fn) in 1.0, or .OnKey(func(ev ui.KeyEvent) bool { … }) returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)
 		in.OnShortcut(0, ui.KeyUp, func() {
 			commit(*value + step)
 		})

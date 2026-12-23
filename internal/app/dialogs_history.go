@@ -20,8 +20,7 @@ import (
 func historyModal(open *ui.Signal[bool], body func()) {
 	c := ui.Current()
 	_ = c
-	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	sz := c.Size().Get()
+	sz := c.Size().Peek()
 	_, h := sz.Width, sz.Height
 	ui.Dialog(open, func(panel ui.Element) {
 		panel.Style(s.Width(960), s.Gap(0))
@@ -39,7 +38,7 @@ func (a *app) historyDialog() {
 	c := ui.Current()
 	_ = c
 	historyModal(a.historyOpen, func() {
-		t := c.Theme()
+		t := ui.Untrack(c.Theme)
 		rows := a.historyMatches(a.historyFilter)
 		// Keep the highlight on the same record, not the same index. Filtering
 		// shrank the list and the index was clamped in place, so the detail pane
@@ -67,8 +66,7 @@ func (a *app) historyDialog() {
 		a.historyHeader(t, len(rows))
 		a.historyFilters(t)
 
-		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		sz := c.Size().Get()
+		sz := c.Size().Peek()
 		winW, winH := sz.Width, sz.Height
 		bodyH := float32(0)
 		if winH > 0 {
@@ -84,7 +82,6 @@ func (a *app) historyDialog() {
 
 		body := ui.Row().Style(s.Grow(1), s.MinHeight(0))
 		if bodyH > 0 {
-			// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
 			body = body.Style(s.Height(bodyH))
 		}
 
@@ -112,13 +109,10 @@ const (
 func (a *app) historyHeader(t *ui.Theme, n int) {
 	ui.Row().Style(s.Height(historyHeaderH), s.Width(s.Fill), s.Padding(0, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Text(T("请求历史")).Style(s.FontWeight(s.Bold), s.FontSize(16))
-		// TODO(mygo 1.0): .Background(t.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(s.Radius(100), s.Background(t.Surface), s.Padding(4, 8)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Textf(T("%d 条"), n).Style(s.FontSize(11), s.TextColor(t.TextMuted))
 		})
 		ui.Spacer().Style(s.Grow(1))
-		// TODO(mygo 1.0): .TextColor(t.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		controlButton(T("清空历史"), T("清空请求历史")).Style(s.TextColor(t.Danger)).OnClick(func() {
 			a.clearHistory()
 		})
@@ -143,21 +137,14 @@ func (a *app) historyFilters(t *ui.Theme) {
 		}
 	}
 	ui.Row().Style(s.Height(historyFilterH), s.Width(s.Fill), s.Padding(0, 12), s.Gap(10), s.Align(s.Center)).Children(func() {
-		// TODO(mygo 1.0): .Border(t.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Row().Style(s.Grow(1), s.Height(appControlHeight), s.BorderWidth(1), s.BorderColor(t.Border), s.Radius(appControlRadius), s.Padding(0, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Icon(iconSearch).Style(s.FontSize(12), s.TextColor(t.TextMuted))
-			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.historyFilter in a *ui.Signal and pass it
 			in := textInputField(&a.historyFilter).
 				Placeholder(T("过滤 URL / 方法 / 状态码")).Style(s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(s.Transparent), s.FontSize(12)).
 				Label(T("历史过滤"))
-			// TODO(mygo 1.0): .MinWidth is an attribute now: put s.MinWidth(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
 			in.Style(s.Grow(1)).Style(s.MinWidth(0))
 		})
-		// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep cur in a *ui.Signal and pass it
 		sel := selectField(&cur, labels).Style(s.Width(164), s.Height(appControlHeight)).Label(T("集合范围"))
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		sel.OnChange(func() {
 			for i, lbl := range labels {
 				if lbl == cur {
@@ -190,22 +177,18 @@ func historyScopeLabels(scopes []historyScope) []string {
 
 // historyList draws the left column: day headers plus one 72-high row per entry.
 func (a *app) historyList(t *ui.Theme, rows []*result) {
-	// TODO(mygo 1.0): .Background(t.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	scroll := ui.ScrollView().Style(s.Width(392), s.MinHeight(120), s.Height(s.Fill), s.Background(t.Surface), s.Align(s.Start))
 	scroll.Children(func() {
 		if len(rows) == 0 {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(T("没有匹配的记录")).Style(s.FontSize(12), s.TextColor(t.TextMuted), s.Padding(32, 16))
 			return
 		}
 		lastDay := ""
 		for i, h := range rows {
 			i, h := i, h
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if day := historyDayLabel(h.At); day != lastDay {
 				lastDay = day
 				ui.Row().Style(s.Height(34), s.Width(s.Fill), s.Padding(0, 12), s.Align(s.Center)).Children(func() {
-					// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(day).Style(s.FontSize(11), s.TextColor(t.TextMuted))
 				})
 			}
@@ -213,7 +196,6 @@ func (a *app) historyList(t *ui.Theme, rows []*result) {
 			row := ui.ButtonBase().Label(fmt.Sprintf(T("历史记录 %d"), i+1)).
 				Style(s.Width(s.Fill), s.Height(72), s.Padding(12), s.Radius(0))
 			if selected {
-				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				row = row.Style(s.Background(t.Accent.Alpha(0.16)))
 			}
 			row.Children(func() {
@@ -224,24 +206,19 @@ func (a *app) historyList(t *ui.Theme, rows []*result) {
 						// Centre the label in the badge: a Box places its child at the
 						// top-left, so "GET" sat against the corner and looked one
 						// pixel high-next to the path on the same line.
-						// TODO(mygo 1.0): .Background(bg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Box().Style(s.Width(40), s.Height(18), s.Radius(4), s.Background(bg), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
 							// 批量行没有 HTTP 方法，徽标写「批量」比一个 RUN 更好认。
 							short := historyMethodShort(h.Method)
 							if h.Batch() {
 								short = T("批量")
 							}
-							// TODO(mygo 1.0): .TextColor(fg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Text(short).Style(s.FontSize(10), s.FontWeight(s.Bold), s.TextColor(fg), s.Font("monospace"), s.SingleLine(true))
 						})
 						if h.Batch() {
 							// 批量行没有单个状态码：用汇总代替路径与状态。
-							// TODO(mygo 1.0): .TextColor(t.Text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Text(h.Digest).Style(s.FontSize(12), s.TextColor(t.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(h.Digest)
 						} else {
-							// TODO(mygo 1.0): .TextColor(t.Text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Text(historyPath(h.URL)).Style(s.Font("monospace"), s.FontSize(12.5), s.TextColor(t.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-							// TODO(mygo 1.0): .TextColor(statusColor(h.Status, h.Err != nil, t.Danger, t.Success, t.TextMuted)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Text(fmt.Sprint(h.Status)).Style(s.Font("monospace"), s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(statusColor(h.Status, h.Err != nil, t.Danger, t.Success, t.TextMuted)))
 						}
 					})
@@ -251,7 +228,6 @@ func (a *app) historyList(t *ui.Theme, rows []*result) {
 						if h.Channel != "" {
 							meta += " · " + h.Channel
 						}
-						// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text(meta).Style(s.FontSize(11), s.TextColor(t.TextMuted), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 						if h.Batch() {
 							label := fmt.Sprintf(T("%d 通过 / %d 失败"), h.Passed, h.Failed)
@@ -259,16 +235,13 @@ func (a *app) historyList(t *ui.Theme, rows []*result) {
 							if h.Failed > 0 {
 								col = t.Danger
 							}
-							// TODO(mygo 1.0): .TextColor(col) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Text(label).Style(s.FontSize(11), s.TextColor(col), s.SingleLine(true))
 							return
 						}
-						// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text(historyRowTiming(h)).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(t.TextMuted), s.SingleLine(true))
 					})
 				})
 			})
-			// TODO(mygo 1.0): this handler changes a.historySelected, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			row.OnClick(func() {
 				a.historySelected = i
 			})
@@ -281,7 +254,6 @@ func (a *app) historyList(t *ui.Theme, rows []*result) {
 func (a *app) historyDetail(t *ui.Theme, rows []*result, paneH float32) {
 	if len(rows) == 0 {
 		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(T("暂无记录")).Style(s.FontSize(13), s.TextColor(t.TextMuted))
 		})
 		return
@@ -292,7 +264,6 @@ func (a *app) historyDetail(t *ui.Theme, rows []*result, paneH float32) {
 	// it used to draw over the status bar).
 	detail := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))
 	if paneH > 0 {
-		// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
 		detail = detail.Style(s.Height(paneH))
 	}
 	detail.Children(func() {
@@ -307,7 +278,6 @@ func (a *app) historyDetail(t *ui.Theme, rows []*result, paneH float32) {
 				a.historyDetailHeaders(t, h)
 			})
 		})
-		// TODO(mygo 1.0): .Background(t.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Border))
 		ui.Row().Style(s.Width(s.Fill), s.Height(52), s.Padding(0, 24)).Children(func() {
 			a.historyDetailActions(t, h)
@@ -321,13 +291,11 @@ func (a *app) historyDetailHead(t *ui.Theme, h *result) {
 			bg, fg := historyMethodColors(h.Method, true, t)
 			// Row, not Box: a Box places the label at its top-left and ignores the
 			// alignment props, so the method sat against the top edge of its chip.
-			// TODO(mygo 1.0): .Background(bg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Row().Style(s.Height(20), s.Padding(0, 8), s.Radius(4), s.Background(bg), s.Justify(s.Center), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 				detailShort := historyMethodShort(h.Method)
 				if h.Batch() {
 					detailShort = T("批量")
 				}
-				// TODO(mygo 1.0): .TextColor(fg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(detailShort).Style(s.Font("monospace"), s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(fg))
 			})
 			ok := h.Err == nil && h.Status > 0 && h.Status < 400
@@ -343,20 +311,16 @@ func (a *app) historyDetailHead(t *ui.Theme, h *result) {
 			if h.Batch() {
 				pillText = fmt.Sprintf(T("%d / %d 通过"), h.Passed, h.Passed+h.Failed)
 			}
-			// TODO(mygo 1.0): .Background(pillBg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(s.Radius(100), s.Padding(4, 8), s.Background(pillBg)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(pillFg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(pillText).Style(s.Font("monospace"), s.FontSize(10.5), s.FontWeight(s.Bold), s.TextColor(pillFg))
 			})
 			ui.Spacer().Style(s.Grow(1))
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(h.At.Format("2006-01-02 15:04:05")).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(t.TextMuted), s.SingleLine(true))
 		})
 		headline := h.URL
 		if h.Batch() {
 			headline = h.Digest
 		}
-		// TODO(mygo 1.0): .TextColor(t.Text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(headline).Style(s.Font("monospace"), s.FontSize(13), s.TextColor(t.Text)).Selectable()
 		meta := historyRowTiming(h)
 		if h.Batch() {
@@ -369,9 +333,7 @@ func (a *app) historyDetailHead(t *ui.Theme, h *result) {
 		if h.TLS != "" {
 			meta += " · TLS " + h.TLS
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if meta != "" {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(meta).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(t.TextMuted), s.SingleLine(true))
 		}
 	})
@@ -395,7 +357,6 @@ func (a *app) historyDetailInfo(t *ui.Theme, h *result) {
 		source = T("已保存的请求")
 	}
 	ui.Column().Style(s.Gap(8), s.Width(s.Fill)).Children(func() {
-		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(T("请求信息")).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(t.TextMuted))
 		ui.Column().Style(s.Gap(6), s.Width(s.Fill)).Children(func() {
 			if h.Batch() {
@@ -425,15 +386,12 @@ func (a *app) historyDetailInfo(t *ui.Theme, h *result) {
 
 func historyInfoRow(t *ui.Theme, label, value string, mono bool) {
 	ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
-		// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(label).Style(s.FontSize(11.5), s.TextColor(t.TextMuted), s.Width(72))
 		// Build the value node once. Creating it before the branch left a second
 		// copy in the tree, so 内容类型 rendered its value twice.
 		if mono {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(value).Style(s.Font("monospace"), s.FontSize(12), s.TextColor(t.TextMuted), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 		} else {
-			// TODO(mygo 1.0): .TextColor(t.Text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(value).Style(s.FontSize(12), s.TextColor(t.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 		}
 	})
@@ -452,7 +410,6 @@ func (a *app) historyDetailAssertions(t *ui.Theme, h *result) {
 	}
 	ui.Column().Style(s.Gap(8), s.Width(s.Fill)).Children(func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(T("断言")).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(t.TextMuted))
 			label := fmt.Sprintf(T("%d / %d 通过"), h.Passed, total)
 			note := ""
@@ -463,10 +420,8 @@ func (a *app) historyDetailAssertions(t *ui.Theme, h *result) {
 			if len(h.Assertions) == 0 {
 				note = T("这条记录来自旧版本，只保留了通过数；重新发送后可看到逐条结果。")
 			}
-			// TODO(mygo 1.0): .TextColor(col) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(label).Style(s.FontSize(11), s.TextColor(col))
 			if note != "" {
-				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(note).Style(s.FontSize(10.5), s.TextColor(t.TextMuted), s.Grow(1), s.MinWidth(0))
 			}
 		})
@@ -480,15 +435,10 @@ func (a *app) historyDetailAssertions(t *ui.Theme, h *result) {
 }
 
 func (a *app) historyDetailBody(t *ui.Theme, h *result) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if h.Err != nil {
 		ui.Column().Style(s.Gap(8), s.Width(s.Fill)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(T("错误")).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(t.TextMuted))
-			// TODO(mygo 1.0): .Background(t.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .Border(t.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(s.Width(s.Fill), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Border), s.Radius(8), s.Padding(12)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(t.Danger) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(h.Err.Error()).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(t.Danger)).Selectable()
 			})
 		})
@@ -504,23 +454,16 @@ func (a *app) historyDetailBody(t *ui.Theme, h *result) {
 	}
 	ui.Column().Style(s.Gap(8), s.Width(s.Fill)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(bodyLabel).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(t.TextMuted))
 			ui.Spacer().Style(s.Grow(1))
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if h.ContentType != "" && strings.Contains(h.ContentType, "json") {
-				// TODO(mygo 1.0): .Background(t.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Box().Style(s.Radius(4), s.Background(t.Surface), s.Padding(2, 4)).Children(func() {
-					// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text("JSON").Style(s.Font("monospace"), s.FontSize(9.5), s.TextColor(t.TextMuted))
 				})
 			}
 		})
 		// 代码块给固定上限：一条 2 MB 的响应不该把详情撑成无限长。
-		// TODO(mygo 1.0): .Background(t.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Border(t.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(240), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Border), s.Radius(8), s.Padding(12), s.Align(s.Start)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(body).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(t.TextMuted)).Selectable()
 		})
 	})
@@ -532,18 +475,13 @@ func (a *app) historyDetailHeaders(t *ui.Theme, h *result) {
 	}
 	ui.Column().Style(s.Gap(6), s.Width(s.Fill)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(T("响应头")).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(t.TextMuted))
-			// TODO(mygo 1.0): .TextColor(t.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(fmt.Sprint(len(h.Headers))).Style(s.Font("monospace"), s.FontSize(10.5), s.TextColor(t.Border))
 		})
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, kv := range h.Headers {
 			kv := kv
 			ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(kv.Name).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(t.TextMuted), s.Width(104), s.SingleLine(true))
-				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(kv.Value).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(t.TextMuted), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Selectable()
 			})
 		}
@@ -729,9 +667,8 @@ func (a *app) historyDiffDialog() {
 	// The dialog's own signal decides whether it shows; the view runs once, so
 	// an early return on the open flag here would build nothing at all.
 	appModalAt(a.diffOpen, appDialogWide, T("对比响应"), func() {
-		t := c.Theme()
+		t := ui.Untrack(c.Theme)
 		from, to := a.diffFrom, a.diffTo
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if from == nil || to == nil {
 			ui.Text(T("没有可对比的记录。")).Style(s.TextColor(s.Palette.TextMuted))
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
@@ -752,7 +689,6 @@ func (a *app) historyDiffDialog() {
 			ui.Text(T("上一条 ")+from.At.Format("01-02 15:04:05")+"  →  "+T("这一条 ")+to.At.Format("01-02 15:04:05")).
 				Style(s.FontSize(10.5), s.Font("monospace"), s.TextColor(s.Palette.TextMuted))
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if added == 0 && removed == 0 {
 			ui.Text(T("两次响应的正文完全相同。")).Style(s.FontSize(11), s.TextColor(s.Palette.Success))
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
@@ -817,39 +753,26 @@ func (a *app) historyDetailParams(t *ui.Theme, h *result) {
 	}
 	ui.Column().Style(s.Gap(8), s.Width(s.Fill)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(T("请求参数")).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(t.TextMuted))
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Textf(T("%d 项"), total).Style(s.FontSize(11), s.TextColor(t.TextMuted))
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if h.ParamsTrunc {
-				// TODO(mygo 1.0): .TextColor(t.Warning) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Textf(T("参数过大，仅记录前 %d 项"), len(h.Params)).
 					Style(s.FontSize(11), s.TextColor(t.Warning), s.SingleLine(true))
 			}
 		})
-		// TODO(mygo 1.0): .Border(t.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(t.Border), s.Radius(appControlRadius)).Children(func() {
-			// TODO(mygo 1.0): .Background(t.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .BorderColor(t.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Row().Style(s.Height(26), s.Width(s.Fill), s.Padding(0, 8), s.Gap(12), s.Align(s.Center), s.Background(t.Surface), s.BorderColor(t.Border), s.BorderWidth(0, 0, 1, 0)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(T("名称")).Style(s.Width(140), s.Shrink(1), s.FontSize(11), s.TextColor(t.TextMuted))
-				// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(T("值")).Style(s.Grow(1), s.MinWidth(0), s.FontSize(11), s.TextColor(t.TextMuted))
 			})
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i, p := range h.Params {
 				p := p
 				bg := t.Background
 				if i%2 == 1 {
 					bg = t.Surface
 				}
-				// TODO(mygo 1.0): .Background(bg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Row().Style(s.Height(24), s.Width(s.Fill), s.Padding(0, 8), s.Gap(12), s.Align(s.Center), s.Background(bg)).Children(func() {
-					// TODO(mygo 1.0): .TextColor(t.Text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(p.Name).Style(s.Width(140), s.Shrink(1), s.Font("monospace"), s.FontSize(11), s.TextColor(t.Text), s.SingleLine(true)).Tooltip(p.Name)
-					// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(p.Value).Style(s.Grow(1), s.MinWidth(0), s.Font("monospace"), s.FontSize(11), s.TextColor(t.TextMuted), s.SingleLine(true)).Tooltip(p.Value)
 				})
 			}
@@ -866,16 +789,12 @@ func (a *app) historyDetailURLs(t *ui.Theme, h *result) {
 	lines := strings.Split(h.URL, "\n")
 	ui.Column().Style(s.Gap(8), s.Width(s.Fill)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(T("请求地址")).Style(s.FontSize(11.5), s.FontWeight(s.Bold), s.TextColor(t.TextMuted))
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Textf(T("%d 个"), countURLs(lines)).Style(s.FontSize(11), s.TextColor(t.TextMuted))
 		})
 		ui.Column().Style(s.Gap(2), s.Width(s.Fill)).Children(func() {
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, line := range lines {
 				line := line
-				// TODO(mygo 1.0): .TextColor(t.Text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(line).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(t.Text)).
 					Selectable()
 			}

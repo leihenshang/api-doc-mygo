@@ -157,8 +157,7 @@ func (a *app) chooseImportDir() {
 func transferDialogHeight() float32 {
 	c := ui.Current()
 	_ = c
-	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	sz := c.Size().Get()
+	sz := c.Size().Peek()
 	_, h := sz.Width, sz.Height
 	max := float32(560)
 	if h > 0 && h*0.88 < max {
@@ -214,7 +213,6 @@ func (a *app) transferDialog() {
 			}
 			col := ui.Column().Style(s.Gap(10))
 			if height > 0 {
-				// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
 				col = col.Style(s.Height(height))
 			}
 			col.Children(func() {
@@ -236,12 +234,10 @@ func (a *app) transferDialog() {
 				// with the dialog and the footer stays pinned to the bottom.
 				ui.Column().Style(s.Grow(1), s.Gap(10)).Children(func() {
 					col := a.currentCollection()
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if col == nil {
 						ui.Text(T("请先打开集合")).Style(s.TextColor(s.Palette.Danger))
 						return
 					}
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if a.transferMode == transferImport || a.transferMode == "" {
 						if a.transferMode == "" {
 							a.transferMode = transferImport
@@ -279,8 +275,6 @@ func (a *app) transferDialog() {
 						a.exportScopeTree(col)
 						dialogField(T("导出格式"), func() {
 							shown := exportFormatLabel(exportFormat)
-							// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep shown in a *ui.Signal and pass it
-							// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 							selectField(&shown, exportFormatLabels()).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("导出格式")).OnChange(func() {
 								exportFormat = exportFormatFromLabel(shown)
 
@@ -298,7 +292,6 @@ func (a *app) transferDialog() {
 							}
 						}
 					}
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if a.transferMsg != "" {
 						ui.Text(a.transferMsg).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted)).Selectable()
 					}

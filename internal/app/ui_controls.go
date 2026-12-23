@@ -54,7 +54,6 @@ func compactSegmented(selected *int, labels ...string) ui.Element {
 	const labelPad, breathing = 14, 8 // per side, plus room so a chip is not tight
 	var textW float32
 	for _, label := range labels {
-		// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
 		w := c.ShapeText(label, s.Of(s.FontSize(12), s.FontWeight(600)), 0).Width
 		if w > textW {
 			textW = w
@@ -64,7 +63,6 @@ func compactSegmented(selected *int, labels ...string) ui.Element {
 	// Track: 2 DIP padding each side, 1 DIP border each side, 2 DIP between
 	// segments. MeasureText runs a little narrow, so keep 6% back.
 	width := (n*(textW+2*labelPad+breathing) + 2*(n-1) + 6) * 1.06
-	// TODO(mygo 1.0): .Width(width) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// MaxWidth keeps the measured track from running past the column it sits
 	// in: the measurement over-estimates a little, and a track wider than its
 	// column gets clipped at the column's end, which made the last chip (深色)
@@ -172,7 +170,6 @@ func sectionTab(o sectionTabOpts) {
 			ui.Text(o.count).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		}
 	})
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	b.OnClick(func() {
 		if o.onPick != nil {
 			o.onPick()

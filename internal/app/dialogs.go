@@ -32,7 +32,7 @@ const (
 func appModal(open *ui.Signal[bool], body func()) {
 	c := ui.Current()
 	_ = c
-	h := c.Size().Get().Height
+	h := c.Size().Peek().Height
 	ui.Dialog(open, func(panel ui.Element) {
 		panel.Style(style.Width(appDialogWide))
 		col := ui.Column().Style(style.Gap(10))
@@ -68,7 +68,7 @@ func appModalAtClose(open *ui.Signal[bool], width float32, title string, onClose
 func appModalAtCloseT[V ui.StringValue](open *ui.Signal[bool], width float32, title V, onClosed func(), body func()) {
 	c := ui.Current()
 	_ = c
-	h := c.Size().Get().Height
+	h := c.Size().Peek().Height
 	ui.Dialog(open, func(panel ui.Element) {
 		panel.Style(style.Width(width), style.Padding(0), style.Gap(0))
 		col := ui.Column().Style(style.Gap(0))
@@ -187,7 +187,6 @@ func (a *app) confirmDialog() {
 			if action == "" {
 				action = T("删除")
 			}
-			// TODO(mygo 1.0): this handler changes a.confirmOpen, a.confirmRun, a.confirmOK, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			controlButton(T("取消"), T("取消")+action).OnClick(func() {
 				a.confirmOpen.Set(false)
 				a.confirmRun, a.confirmOK = nil, ""

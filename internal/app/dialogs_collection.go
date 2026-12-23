@@ -22,7 +22,6 @@ func (a *app) saveAsDialog() {
 		a.saveAsTab = nil
 
 		cols := a.diskCollections()
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(cols) == 0 {
 			ui.Text(T("当前没有可写入的磁盘集合。先打开一个集合目录，再另存为。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
@@ -50,7 +49,6 @@ func (a *app) saveAsDialog() {
 			colLabel = colNames[i]
 		}
 		dialogField(T("集合"), func() {
-			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep colLabel in a *ui.Signal and pass it
 			selectField(&colLabel, colNames).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("目标集合"))
 		})
 		if i := indexOf(colNames, colLabel); i >= 0 && colDirs[i] != curCol {
@@ -73,7 +71,6 @@ func (a *app) saveAsDialog() {
 			curFolder = locLabel("")
 		}
 		dialogField(T("分组"), func() {
-			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep curFolder in a *ui.Signal and pass it
 			selectField(&curFolder, folderLabels).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("目标分组"))
 		})
 		if i := indexOf(folderLabels, curFolder); i >= 0 {
@@ -86,7 +83,6 @@ func (a *app) saveAsDialog() {
 				a.saveAs(a.saveAsName)
 			})
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.saveAsErr != "" {
 			ui.Text(a.saveAsErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
 		}
@@ -113,7 +109,6 @@ func (a *app) newDocDialog() {
 			a.newDocLoc = locLabel(a.newDocFolder)
 		}
 		dialogField(T("保存位置"), func() {
-			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep a.newDocLoc in a *ui.Signal and pass it
 			selectField(&a.newDocLoc, locs).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("文档位置"))
 		})
 
@@ -158,7 +153,6 @@ func (a *app) responseExampleDialog() {
 		ui.Text(T("示例保存在本集合的 examples 目录；名称在同一请求内唯一。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		in := singleLineInput(&a.exampleNameDraft).Placeholder(T("示例名称")).Style(s.Width(s.Fill)).AutoFocus().Label(T("示例名称"))
 		singleLineInput(&a.exampleNoteDraft).Placeholder(T("备注（可选）")).Style(s.Width(s.Fill)).Label(T("示例备注"))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.exampleErr != "" {
 			ui.Text(a.exampleErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
 		}
@@ -246,7 +240,6 @@ func (a *app) aboutDialog() {
 			}
 			ui.Text(T("仓库：")+repo).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted)).Selectable()
 			ui.Text(T("许可：THIRD_PARTY_NOTICES.md")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.aboutStatus != "" {
 				ui.Text(a.aboutStatus).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			}
@@ -275,7 +268,6 @@ func (a *app) aboutDialog() {
 
 func (a *app) shortcutsDialog() {
 	appModalAt(a.shortcutsOpen, appDialogMedium, T("快捷键"), func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, line := range []string{
 			T("Ctrl/Cmd+Shift+Enter — 发送请求"),
 			T("Ctrl/Cmd+S — 保存当前请求或文档"),

@@ -10,7 +10,7 @@ import (
 
 func Button(icon *ui.SVG, label string) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	b := ui.ButtonBase().Label(label).Style(s.Width(26), s.Padding(4), s.Radius(t.Radius), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Pressed(s.Background(s.Palette.SurfacePressed)), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
 		ui.Icon(icon).Style(s.FontSize(13), s.TextColor(s.Palette.Text))

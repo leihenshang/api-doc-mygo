@@ -20,7 +20,6 @@ func (a *app) welcomePane() {
 			ui.PrimaryButton(T("打开集合")).Label(T("欢迎打开集合")).OnClick(func() {
 				a.chooseCollectionDir()
 			})
-			// TODO(mygo 1.0): this handler changes a.collections, a.activeCol, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			controlButton(T("使用示例"), T("欢迎使用示例")).OnClick(func() {
 				a.collections = append(a.collections, demoCollection())
 				a.activeCol = len(a.collections) - 1

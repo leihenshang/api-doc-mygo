@@ -16,11 +16,9 @@ func (a *app) cookieDialog() {
 		ui.Text(persist+T(" · 所有发送共用；删除后下一次请求不再携带。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		cookies := a.cookies.All()
 		ui.ScrollView().Style(s.MinHeight(180), s.MaxHeight(360)).Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(cookies) == 0 {
 				ui.Text(T("Cookie Jar 为空。")).Style(s.TextColor(s.Palette.TextMuted))
 			}
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, ck := range cookies {
 				ck := ck
 				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(3, 0, 3, 0)).Children(func() {
@@ -36,7 +34,6 @@ func (a *app) cookieDialog() {
 			}
 		})
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			controlButton(T("清空 Cookie"), T("清空 Cookie Jar")).OnClick(func() {
 				if len(cookies) > 0 {
 					a.confirmTitle = T("清空 Cookie Jar")

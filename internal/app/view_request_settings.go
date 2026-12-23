@@ -119,7 +119,6 @@ func (a *app) requestSettingsPane(tab *tab) {
 func selectString(value string, options []string, label string) (string, bool) {
 	// 与步进器 / 输入框同高：MyGo 的 Select 走 Button 样式（上下 padding Space(1.5)
 	// 加下拉箭头），默认比单行 TextInput 高约 6 DIP，不显式设高就会高低不齐。
-	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep value in a *ui.Signal and pass it
 	selectField(&value, options).Style(s.Width(160), s.Height(appControlHeight)).Label(label)
 	return value, false
 }

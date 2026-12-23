@@ -224,6 +224,8 @@ func (a *app) syncRevSignal() *ui.Signal[int] {
 // from the run's own goroutine: setting a signal off the window's thread is a
 // race.
 func (a *app) syncUIBump() {
+	a.syncBumpMu.Lock()
+	defer a.syncBumpMu.Unlock()
 	rev := a.syncRevSignal()
 	rev.Set(rev.Peek() + 1)
 	// Record what the surfaces were just rebuilt from, so the per-frame bridge

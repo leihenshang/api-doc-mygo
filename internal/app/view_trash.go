@@ -15,7 +15,6 @@ func (a *app) trashDialog() {
 		// footer, so there was nothing to click to close it.
 		closeRow := func(clearable bool, entries []string) {
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 				controlButton(T("清空回收站"), T("清空回收站")).OnClick(func() {
 					if clearable {
 						a.confirmTitle = T("清空回收站")
@@ -36,7 +35,6 @@ func (a *app) trashDialog() {
 				})
 			})
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if col == nil || col.Dir == "" {
 			ui.Text(T("内置示例集合没有回收站。")).Style(s.TextColor(s.Palette.TextMuted))
 			closeRow(false, nil)
@@ -45,11 +43,9 @@ func (a *app) trashDialog() {
 		entries := trashEntries(col)
 		ui.Textf(T("%s · %d 个条目；恢复会回到原相对路径。"), col.Name, len(entries)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		ui.ScrollView().Style(s.MinHeight(180), s.MaxHeight(360)).Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(entries) == 0 {
 				ui.Text(T("回收站为空。")).Style(s.TextColor(s.Palette.TextMuted))
 			}
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, rel := range entries {
 				rel := rel
 				origin := trashOrigin(col, rel)
@@ -64,7 +60,6 @@ func (a *app) trashDialog() {
 							a.setStatus(T("已恢复 ")+origin, false)
 						}
 					})
-					// TODO(mygo 1.0): this handler changes a.confirmTitle, a.confirmText, a.confirmOK, a.confirmRun, a.confirmOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 					controlButton(T("彻底删除"), T("彻底删除 ")+origin).OnClick(func() {
 						// Same confirmation as 清空回收站: both are irreversible,
 						// and a single row was the easier one to click by

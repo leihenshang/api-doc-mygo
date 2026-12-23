@@ -258,8 +258,6 @@ func tableCols(widths []*ui.Signal[float32], cols []tableCol, i int, cell func(i
 	if cols[i].pct > 0 {
 		// 按比例分的列：拖动改的是占比，窗口变窄时整表等比收缩，
 		// 最后一列不会被挤成一条缝。
-		// TODO(mygo 1.0): SplitLimits is a split's .Limits in 1.0, called before Style
-		// TODO(mygo 1.0): SplitGap is a split's .Gap in 1.0, called before Style
 		ui.SplitPercent(widths[i], first, rest).
 			Gap(tableColGap).Limits(lim).Style(s.Grow(1), s.Height(s.Percent(100)))
 		return
@@ -275,7 +273,6 @@ func tableCols(widths []*ui.Signal[float32], cols []tableCol, i int, cell func(i
 func tableHeadCell(col tableCol) {
 	e := ui.Row().Style(s.Height(s.Percent(100)), s.Padding(0, 4), s.Align(s.Center))
 	if col.center {
-		// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
 		e = e.Style(s.Justify(s.Center))
 	}
 	e.Children(func() {
@@ -355,12 +352,8 @@ func (a *app) kvField(tab *tab, v *string, w float32, label string) {
 		Background), s.BorderWidth(1.5), s.BorderColor(s.Palette.
 		Border), s.MinWidth(0))
 	if w > 0 {
-		// TODO(mygo 1.0): .Shrink is an attribute now: put s.Shrink(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
 		in.Style(s.Width(w), s.NoShrink(true))
 	} else {
-		// TODO(mygo 1.0): .MinWidth is an attribute now: put s.MinWidth(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
 		in.Style(s.Grow(1)).Style(s.MinWidth(100))
 	}
 	a.attachVarTooltip(tab, in.Element, *v)
@@ -380,9 +373,7 @@ func tableHead(title string, actions func()) {
 
 func linkButton(label string) ui.Element {
 	b := ui.ButtonBase().Label(label).Style(s.Height(22), s.Padding(0, 4), s.Radius(5), s.NoShrink(true))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if false {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
 	}
 	b.Children(func() {

@@ -119,7 +119,6 @@ func (a *app) codeDialog() {
 			ui.Text(T("语言")).Style(style.FontSize(12))
 			langs := []string{"curl", "fetch", "axios", "go", "python"}
 			lang := a.codeLang
-			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep lang in a *ui.Signal and pass it
 			selectField(&lang, langs).Style(style.Height(appControlHeight), style.Width(130)).Label(T("代码语言"))
 			if lang != a.codeLang {
 				a.codeLang = lang
@@ -128,7 +127,6 @@ func (a *app) codeDialog() {
 				}
 			}
 		})
-		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.codeText in a *ui.Signal and pass it
 		textAreaField(&a.codeText).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(220), style.Font("monospace")).Label(T("生成代码"))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			controlButton(T("复制"), T("复制生成代码")).OnClick(func() {
@@ -145,13 +143,11 @@ func (a *app) codeDialog() {
 func (a *app) curlImportDialog() {
 	appModalAt(a.curlOpen, appDialogWide, T("从 cURL 导入"), func() {
 		ui.Text(T("支持 -X、-H、-d/--data、--data-raw、-u 与 URL；导入到当前请求草稿。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.curlText in a *ui.Signal and pass it
 		textAreaField(&a.curlText).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(160), style.Font("monospace")).Label(T("cURL 命令"))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			controlButton(T("取消"), T("取消 cURL 导入")).OnClick(func() {
 				a.curlOpen.Set(false)
 			})
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
 			controlPrimaryButton(T("导入"), T("确认 cURL 导入")).OnClick(func() {
 				r, err := parseCurlImport(strings.TrimSpace(a.curlText))
 				if err != nil {

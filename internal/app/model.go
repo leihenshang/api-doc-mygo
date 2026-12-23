@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // tab is one open item: a request (Req), a markdown document (Doc), or the
 // collection overview (Overview). Req is nil for document and overview tabs;
 // the MD editor state lives in Md.

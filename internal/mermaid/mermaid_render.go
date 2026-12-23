@@ -67,7 +67,6 @@ func mermaidFor(src string) (*mermaidDiagram, error) {
 
 func mermaidFallback(b *markdown.CodeBlockView, err error) {
 	ui.Column().Style(style.Gap(6)).Children(func() {
-		// TODO(mygo 1.0): .Background(style.Palette.Warning.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Row().Style(style.Align(style.Center), style.Gap(6), style.Padding(6, 8), style.Background(style.Palette.
 			Warning.Alpha(0.12)), style.Radius(4)).Children(func() {
 			ui.Text("Mermaid 渲染失败："+err.Error()).Style(style.FontSize(11.5), style.TextColor(style.Palette.
@@ -81,17 +80,13 @@ func mermaidFallback(b *markdown.CodeBlockView, err error) {
 // a wide graph never widens the whole Markdown page.
 func mermaidView(d *mermaidDiagram) {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	label := "Mermaid 图"
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch d.Kind {
 	case mermaidFlow:
 		label = fmt.Sprintf("Mermaid 流程图（%d 个节点，%d 条边）", len(d.Flow.Nodes), len(d.Flow.Edges))
 		l := layoutFlowchart(d.Flow)
-		// TODO(mygo 1.0): .Height(l.H) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Height(l.H), style.Width(style.Fill)).ScrollbarAxes(true, false).Children(func() {
-			// TODO(mygo 1.0): .Width(l.W) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .Height(l.H) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(style.Width(l.W), style.Height(l.H)).Role(ui.RoleImage).Label(label).
 				Draw(func(p *ui.Painter, r ui.Rect) { drawFlow(p, r, l, t) })
 		})
@@ -108,10 +103,7 @@ func mermaidView(d *mermaidDiagram) {
 		}
 		label = fmt.Sprintf("Mermaid 时序图（%d 个参与者，%d 条消息）", len(d.Sequence.Participants), msgs)
 		l := layoutSequence(d.Sequence)
-		// TODO(mygo 1.0): .Height(l.H) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Height(l.H), style.Width(style.Fill)).ScrollbarAxes(true, false).Children(func() {
-			// TODO(mygo 1.0): .Width(l.W) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .Height(l.H) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(style.Width(l.W), style.Height(l.H)).Role(ui.RoleImage).Label(label).
 				Draw(func(p *ui.Painter, r ui.Rect) { drawSequence(p, r, l, t) })
 		})

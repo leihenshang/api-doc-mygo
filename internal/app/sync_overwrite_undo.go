@@ -406,9 +406,7 @@ func (a *app) syncOverwriteUndoList(col *collection, t *ui.Theme) {
 	canWrite := col.Binding.IsBound() && !col.Binding.IsReadOnly() && !a.syncIsRunning(col)
 	ui.Column().Style(s.Gap(4)).Children(func() {
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(T("可撤销的覆盖")).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(t.TextMuted), s.NoShrink(true))
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(strconv.Itoa(len(entries))).Style(s.FontSize(10.5), s.TextColor(t.TextMuted), s.NoShrink(true)).
 				Tooltip(Tf("有 %d 项覆盖可以撤销", len(entries)))
 		})
@@ -422,19 +420,14 @@ func (a *app) syncOverwriteUndoList(col *collection, t *ui.Theme) {
 // and the two actions. Undo writes the previous server version back to the
 // server; dismiss only drops the reminder.
 func (a *app) syncOverwriteUndoRow(col *collection, e overwriteUndo, canWrite bool, t *ui.Theme) {
-	// TODO(mygo 1.0): .Border(t.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Background(t.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	row := ui.Row().Style(s.Width(s.Fill), s.Height(40), s.Padding(0, 6), s.Radius(5), s.Gap(6), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(t.Border), s.Background(t.Surface)).Label(T("可撤销的覆盖 ") + e.Name)
 	row.Children(func() {
 		ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.Text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(e.Name).Style(s.FontSize(11.5), s.FontWeight(500), s.TextColor(t.Text), s.SingleLine(true)).Tooltip(e.Name)
-			// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(syncConflictKind(e.Kind)+" · "+T("本机覆盖了服务器版本")).Style(s.FontSize(10), s.TextColor(t.TextMuted), s.SingleLine(true))
 		})
 		undo := ui.Button(T("撤销覆盖")).Label(Tf("撤销覆盖 %s", e.Name)).Style(s.Height(22), s.Padding(0, 6), s.NoShrink(true)).
 			Disabled(!canWrite)
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 		undo.OnClick(func() {
 			if canWrite {
 				a.undoOverwrite(col, e)

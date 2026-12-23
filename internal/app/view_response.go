@@ -46,14 +46,12 @@ func (a *app) responsePaneBody(tab *tab) {
 	// would always think everything fits and squeeze the buttons to "…".
 	c := ui.Current()
 	_ = c
-	sec := tab.respSectionSignal().Get()
+	sec := tab.respSectionSignal().Peek()
 	a.responseStatusRow(tab)
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if tab.Sending {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Spinner()
 			ui.Text(T("请求中…")).Style(style.TextColor(style.Palette.TextMuted))
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			controlButton(T("停止"), T("停止请求")).OnClick(func() {
 				if tab.sendCancel != nil {
 					tab.sendCancel()
@@ -91,7 +89,6 @@ func (a *app) responsePaneBody(tab *tab) {
 		a.responseActionButtons(tab, res)
 	})
 	a.responseToolRow(tab, res)
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if res.Truncated {
 		ui.Textf(T("响应超过 %s，已截断显示与复制；保存时也只写入截断内容。"), formatBytes(int(maxResponseBytes()))).
 			Style(style.FontSize(11), style.TextColor(style.Palette.Warning))
@@ -147,15 +144,15 @@ func (a *app) responsePaneBody(tab *tab) {
 			if !tab.Raw {
 				if doc, ok := tab.jsonTokens(body); ok {
 					text = doc.Text
-					spans = doc.Spans(c.Theme().Dark)
+					spans = doc.Spans(ui.Untrack(c.Theme).Dark)
 					styled = true
 				} else if xdoc, ok := tab.xmlTokens(body); ok {
 					text = xdoc.Text
-					spans = xdoc.Spans(c.Theme().Dark)
+					spans = xdoc.Spans(ui.Untrack(c.Theme).Dark)
 					styled = true
 				}
 			}
-			a.findVirtualView(tab, text, c.Theme().Dark, spans, matches, current, styled)
+			a.findVirtualView(tab, text, ui.Untrack(c.Theme).Dark, spans, matches, current, styled)
 			return
 		}
 	}
