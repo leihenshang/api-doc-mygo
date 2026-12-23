@@ -55,7 +55,11 @@ func TestFieldTableNameColumnResize(t *testing.T) {
 	tt := ui.NewTester(a.view, 1120, 760)
 	tb := a.activeTab()
 	tb.Req.Fields = []Field{{Name: "id", Type: "string", Required: true}}
-	tb.Section, tb.BodyMode = 1, 1
+	// 1.0: the editor area rebuilds on the tab's signals, so the section and
+	// the body mode are set through their setters and the table is touched.
+	tb.setSection(1)
+	tb.BodyMode = 1
+	tb.touchEditor()
 	tt.Frame()
 
 	name, ok := tt.Find("字段名 1")
@@ -87,7 +91,8 @@ func TestFieldTableEveryColumnResizes(t *testing.T) {
 	a.openRequest(a.collections[0].Requests[0])
 	tb := a.activeTab()
 	tb.Req.Fields = []Field{{Name: "id", Type: "string", Required: true, Example: "1", Description: "d"}}
-	tb.Section, tb.BodyMode = 1, 1
+	tb.setSection(1)
+	tb.BodyMode = 1
 	tt := ui.NewTester(a.view, 1440, 900)
 	tt.Frame()
 
@@ -132,7 +137,8 @@ func TestFieldTableHeaderAlignsWithColumns(t *testing.T) {
 	a.openRequest(a.collections[0].Requests[0])
 	tb := a.activeTab()
 	tb.Req.Fields = []Field{{Name: "id", Type: "string", Required: true, Example: "1", Description: "d"}}
-	tb.Section, tb.BodyMode = 1, 1
+	tb.setSection(1)
+	tb.BodyMode = 1
 	tt := ui.NewTester(a.view, 1440, 900)
 	tt.Frame()
 
@@ -178,7 +184,8 @@ func TestColumnRuleShowsOnlyOnHover(t *testing.T) {
 	a.openRequest(a.collections[0].Folders[0].Requests[0])
 	tb := a.activeTab()
 	tb.Req.Fields = []Field{{Name: "page_num", Type: "integer", Example: "1", Description: "可选，页码"}}
-	tb.Section, tb.BodyMode = 1, 1
+	tb.setSection(1)
+	tb.BodyMode = 1
 
 	var theme *ui.Theme
 	view := func() {

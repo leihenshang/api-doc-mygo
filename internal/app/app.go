@@ -1146,6 +1146,9 @@ func (a *app) toggleSplit() {
 	}
 	a.prefs.SplitSideBySide = !a.splitVertical
 	a.saveSettings()
+	// The workspace is built once: the new direction of the two panes is what
+	// it draws next, so it is told to build again.
+	a.uiBump()
 }
 
 func (a *app) syncMockRoutes() {
