@@ -14,16 +14,18 @@ func (a *app) paletteDialog() {
 	c := ui.Current()
 	appModalAt(a.paletteOpen, appDialogWide, T("命令"), func() {
 		t := ui.Untrack(c.Theme)
-		in := a.ensureForms().input("palette-query", a.paletteQuery, func(v string) { a.paletteQuery = v }). // The placeholder promised environment search, but environments have never
+		in := a.ensureForms().input("palette-query", a.paletteQuery, func(v string) {
+			// The rows follow the query: an edit carries it into the field and
+			// the query signal the list follows, and the chosen row goes back
+			// to the first. Only a real edit reaches here (a synced value
+			// matches the model).
+			a.paletteQuery = v
+			a.paletteSelected = 0
+			a.paletteQuerySignal().Set(v)
+		}). // The placeholder promised environment search, but environments have never
 			// been candidates here. Saying what the panel actually searches is
 			// better than sending people after a result that cannot appear.
 			Placeholder(T("搜索已打开集合的请求、文档与命令")).Style(s.Width(s.Fill)).AutoFocus().Label(T("命令搜索"))
-		// The rows follow the query: typing in the field draws the matches as
-		// they narrow, and the chosen row goes back to the first.
-		in.OnChange(func() {
-			a.paletteSelected = 0
-			a.paletteQuerySignal().Set(a.paletteQuery)
-		})
 		actions := a.paletteCommands()
 		if a.paletteSelected >= len(actions) {
 			a.paletteSelected = max(0, len(actions)-1)

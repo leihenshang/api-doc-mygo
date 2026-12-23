@@ -23,8 +23,11 @@ func (a *app) responseFieldsPane(tab *tab) {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			respFieldsSig := tab.ensureForms().ints.get("resp-fields-mode", tab.RespFieldsMode)
 			compactSegmentedSignal(respFieldsSig, T("响应数据"), T("响应头"), T("字段表格")).
-				Label(T("响应字段显示")).OnChange(func() {
-				tab.RespFieldsMode = respFieldsSig.Get()
+				Label(T("响应字段显示"))
+			// The segment writes its signal; the watch carries the choice into
+			// the tab's segment field (a seeded or synced value matches it).
+			watchAfterChange(respFieldsSig.Get, func() int { return tab.RespFieldsMode }, func(v int) {
+				tab.RespFieldsMode = v
 			})
 			ui.Spacer().Style(s.Grow(1))
 			ui.Text(T("响应类型")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
@@ -63,9 +66,8 @@ func (a *app) responseFieldsPane(tab *tab) {
 			})
 			// The switch binds the tree option's signal, so the tree and the
 			// source editor swap in place (the Show below reads it).
-			ui.Switch(tab.respSampleTreeOnSignal(), "").Label(T("树形")).OnChange(func() {
-				tab.setRespSampleTreeOn(tab.respSampleTreeOnSignal().Get())
-			})
+			ui.Switch(tab.respSampleTreeOnSignal(), "").Label(T("树形"))
+			watchAfterChange(tab.respSampleTreeOnSignal().Get, func() bool { return tab.RespSampleTreeOn }, tab.setRespSampleTreeOn)
 			ui.Text(T("树形")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			ui.Spacer().Style(s.Grow(1))
 			ui.Button(T("格式化")).Style(s.Height(26)).OnClick(func() {
@@ -209,8 +211,8 @@ func (a *app) respParamRow(tab *tab, rowsFn func() *[]respParam, cell *respParam
 					a.rowCellText(tab, cell.typ, fmt.Sprintf(T("响应字段类型 %d"), i+1), key, rowsFn, func(r *respParam, v string) { r.Type = v }, func(v string) { cell.mTyp = v }, -1)
 				case "required":
 					ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
-						ui.Checkbox(cell.required, "").Label(fmt.Sprintf(T("响应字段必填 %d"), i+1)).OnChange(func() {
-							v := cell.required.Get()
+						ui.Checkbox(cell.required, "").Label(fmt.Sprintf(T("响应字段必填 %d"), i+1))
+						watchEveryChange(cell.required.Get, func(v bool) {
 							rs := rowsFn()
 							if j := rowPosOf(key); j >= 0 && j < len(*rs) {
 								(*rs)[j].Required = v
@@ -366,9 +368,12 @@ func (a *app) requestDocsBody(tab *tab) {
 			})
 		})
 		if tab.DocsMode == 1 {
-			tab.ensureForms().textarea("req-docs", tab.Req.Docs, func(v string) { tab.Req.Docs = v }).
+			tab.ensureForms().textarea("req-docs", tab.Req.Docs, func(v string) {
+				tab.Req.Docs = v
+				tab.Dirty = true
+			}).
 				Placeholder(T("## 说明")).
-				OnChange(func() { tab.Dirty = true }).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(180), s.Font("monospace")).Label(T("文档"))
+				Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(180), s.Font("monospace")).Label(T("文档"))
 
 			return
 		}

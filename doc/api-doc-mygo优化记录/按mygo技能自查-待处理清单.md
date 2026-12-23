@@ -17,14 +17,14 @@
 
 ## 修复完成情况（2026-12-23）
 
-本轮已按清单完成修复并验证：`FORCE=1 bash scripts/check.sh` 全绿（859 个 `internal/app` 测试、race、`mygo vet`、static ok）。
+本轮已按清单完成修复并验证：`FORCE=1 bash scripts/check.sh` 全绿（874 个 `internal/app` 测试、race、`mygo vet`、static ok）。
 
 | # | 清单项 | 状态 | 处理与验证 |
 |---|---|---|---|
 | 1 | 底部状态栏写一次就再也不变 | ✅ 已修复 | `status_bar.go` 新增 `statusView`/`statusViewSignal`/`refreshStatusView`，`statusBar()` 用 `ui.DynamicOn` 绑定状态文字、错误提示、Mock/MCP/同步状态点、全局变量入口；`setStatus`/toast/`bumpSidebar`/`bumpWorkspace`/`syncUIBump` 刷新。测试：`TestStatusBarFollowsSetStatus`、`TestStatusBarMockToggleUpdates`、`TestStatusBarSyncStateUpdates`、`TestStatusBarGlobalsEntryFollowsCollection`。 |
 | 2 | 环境变量行尾按钮永远点不到 | ✅ 已修复 | `dialogs_env.go` 行 hover 改 `ui.Signal[bool]` + `OnHover`，`envRowAction` 用 `LiveOpacity`/`IgnoreInput` 绑定信号，行背景用 `s.Hover`。测试：`TestEnvVarRowHoverActionsDeleteAndReorder`（悬停后可上移/下移/删除、条数减一、重编号）。 |
 | 3 | 静默重载集合后界面不刷新 | ✅ 已修复 | `sync_engine.go` 的 `reloadCollectionQuiet` 替换树后 `bumpSidebar()`，当前集合再 `bumpWorkspace()`；文件监听走 `watch.go` 的 `applyWatchedReload`（回主线程）。测试：`TestQuietReloadRefreshesTreeAndStatus`。 |
-| 4 | 用 `OnChange` 拿控件值再写回模型 | ◐ 按清单优先项完成 | 工具箱已无直接 `OnChange`；其余 62 处使用点已审计分类（约 44 处仅抄回普通模型字段/单元格，约 18 处真实副作用）。后续候选：`dialogs_palette.go`、`find_ui.go`、`view_tree.go`、`dialogs_history.go`，最后再迁 `tab`/`Request` 共享模型（原因见原第 4 条：模型仍是持久化/同步源）。 |
+| 4 | 用 `OnChange` 拿控件值再写回模型 | ✅ 已全部迁移 | 生产代码 `grep -rn "OnChange(" internal/app/*.go \| grep -v _test` 为 **0**：`form_cells.go` 6 个通用封装改 `cellStore.bind`（Watch + `c.at` 快照，外部 `sync` 不触发、真实编辑一次）；`ui_compat.go` 删除 `appInput.OnChange`；设置页 19 处集中到 `watchSettingsForm`（`watchAfterChange`，外部镜像/回滚不重复副作用）；环境页、MD 编辑器、步进器、MCP、历史/查找/树过滤、命令面板、范围认证、请求/响应/表格页、同步草稿、导入导出、侧栏宽度全部改 `watchAfterChange`/`watchEveryChange`，请求文档 textarea 的 Dirty 并入 set 回调，搜索范围由 Watch 统一触发一次。测试：新增 `skill_onchange_qa_test.go` 9 个 + `skill_onchange_inv_test.go` 6 个；`TestInFindBarOpensAndNavigates` 等既有回归通过。 |
 | 5 | 工具箱把表单值存在普通字段里 | ✅ 已修复 | `form_cells.go` 新增持久 `toolsState`（输入/输出/消息/错误信号）；`view_tools.go` 两个 `ui.TextArea` 直接绑定，状态行用 `ui.Show`+绑定，动作只写信号；删除 `toolRefresh`/`bumpWorkspace` 依赖，`app.go` 旧 `toolInput/toolOutput/toolMsg/toolErr` 字段已删除。测试：`TestToolSignalsDrivePanesAndStatus`，并更新 `tools_test.go`（行为覆盖不变且不重建工作区）。 |
 | 6 | 后台线程里直接改界面状态 | ✅ 已修复 | `watch.go` 的 `jobs.Go` 改为通过 `a.win.Update(apply)` 回主线程，无窗口时内联；worker 不再直接改树、写状态或写信号。与第 3 条同一测试覆盖。 |
 | 7 | 64 处 `_ = c` 占位 | ✅ 已修复 | 全仓 `_ = c` 清零（删除无用的 `c := ui.Current()` 两行或仅删 `_ = c`；`app.go`、`dialogs_env.go` 遗留 3 处已由本轮清掉）。 |
@@ -99,7 +99,7 @@ up := envRowAction(iconChevron, ..., hovered, -90)
 
 ## 二、写法不符合技能建议，会留隐患
 
-### 4. 用 `OnChange` 拿控件的值再写回模型，方向反了 · ◐ 优先项已修复
+### 4. 用 `OnChange` 拿控件的值再写回模型，方向反了 · ✅ 已全部迁移
 
 技能写得很直接：**控件本身绑定信号并写入信号，需要响应就用绑定、派生值、`ui.Effect` 或 `ui.Watch`，不要用控件的 `OnChange` 处理函数**。
 

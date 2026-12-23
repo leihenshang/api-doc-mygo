@@ -563,7 +563,7 @@ func (a *app) view() {
 			a.toolbar()
 			ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Children(func() {
 				a.activityBar().Style(style.Width(appActivityWidth), style.Height(style.Percent(100)), style.NoShrink(true))
-				split := ui.Split(a.sidebarWidthSignal(), func() {
+				ui.Split(a.sidebarWidthSignal(), func() {
 					// The sidebar is rebuilt whenever the app's revision or the sync
 					// surfaces' moves: the tree shows each root's sync badge, the sync
 					// sidebar its blocks — everything else here (which collection is
@@ -607,10 +607,14 @@ func (a *app) view() {
 				}).Limits(ui.SplitLimits{
 					FirstMin: appSidebarMin, FirstMax: appSidebarMax, SecondMin: 360,
 				}).Reset(appSidebarWidth).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Label(T("调整集合侧栏宽度"))
-				split.OnChange(func() {
-					a.prefs.SidebarWidth = a.sidebarWidth()
+				// The splitter writes its signal directly; the watch carries
+				// the new width into prefs and schedules the save, skipping the
+				// seeded and restored values.
+				watchAfterChange(a.sidebarWidthSignal().Get, func() float32 {
+					return a.prefs.SidebarWidth
+				}, func(v float32) {
+					a.prefs.SidebarWidth = v
 					a.sidebarSaveAt = time.Now().Add(600 * time.Millisecond)
-
 				})
 				if !a.sidebarSaveAt.IsZero() && time.Now().After(a.sidebarSaveAt) {
 					a.sidebarSaveAt = time.Time{}

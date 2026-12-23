@@ -90,13 +90,26 @@ func (a *app) numberStepperSignalAt(stateKey, label string, value *ui.Signal[flo
 		st.text.Set(formatNum(v, step))
 		st.last, st.haveLast = v, true
 	}
+	// The field writes the text buffer; this Watch parses a typed value and
+	// commits it when it differs from the model. The model comparator is the
+	// formatted current value, so a commit's own canonical text (and an
+	// external sync that formatted the value into the buffer) is skipped
+	// instead of committing again.
+	watchAfterChange(st.text.Get, func() string { return formatNum(value.Peek(), step) }, func(s string) {
+		v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+		if err != nil {
+			return
+		}
+		if v == value.Peek() {
+			// The same number typed in another spelling ("05" for 5): tidy
+			// the text to the canonical format without calling onChange.
+			st.text.Set(formatNum(v, step))
+			return
+		}
+		commit(v)
+	})
 	return ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
 		in := singleLineInputSignal(st.text).Style(style.Width(72)).Label(label)
-		in.OnChange(func() {
-			if v, err := strconv.ParseFloat(strings.TrimSpace(st.text.Get()), 64); err == nil {
-				commit(v)
-			}
-		})
 		in.OnShortcut(0, ui.KeyUp, func() {
 			commit(value.Peek() + step)
 		})

@@ -53,11 +53,6 @@ func (a *appInput) OnSubmit(fn func()) *appInput {
 	return a
 }
 
-func (a *appInput) OnChange(fn func()) *appInput {
-	a.TextInputElement.OnChange(fn)
-	return a
-}
-
 func (a *appInput) OnTextKey(fn func(ui.TextKey) bool) *appInput {
 	a.TextInputElement.OnTextKey(fn)
 	return a

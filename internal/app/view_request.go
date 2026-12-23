@@ -66,19 +66,15 @@ func (a *app) requestTitle(tab *tab) {
 	ui.Row().Style(s.Gap(gap), s.Padding(0, 2), s.Align(s.Center)).Children(func() {
 		// 两者都是可编辑输入框，过长时框内裁剪；不再挂 Tooltip 显示全文。
 		f := tab.ensureForms()
-		name := softField(f, "req-name", tab.Req.Name, func(v string) {
+		softField(f, "req-name", tab.Req.Name, func(v string) {
 			tab.Req.Name = v
+			tab.Dirty = true
 		}, T("请求名称"), T("请求名称"), 14.625, 0).
 			Style(s.Width(nameW))
-		name.OnChange(func() {
-			tab.Dirty = true
-		})
-		summary := softField(f, "req-summary", tab.Req.Summary, func(v string) {
+		softField(f, "req-summary", tab.Req.Summary, func(v string) {
 			tab.Req.Summary = v
-		}, T("请求概述"), T("添加概要…"), 11, 1).Style(s.TextColor(s.Palette.TextMuted))
-		summary.OnChange(func() {
 			tab.Dirty = true
-		})
+		}, T("请求概述"), T("添加概要…"), 11, 1).Style(s.TextColor(s.Palette.TextMuted))
 		// 空串也占位：保存时间从无到有时概述宽度不变。
 		saved := ""
 		if !a.lastSaved.IsZero() {
@@ -463,10 +459,8 @@ func (a *app) urlInput(tab *tab) {
 		f := tab.ensureForms()
 		in := f.input("req-url", tab.Req.URL, func(v string) {
 			tab.Req.URL = v
-		}).Placeholder("https://api.example.com/users").Style(s.Grow(1), s.NoShrink(true), s.MinWidth(200), s.Font("monospace"), s.FontSize(12)).Label(T("请求地址"))
-		in.OnChange(func() {
 			tab.Dirty = true
-		})
+		}).Placeholder("https://api.example.com/users").Style(s.Grow(1), s.NoShrink(true), s.MinWidth(200), s.Font("monospace"), s.FontSize(12)).Label(T("请求地址"))
 		in.OnSubmit(func() {
 			tab.Dirty = true
 			a.send()

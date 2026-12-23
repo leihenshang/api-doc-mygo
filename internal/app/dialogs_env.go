@@ -286,16 +286,21 @@ func (a *app) envPaneBody(col *collection, env *environment) {
 				// picked up when the pane is built again.
 				nameSig := a.envNameSignal(env)
 				cells := a.envCellTable(env)
-				singleLineInputSignal(nameSig).Style(s.Width(280)).
-					Label(T("环境名")).OnChange(func() {
-					v := nameSig.Get()
+				// The field writes its bound signal; the Watch moves a real
+				// edit into env.Name (a rename mirrored from elsewhere already
+				// equals the model and is skipped).
+				watchAfterChange(nameSig.Get, func() string { return env.Name }, func(v string) {
 					env.Name = v
 					cells.nameAt = v
 				})
+				singleLineInputSignal(nameSig).Style(s.Width(280)).
+					Label(T("环境名"))
 				ui.Spacer().Style(s.Grow(1))
-				ui.Checkbox(a.envShowSecretSig(), T("显示敏感值")).Label(T("显示敏感值")).OnChange(func() {
-					a.envShowSecret = a.envShowSecretSig().Get()
+				showSecret := a.envShowSecretSig()
+				watchAfterChange(showSecret.Get, func() bool { return a.envShowSecret }, func(v bool) {
+					a.envShowSecret = v
 				})
+				ui.Checkbox(showSecret, T("显示敏感值")).Label(T("显示敏感值"))
 			})
 			if env.SecretsErr != "" {
 				ui.Text(T("敏感值解密失败：")+env.SecretsErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
@@ -452,13 +457,22 @@ func (a *app) envVarRow(env *environment, cell *envVarRowCells, it envVarItem) {
 // have moved) and updates the row's snapshot, so the table's own tick keeps
 // the row instead of looking like a change made elsewhere.
 func envCheck(env *environment, i int, sig *ui.Signal[bool], get func(*KV) *bool, snap func(bool), label string) ui.Element {
-	return ui.Checkbox(sig, label).OnChange(func() {
-		v := sig.Get()
+	// The box writes its signal directly; this Watch writes the model row and
+	// the snapshot when the value differs from what the model holds. A row
+	// that moved or vanished (the pane is redrawn on envTouch) is guarded by
+	// the bounds check, and a mirrored write already equals the model.
+	watchAfterChange(sig.Get, func() bool {
+		if i >= 0 && i < len(env.Vars) {
+			return *get(&env.Vars[i])
+		}
+		return sig.Peek()
+	}, func(v bool) {
 		if i >= 0 && i < len(env.Vars) {
 			*get(&env.Vars[i]) = v
 		}
 		snap(v)
 	})
+	return ui.Checkbox(sig, label)
 }
 
 // envCellField is one text cell of the variable table bound to the row's
@@ -467,15 +481,23 @@ func envCheck(env *environment, i int, sig *ui.Signal[bool], get func(*KV) *bool
 // values can be edited. The text is written into the variable at that place
 // when it changes and the row's snapshot follows it.
 func envCellField(env *environment, i int, sig *ui.Signal[string], get func(*KV) *string, snap func(string), label string, w float32, t *ui.Theme) {
-	in := ui.TextInput(sig).Label(label)
-	in.Style(s.Padding(appControlPadY, appControlPadX), s.FontSize(12),
-		s.Background(t.Background), s.BorderWidth(1.5), s.BorderColor(t.Border)).OnChange(func() {
-		v := sig.Get()
+	// The input writes its signal; the Watch writes the variable at that
+	// place (bounds checked: the slice can have moved) and the snapshot, and
+	// skips a value already equal to the model's.
+	watchAfterChange(sig.Get, func() string {
+		if i >= 0 && i < len(env.Vars) {
+			return *get(&env.Vars[i])
+		}
+		return sig.Peek()
+	}, func(v string) {
 		if i >= 0 && i < len(env.Vars) {
 			*get(&env.Vars[i]) = v
 		}
 		snap(v)
 	})
+	in := ui.TextInput(sig).Label(label)
+	in.Style(s.Padding(appControlPadY, appControlPadX), s.FontSize(12),
+		s.Background(t.Background), s.BorderWidth(1.5), s.BorderColor(t.Border))
 	if w > 0 {
 		in.Style(s.Width(w))
 	} else {

@@ -19,6 +19,23 @@ func respSectionLabels() []string {
 }
 
 func (a *app) responsePane(tab *tab) {
+	// The 原文 switch's watch lives here, outside the pane's DynamicOn: a raw
+	// change rebuilds the pane, and a watch inside it would be disposed with
+	// the old pane before it carried the choice into the tab's field. A value
+	// set through the setter (a test, a rebuild) equals the field and is skipped.
+	rawSig := tab.rawSignal()
+	watchAfterChange(rawSig.Get, func() bool { return tab.Raw }, tab.setRaw)
+	// The find query's watch lives here for the same reason: the pane's key
+	// includes the query's length, so typing rebuilds the strip; a watch inside
+	// the strip would be disposed before it carried the query into a.findText,
+	// which the strip's matches and the count read.
+	findSig := a.findTextSignal()
+	watchAfterChange(findSig.Get, func() string { return a.findText }, a.setFindText)
+	// The scope picker's watch sits here too: the pane's key includes the
+	// scope, so the strip that picks it is rebuilt with the pane. Picking one
+	// shows the headers segment when the search looks at them alone; the
+	// setter only writes the signal, so the move happens once.
+	watchEveryChange(a.findScope.Get, func(k string) { a.findScopeChanged(k) })
 	// The pane is rebuilt when what it shows changes: the send starting or
 	// arriving, an example or a history entry picked, a format toggle. Those
 	// live in plain fields on the tab, so the pane's own revision says when.

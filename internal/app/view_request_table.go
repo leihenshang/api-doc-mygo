@@ -153,8 +153,8 @@ func (a *app) kvRow(tab *tab, rowsFn func() *[]KV, touch func(), opts kvTableOpt
 	row.OnHover(func(in bool) { hovered.Set(in) })
 	row.Children(func() {
 		ui.Row().Style(s.Width(34), s.Justify(s.Center)).Children(func() {
-			ui.Checkbox(cell.enabled, "").Label(fmt.Sprintf(T("%s 启用 %d"), opts.key, i+1)).OnChange(func() {
-				v := cell.enabled.Get()
+			ui.Checkbox(cell.enabled, "").Label(fmt.Sprintf(T("%s 启用 %d"), opts.key, i+1))
+			watchEveryChange(cell.enabled.Get, func(v bool) {
 				rs := rowsFn()
 				if j := kvRowIndexOf(*rs, key); j >= 0 {
 					(*rs)[j].Enabled = v
@@ -170,8 +170,8 @@ func (a *app) kvRow(tab *tab, rowsFn func() *[]KV, touch func(), opts kvTableOpt
 				case "value":
 					kvCellText(a, tab, cell.value, fmt.Sprintf(T("%s 值 %d"), opts.key, i+1), key, rowsFn, func(r *KV, v string) { r.Value = v }, func(v string) { cell.mValue = v })
 				case "file":
-					ui.Checkbox(cell.file, T("文件")).Label(fmt.Sprintf(T("%s 文件 %d"), opts.key, i+1)).OnChange(func() {
-						v := cell.file.Get()
+					ui.Checkbox(cell.file, T("文件")).Label(fmt.Sprintf(T("%s 文件 %d"), opts.key, i+1))
+					watchEveryChange(cell.file.Get, func(v bool) {
 						rs := rowsFn()
 						if j := kvRowIndexOf(*rs, key); j >= 0 {
 							if v {
@@ -235,8 +235,10 @@ func kvCellText(a *app, tab *tab, sig *ui.Signal[string], label, key string, row
 		Background), s.BorderWidth(1.5), s.BorderColor(s.Palette.
 		Border), s.MinWidth(0), s.Grow(1), s.Shrink(1))
 	a.attachVarTooltip(tab, in.Element, sig.Peek())
-	in.OnChange(func() {
-		v := sig.Get()
+	// The field writes its signal directly; the watch carries the edit into
+	// the model row the key names (a row whose model changed is remade with
+	// fresh cells, so each change after the first subscription is a real edit).
+	watchEveryChange(sig.Get, func(v string) {
 		rs := rowsFn()
 		if j := kvRowIndexOf(*rs, key); j >= 0 {
 			set(&(*rs)[j], v)

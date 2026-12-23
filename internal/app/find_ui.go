@@ -21,9 +21,6 @@ func (a *app) findBar() {
 			in := ui.TextInput(a.findTextSignal())
 			in.Placeholder(T("查找内容")).Label(T("查找内容"))
 			in.Style(style.Grow(1), style.MinWidth(60))
-			in.OnChange(func() {
-				a.setFindText(a.findTextSignal().Get())
-			})
 			// Ctrl+F asks for the caret in the field: in a view that is
 			// AutoFocus, since Focus only gives it once and returns nothing.
 			// The flag is cleared after the strip is up, so a later open asks
@@ -69,10 +66,7 @@ func (a *app) findBar() {
 					return T("全部")
 				}
 				return T("正文")
-			}).Style(style.Height(appControlHeight), style.Width(84), style.NoShrink(true)).Label(T("搜索范围")).
-				OnChange(func() {
-					a.findScopeChanged(a.findScopeKey())
-				})
+			}).Style(style.Height(appControlHeight), style.Width(84), style.NoShrink(true)).Label(T("搜索范围"))
 			// The check boxes bind the options' signals directly: a tick marks
 			// and counts the hits again (the pane and the count follow them).
 			ui.Checkbox(&a.findCase, T("区分大小写")).Label(T("查找区分大小写"))
@@ -120,9 +114,11 @@ func (a *app) setFindScope(i int) {
 		key = findScopeAll
 	}
 	if a.findScope.Peek() != key {
+		// The watch on the scope (responsePane) moves the response to the
+		// headers segment when the search looks at them alone; this setter only
+		// writes the choice, so an external call moves it once.
 		a.findScope.Set(key)
 	}
-	a.findScopeChanged(key)
 }
 
 // findScopeChanged shows the response headers when the search looks at them

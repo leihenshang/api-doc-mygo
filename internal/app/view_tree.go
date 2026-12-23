@@ -88,9 +88,11 @@ func (a *app) treeSearch() {
 		// Typing drives the filter's own signal, which the tree rows follow; the
 		// field itself is not rebuilt, so the caret and the focus stay put.
 		in := ui.TextInput(a.filterSignal())
-		in.Placeholder(T("搜索请求…")).Label(T("过滤请求")).OnChange(func() {
-			a.setFilter(a.filterSignal().Get())
-		})
+		in.Placeholder(T("搜索请求…")).Label(T("过滤请求"))
+		// The field writes its signal, which the rows follow; the watch keeps
+		// the filter field and the rest of the app in step (a synced filter
+		// matches the model and is skipped).
+		watchAfterChange(a.filterSignal().Get, func() string { return a.filter }, a.setFilter)
 		in.Style(s.Grow(1), s.FontSize(12.5))
 		// The clear button is shown while the filter is set, so it follows the
 		// signal rather than the once-read field.

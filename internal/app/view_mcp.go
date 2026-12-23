@@ -241,12 +241,16 @@ func (a *app) mcpServiceGroup() {
 		// Committed on Enter or on leaving the field, not per keystroke: the
 		// listener is rebuilt from this value, and restarting it on every typed
 		// character would drop the port mid-address.
-		a.ensureForms().input("mcp-addr", a.prefs.MCPAddr, func(v string) { a.prefs.MCPAddr = v }).
+		// Editing the address applies it (the listener is rebuilt from it);
+		// the input's own change binding calls set, so the apply rides here
+		// rather than a second OnChange callback.
+		a.ensureForms().input("mcp-addr", a.prefs.MCPAddr, func(v string) {
+			a.prefs.MCPAddr = v
+			a.mcpApply()
+		}).
 			Placeholder(channel.DefaultMCPAddr()).
 			Style(style.Font("monospace"), style.FontSize(12), style.Grow(1), style.MinWidth(0)).Label(T("MCP 地址")).
-			Tooltip("host:port").OnChange(func() {
-			a.mcpApply()
-		})
+			Tooltip("host:port")
 	})
 	mcpHint(T("只读模式下所有集合都不可写，「允许写集合」会一并失效。"))
 }
@@ -446,13 +450,14 @@ func (a *app) mcpAuthGroup() {
 	ui.Spacer().Style(style.Height(7))
 	mcpRow(T("浏览器来源"), func() {
 		origins := strings.Join(a.prefs.MCPAllowOrigins, ", ")
+		// Applying rides in the input's set callback, like the address field:
+		// a real edit publishes the origins and rebuilds the listener; a
+		// mirrored write (the form's own sync) does not call set.
 		a.ensureForms().input("mcp-origins", origins, func(v string) {
 			a.prefs.MCPAllowOrigins = splitList(v)
+			a.mcpApply()
 		}).Placeholder(T("留空表示拒绝一切浏览器来源")).
-			Style(style.Font("monospace"), style.FontSize(11.5), style.Grow(1), style.MinWidth(0)).Label(T("浏览器来源")).
-			OnChange(func() {
-				a.mcpApply()
-			})
+			Style(style.Font("monospace"), style.FontSize(11.5), style.Grow(1), style.MinWidth(0)).Label(T("浏览器来源"))
 	})
 	mcpHint(T("令牌用于外部 AI 工具鉴权；浏览器来源留空表示拒绝一切浏览器来源。"))
 }

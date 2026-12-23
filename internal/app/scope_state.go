@@ -230,31 +230,36 @@ func (a *app) scopeSettingsBody(s *ScopeState) {
 	switch at {
 	case "basic":
 		formRow(T("用户名"), func() {
-			f.input("scope-auth-user", auth.User, func(v string) { ensureAuth().User = v }).Label(T("范围用户名")).Placeholder(T("用户名")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
+			f.input("scope-auth-user", auth.User, func(v string) {
+				ensureAuth().User = v
 				s.Dirty = true
-			})
+			}).Label(T("范围用户名")).Placeholder(T("用户名")).Style(style.Grow(1), style.MinWidth(120))
 		})
 		formRow(T("密码"), func() {
-			f.input("scope-auth-pass", auth.Pass, func(v string) { ensureAuth().Pass = v }).Label(T("范围密码")).Placeholder(T("密码")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
+			f.input("scope-auth-pass", auth.Pass, func(v string) {
+				ensureAuth().Pass = v
 				s.Dirty = true
-			})
+			}).Label(T("范围密码")).Placeholder(T("密码")).Style(style.Grow(1), style.MinWidth(120))
 		})
 	case "bearer":
 		formRow(T("令牌"), func() {
-			f.input("scope-auth-token", auth.Token, func(v string) { ensureAuth().Token = v }).Label(T("范围令牌")).Placeholder(T("Bearer token")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
+			f.input("scope-auth-token", auth.Token, func(v string) {
+				ensureAuth().Token = v
 				s.Dirty = true
-			})
+			}).Label(T("范围令牌")).Placeholder(T("Bearer token")).Style(style.Grow(1), style.MinWidth(120))
 		})
 	case "apikey":
 		formRow(T("键名"), func() {
-			f.input("scope-auth-key", auth.Key, func(v string) { ensureAuth().Key = v }).Label(T("范围键名")).Placeholder("X-API-Key").Style(style.Width(200)).OnChange(func() {
+			f.input("scope-auth-key", auth.Key, func(v string) {
+				ensureAuth().Key = v
 				s.Dirty = true
-			})
+			}).Label(T("范围键名")).Placeholder("X-API-Key").Style(style.Width(200))
 		})
 		formRow(T("键值"), func() {
-			f.input("scope-auth-value", auth.Value, func(v string) { ensureAuth().Value = v }).Label(T("范围键值")).Placeholder(T("键值")).Style(style.Grow(1), style.MinWidth(120)).OnChange(func() {
+			f.input("scope-auth-value", auth.Value, func(v string) {
+				ensureAuth().Value = v
 				s.Dirty = true
-			})
+			}).Label(T("范围键值")).Placeholder(T("键值")).Style(style.Grow(1), style.MinWidth(120))
 		})
 		loc := auth.In
 		if loc == "" {

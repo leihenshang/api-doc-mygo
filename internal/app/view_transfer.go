@@ -222,8 +222,16 @@ func (a *app) transferDialog() {
 				// old shape compared a copy at build time, so picking 导出 never
 				// switched anything.
 				modeSig := a.ensureForms().ints.get("transfer-mode", mode)
-				compactSegmentedSignal(modeSig, T("导入"), T("导出")).Label(T("导入导出模式")).OnChange(func() {
-					if modeSig.Get() == 0 {
+				compactSegmentedSignal(modeSig, T("导入"), T("导出")).Label(T("导入导出模式"))
+				// The chip writes its signal; the watch switches the mode and
+				// rebuilds the dialog for it, once per real choice.
+				watchAfterChange(modeSig.Get, func() int {
+					if a.transferMode == transferExport {
+						return 1
+					}
+					return 0
+				}, func(v int) {
+					if v == 0 {
 						a.transferMode = transferImport
 					} else {
 						a.transferMode = transferExport

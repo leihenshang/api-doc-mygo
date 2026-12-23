@@ -192,3 +192,94 @@ func (a *app) syncSettingsForm() {
 	formSetBool(&f.mockEnabled, p.MockEnabled)
 	formSetString(&f.mockAddr, p.MockAddr)
 }
+
+// watchSettingsForm connects the settings dialog's form signals to the app:
+// the controls write their signal directly (no OnChange callback), and this
+// Watch writes a changed value into a.prefs (and runs the field's side
+// effect). Values arriving the other way — seedSettingsForm, a rollback,
+// syncSettingsForm mirroring an external change, or a setter such as
+// toggleMock/toggleTheme/setLanguage writing the form — already equal the
+// model, and watchAfterChange skips them, so effects (switching language,
+// zooming, applying the theme, reading the PDF font, applying insecure SSL)
+// run only for a real edit. The settings panes call this while they are
+// built, so the watches live as long as the pane shown.
+func (a *app) watchSettingsForm(c *ui.Context) {
+	f := &a.form
+
+	// 外观
+	watchAfterChange(f.lang.Get, func() int { return boolInt(langIsEN()) }, func(v int) {
+		if v == 1 {
+			a.setLanguage(langEN)
+		} else {
+			a.setLanguage(langZH)
+		}
+	})
+	watchAfterChange(f.zoom.Get, func() string { return zoomLabel(a.zoom) }, func(v string) {
+		a.zoom = zoomValue(v)
+		a.remember()
+		if c != nil {
+			c.SetZoom(a.zoom)
+		}
+	})
+	watchAfterChange(f.theme.Get, func() int { return themeIndex(a.themeSource) }, func(v int) {
+		a.applyThemeIndex(v)
+	})
+	watchAfterChange(f.startWindowed.Get, func() bool { return a.prefs.StartWindowed }, func(v bool) {
+		a.prefs.StartWindowed = v
+	})
+	watchAfterChange(f.closeToTray.Get, func() bool { return a.prefs.CloseToTray }, func(v bool) {
+		a.prefs.CloseToTray = v
+	})
+
+	// 文档与响应
+	watchAfterChange(f.mdMode.Get, func() string { return mdModeName(a.prefs.MdEditorMode) }, func(v string) {
+		a.prefs.MdEditorMode = v
+		mdDefaultMode = mdModeFromName(v)
+	})
+	watchAfterChange(f.pdfFont.Get, func() string { return a.prefs.PDFFont }, func(v string) {
+		a.prefs.PDFFont = v
+		// The lookup reads the file system, so it runs when the path really
+		// changes, not on every frame or on a mirrored write.
+		f.pdfStatus.Set(pdfFontStatusFor(v))
+	})
+
+	// 网络
+	watchAfterChange(f.proxy.Get, func() string { return a.prefs.Proxy }, func(v string) {
+		a.prefs.Proxy = v
+	})
+	watchAfterChange(f.clientCert.Get, func() string { return a.prefs.ClientCert }, func(v string) {
+		a.prefs.ClientCert = v
+	})
+	watchAfterChange(f.clientKey.Get, func() string { return a.prefs.ClientKey }, func(v string) {
+		a.prefs.ClientKey = v
+	})
+	watchAfterChange(f.noFollowRedirects.Get, func() bool { return a.prefs.NoFollowRedirects }, func(v bool) {
+		a.prefs.NoFollowRedirects = v
+	})
+	watchAfterChange(f.noCookiePersist.Get, func() bool { return a.prefs.NoCookiePersist }, func(v bool) {
+		a.prefs.NoCookiePersist = v
+	})
+	watchAfterChange(f.insecureSSL.Get, func() bool { return a.prefs.InsecureSSL }, func(v bool) {
+		a.setInsecureSSL(v)
+	})
+	watchAfterChange(f.noSealSecrets.Get, func() bool { return a.prefs.NoSealSecrets }, func(v bool) {
+		a.prefs.NoSealSecrets = v
+	})
+
+	// 本地
+	watchAfterChange(f.copyPrompt.Get, func() string { return a.prefs.CopyPromptTemplate }, func(v string) {
+		a.prefs.CopyPromptTemplate = v
+	})
+	watchAfterChange(f.noAutoSave.Get, func() bool { return a.prefs.NoAutoSave }, func(v bool) {
+		a.prefs.NoAutoSave = v
+	})
+	watchAfterChange(f.collectionRoot.Get, func() string { return a.prefs.CollectionRoot }, func(v string) {
+		a.prefs.CollectionRoot = v
+	})
+	watchAfterChange(f.mockEnabled.Get, func() bool { return a.prefs.MockEnabled }, func(v bool) {
+		a.prefs.MockEnabled = v
+	})
+	watchAfterChange(f.mockAddr.Get, func() string { return a.prefs.MockAddr }, func(v string) {
+		a.prefs.MockAddr = v
+	})
+}

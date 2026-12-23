@@ -148,9 +148,11 @@ func (a *app) historyFilters(t *ui.Theme) {
 			ui.Icon(iconSearch).Style(s.FontSize(12), s.TextColor(t.TextMuted))
 			ui.TextInput(a.historyFilterSignal()).
 				Placeholder(T("过滤 URL / 方法 / 状态码")).Style(s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(s.Transparent), s.FontSize(12), s.Grow(1), s.MinWidth(0)).
-				Label(T("历史过滤")).OnChange(func() {
-				a.setHistoryFilter(a.historyFilterSignal().Get())
-			})
+				Label(T("历史过滤"))
+			// The field writes its signal; the watch carries the edit into the
+			// filter field and rebuilds the list (a synced filter matches the
+			// model and is skipped).
+			watchAfterChange(a.historyFilterSignal().Get, func() string { return a.historyFilter }, a.setHistoryFilter)
 		})
 		// The picker binds the app's persistent form signal and applies the
 		// choice in its own handler: the old local copy was compared at build

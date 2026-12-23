@@ -249,9 +249,10 @@ func (a *app) syncBindForm(col *collection) {
 	// The drafts are typed into, so the fields themselves are not rebuilt (the
 	// caret stays where it is); what depends on them follows their signals.
 	server := ui.TextInput(a.syncServerSignal())
-	server.Placeholder("https://api-doc.example.com").Label(T("同步服务器")).Style(s.Width(420)).OnChange(func() {
-		a.setSyncServerDraft(a.syncServerSignal().Get())
-	})
+	server.Placeholder("https://api-doc.example.com").Label(T("同步服务器")).Style(s.Width(420))
+	// The field writes its signal; the watch carries an edit into the draft
+	// field (a draft set through the setter matches it and is skipped).
+	watchAfterChange(a.syncServerSignal().Get, func() string { return a.syncServerDraft }, a.setSyncServerDraft)
 	ui.Show(func() bool {
 		// Subscribe to the draft's signal, then read the draft itself: a write
 		// that went straight into the field (the app's own older paths, or a
@@ -264,9 +265,8 @@ func (a *app) syncBindForm(col *collection) {
 			Style(s.FontSize(10.5), s.TextColor(s.Palette.Warning))
 	})
 	token := ui.TextInput(a.syncTokenSignal())
-	token.Password(true).Placeholder(T("PAT 或个人访问令牌")).Label(T("同步令牌")).Style(s.Width(420)).OnChange(func() {
-		a.setSyncTokenDraft(a.syncTokenSignal().Get())
-	})
+	token.Password(true).Placeholder(T("PAT 或个人访问令牌")).Label(T("同步令牌")).Style(s.Width(420))
+	watchAfterChange(a.syncTokenSignal().Get, func() string { return a.syncTokenDraft }, a.setSyncTokenDraft)
 	// The picker follows the drafts: its list is fetched for them with
 	// ui.NewAsync when both are filled, so the form never starts a fetch from
 	// its body.
@@ -405,9 +405,7 @@ func (a *app) syncProjectManualRow(label string, retry func()) {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		in := ui.TextInput(a.syncProjectSignal())
 		in.Placeholder(T("项目 ID")).Style(s.Padding(appControlPadY, appControlPadX), s.FontSize(12)).Label(label).Style(s.Width(200))
-		in.OnChange(func() {
-			a.setSyncProjectDraft(a.syncProjectSignal().Get())
-		})
+		watchAfterChange(a.syncProjectSignal().Get, func() string { return a.syncProjectDraft }, a.setSyncProjectDraft)
 		controlButton(T("加载项目列表"), T("加载同步项目列表")).OnClick(func() {
 			if retry != nil {
 				retry()
@@ -440,10 +438,11 @@ func (a *app) syncProjectSelect(projects *ui.Async[[]syncing.Project], list []sy
 	}
 	sig := a.syncProjectSignal()
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.SelectNamed(sig, ids, name).Style(s.Height(appControlHeight), s.Width(420)).Label(label).
-			OnChange(func() {
-				a.setSyncProjectDraft(sig.Get())
-			})
+		ui.SelectNamed(sig, ids, name).Style(s.Height(appControlHeight), s.Width(420)).Label(label)
+		// The picker writes the project's signal; the watch carries a pick into
+		// the draft field the bind button reads (a draft set through the setter
+		// matches it and is skipped).
+		watchAfterChange(sig.Get, func() string { return a.syncProjectDraft }, a.setSyncProjectDraft)
 		// Refreshing while a fetch is in flight lets that answer land and then
 		// fetches once more, however many times it was asked (coalesced), so
 		// a burst of clicks is one more request rather than a canceled one.

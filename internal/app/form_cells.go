@@ -12,11 +12,13 @@ import (
 // binds, and the model value the signal and the field last agreed on.
 //
 // The model stays the source that is saved, sent and serialized; the signal
-// is what the widget follows while the dialog or page is up. A control writes
-// the model in its OnChange and records it with wrote; a value the model got
-// from elsewhere (a load, an import, a test, an undo) is picked up when the
-// field is drawn again — or explicitly with sync where the page is not drawn
-// again.
+// is what the widget follows while the dialog or page is up. A change the
+// widget makes to its signal is watched (bind) and written into the model
+// once, recording the value it agreed on; a value the model got from
+// elsewhere (a load, an import, a test, an undo) is picked up when the field
+// is drawn again — or explicitly with sync where the page is not drawn again,
+// and sync records the value first so the watch does not mistake the write
+// for a user edit.
 type formCell[T comparable] struct {
 	sig *ui.Signal[T]
 	at  T
@@ -61,6 +63,8 @@ func (s *cellStore[T]) wrote(key string, v T) {
 // sync writes a model value changed outside the control into the cell's
 // signal (where writes are reported: a handler, a Watch's apply, an
 // AfterFrame bridge), so a field that is not being rebuilt follows it too.
+// The snapshot is recorded first, so the field's watch sees the write as
+// already agreed on and does not run the model's side effects for it.
 func (s *cellStore[T]) sync(key string, cur T) {
 	if s.cells == nil {
 		return
@@ -71,6 +75,32 @@ func (s *cellStore[T]) sync(key string, cur T) {
 	}
 	c.at = cur
 	c.sig.Set(cur)
+}
+
+// bind watches the signal a field binds and writes an edit into the model: a
+// value the cell's snapshot has not recorded is the user's change, so the
+// snapshot follows and set runs once.
+//
+// The first run of the watch is the subscription itself, not an edit, and is
+// skipped. A write the page made itself (sync set the snapshot before moving
+// the signal) already matches and is skipped too, so only real edits reach
+// set and the side effects (Dirty, saving, switching) it carries. A signal
+// that is no longer the cell's — the model moved on and get made a new one —
+// is ignored.
+func (s *cellStore[T]) bind(key string, sig *ui.Signal[T], set func(T)) {
+	first := true
+	ui.Watch(sig.Get, func(v, _ T) {
+		if first {
+			first = false
+			return
+		}
+		c := s.cells[key]
+		if c == nil || c.sig != sig || c.at == v {
+			return
+		}
+		c.at = v
+		set(v)
+	})
 }
 
 // formCells groups a page's or tab's bound form fields by value type, so one
@@ -360,11 +390,7 @@ func (f *formCells) input(key, cur string, set func(string)) *appInput {
 	// The shared single-line frame: the same padding and size singleLineInput
 	// gave (callers' later Style attrs override what they set themselves).
 	in.Style(s.Padding(appControlPadY, appControlPadX), s.FontSize(12))
-	in.OnChange(func() {
-		v := sig.Get()
-		set(v)
-		f.strs.wrote(key, v)
-	})
+	f.strs.bind(key, sig, set)
 	return in
 }
 
@@ -372,52 +398,37 @@ func (f *formCells) input(key, cur string, set func(string)) *appInput {
 func (f *formCells) textarea(key, cur string, set func(string)) *ui.TextAreaElement {
 	sig := f.strs.get(key, cur)
 	ta := ui.TextArea(sig)
-	ta.OnChange(func() {
-		v := sig.Get()
-		set(v)
-		f.strs.wrote(key, v)
-	})
+	f.strs.bind(key, sig, set)
 	return ta
 }
 
 // checkbox binds a check box to a boolean field.
 func (f *formCells) checkbox(key string, cur bool, label string, set func(bool)) ui.Element {
 	sig := f.bools.get(key, cur)
-	return ui.Checkbox(sig, label).OnChange(func() {
-		v := sig.Get()
-		set(v)
-		f.bools.wrote(key, v)
-	})
+	f.bools.bind(key, sig, set)
+	return ui.Checkbox(sig, label)
 }
 
 // checkboxState binds a tri-state check box to a CheckState field.
 func (f *formCells) checkboxState(key string, cur ui.CheckState, label string, set func(ui.CheckState)) ui.Element {
 	sig := f.states.get(key, cur)
-	return ui.CheckboxState(sig, label).OnChange(func() {
-		v := sig.Get()
-		set(v)
-		f.states.wrote(key, v)
-	})
+	f.states.bind(key, sig, set)
+	return ui.CheckboxState(sig, label)
 }
 
 // switchBox binds a switch to a boolean field.
 func (f *formCells) switchBox(key string, cur bool, label string, set func(bool)) ui.Element {
 	sig := f.bools.get(key, cur)
-	return ui.Switch(sig, "").Label(label).OnChange(func() {
-		v := sig.Get()
-		set(v)
-		f.bools.wrote(key, v)
-	})
+	f.bools.bind(key, sig, set)
+	return ui.Switch(sig, "").Label(label)
 }
 
-// selectStr binds a drop-down to a string field.
+// selectStr binds a drop-down to a string field. The choice is a signal the
+// picker writes; bind carries the edit into the model.
 func (f *formCells) selectStr(key, cur string, options []string, set func(string)) ui.Element {
 	sig := f.strs.get(key, cur)
-	return ui.Select(sig, options).OnChange(func() {
-		v := sig.Get()
-		set(v)
-		f.strs.wrote(key, v)
-	})
+	f.strs.bind(key, sig, set)
+	return ui.Select(sig, options)
 }
 
 // ensureForms returns the tab's persistent form cells, made on first use.

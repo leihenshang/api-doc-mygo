@@ -121,10 +121,10 @@ func statusPill(t *ui.Theme, text string, color s.Color) {
 func (a *app) responseToolRow(tab *tab, res *result) {
 	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Padding(4, 0, 4, 0)).Children(func() {
 		// The switch holds the raw-body option's signal: ticking it flips the
-		// option and the pane (whose key reads it) draws the body again.
-		ui.Switch(tab.rawSignal(), "").Label(T("原文")).OnChange(func() {
-			tab.setRaw(tab.rawSignal().Get())
-		})
+		// option and the pane (whose key reads it) draws the body again. The
+		// watch that keeps the tab's field in step sits in responsePane, outside
+		// this pane's rebuild.
+		ui.Switch(tab.rawSignal(), "").Label(T("原文"))
 		ui.Text(T("原文")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		if !tab.Raw {
 			labels := []string{T("全部展开"), T("折叠 1 层"), T("折叠 2 层"), T("折叠 3 层")}

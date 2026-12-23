@@ -311,9 +311,32 @@ func (e *mdEditor) embeddedView() {
 // body 渲染编辑器。standalone 决定是实验窗口还是文档页签的紧凑布局。
 // 模式选择器放在最前，点击后同帧即可完成同步。
 func (e *mdEditor) body(standalone bool) {
+	// The controls write their signals directly; the Watches below write the
+	// plain fields the rest of the editor reads (mode, hints, sync scroll).
+	// They are registered outside the DynamicOn (which rebuilds the body when
+	// the mode changes) so a pick updates the field before the body is made
+	// again, and the body lives as long as the editor's view.
+	modeSig := e.modeSignal()
+	watchAfterChange(modeSig.Get, func() int { return e.mode }, func(v int) {
+		e.mode = v
+	})
+	hints := e.showHintsSignal()
+	watchAfterChange(hints.Get, func() bool { return e.showHints }, func(v bool) {
+		e.showHints = v
+	})
+	if e.syncSig == nil {
+		e.syncSig = ui.NewSignal(e.syncScroll)
+	}
+	syncSig := e.syncSig
+	watchAfterChange(syncSig.Get, func() bool { return e.syncScroll }, func(v bool) {
+		e.setSyncScroll(v)
+		if e.mode == modeSplit && e.onSync != nil {
+			e.onSync(e.syncScroll)
+		}
+	})
 	// The editor is rebuilt when another view mode is picked: source, preview
 	// and split are different elements, and the view is made once.
-	ui.DynamicOn(e.modeSignal().Get, func(int) {
+	ui.DynamicOn(modeSig.Get, func(int) {
 		e.bodyNow(standalone)
 	})
 }
@@ -393,10 +416,7 @@ func (e *mdEditor) modeSelector() {
 		// The segment binds the editor's mode signal (which already drives the
 		// editor's rebuild), and a click writes the plain field the rest of the
 		// editor reads. Picking 源码 / 预览 / 分屏 therefore switches the view.
-		sig := e.modeSignal()
-		compactSegmentedSignal(sig, modeLabels()...).Label(T("编辑模式")).OnChange(func() {
-			e.mode = sig.Get()
-		})
+		compactSegmentedSignal(e.modeSignal(), modeLabels()...).Label(T("编辑模式"))
 		ui.Spacer().Style(s.Grow(1))
 	})
 }
@@ -782,10 +802,7 @@ func (e *mdEditor) statusBar() {
 
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Textf(T("%s · %d 字 · %d 字符 · Markdown %d 字符 · %s"), modeLabels()[e.mode], words, chars, len([]rune(e.source)), e.status).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Grow(1))
-		hints := e.showHintsSignal()
-		ui.Checkbox(hints, T("显示提示")).Label(T("显示提示")).OnChange(func() {
-			e.showHints = hints.Get()
-		})
+		ui.Checkbox(e.showHintsSignal(), T("显示提示")).Label(T("显示提示"))
 		controlButton(T("载入示例"), T("载入示例")).OnClick(func() {
 			e.reset()
 		})
@@ -812,12 +829,7 @@ func (e *mdEditor) docStatusBar() {
 		ui.Textf(T("%d 行 · %d 字%s · %s"), lines, words, mark, modeLabels()[e.mode]).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 		// Only the split view has two panes to sync; the others show nothing
 		// this switch could do.
-		ui.Checkbox(e.syncSig, T("同步滚动")).Label(T("同步滚动")).OnChange(func() {
-			e.setSyncScroll(e.syncSig.Get())
-			if e.mode == modeSplit && e.onSync != nil {
-				e.onSync(e.syncScroll)
-			}
-		})
+		ui.Checkbox(e.syncSig, T("同步滚动")).Label(T("同步滚动"))
 		controlButton(T("复制预览"), T("复制预览文本")).OnClick(func() {
 			c.Clipboard().SetText(richtext.ParseMarkdown(e.currentSource()).PlainText())
 			e.status = T("已复制预览文本")

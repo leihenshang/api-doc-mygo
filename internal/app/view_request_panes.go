@@ -99,13 +99,16 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 			// The segment binds the tab's persistent int signal; picking a view
 			// writes tab.BodyMode and rebuilds the body editor.
 			bodyModeSig := tab.ensureForms().ints.get("body-mode", tab.BodyMode)
-			compactSegmentedSignal(bodyModeSig, T("原文"), T("字段表格")).Label(T("请求体显示")).OnChange(func() {
-				tab.BodyMode = bodyModeSig.Get()
+			compactSegmentedSignal(bodyModeSig, T("原文"), T("字段表格")).Label(T("请求体显示"))
+			// The segment writes its signal; the watch carries the choice into
+			// the tab and rebuilds the body editor (a seeded or synced value
+			// matches the model and is skipped).
+			watchAfterChange(bodyModeSig.Get, func() int { return tab.BodyMode }, func(v int) {
+				tab.BodyMode = v
 				tab.touchEditor()
 			})
-			ui.Switch(tab.bodyTreeOnSignal(), T("树形")).Label(T("树形")).OnChange(func() {
-				tab.setBodyTreeOn(tab.bodyTreeOnSignal().Get())
-			})
+			ui.Switch(tab.bodyTreeOnSignal(), T("树形")).Label(T("树形"))
+			watchAfterChange(tab.bodyTreeOnSignal().Get, func() bool { return tab.BodyTreeOn }, tab.setBodyTreeOn)
 			ui.Text(T("树形")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			ui.Spacer().Style(s.Grow(1))
 			ui.Button(T("生成数据表格")).Style(s.Height(26)).OnClick(func() {
@@ -273,8 +276,8 @@ func (a *app) fieldRow(tab *tab, rowsFn func() *[]Field, cell *fieldRowCells, to
 					a.rowCellText(tab, cell.typ, fmt.Sprintf(T("字段类型 %d"), i+1), key, rowsFn, func(r *Field, v string) { r.Type = v }, func(v string) { cell.mTyp = v }, -1)
 				case "required":
 					ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
-						ui.Checkbox(cell.required, "").Label(fmt.Sprintf(T("字段必填 %d"), i+1)).OnChange(func() {
-							v := cell.required.Get()
+						ui.Checkbox(cell.required, "").Label(fmt.Sprintf(T("字段必填 %d"), i+1))
+						watchEveryChange(cell.required.Get, func(v bool) {
 							if j := rowPosOf(key); j >= 0 && j < len(*rowsFn()) {
 								(*rowsFn())[j].Required = v
 							}
@@ -326,8 +329,10 @@ func (a *app) rowCellText[T any](tab *tab, sig *ui.Signal[string], label, key st
 		in.Style(s.Grow(1)).Style(s.MinWidth(100))
 	}
 	a.attachVarTooltip(tab, in.Element, sig.Peek())
-	in.OnChange(func() {
-		v := sig.Get()
+	// The field writes its signal directly; the watch carries the edit into
+	// the model row (the row's cells are remade when the model moves under
+	// them, so each change after the first subscription is a real edit).
+	watchEveryChange(sig.Get, func(v string) {
 		rs := rowsFn()
 		if j := rowPosOf(key); j >= 0 && j < len(*rs) {
 			set(&(*rs)[j], v)
