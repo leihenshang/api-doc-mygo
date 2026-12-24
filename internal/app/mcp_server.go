@@ -73,6 +73,7 @@ func (a *app) startMCP() error {
 	srv.Origins = append([]string(nil), a.prefs.MCPAllowOrigins...)
 	srv.Audit = mcp.NewAuditLog(a.mcpAuditPath())
 	srv.Confirm = a.confirmMCP
+	srv.Guard = a.mcpWriteGuard
 	srv.SetTools(a.mcpTools(srv))
 	ln, httpSrv, err := mcp.Listen(addr, srv.Handler())
 	if err != nil {
@@ -83,6 +84,7 @@ func (a *app) startMCP() error {
 	a.mcpOn = true
 	a.mcpErr = ""
 	a.setStatus(T("MCP 服务已启动：")+ln.Addr().String(), false)
+	a.bumpMCPPanel()
 	return nil
 }
 
@@ -101,6 +103,7 @@ func (a *app) stopMCP() {
 	a.mcpSrv, a.mcpHTTP, a.mcpListener = nil, nil, nil
 	a.mcpOn = false
 	a.setStatus(T("MCP 服务已停止"), false)
+	a.bumpMCPPanel()
 }
 
 // restartMCP applies token/permission changes without leaving an old listener.
@@ -159,6 +162,13 @@ func (a *app) mcpCollections() []*collection {
 // edits, short enough that an unattended session does not stay writable.
 const mcpGrantTTL = 15 * time.Minute
 
+// mcpConfirmTimeout is how long a pending write confirmation waits before it is
+// refused. The dialog quotes this number in its sentence, so the two agree.
+const mcpConfirmTimeout = 60 * time.Second
+
+// mcpConfirmTimeoutSeconds is mcpConfirmTimeout in whole seconds, for the text.
+const mcpConfirmTimeoutSeconds = int(mcpConfirmTimeout / time.Second)
+
 // mcpToolGroup resolves a tool's group from the registry, which is what the
 // grants are keyed by: trusting "write" should not also trust "send".
 // mcpToolGroup names the group a tool belongs to, or "" when the tool is not
@@ -188,10 +198,21 @@ func (a *app) mcpGroupTrusted(group string) bool {
 			return true
 		}
 	}
-	if exp, ok := a.mcpGrants[group]; ok && time.Now().Before(exp) {
-		return true
+	a.mcpGrantsMu.RLock()
+	exp, ok := a.mcpGrants[group]
+	a.mcpGrantsMu.RUnlock()
+	return ok && time.Now().Before(exp)
+}
+
+// mcpWriteGuard is the pre-check a write goes through before the confirmation
+// dialog: the global write switch and the per-collection read-only flag. The
+// tool's own handler checks them again — this runs first so the user is not
+// asked to approve a write that is already forbidden.
+func (a *app) mcpWriteGuard(tool string, args map[string]any) error {
+	if err := a.requireWritable(); err != nil {
+		return err
 	}
-	return false
+	return a.requireWritableCollection(args)
 }
 
 func (a *app) confirmMCP(tool string, args map[string]any) bool {
@@ -208,9 +229,14 @@ func (a *app) confirmMCP(tool string, args map[string]any) bool {
 	// writes could reach here together and the later one overwrote the earlier
 	// channel, leaving the first waiting out its full minute. Serializing means
 	// the second waits its turn and then asks, instead of silently stealing the
-	// dialog.
+	// dialog. The wait shares one deadline: a call that spent the whole budget
+	// queued is refused instead of asking for another minute.
+	deadline := time.Now().Add(mcpConfirmTimeout)
 	a.mcpConfirmMu.Lock()
 	defer a.mcpConfirmMu.Unlock()
+	if !time.Now().Before(deadline) {
+		return false
+	}
 	raw, _ := json.MarshalIndent(args, "", "  ")
 	ch := make(chan bool, 1)
 	a.win.Update(func() {
@@ -219,12 +245,16 @@ func (a *app) confirmMCP(tool string, args map[string]any) bool {
 		a.mcpConfirmGroup = a.mcpToolGroup(tool)
 		a.mcpConfirmArgs = string(raw)
 		a.mcpConfirmCh = ch
-		a.mcpConfirmDeadline = time.Now().Add(60 * time.Second)
+		a.mcpConfirmDeadline = deadline
 	})
+	left := time.Until(deadline)
+	if left <= 0 {
+		return false
+	}
 	select {
 	case ok := <-ch:
 		return ok
-	case <-time.After(60 * time.Second):
+	case <-time.After(left):
 		a.win.Update(func() {
 			a.mcpConfirmOpen.Set(false)
 			a.mcpConfirmCh = nil
@@ -266,10 +296,12 @@ func (a *app) answerMCPConfirmWithScope(ok bool, scope string) {
 				a.saveSettings()
 			}
 		} else if scope == "15m" {
+			a.mcpGrantsMu.Lock()
 			if a.mcpGrants == nil {
 				a.mcpGrants = map[string]time.Time{}
 			}
 			a.mcpGrants[group] = time.Now().Add(mcpGrantTTL)
+			a.mcpGrantsMu.Unlock()
 		}
 	}
 	a.answerMCPConfirm(ok)
@@ -284,7 +316,7 @@ func (a *app) mcpReload(c *collection) {
 		// 用它就会出现「刚创建的请求第一次查不到、过一会儿又能查到」。
 		// 这里必须同步跑完重载，再请求一次重画。
 		mygo.RunOnMain(func() { a.reloadCollection(c); a.refreshTabsAfterMCP(c.Dir) })
-		a.win.Update(func() {})
+		a.bumpSidebar()
 		return
 	}
 	a.reloadCollection(c)

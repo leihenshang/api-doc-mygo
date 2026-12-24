@@ -272,9 +272,17 @@ type app struct {
 	mockEditDelay          string
 	mockEditBody           string
 	mcpConfirmOpen         *ui.Signal[bool]
-	mcpConfirmTool         string
-	mcpConfirmArgs         string
-	mcpConfirmCh           chan bool
+	// mcpPanelRev rebuilds the MCP panel's body: the panel reads plain model
+	// fields to build its cards, so a switch that changed the model used to
+	// leave the screen showing the old state until the panel was reopened.
+	mcpPanelRev *ui.Signal[int]
+	// mcpAuditRev rebuilds the audit list alone: the filter box and the row
+	// limit live in the model, not in a signal, so typing in the filter used
+	// to change nothing on screen.
+	mcpAuditRev    *ui.Signal[int]
+	mcpConfirmTool string
+	mcpConfirmArgs string
+	mcpConfirmCh   chan bool
 	// mcpConfirmMu serializes consent dialogs. The server handles requests
 	// concurrently, and the dialog state below holds one request at a time.
 	mcpConfirmMu       sync.Mutex
@@ -359,9 +367,13 @@ type app struct {
 	autoSaveNowFn func() time.Time
 	// autoSaveLoop is the window-timer loop that wakes auto-saving
 	// (periodic.go), stopped when the window goes like syncPollLoop.
-	autoSaveLoop     periodicLoop
-	watchCancel      context.CancelFunc
-	mcpGrants        map[string]time.Time // group -> 15-minute grant expiry
+	autoSaveLoop periodicLoop
+	watchCancel  context.CancelFunc
+	mcpGrants    map[string]time.Time // group -> 15-minute grant expiry
+	// mcpGrantsMu guards mcpGrants: the HTTP server's goroutines read it on
+	// every tool call while the UI thread writes a grant from the confirm
+	// dialog, and a concurrent map read/write is a fatal runtime error.
+	mcpGrantsMu      sync.RWMutex
 	mcpConfirmGroup  string
 	mcpAuditFilter   string
 	mcpAuditLimit    int

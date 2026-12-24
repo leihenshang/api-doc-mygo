@@ -1,0 +1,168 @@
+package app
+
+// MCP 的环境、Mock 与回收站工具。单独成文件，mcp_tools.go 才不至于撞上
+// 900 行的约定上限；三个工具组各自独立，放一起是因为它们都不碰请求正文。
+
+import "api-doc-mygo/internal/mcp"
+
+// mcpExtraTools are the environment, mock-route and trash tools. They are
+// appended to the registry after the main list.
+func (a *app) mcpExtraTools(collection, id map[string]any, kvList func(string) map[string]any, read, write mcpToolRegistrar) []mcp.Tool {
+	return []mcp.Tool{
+		write("create_environment", "创建环境", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名"), "vars": kvList("变量行；传数组即整体替换")}, "name"), func(args map[string]any) (string, error) {
+			if err := a.requireWritable(); err != nil {
+				return "", err
+			}
+			c, err := a.mcpCollection(mcpArgString(args, "collection"))
+			if err != nil {
+				return "", err
+			}
+			env, err := createEnvironment(c, mcpArgString(args, "name"))
+			if err != nil {
+				return "", err
+			}
+			env.Vars = mcpKVs(args["vars"])
+			if err := saveEnvironment(c, env); err != nil {
+				return "", err
+			}
+			a.mcpReload(c)
+			return mcpJSON(map[string]any{"name": env.Name})
+		}),
+		write("update_environment", "更新环境变量", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名"), "vars": kvList("变量行；传数组即整体替换")}, "name", "vars"), func(args map[string]any) (string, error) {
+			if err := a.requireWritable(); err != nil {
+				return "", err
+			}
+			c, err := a.mcpCollection(mcpArgString(args, "collection"))
+			if err != nil {
+				return "", err
+			}
+			env := c.Envs[mcpArgString(args, "name")]
+			if env == nil {
+				return "", errNotFound(T("环境不存在"))
+			}
+			env.Vars = mcpKVsInherit(args["vars"], env.Vars)
+			if err := saveEnvironment(c, env); err != nil {
+				return "", err
+			}
+			a.mcpReload(c)
+			return mcpJSON(map[string]any{"name": env.Name, "count": len(env.Vars)})
+		}),
+		write("delete_environment", "删除环境", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名")}, "name"), func(args map[string]any) (string, error) {
+			if err := a.requireWritable(); err != nil {
+				return "", err
+			}
+			c, err := a.mcpCollection(mcpArgString(args, "collection"))
+			if err != nil {
+				return "", err
+			}
+			// Keep one environment: an empty EnvOrder leaves the collection with
+			// nothing to send under, and the UI refuses the same delete.
+			if len(c.EnvOrder) <= 1 {
+				return "", errConflict("%s", T("至少保留一个环境"))
+			}
+			if err := a.deleteEnvironmentForSync(c, mcpArgString(args, "name")); err != nil {
+				return "", err
+			}
+			a.mcpReload(c)
+			return mcpJSON(map[string]any{"deleted": true})
+		}),
+		write("set_mock_route", "设置请求的 Mock 响应", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "status": mcpProp("number", "状态码"), "body": mcpProp("string", "响应体"), "delayMs": mcpProp("number", "延迟毫秒")}, "id"), func(args map[string]any) (string, error) {
+			if err := a.requireWritable(); err != nil {
+				return "", err
+			}
+			c, err := a.mcpCollection(mcpArgString(args, "collection"))
+			if err != nil {
+				return "", err
+			}
+			r, err := a.mcpRequest(c, mcpArgString(args, "id"))
+			if err != nil {
+				return "", err
+			}
+			status := mcpArgInt(args, "status")
+			if status == 0 {
+				status = 200
+			}
+			// A status outside the HTTP range cannot be sent by any server; it
+			// was written to the file and then failed at mock time instead of
+			// here, where the caller can still fix the argument.
+			if status < 100 || status > 599 {
+				return "", errInvalidArg(T("状态码必须在 100–599 之间：%d"), status)
+			}
+			delay := mcpArgInt(args, "delayMs")
+			// The mock server caps a delay at mockMaxDelayMs anyway; accepting a
+			// negative or a month-long value wrote a rule that did not do what
+			// it said.
+			if delay < 0 || delay > mockMaxDelayMs {
+				return "", errInvalidArg(T("延迟必须在 0–%d 毫秒之间：%d"), mockMaxDelayMs, delay)
+			}
+			r.Mock = &mockRule{Status: status, Body: mcpArgString(args, "body"), DelayMs: delay}
+			if err := saveRequest(c, r); err != nil {
+				return "", err
+			}
+			a.mcpReload(c)
+			return mcpJSON(map[string]any{"id": r.ID, "status": status})
+		}),
+		write("delete_mock_route", "移除请求的 Mock 响应", "write", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
+			if err := a.requireWritable(); err != nil {
+				return "", err
+			}
+			c, err := a.mcpCollection(mcpArgString(args, "collection"))
+			if err != nil {
+				return "", err
+			}
+			r, err := a.mcpRequest(c, mcpArgString(args, "id"))
+			if err != nil {
+				return "", err
+			}
+			r.Mock = nil
+			if err := saveRequest(c, r); err != nil {
+				return "", err
+			}
+			a.mcpReload(c)
+			return mcpJSON(map[string]any{"id": r.ID, "deleted": true})
+		}),
+		read("list_trash", "列出回收站", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
+			c, err := a.mcpCollection(mcpArgString(args, "collection"))
+			if err != nil {
+				return "", err
+			}
+			out := make([]map[string]any, 0)
+			for _, rel := range trashEntries(c) {
+				out = append(out, map[string]any{"entry": rel, "origin": trashOrigin(c, rel)})
+			}
+			return mcpJSON(out)
+		}),
+		write("restore_trash", "恢复回收站条目", "write", mcpSchema(map[string]any{"collection": collection, "entry": mcpProp("string", "回收站条目")}, "entry"), func(args map[string]any) (string, error) {
+			if err := a.requireWritable(); err != nil {
+				return "", err
+			}
+			c, err := a.mcpCollection(mcpArgString(args, "collection"))
+			if err != nil {
+				return "", err
+			}
+			entry := mcpArgString(args, "entry")
+			if !mcpTrashEntrySafe(entry) {
+				return "", errInvalidArg(T("回收站条目无效：%s"), entry)
+			}
+			if err := restoreTrashEntry(c, entry); err != nil {
+				return "", err
+			}
+			a.mcpReload(c)
+			return mcpJSON(map[string]any{"restored": true})
+		}),
+		write("empty_trash", "清空回收站", "write", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
+			if err := a.requireWritable(); err != nil {
+				return "", err
+			}
+			c, err := a.mcpCollection(mcpArgString(args, "collection"))
+			if err != nil {
+				return "", err
+			}
+			if err := emptyTrash(c); err != nil {
+				return "", err
+			}
+			a.mcpReload(c)
+			return mcpJSON(map[string]any{"emptied": true})
+		}),
+	}
+}

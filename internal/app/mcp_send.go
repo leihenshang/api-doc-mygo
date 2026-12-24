@@ -6,7 +6,6 @@ package app
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -99,17 +98,17 @@ func (a *app) mcpStream(c *collection, r *Request) map[string]any {
 func decodeImageArg(raw string) ([]byte, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return nil, errors.New(T("缺少图片数据"))
+		return nil, errMissingArg(T("缺少图片数据"))
 	}
 	if i := strings.Index(raw, ","); strings.HasPrefix(raw, "data:") && i > 0 {
 		raw = raw[i+1:]
 	}
 	data, err := base64.StdEncoding.DecodeString(raw)
 	if err != nil {
-		return nil, fmt.Errorf(T("图片 base64 解析失败：%w"), err)
+		return nil, errInvalidArg("%s", fmt.Sprintf(T("图片 base64 解析失败：%w"), err))
 	}
 	if len(data) == 0 {
-		return nil, errors.New(T("图片数据为空"))
+		return nil, errInvalidArg("%s", T("图片数据为空"))
 	}
 	return data, nil
 }

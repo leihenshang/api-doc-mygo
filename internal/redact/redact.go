@@ -80,6 +80,37 @@ func Message(s string) string {
 	return b.String()
 }
 
+// afterScheme reports whether the token ending at i is a URL scheme's colon,
+// as in "http://host/path". A path-like run starts at the colon's slash; that
+// is a URL, not a filesystem path, and rewriting it turned "http://x/y" into
+// "http:y".
+func afterScheme(s string, i int) bool {
+	if i <= 0 || s[i-1] != ':' {
+		return false
+	}
+	// Walk back over the scheme name; it is [A-Za-z][A-Za-z0-9+.-]*.
+	j := i - 1
+	for j > 0 {
+		c := s[j-1]
+		ok := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
+			c == '+' || c == '.' || c == '-'
+		if !ok {
+			break
+		}
+		j--
+	}
+	if j == i-1 {
+		return false
+	}
+	first := s[j]
+	if !(first >= 'a' && first <= 'z' || first >= 'A' && first <= 'Z') {
+		return false
+	}
+	// "http://" and "https://" are the ones that appear; any scheme followed
+	// by "//" is a URL and must survive untouched.
+	return strings.HasPrefix(s[i:], "//")
+}
+
 // isPathStart reports whether a path begins at i: a drive letter or a
 // separator that starts a token, not the middle of a word.
 func isPathStart(s string, i int) bool {
@@ -89,6 +120,9 @@ func isPathStart(s string, i int) bool {
 		default:
 			return false
 		}
+	}
+	if afterScheme(s, i) {
+		return false
 	}
 	if i+1 < len(s) && isDriveLetter(s[i]) && (s[i+1] == ':' || s[i+1] == '\\') {
 		return true

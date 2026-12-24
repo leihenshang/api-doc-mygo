@@ -1,6 +1,7 @@
 package app
 
 import (
+	"net/http"
 	"sort"
 	"strings"
 	"time"
@@ -11,7 +12,19 @@ import (
 // mcpToolCount is the number of registered tools, used in the panel's text. A
 // test compares it with len(mcpTools(...)), so adding a tool without bumping
 // this fails the build instead of showing a stale count.
+//
+// Keep this in step with 01-任务清单 / MCP 文档 when a tool is added: the
+// panel's header quotes this number while the server is stopped.
 const mcpToolCount = 41
+
+// mcpMaxImageBytes caps a pasted image. The HTTP and stdio layers cap a whole
+// request (4 MB / 16 MB), which a large base64 payload can still fill on its
+// own; the tool says so before writing anything.
+const mcpMaxImageBytes = 4 << 20
+
+// mcpToolRegistrar is the shape of the read/write helper closures inside
+// mcpTools: a tool without side effects, and one behind the write wrapper.
+type mcpToolRegistrar func(name, desc, group string, schema map[string]any, fn func(map[string]any) (string, error)) mcp.Tool
 
 func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 	collection := mcpProp("string", T("集合名称或目录；留空为当前集合"))
@@ -192,7 +205,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(out)
 		}),
-		read("search_requests", "按名称/URL 搜索请求", "read", mcpSchema(map[string]any{"collection": collection, "query": mcpProp("string", "搜索词")}, "query"), func(args map[string]any) (string, error) {
+		read("search_requests", "按名称/URL 搜索请求；query 为空时返回全部", "read", mcpSchema(map[string]any{"collection": collection, "query": mcpProp("string", "搜索词")}, "query"), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
@@ -245,7 +258,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(c.EnvOrder)
 		}),
-		read("get_environment", "读取环境变量", "read", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名")}, "name"), func(args map[string]any) (string, error) {
+		read("get_environment", "读取环境变量；secret:true 的变量同样返回明文（Agent 发送请求需要取值）", "read", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名")}, "name"), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
@@ -256,13 +269,14 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(map[string]any{"name": env.Name, "vars": env.Vars})
 		}),
-		read("list_history", "列出最近请求历史", "read", mcpSchema(map[string]any{"limit": mcpProp("number", "条数")}), func(args map[string]any) (string, error) {
+		read("list_history", "列出最近请求历史（只含已授权集合的记录）", "read", mcpSchema(map[string]any{"limit": mcpProp("number", "条数")}), func(args map[string]any) (string, error) {
+			rows := a.mcpHistoryRows()
 			n := mcpArgInt(args, "limit")
-			if n <= 0 || n > len(a.history) {
-				n = len(a.history)
+			if n <= 0 || n > len(rows) {
+				n = len(rows)
 			}
 			out := make([]map[string]any, 0, n)
-			for _, h := range a.history[len(a.history)-n:] {
+			for _, h := range rows[len(rows)-n:] {
 				out = append(out, map[string]any{
 					"method": h.Method, "url": h.URL, "status": h.Status, "at": h.At,
 					"actor": h.Actor, "channel": h.Channel, "action": h.Action,
@@ -272,12 +286,13 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(out)
 		}),
-		read("get_history", "读取一条历史详情", "read", mcpSchema(map[string]any{"index": mcpProp("number", "从 0 开始")}, "index"), func(args map[string]any) (string, error) {
+		read("get_history", "读取一条历史详情（只含已授权集合的记录；body 为明文响应）", "read", mcpSchema(map[string]any{"index": mcpProp("number", "从 0 开始")}, "index"), func(args map[string]any) (string, error) {
+			rows := a.mcpHistoryRows()
 			i := mcpArgInt(args, "index")
-			if i < 0 || i >= len(a.history) {
+			if i < 0 || i >= len(rows) {
 				return "", errNotFound(T("历史条目不存在"))
 			}
-			h := a.history[i]
+			h := rows[i]
 			return mcpJSON(map[string]any{
 				"method": h.Method, "url": h.URL, "status": h.Status, "body": h.Body, "at": h.At,
 				"actor": h.Actor, "channel": h.Channel, "action": h.Action, "digest": h.Digest,
@@ -285,11 +300,18 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 				"error": errorText(h.Err),
 			})
 		}),
-		read("list_cookies", "列出 Cookie Jar", "read", mcpSchema(map[string]any{}), func(map[string]any) (string, error) {
+		read("list_cookies", "列出 Cookie Jar（只含已授权集合域名下的 Cookie；value 为明文）", "read", mcpSchema(map[string]any{}), func(map[string]any) (string, error) {
 			if a.cookies == nil {
 				return "[]", nil
 			}
-			return mcpJSON(a.cookies.All())
+			hosts := a.mcpAllowedHosts()
+			out := make([]*http.Cookie, 0)
+			for _, c := range a.cookies.All() {
+				if hostAllowed(c.Domain, hosts) {
+					out = append(out, c)
+				}
+			}
+			return mcpJSON(out)
 		}),
 		read("list_mock_routes", "列出请求上的 Mock 规则", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
@@ -324,6 +346,11 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
+			// The schema names name as required; an empty argument used to create
+			// a request called "MCP Request" with an empty URL.
+			if mcpArgString(args, "name") == "" {
+				return "", errMissingArg(T("缺少 name"))
+			}
 			// newRequest 预置的空行是编辑器的草稿行；直接落盘就是垃圾数据，
 			// 回读时还会变成一条「没有名字的请求头」。MCP 只写调用方给的字段。
 			r := newRequest()
@@ -336,7 +363,9 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if args, err = a.resolveArgsFolder(c, args); err != nil {
 				return "", err
 			}
-			applyRequestArgs(r, args)
+			if err := applyRequestArgs(r, args); err != nil {
+				return "", err
+			}
 			if err := writeImportedRequest(c, r); err != nil {
 				return "", err
 			}
@@ -417,7 +446,9 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			applyRequestArgs(r, args)
+			if err := applyRequestArgs(r, args); err != nil {
+				return "", err
+			}
 			if err := saveRequest(c, r); err != nil {
 				return "", err
 			}
@@ -540,6 +571,11 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
+			// The store's "文档名不能为空" is a plain error, so the code came out
+			// FAILED where the schema declared name as required; say it here.
+			if mcpArgString(args, "name") == "" {
+				return "", errMissingArg(T("缺少 name"))
+			}
 			// The folder argument accepts a uid, a path or a name, like every
 			// other tool that takes one. Passing it straight to createDoc made
 			// a folder named after the uid. A folder that does not exist yet is
@@ -599,6 +635,9 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
+			if len(data) > mcpMaxImageBytes {
+				return "", errInvalidArg(T("图片过大：最多 %d MB，本次 %d 字节"), mcpMaxImageBytes>>20, len(data))
+			}
 			link, err := saveDocImage(c, d, data, mcpArgString(args, "alt"))
 			if err != nil {
 				return "", err
@@ -656,145 +695,6 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"count": len(r.Vars)})
 		}),
-		write("create_environment", "创建环境", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名"), "vars": kvList("变量行；传数组即整体替换")}, "name"), func(args map[string]any) (string, error) {
-			if err := a.requireWritable(); err != nil {
-				return "", err
-			}
-			c, err := a.mcpCollection(mcpArgString(args, "collection"))
-			if err != nil {
-				return "", err
-			}
-			env, err := createEnvironment(c, mcpArgString(args, "name"))
-			if err != nil {
-				return "", err
-			}
-			env.Vars = mcpKVs(args["vars"])
-			if err := saveEnvironment(c, env); err != nil {
-				return "", err
-			}
-			a.mcpReload(c)
-			return mcpJSON(map[string]any{"name": env.Name})
-		}),
-		write("update_environment", "更新环境变量", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名"), "vars": kvList("变量行；传数组即整体替换")}, "name", "vars"), func(args map[string]any) (string, error) {
-			if err := a.requireWritable(); err != nil {
-				return "", err
-			}
-			c, err := a.mcpCollection(mcpArgString(args, "collection"))
-			if err != nil {
-				return "", err
-			}
-			env := c.Envs[mcpArgString(args, "name")]
-			if env == nil {
-				return "", errNotFound(T("环境不存在"))
-			}
-			env.Vars = mcpKVs(args["vars"])
-			if err := saveEnvironment(c, env); err != nil {
-				return "", err
-			}
-			a.mcpReload(c)
-			return mcpJSON(map[string]any{"name": env.Name, "count": len(env.Vars)})
-		}),
-		write("delete_environment", "删除环境", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名")}, "name"), func(args map[string]any) (string, error) {
-			if err := a.requireWritable(); err != nil {
-				return "", err
-			}
-			c, err := a.mcpCollection(mcpArgString(args, "collection"))
-			if err != nil {
-				return "", err
-			}
-			if err := a.deleteEnvironmentForSync(c, mcpArgString(args, "name")); err != nil {
-				return "", err
-			}
-			a.mcpReload(c)
-			return mcpJSON(map[string]any{"deleted": true})
-		}),
-		write("set_mock_route", "设置请求的 Mock 响应", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "status": mcpProp("number", "状态码"), "body": mcpProp("string", "响应体"), "delayMs": mcpProp("number", "延迟毫秒")}, "id"), func(args map[string]any) (string, error) {
-			if err := a.requireWritable(); err != nil {
-				return "", err
-			}
-			c, err := a.mcpCollection(mcpArgString(args, "collection"))
-			if err != nil {
-				return "", err
-			}
-			r, err := a.mcpRequest(c, mcpArgString(args, "id"))
-			if err != nil {
-				return "", err
-			}
-			status := mcpArgInt(args, "status")
-			if status == 0 {
-				status = 200
-			}
-			// A status outside the HTTP range cannot be sent by any server; it
-			// was written to the file and then failed at mock time instead of
-			// here, where the caller can still fix the argument.
-			if status < 100 || status > 599 {
-				return "", errInvalidArg(T("状态码必须在 100–599 之间：%d"), status)
-			}
-			r.Mock = &mockRule{Status: status, Body: mcpArgString(args, "body"), DelayMs: mcpArgInt(args, "delayMs")}
-			if err := saveRequest(c, r); err != nil {
-				return "", err
-			}
-			a.mcpReload(c)
-			return mcpJSON(map[string]any{"id": r.ID, "status": status})
-		}),
-		write("delete_mock_route", "移除请求的 Mock 响应", "write", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
-			if err := a.requireWritable(); err != nil {
-				return "", err
-			}
-			c, err := a.mcpCollection(mcpArgString(args, "collection"))
-			if err != nil {
-				return "", err
-			}
-			r, err := a.mcpRequest(c, mcpArgString(args, "id"))
-			if err != nil {
-				return "", err
-			}
-			r.Mock = nil
-			if err := saveRequest(c, r); err != nil {
-				return "", err
-			}
-			a.mcpReload(c)
-			return mcpJSON(map[string]any{"id": r.ID, "deleted": true})
-		}),
-		read("list_trash", "列出回收站", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
-			c, err := a.mcpCollection(mcpArgString(args, "collection"))
-			if err != nil {
-				return "", err
-			}
-			out := make([]map[string]any, 0)
-			for _, rel := range trashEntries(c) {
-				out = append(out, map[string]any{"entry": rel, "origin": trashOrigin(c, rel)})
-			}
-			return mcpJSON(out)
-		}),
-		write("restore_trash", "恢复回收站条目", "write", mcpSchema(map[string]any{"collection": collection, "entry": mcpProp("string", "回收站条目")}, "entry"), func(args map[string]any) (string, error) {
-			if err := a.requireWritable(); err != nil {
-				return "", err
-			}
-			c, err := a.mcpCollection(mcpArgString(args, "collection"))
-			if err != nil {
-				return "", err
-			}
-			if err := restoreTrashEntry(c, mcpArgString(args, "entry")); err != nil {
-				return "", err
-			}
-			a.mcpReload(c)
-			return mcpJSON(map[string]any{"restored": true})
-		}),
-		write("empty_trash", "清空回收站", "write", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
-			if err := a.requireWritable(); err != nil {
-				return "", err
-			}
-			c, err := a.mcpCollection(mcpArgString(args, "collection"))
-			if err != nil {
-				return "", err
-			}
-			if err := emptyTrash(c); err != nil {
-				return "", err
-			}
-			a.mcpReload(c)
-			return mcpJSON(map[string]any{"emptied": true})
-		}),
 		write("send_request", "发送单个请求并返回响应摘要", "send", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
 			// 发请求会打到外部、还会写历史：写入关闭时必须同样被挡住，
 			// 否则关掉「集合写入」的 MCP 依旧能 POST 到任意地址。
@@ -827,7 +727,10 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			folder := strings.Trim(mcpArgString(args, "folder"), "/")
+			folder, err := a.mcpFolderPath(c, mcpArgString(args, "folder"), false)
+			if err != nil {
+				return "", err
+			}
 			started := time.Now()
 			out := make([]map[string]any, 0)
 			var ran []*result
@@ -858,9 +761,15 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			return exportMarkdownCollection(c), nil
 		}),
 		read("get_audit", "读取 MCP 审计记录", "read", mcpSchema(map[string]any{"limit": mcpProp("number", "条数")}), func(args map[string]any) (string, error) {
+			if srv == nil {
+				return "", errConflict("%s", T("MCP 服务未启动"))
+			}
 			return mcpJSON(srv.Audit.Recent(mcpArgInt(args, "limit")))
 		}),
 	}
+	// The environment, mock-route and trash tools live in mcp_tools_extra.go so
+	// this file stays under the 900-line cap.
+	tools = append(tools, a.mcpExtraTools(collection, id, kvList, read, write)...)
 	sort.SliceStable(tools, func(i, j int) bool { return tools[i].Name < tools[j].Name })
 	return tools
 }

@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -255,23 +256,85 @@ var sensitiveHeaderNames = map[string]bool{
 	"set-cookie":          true,
 }
 
+// sensitiveWords are the fragments that make a key name a credential. A key or
+// a header/var row whose name holds one of them is redacted: a custom header
+// like X-Custom-Auth or a var row like dbPassword carries a secret without
+// being named exactly after one.
+var sensitiveWords = []string{
+	"token", "password", "passwd", "pwd", "secret", "authorization",
+	"apikey", "api_key", "credential", "cookie", "session", "auth",
+}
+
+func sensitiveName(name string) bool {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	if lower == "" {
+		return false
+	}
+	if sensitiveHeaderNames[lower] {
+		return true
+	}
+	for _, w := range sensitiveWords {
+		if strings.Contains(lower, w) {
+			return true
+		}
+	}
+	// A bare "key" suffix (accessKey, privateKey, x-key) is a credential too;
+	// the word "key" alone would redact keys such as keyboard.
+	return strings.HasSuffix(lower, "key") || strings.HasSuffix(lower, "_key") || strings.HasSuffix(lower, "-key")
+}
+
+// redactJSONString redacts a string that embeds a JSON object or array, such as
+// bodyRaw: {"password":"…"}. It returns ok=false when the string is not JSON
+// or when nothing inside it was redacted, so the original text and its
+// formatting survive otherwise.
+func redactJSONString(s string) (string, bool) {
+	trimmed := strings.TrimSpace(s)
+	if trimmed == "" || (trimmed[0] != '{' && trimmed[0] != '[') {
+		return "", false
+	}
+	var v any
+	if err := json.Unmarshal([]byte(trimmed), &v); err != nil {
+		return "", false
+	}
+	red := redactValue(v)
+	if reflect.DeepEqual(red, v) {
+		return "", false
+	}
+	b, err := json.Marshal(red)
+	if err != nil {
+		return "", false
+	}
+	return string(b), true
+}
+
 func redactMap(in map[string]any) map[string]any {
+	return redactMapCtx(in, false)
+}
+
+// redactMapCtx redacts a map. rowRedacts is carried in from an enclosing
+// credential row, so a nested `value` under {name: "dbPassword"} is covered by
+// the row's name instead of the inner map having to name it again.
+func redactMapCtx(in map[string]any, rowRedacts bool) map[string]any {
 	if in == nil {
 		return nil
 	}
 	out := make(map[string]any, len(in))
-	// A {name: "Authorization", value: "Bearer …"} row carries its credential in
-	// `value`, which is not a sensitive key name on its own.
-	rowRedacts := false
+	// A {name: "Authorization", value: "Bearer …"} or {name: "dbPassword",
+	// value: "…"} row carries its credential in `value`, which is not a
+	// sensitive key name on its own.
 	if raw, ok := in["name"]; ok {
-		if h, ok := raw.(string); ok && sensitiveHeaderNames[strings.ToLower(strings.TrimSpace(h))] {
+		if h, ok := raw.(string); ok && sensitiveName(h) {
+			rowRedacts = true
+		}
+	}
+	if raw, ok := in["secret"]; ok {
+		if b, ok := raw.(bool); ok && b {
 			rowRedacts = true
 		}
 	}
 	for k, v := range in {
 		lower := strings.ToLower(k)
-		if strings.Contains(lower, "token") || strings.Contains(lower, "password") ||
-			strings.Contains(lower, "secret") || strings.Contains(lower, "authorization") {
+		if sensitiveName(lower) {
 			out[k] = "[REDACTED]"
 			continue
 		}
@@ -285,7 +348,7 @@ func redactMap(in map[string]any) map[string]any {
 			out[k] = redact.Path(s)
 			continue
 		}
-		out[k] = redactValue(v)
+		out[k] = redactValueCtx(v, rowRedacts)
 	}
 	return out
 }
@@ -304,16 +367,25 @@ func looksLikeAbsPath(s string) bool {
 }
 
 func redactValue(v any) any {
+	return redactValueCtx(v, false)
+}
+
+func redactValueCtx(v any, rowRedacts bool) any {
 	switch x := v.(type) {
 	case string:
-		// Error text and free-form arguments can embed a path mid-sentence.
+		// A string that embeds JSON (bodyRaw) can carry a credential named by
+		// its own keys; parse and redact it so the audit file keeps the shape
+		// without the secret. Otherwise only paths are rewritten.
+		if s, ok := redactJSONString(x); ok {
+			return s
+		}
 		return redact.Message(x)
 	case map[string]any:
-		return redactMap(x)
+		return redactMapCtx(x, rowRedacts)
 	case []any:
 		out := make([]any, len(x))
 		for i, item := range x {
-			out[i] = redactValue(item)
+			out[i] = redactValueCtx(item, rowRedacts)
 		}
 		return out
 	default:
@@ -323,13 +395,17 @@ func redactValue(v any) any {
 
 // Server serves MCP over HTTP. A client POSTs JSON-RPC 2.0 requests to Path.
 type Server struct {
-	Token       string
-	ReadOnly    bool
-	Groups      []string
-	AllowTools  []string
-	Origins     []string
-	Audit       *AuditLog
-	Confirm     func(tool string, args map[string]any) bool
+	Token      string
+	ReadOnly   bool
+	Groups     []string
+	AllowTools []string
+	Origins    []string
+	Audit      *AuditLog
+	Confirm    func(tool string, args map[string]any) bool
+	// Guard runs before Confirm on a write, so a call the switches already
+	// refuse is answered with its real error instead of asking the user to
+	// approve a write that cannot happen.
+	Guard       func(tool string, args map[string]any) error
 	ServerName  string
 	ServerVer   string
 	mu          sync.Mutex
@@ -505,6 +581,18 @@ func (s *Server) callTool(name string, args map[string]any) (any, *rpcError) {
 	if !ok || !visible {
 		return nil, &rpcError{Code: -32602, Message: "tool not available: " + name}
 	}
+	if tool.Write && s.Guard != nil {
+		if err := s.Guard(name, args); err != nil {
+			// Refused before the dialog: asking the user to approve a write the
+			// switches forbid makes them approve, then learn it failed.
+			start := time.Now()
+			s.Audit.Record(AuditEntry{
+				Time: start, Tool: name, Args: args, OK: false,
+				Error: redact.Error(err), DurationMs: time.Since(start).Milliseconds(),
+			})
+			return toolError(redact.Error(err), err), nil
+		}
+	}
 	if tool.Write && s.Confirm != nil && !s.Confirm(name, args) {
 		// A refused write is exactly what an audit log is for, and it used to
 		// leave no trace at all.
@@ -585,8 +673,12 @@ func (s *Server) authorized(header string) bool {
 	return subtle.ConstantTimeCompare([]byte(got), []byte(s.Token)) == 1
 }
 
+// originAllowed decides whether a request's Origin may call the server. A
+// request without Origin is not from a browser and is always allowed; a request
+// with one is refused unless the list names it, and an empty list refuses all
+// of them — the panel says "leave empty to refuse every browser origin".
 func (s *Server) originAllowed(origin string) bool {
-	if origin == "" || len(s.Origins) == 0 {
+	if origin == "" {
 		return true
 	}
 	for _, allowed := range s.Origins {
@@ -654,6 +746,10 @@ func ReadAuditFile(path string, limit int) ([]AuditEntry, error) {
 	defer f.Close()
 	var out []AuditEntry
 	sc := bufio.NewScanner(f)
+	// A row carrying a bodyRaw can exceed the scanner's default 64 KB line cap;
+	// the line was dropped whole and the audit lost the call. Same 4 MB as the
+	// HTTP request cap, which is the largest row a call can produce.
+	sc.Buffer(make([]byte, 0, 64*1024), 4<<20)
 	for sc.Scan() {
 		var e AuditEntry
 		if json.Unmarshal(sc.Bytes(), &e) == nil {
@@ -696,7 +792,35 @@ func SaveConfig(path string, c Config) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(b, '\n'), 0o600)
+	// Write a temporary file next to the target and rename it over: a crash
+	// mid-write left an empty mcp.json, and an empty whitelist means "every
+	// collection is visible" — the failure opened access instead of closing it.
+	tmp, err := os.CreateTemp(filepath.Dir(path), "mcp-*.tmp")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	cleanup := func() {
+		_ = tmp.Close()
+		_ = os.Remove(name)
+	}
+	if _, err := tmp.Write(append(b, '\n')); err != nil {
+		cleanup()
+		return err
+	}
+	if err := tmp.Chmod(0o600); err != nil {
+		cleanup()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	if err := os.Rename(name, path); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	return nil
 }
 
 func (s *Server) String() string {

@@ -204,15 +204,21 @@ func collectMCPSpecDiffs(tt *ui.Tester) []string {
 		add("[分组] 缺少「永久信任的工具组」或其前置「风险操作前要求确认」")
 	}
 
-	// ③ 工具组：4 个复选框（read/write/send/docs），不再是逗号文本框
-	for _, g := range []string{"读取", "写入", "发送请求", "文档"} {
+	// ③ 工具组：3 个复选框（read/write/send），不再是逗号文本框
+	//
+	// The design draft drew four boxes (读取 / 写入 / 发送请求 / 文档), but the
+	// server registers tools under three groups and the 文档 group never
+	// existed. Adding it now would change the meaning of a saved MCPGroups list
+	// — a user with ["read","write"] would silently lose the doc tools — so the
+	// panel follows what is registered.
+	for _, g := range []string{"读取", "写入", "发送请求"} {
 		if !mcpHasClickable(tt, g) {
 			add("[工具组] 缺少复选框「%s」", g)
 		}
 	}
 	for _, ai := range tt.AccessAll() {
 		if ai.Role == ui.RoleTextField && strings.Contains(ai.Name, "MCP 工具组") {
-			add("[工具组] 仍是「MCP 工具组」逗号文本框 —— 应改为 4 个复选框")
+			add("[工具组] 仍是「MCP 工具组」逗号文本框 —— 应改为 3 个复选框")
 			break
 		}
 	}

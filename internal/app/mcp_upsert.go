@@ -158,7 +158,9 @@ func (a *app) mcpUpsertOne(c *collection, args map[string]any, dryRun bool) (mcp
 		r.Params, r.Headers, r.Vars = nil, nil, nil
 		r.UID = newPackageUID("request")
 		r.Name = "MCP Request"
-		applyRequestArgs(r, args)
+		if err := applyRequestArgs(r, args); err != nil {
+			return mcpUpsertAction{}, err
+		}
 		if err := writeImportedRequest(c, r); err != nil {
 			return mcpUpsertAction{}, err
 		}
@@ -178,7 +180,9 @@ func (a *app) mcpUpsertOne(c *collection, args map[string]any, dryRun bool) (mcp
 		// always true whenever applyRequestArgs edited in place. An import that
 		// only changed the response was reported unchanged and never written.
 		snap := r.Clone()
-		applyRequestArgs(r, args)
+		if err := applyRequestArgs(r, args); err != nil {
+			return mcpUpsertAction{}, err
+		}
 		if requestSame(snap, r) {
 			// 同一份内容再导一次不该产生写盘与同步噪声。
 			return mcpUpsertAction{Action: "unchanged", ID: r.ID}, nil

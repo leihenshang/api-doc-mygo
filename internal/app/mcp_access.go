@@ -5,7 +5,6 @@ package app
 // 撞上 900 行的约定上限。
 
 import (
-	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -178,7 +177,7 @@ func (a *app) mcpDoc(c *collection, id string) (*mdDoc, error) {
 
 func (a *app) requireWritable() error {
 	if !a.mcpWritable {
-		return errors.New(T("MCP 集合写入未启用"))
+		return errReadOnly("%s", T("MCP 集合写入未启用"))
 	}
 	return nil
 }
@@ -212,7 +211,7 @@ func (a *app) requireWritableCollection(args map[string]any) error {
 		return err
 	}
 	if a.mcpCollectionReadOnly(c) {
-		return fmt.Errorf(T("集合 %s 被设为只读，MCP 不能写入"), c.Name)
+		return errReadOnly(T("集合 %s 被设为只读，MCP 不能写入"), c.Name)
 	}
 	return nil
 }

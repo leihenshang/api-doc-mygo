@@ -130,10 +130,40 @@ func mcpLookupInt(m map[string]any, key string) (int, bool) {
 	if !ok {
 		return 0, false
 	}
-	return mcpArgInt(map[string]any{"v": v}, "v"), true
+	n, _ := mcpArgIntStrict(v)
+	return n, true
+}
+
+// mcpArgIntStrict reads a number argument and reports whether it really was
+// one. mcpArgInt returns 0 for a string, which made timeoutSec:"abc" silently
+// fall back to the global default instead of telling the caller.
+func mcpArgIntStrict(v any) (int, bool) {
+	switch x := v.(type) {
+	case float64:
+		return int(x), true
+	case float32:
+		return int(x), true
+	case int:
+		return x, true
+	case int64:
+		return int(x), true
+	case json.Number:
+		n, err := x.Int64()
+		return int(n), err == nil
+	}
+	return 0, false
 }
 
 func mcpKVs(v any) []KV {
+	return mcpKVsInherit(v, nil)
+}
+
+// mcpKVsInherit is mcpKVs for a replace-the-list write: when the caller does
+// not say secret for a row, the previous row with the same name keeps its
+// flag. A client echoing a read back would otherwise clear secret on every
+// variable, and saveEnvironment writes a value with secret=false in plain
+// text — deleting the ciphertext, not just the flag.
+func mcpKVsInherit(v any, prev []KV) []KV {
 	rows := mcpRows(v)
 	out := make([]KV, 0, len(rows))
 	for _, m := range rows {
@@ -143,14 +173,20 @@ func mcpKVs(v any) []KV {
 			// header: writing it would put an empty header on the wire.
 			continue
 		}
+		secret := mcpLookupBool(m, "secret", false)
+		if _, given := mcpLookup(m, "secret"); !given {
+			for _, old := range prev {
+				if old.Name == name {
+					secret = old.Secret
+					break
+				}
+			}
+		}
 		out = append(out, KV{
 			Name: name, Value: mcpLookupString(m, "value"),
 			Description: mcpLookupString(m, "description"), Type: mcpLookupString(m, "type"),
 			Enabled: mcpLookupBool(m, "enabled", true),
-			// Without this the caller's secret:true was dropped: SaveEnvironment
-			// only seals a value whose Secret flag is set, so a credential the
-			// caller had marked sensitive went to the plain text yml.
-			Secret: mcpLookupBool(m, "secret", false),
+			Secret:  secret,
 		})
 	}
 	return out
@@ -237,7 +273,7 @@ func (a *app) resolveArgsFolder(c *collection, args map[string]any) (map[string]
 	return out, nil
 }
 
-func applyRequestArgs(r *Request, args map[string]any) {
+func applyRequestArgs(r *Request, args map[string]any) error {
 	set := func(name string, dst *string) {
 		if v, ok := mcpLookup(args, name); ok {
 			*dst = fmt.Sprint(v)
@@ -255,7 +291,11 @@ func applyRequestArgs(r *Request, args map[string]any) {
 	set("authType", &r.AuthType)
 	set("authToken", &r.AuthToken)
 	if v, ok := mcpLookup(args, "timeoutSec"); ok {
-		r.TimeoutSec = mcpArgInt(map[string]any{"v": v}, "v")
+		n, ok := mcpArgIntStrict(v)
+		if !ok {
+			return errInvalidArg(T("timeoutSec 必须是数字：%v"), v)
+		}
+		r.TimeoutSec = n
 	}
 	if v, ok := mcpLookup(args, "headers"); ok {
 		r.Headers = mcpKVs(v)
@@ -299,6 +339,7 @@ func applyRequestArgs(r *Request, args map[string]any) {
 	if r.AuthType == "" {
 		r.AuthType = "none"
 	}
+	return nil
 }
 
 // applyResponseArg writes the response documentation (`response`), which is the
