@@ -20,10 +20,23 @@ const (
 type scopeFile struct {
 	Params     []kvFile       `yaml:"params,omitempty"`
 	Headers    []kvFile       `yaml:"headers,omitempty"`
-	Vars       []kvFile       `yaml:"vars,omitempty"`
+	Vars       []scopeVarFile `yaml:"vars,omitempty"`
 	ScriptPre  string         `yaml:"scriptPre,omitempty"`
 	ScriptPost string         `yaml:"scriptPost,omitempty"`
 	Auth       *scopeAuthFile `yaml:"auth,omitempty"`
+}
+
+// scopeVarFile 是范围设置里的一行变量。与普通 kvFile 的区别是多了可选的
+// uid：分组变量会同步到服务端，拉取/推送时要按服务端的 ext_uid 对齐（Web 建的
+// 变量 ext_uid 是随机 UUID），删除也要用它；本地新建的变量留空，推送时用
+// <分组UID>:<变量名> 作为标识。旧文件没有 uid 字段，照常读取。
+type scopeVarFile struct {
+	UID         string `yaml:"uid,omitempty"`
+	Name        string `yaml:"name"`
+	Value       string `yaml:"value"`
+	Description string `yaml:"description,omitempty"`
+	Enabled     bool   `yaml:"enabled"`
+	Type        string `yaml:"type,omitempty"`
 }
 
 type scopeAuthFile struct {
@@ -36,11 +49,27 @@ type scopeAuthFile struct {
 	In    string `yaml:"in,omitempty"`
 }
 
+func scopeVarsToModel(in []scopeVarFile) []KV {
+	out := make([]KV, 0, len(in))
+	for _, k := range in {
+		out = append(out, KV{UID: k.UID, Name: k.Name, Value: k.Value, Description: k.Description, Enabled: k.Enabled, Type: k.Type})
+	}
+	return out
+}
+
+func scopeVarsFromModel(in []KV) []scopeVarFile {
+	out := make([]scopeVarFile, 0, len(in))
+	for _, k := range in {
+		out = append(out, scopeVarFile{UID: k.UID, Name: k.Name, Value: k.Value, Description: k.Description, Enabled: k.Enabled, Type: k.Type})
+	}
+	return out
+}
+
 func scopeToModel(sf scopeFile) *ScopeDefaults {
 	s := &ScopeDefaults{
 		Params:     ToKVs(sf.Params),
 		Headers:    ToKVs(sf.Headers),
-		Vars:       ToKVs(sf.Vars),
+		Vars:       scopeVarsToModel(sf.Vars),
 		ScriptPre:  sf.ScriptPre,
 		ScriptPost: sf.ScriptPost,
 	}
@@ -53,7 +82,7 @@ func scopeToModel(sf scopeFile) *ScopeDefaults {
 
 func scopeToExtra(s *ScopeDefaults) scopeFile {
 	sf := scopeFile{Params: FromKVs(s.Params), Headers: FromKVs(s.Headers),
-		Vars: FromKVs(s.Vars), ScriptPre: s.ScriptPre, ScriptPost: s.ScriptPost}
+		Vars: scopeVarsFromModel(s.Vars), ScriptPre: s.ScriptPre, ScriptPost: s.ScriptPost}
 	if s.Auth != nil {
 		sf.Auth = &scopeAuthFile{Type: s.Auth.Type, User: s.Auth.User, Pass: s.Auth.Pass,
 			Token: s.Auth.Token, Key: s.Auth.Key, Value: s.Auth.Value, In: s.Auth.In}
@@ -95,6 +124,15 @@ func SaveCollectionScope(dir string, s *ScopeDefaults) error {
 	if s == nil {
 		delete(mf.Extra, scopeKeyManifest)
 	} else {
+		// writePreservingUnknown merges nested keys back from the old document;
+		// a field cleared in s (e.g. all variables removed) is absent from the
+		// encoded block and would be copied back. Drop the old block first.
+		if _, ok := mf.Extra[scopeKeyManifest]; ok {
+			delete(mf.Extra, scopeKeyManifest)
+			if err := explorer.WriteManifest(path, mf, mf.OpenCollection); err != nil {
+				return err
+			}
+		}
 		mf.Extra[scopeKeyManifest] = scopeToExtra(s)
 	}
 	return explorer.WriteManifest(path, mf, mf.OpenCollection)
@@ -131,6 +169,15 @@ func SaveFolderScope(folderDir string, s *ScopeDefaults) error {
 	if s == nil {
 		delete(ff.Extra, scopeKeyFolder)
 	} else {
+		// Same as SaveCollectionScope: drop the old block first so cleared
+		// nested fields (removed variables/params) are not resurrected by the
+		// unknown-field merge.
+		if _, ok := ff.Extra[scopeKeyFolder]; ok {
+			delete(ff.Extra, scopeKeyFolder)
+			if err := explorer.WriteFolder(path, ff); err != nil {
+				return err
+			}
+		}
 		ff.Extra[scopeKeyFolder] = scopeToExtra(s)
 	}
 	return explorer.WriteFolder(path, ff)

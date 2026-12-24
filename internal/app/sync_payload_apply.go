@@ -447,11 +447,14 @@ func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncRepor
 		return nil
 	}
 	if p.Scope == 3 {
-		// Application-level global variables are no longer a client feature:
-		// a legacy server still sending scope=3 is ignored instead of being
-		// written to disk or turned into an environment variable.
-		rep.Skipped++
-		return nil
+		if p.GroupUID == "" {
+			// Legacy application-level global variable from an older server:
+			// no storage bucket any more, ignored instead of turned into an
+			// environment variable.
+			rep.Skipped++
+			return nil
+		}
+		return a.applyFolderVariable(col, it, p, rep)
 	}
 	if p.EnvUID == "" {
 		rep.Skipped++
@@ -512,9 +515,31 @@ func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncRepor
 // skipped: the client no longer keeps global variables.
 func (a *app) applySyncVariableDelete(col *collection, it syncing.Item, p syncing.Payload, rep *syncReport, b *syncBinding) error {
 	uid := it.UID
-	if p.Scope == 3 || !strings.Contains(uid, ":") {
-		// Drop any stale intent/revision left by the removed global feature
-		// so it cannot be pushed as a variable delete later.
+	if p.Scope == 3 {
+		if p.GroupUID != "" || p.Name != "" {
+			return a.applyFolderVariableDelete(col, it, p, rep, b)
+		}
+		// scope=3 without payload (incremental delete): the target can only be
+		// located from the uid; if it is not a folder variable locally it is a
+		// legacy global tombstone.
+		if f, name, ok := findFolderVariable(col, uid); ok && f != nil && name != "" {
+			return a.applyFolderVariableDelete(col, it, p, rep, b)
+		}
+		_ = a.dropPendingDelete(col, uid)
+		a.clearDeletedRecord(b, syncing.TypeVariable, uid)
+		rep.Skipped++
+		return nil
+	}
+	if p.Scope == 0 {
+		// Incremental delete items carry no payload: a folder variable arrives
+		// here with Scope==0 addressed by its uid (stored uid or
+		// <folderUID>:<name>), so look it up before falling through to the
+		// environment / legacy-global branches.
+		if f, name, ok := findFolderVariable(col, uid); ok && f != nil && name != "" {
+			return a.applyFolderVariableDelete(col, it, p, rep, b)
+		}
+	}
+	if !strings.Contains(uid, ":") {
 		_ = a.dropPendingDelete(col, uid)
 		a.clearDeletedRecord(b, syncing.TypeVariable, uid)
 		rep.Skipped++

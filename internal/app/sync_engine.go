@@ -375,6 +375,11 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 		if err := a.pushGroups(col, cl, &b, &rep); err != nil {
 			rep.Errors = append(rep.Errors, T("推送分组失败：")+err.Error())
 		}
+		// Folder variables ride after the groups they belong to (group_uid must
+		// exist on the server before a variable can reference it).
+		if err := a.pushFolderVars(col, cl, &b, &rep); err != nil {
+			rep.Errors = append(rep.Errors, T("推送变量失败：")+err.Error())
+		}
 		// Upload local images first: the document payloads must reference
 		// /doc-assets/<hash>, not a path that only exists on this machine.
 		a.syncDocAssetsForPush(context.Background(), cl, col, &rep)

@@ -154,6 +154,16 @@ func (a *app) reconcilePendingDeletes(col *collection) {
 			if f != nil && f.UID != "" {
 				live[f.UID] = true
 			}
+			if f != nil && f.Settings != nil {
+				for _, v := range f.Settings.Vars {
+					if uid := folderVarUID(f, v); uid != "" {
+						live[uid] = true
+					}
+					if f.UID != "" && v.Name != "" {
+						live[f.UID+":"+v.Name] = true
+					}
+				}
+			}
 			if f != nil {
 				walk(f.Children)
 			}
@@ -254,9 +264,11 @@ func (a *app) cancelPendingDelete(col *collection, p pendingDelete) {
 		a.setStatus(T("取消待删失败：")+err.Error(), true)
 		return
 	}
-	if p.Type == syncing.TypeVariable && !strings.Contains(p.UID, ":") {
+	if p.Type == syncing.TypeVariable && !strings.Contains(p.UID, ":") && col.Binding.Pushed["global:"+p.UID] != "" {
 		// Legacy global-variable marker from an older build: drop it so the
-		// removed feature cannot leave stale tracking entries behind.
+		// removed feature cannot leave stale tracking entries behind. A folder
+		// variable created on the Web has a UUID ext_uid without a colon too,
+		// but no global marker, so its revision must be kept.
 		b := col.Binding
 		if b.Pushed != nil {
 			delete(b.Pushed, "global:"+p.UID)

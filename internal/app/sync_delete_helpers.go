@@ -141,6 +141,17 @@ func folderDeleteTargets(col *collection, f *folder) []folderDeleteTarget {
 			out = append(out, folderDeleteTarget{Kind: syncing.TypeAPI, UID: r.UID, Name: conflictName(r.Name, r.UID)})
 		}
 		if cur.UID != "" {
+			if cur.Settings != nil {
+				for _, v := range cur.Settings.Vars {
+					name := strings.TrimSpace(v.Name)
+					if name == "" {
+						continue
+					}
+					if uid := folderVarUID(cur, v); uid != "" {
+						out = append(out, folderDeleteTarget{Kind: syncing.TypeVariable, UID: uid, Name: name})
+					}
+				}
+			}
 			out = append(out, folderDeleteTarget{Kind: syncing.TypeGroup, UID: cur.UID, Name: cur.Name})
 		}
 	}

@@ -47,10 +47,12 @@ func (a *app) pushDeletes(col *collection, cl *syncing.Client, b *syncBinding, r
 		default:
 			continue
 		}
-		if p.Type == syncing.TypeVariable && !strings.Contains(p.UID, ":") {
-			// Legacy application-level global tombstone from an older build:
-			// drop the stale intent and markers instead of pushing a delete
-			// for a feature the client no longer has.
+		if p.Type == syncing.TypeVariable && !strings.Contains(p.UID, ":") && b.Pushed["global:"+p.UID] != "" {
+			// Legacy application-level global tombstone from an older build
+			// (it carries a tracking marker): drop the stale intent and markers
+			// instead of pushing a delete for a feature the client no longer
+			// has. A folder variable created on the Web has a UUID ext_uid
+			// without a colon too, but no global marker, so it still goes out.
 			_ = a.dropPendingDelete(col, p.UID)
 			if b.Pushed != nil {
 				delete(b.Pushed, "global:"+p.UID)

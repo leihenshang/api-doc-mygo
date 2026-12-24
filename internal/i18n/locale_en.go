@@ -1448,6 +1448,7 @@ var enText = map[string]string{
 	"键值":      "Key/value",
 	"键名":      "Key",
 	"推送分组失败：": "Push groups: ",
+	"推送变量失败：": "Push variables failed: ",
 	"分组冲突：":   "Group conflict: ",
 	"分组被拒绝：":  "Group rejected: ",
 	"分组 %s 缺少 UID，已跳过（其下请求会因 parent_missing 被拒）": "Group %s has no UID and was skipped (its requests will be rejected as parent_missing)",

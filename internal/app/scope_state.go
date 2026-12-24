@@ -72,10 +72,17 @@ func (a *app) openFolderScope(f *folder) {
 		if col.Dir == "" {
 			return errors.New(T("内置示例集合没有目录，设置无法落盘"))
 		}
+		oldVars := []KV(nil)
+		if f.Settings != nil {
+			oldVars = append([]KV(nil), f.Settings.Vars...)
+		}
 		if err := store.SaveFolderScope(dir, v); err != nil {
 			return err
 		}
 		f.Settings = v.Clone()
+		if _, err := a.recordFolderVarDeletes(col, f, oldVars); err != nil {
+			return err
+		}
 		// SaveFolderScope may have written the folder.yml that was missing, so
 		// the in-memory tree has no name/uid for this directory yet: reload the
 		// root to pick them up, then re-find the folder (reload replaces it).
