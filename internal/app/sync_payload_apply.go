@@ -235,6 +235,8 @@ func (a *app) overwriteRequestFromPayload(col *collection, r *Request, p syncing
 	// Lifecycle is server-owned: copy it down, never push it back.
 	applyLifecycle(r, p.ApiStatus, p.Version, p.DeprecatedAt)
 	applyRequestExtra(r, p.Extra)
+	setEditHistorySource("同步")
+	defer setEditHistorySource("")
 	if err := saveRequest(col, r); err != nil {
 		return fmt.Errorf("%s：%w", r.Name, err)
 	}
@@ -252,6 +254,8 @@ func (a *app) overwriteDocFromPayload(col *collection, d *mdDoc, p syncing.Paylo
 	if p.DocSeq != 0 {
 		d.Seq = p.DocSeq
 	}
+	setEditHistorySource("同步")
+	defer setEditHistorySource("")
 	return saveDoc(col, d)
 }
 

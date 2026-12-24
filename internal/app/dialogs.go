@@ -120,6 +120,7 @@ func (a *app) dialogs() {
 	a.mockCollectionDialog()
 	a.syncPanel()
 	a.historyDialog()
+	a.editHistoryDialog()
 	a.trashDialog()
 	a.historyDiffDialog()
 	a.cookieDialog()

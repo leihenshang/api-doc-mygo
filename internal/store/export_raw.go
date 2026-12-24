@@ -29,10 +29,14 @@ func rawExportSkipped(rel string, isDir bool) bool {
 		name = rel[i+1:]
 	}
 	switch name {
-	case ".sync.json", ".sync-deletes.json", ".sync.lock", ".DS_Store":
+	case ".sync.json", ".sync-deletes.json", ".sync.lock", ".sync-undo.json", ".DS_Store":
 		return true
 	}
 	if strings.HasSuffix(name, ".secrets.yml") || strings.HasSuffix(name, ".local.yml") {
+		return true
+	}
+	// .history 是集合内的本地副本目录，目录本身及其下的文件都不进导出包。
+	if strings.HasPrefix(strings.ReplaceAll(rel, "\\", "/"), historyDirName+"/") {
 		return true
 	}
 	// Legacy application-level global files are no longer part of a collection;
@@ -44,7 +48,7 @@ func rawExportSkipped(rel string, isDir bool) bool {
 	}
 	if isDir {
 		switch name {
-		case ".git", ".trash", ".conflicts", "node_modules", "examples":
+		case ".git", ".trash", ".conflicts", ".history", "node_modules", "examples":
 			return true
 		}
 	}

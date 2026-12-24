@@ -95,6 +95,7 @@ func (a *app) statusBar() {
 			// 状态栏的 Cookie 按钮总是弹出 Cookie 管理弹窗：之前有响应时只切到
 			// 响应区的 Cookie 分段，按钮看着像没反应，也找不到 cookie 管理入口。
 			statusAction(iconCookie, "Cookie", false, func() { a.cookieOpen.Set(true) })
+			statusAction(iconClock, T("编辑记录"), false, func() { a.openEditHistory() })
 			statusAction(iconTrash, T("回收站"), false, func() { a.trashOpen.Set(true) })
 		})
 	})

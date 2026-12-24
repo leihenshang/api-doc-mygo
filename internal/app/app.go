@@ -259,6 +259,13 @@ type app struct {
 	mcpWritable        bool
 	// mcpReadOnly 是「开了写入也不许写」的集合（名字或目录）。空 = 全部可写。
 	mcpReadOnly []string
+	// 编辑记录弹窗：选中文件、选中版本、详情与清理设置都跟着 revision 重建。
+	editHistoryOpen *ui.Signal[bool]
+	editHistoryRev  *ui.Signal[int]
+	editHistoryKey  string
+	editHistoryVer  string
+	editHistoryView string // "" 列表 / "detail" 详情 / "settings" 清理设置
+	editHistoryText string
 	// 集合级 Mock 设置弹窗：底栏只做开关，细节都在这里（概览「Mock 设置」进入）。
 	// 同步的分层与 Mock 一样：底栏是总览 + 每集合开关，细节在集合概览的「同步设置」。
 	syncRoots              map[string]bool
@@ -488,9 +495,11 @@ func newApp(collections []*collection) *app {
 		&a.saveAsOpen, &a.exampleOpen, &a.newDocOpen, &a.newFolderOpen, &a.renameOpen,
 		&a.paletteOpen, &a.codeOpen, &a.curlOpen, &a.bulkOpen, &a.docGenOpen,
 		&a.shareOpen, &a.placeholderOpen, &a.panelOpen, &a.mcpConfirmOpen, &a.confirmOpen,
+		&a.editHistoryOpen,
 	} {
 		*sig = ui.NewSignal(false)
 	}
+	a.editHistoryRev = ui.NewSignal(0)
 	a.folderDel.Open = ui.NewSignal(false)
 	a.client, _ = newHTTPClient(clientOptions(a.prefs))
 	setMaxResponseMiB(a.prefs.MaxResponseMB())

@@ -179,6 +179,8 @@ func (a *app) autoSaveTickAt(now time.Time) {
 	if now.Sub(t.lastEdit) < time.Duration(sec)*time.Second {
 		return
 	}
+	setEditHistorySource("自动保存")
+	defer setEditHistorySource("")
 	msg, err := a.saveTab(t)
 	if err != nil {
 		a.setStatus(T("自动保存失败：")+err.Error(), true)

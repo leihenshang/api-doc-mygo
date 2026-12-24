@@ -704,6 +704,7 @@ func SaveRequest(c *collection, r *Request) error {
 		}
 	}
 	rf.Extra["extract"] = r.Extract
+	old, _ := os.ReadFile(path)
 	if err := explorer.WriteRequest(path, rf); err != nil {
 		return err
 	}
@@ -712,9 +713,12 @@ func SaveRequest(c *collection, r *Request) error {
 	// - 集合级：改内容不改目录 mtime，短路会直接返回旧树。
 	InvalidateRequest(path)
 	DropCollectionCache(c.Dir)
+	var written []byte
 	if b, err := os.ReadFile(path); err == nil {
 		r.DiskHash = FileHash(b)
+		written = b
 	}
+	_ = RecordEditRevision(c, r.ID, r.UID, "request", r.Name, currentEditHistorySource(), old, written)
 	return nil
 }
 
