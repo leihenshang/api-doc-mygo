@@ -4,11 +4,16 @@ package app
 // doc/api-doc-mygo优化记录/代码审核/20261214/Mock服务代码审查.md.
 
 import (
+	"bytes"
 	"encoding/json"
+	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func mockServe(t *testing.T, m *mockServer, method, path string, header http.Header) *httptest.ResponseRecorder {
@@ -210,5 +215,249 @@ func TestFieldsSampleKeepsBadNumbers(t *testing.T) {
 func TestMockSelKeyHasSeparator(t *testing.T) {
 	if mockSelKey("/xGET", "") == mockSelKey("/x", "GET") {
 		t.Error("路径 /xGET 与 /x+GET 的键相同")
+	}
+}
+
+// 面板在服务启动、停止、启动失败后都要重建：否则按钮和徽标停在旧状态，
+// 再点一次会悄悄做相反的事。
+func TestMockPanelRefreshesOnToggle(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy := ln.Addr().String()
+	defer ln.Close()
+
+	a, tt, _ := mockSettingsApp(t)
+	a.prefs.MockAddr = busy
+	a.prefs.MockEnabled = false
+	a.mockPanelOpen.Set(true)
+	tt.Frame()
+	if err := tt.Click("启动 Mock 服务"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("启动错误：") {
+		t.Errorf("启动失败后面板没有显示错误：%q", tt.Texts())
+	}
+	if !tt.HasText("启动 Mock 服务") {
+		t.Error("启动失败后按钮不应变成停止")
+	}
+	_ = ln.Close()
+	if err := tt.Click("启动 Mock 服务"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	defer func() {
+		if a.mockOn {
+			a.toggleMock()
+		}
+	}()
+	if !a.mockOn || !tt.HasText("停止 Mock 服务") || !tt.HasText("运行中") {
+		t.Errorf("启动后面板没有刷新：on=%v texts=%q", a.mockOn, tt.Texts())
+	}
+	if err := tt.Click("停止 Mock 服务"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.mockOn || !tt.HasText("启动 Mock 服务") || !tt.HasText("已停止") {
+		t.Errorf("停止后面板没有刷新：on=%v texts=%q", a.mockOn, tt.Texts())
+	}
+}
+
+// 编辑规则时保留 YAML 里手写的响应头（如 Set-Cookie）。
+func TestMockRuleEditKeepsHeaders(t *testing.T) {
+	c := testDiskCollection(t)
+	if _, err := createRequest(c, "", "登录"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := findRequest(c, "登录.yml")
+	req.Method, req.URL = "POST", "http://example.test/login"
+	req.Mock = &mockRule{Status: 200, Headers: []KV{{Name: "Set-Cookie", Value: "sid=1; Path=/", Enabled: true}}}
+	if err := saveRequest(c, req); err != nil {
+		t.Fatal(err)
+	}
+	c, err = loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp([]*collection{c})
+	a.openMockSettings(c)
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.Frame()
+	if err := tt.Click("Mock 路由 POST /login"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	clickInput(t, tt, "Mock 状态码")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("202")
+	tt.Frame()
+	if err := tt.Click("保存规则"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	reloaded, err := loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := findRequest(reloaded, "登录.yml")
+	if got == nil || got.Mock == nil || got.Mock.Status != 202 {
+		t.Fatalf("规则没有保存：%+v", got)
+	}
+	if len(got.Mock.Headers) != 1 || got.Mock.Headers[0].Name != "Set-Cookie" {
+		t.Errorf("编辑规则丢了响应头：%+v", got.Mock.Headers)
+	}
+}
+
+// 规则的响应体和字段表都要给出 JSON 内容类型，且不能重复写状态。
+func TestMockRuleJSONContentType(t *testing.T) {
+	m := newMockServer("127.0.0.1:0")
+	m.setRoutes([]mockRoute{
+		{Method: "GET", Path: "/body", Name: "body", Rule: &mockRule{Status: 201, Body: `{"ok":true}`}},
+		{Method: "GET", Path: "/fields", Name: "fields", Rule: &mockRule{Status: 202},
+			Fields: []Field{{Name: "id", Type: "string", Example: "x"}}},
+	})
+	var logs bytes.Buffer
+	srv := httptest.NewUnstartedServer(m.server.Handler)
+	srv.Config.ErrorLog = log.New(&logs, "", 0)
+	srv.Start()
+	defer srv.Close()
+	for _, p := range []string{"/body", "/fields"} {
+		resp, err := http.Get(srv.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+			t.Errorf("%s 内容类型 = %q，应为 application/json", p, ct)
+		}
+	}
+	if strings.Contains(logs.String(), "superfluous response.WriteHeader") {
+		t.Errorf("重复写状态：%s", strings.TrimSpace(logs.String()))
+	}
+}
+
+// 保存规则后路由预览立即反映新来源与状态码。
+func TestMockSaveRefreshesPreview(t *testing.T) {
+	c := testDiskCollection(t)
+	if _, err := createRequest(c, "", "单个请求"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := findRequest(c, "单个请求.yml")
+	r.Method, r.URL = "GET", "http://example.test/one"
+	if err := saveRequest(c, r); err != nil {
+		t.Fatal(err)
+	}
+	c, err = loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp([]*collection{c})
+	a.setActiveCollection(0)
+	a.openOverview()
+	a.openMockSettings(c)
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.Frame()
+	if err := tt.Click("Mock 路由 GET /one"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	clickInput(t, tt, "Mock 状态码")
+	tt.Type("418")
+	tt.Frame()
+	if err := tt.Click("保存规则"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("请求规则") || !tt.HasText("418") {
+		t.Errorf("保存后路由预览未刷新：%q", tt.Texts())
+	}
+}
+
+// 设置页的 Mock 开关在保存时立即启停服务。
+func TestSettingsMockSwitchAppliesOnSave(t *testing.T) {
+	quietThemeSource(t)
+	a := testApp()
+	a.prefs.MockAddr = "127.0.0.1:0"
+	a.prefs.MockEnabled = false
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	if err := tt.Click("设置"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("设置分区：本地"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	defer func() {
+		if a.mockOn {
+			a.toggleMock()
+		}
+	}()
+	clickRole(t, tt, "启动 Mock", ui.RoleSwitch)
+	tt.Frame()
+	if err := tt.Click("保存设置"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.prefs.MockEnabled || !a.mockOn {
+		t.Errorf("打开开关并保存后服务未启动：prefs=%v mockOn=%v", a.prefs.MockEnabled, a.mockOn)
+	}
+	clickRole(t, tt, "启动 Mock", ui.RoleSwitch)
+	tt.Frame()
+	if err := tt.Click("保存设置"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.prefs.MockEnabled || a.mockOn {
+		t.Errorf("关闭开关并保存后服务仍在运行：prefs=%v mockOn=%v", a.prefs.MockEnabled, a.mockOn)
+	}
+}
+
+// 固定路径优先于路径参数，与声明顺序无关。
+func TestMockExactRouteBeatsPathParameter(t *testing.T) {
+	m := newMockServer("127.0.0.1:0")
+	m.setRoutes([]mockRoute{
+		{Method: "GET", Path: "/api/items/{id}", Name: "param", Rule: &mockRule{Status: 200, Body: `{"by":"param"}`}},
+		{Method: "GET", Path: "/api/items/42", Name: "exact", Rule: &mockRule{Status: 200, Body: `{"by":"exact"}`}},
+	})
+	if got := mockServe(t, m, "GET", "/api/items/42", nil).Body.String(); !strings.Contains(got, `"exact"`) {
+		t.Errorf("精确路由被路径参数遮住：%s", got)
+	}
+	if got := mockServe(t, m, "GET", "/api/items/99", nil).Body.String(); !strings.Contains(got, `"param"`) {
+		t.Errorf("其它 id 应命中路径参数：%s", got)
+	}
+}
+
+// 响应头遵守 enabled 开关。
+func TestMockHeadersRespectEnabled(t *testing.T) {
+	m := newMockServer("127.0.0.1:0")
+	m.setRoutes([]mockRoute{
+		{Method: "GET", Path: "/rule", Name: "rule", Rule: &mockRule{Status: 200, Body: `{}`, Headers: []KV{
+			{Name: "X-Off", Value: "1", Enabled: false},
+			{Name: "X-On", Value: "1", Enabled: true},
+		}}},
+		{Method: "GET", Path: "/example", Name: "example", Example: &responseExample{Status: 200, Body: `{}`, Headers: []KV{
+			{Name: "X-ExOff", Value: "1", Enabled: false},
+			{Name: "X-ExOn", Value: "1", Enabled: true},
+		}}},
+	})
+	rec := mockServe(t, m, "GET", "/rule", nil)
+	if rec.Header().Get("X-Off") != "" || rec.Header().Get("X-On") != "1" {
+		t.Errorf("规则响应头没按 enabled 过滤：%v", rec.Header())
+	}
+	rec = mockServe(t, m, "GET", "/example", nil)
+	if rec.Header().Get("X-ExOff") != "" || rec.Header().Get("X-ExOn") != "1" {
+		t.Errorf("示例响应头没按 enabled 过滤：%v", rec.Header())
 	}
 }

@@ -50,9 +50,13 @@ func (a *app) closeSettings() {
 }
 
 // confirmSettingsSave keeps the current values as the new baseline. Called by
-// the 保存 button after it writes the file.
+// the 保存 button after it writes the file. The settings switch writes
+// prefs.MockEnabled directly, so apply it to the running service here.
 func (a *app) confirmSettingsSave() {
 	a.settingsSnapshot = nil
+	if a.mockOn != a.prefs.MockEnabled {
+		a.toggleMock()
+	}
 }
 
 // restoreSettings puts the prefs back and re-applies the side effects the

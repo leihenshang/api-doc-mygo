@@ -182,17 +182,19 @@ func isMockIntrospectionPath(path string) bool {
 // matchRouteLocked finds the dynamic route for a request. The caller holds the
 // read lock.
 func (m *mockServer) matchRouteLocked(r *http.Request) (mockRoute, bool) {
+	// Exact paths win over path-parameter patterns regardless of declaration
+	// order: a rule on /api/items/42 must not be shadowed by /api/items/{id}
+	// just because the latter was created first.
 	for _, route := range m.dynamicRoutes {
-		if route.Method != r.Method {
-			continue
-		}
-		if route.Path == r.URL.Path {
+		if route.Method == r.Method && route.Path == r.URL.Path {
 			return route, true
 		}
-		// A route may name a path parameter ("/api/users/{id}"), which matches
-		// any single segment. REST collections are built that way, and exact
-		// matching meant one rule per id.
-		if strings.Contains(route.Path, "{") && mockPathMatches(route.Path, r.URL.Path) {
+	}
+	// A route may name a path parameter ("/api/users/{id}"), which matches
+	// any single segment. REST collections are built that way, and exact
+	// matching meant one rule per id.
+	for _, route := range m.dynamicRoutes {
+		if route.Method == r.Method && strings.Contains(route.Path, "{") && mockPathMatches(route.Path, r.URL.Path) {
 			return route, true
 		}
 	}
@@ -256,7 +258,7 @@ func (m *mockServer) writeRoute(w http.ResponseWriter, route mockRoute) {
 		// reason to use this server, and a session is set by that header. The
 		// filter here made it impossible with no hint in the panel.
 		for _, h := range route.Rule.Headers {
-			if h.Name == "" {
+			if h.Name == "" || !h.Enabled {
 				continue
 			}
 			if strings.EqualFold(h.Name, "Set-Cookie") {
@@ -274,6 +276,11 @@ func (m *mockServer) writeRoute(w http.ResponseWriter, route mockRoute) {
 		// handling used to produce an empty response the client could not parse.
 		body := route.Rule.Body
 		if strings.TrimSpace(body) != "" {
+			// Rule bodies are JSON by contract; set the header before writing
+			// the status so the client does not sniff text/plain.
+			if w.Header().Get("Content-Type") == "" {
+				w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			}
 			w.WriteHeader(status)
 			_, _ = w.Write([]byte(body))
 			return
@@ -287,7 +294,7 @@ func (m *mockServer) writeRoute(w http.ResponseWriter, route mockRoute) {
 			return
 		}
 		if len(route.Fields) > 0 {
-			w.WriteHeader(status)
+			// writeMockJSON sets the JSON header and writes the status once.
 			writeMockJSON(w, status, map[string]any{"data": fieldsSample(route.Fields), "request": route.Name})
 			return
 		}
@@ -299,7 +306,7 @@ func (m *mockServer) writeRoute(w http.ResponseWriter, route mockRoute) {
 			w.Header().Set("Content-Type", route.Example.ContentType)
 		}
 		for _, h := range route.Example.Headers {
-			if h.Name == "" {
+			if h.Name == "" || !h.Enabled {
 				continue
 			}
 			if strings.EqualFold(h.Name, "Set-Cookie") {
