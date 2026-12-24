@@ -71,7 +71,14 @@ func envPanelHeight(h float32) float32 {
 // and stays, so a size read here as a number would keep the first window's
 // clamp — shrink the window with the dialog open and the panel is wider than
 // the screen, pushing 保存 off it.
-func envModal(open *ui.Signal[bool], body func()) {
+//
+// Escape is taken by the shell rather than left to ui.Dialog's layer dismiss,
+// because it closes in two steps: the new-environment field first, the panel
+// after. A held key repeats, and the repeat must not go on to close the panel
+// under the field the first press just closed (ShortcutRepeated, as a toggle
+// reads it) — which is why the handler lives here, where it is present for as
+// long as the dialog is, and not on the field that goes away with the press.
+func (a *app) envModal(open *ui.Signal[bool], fill func()) {
 	size := ui.Current().Size()
 	ui.Dialog(open, func(panel ui.Element) {
 		// mygo's Dialog styles its panel with MaxWidth(560) in layout units; the
@@ -83,7 +90,26 @@ func envModal(open *ui.Signal[bool], body func()) {
 			s.MaxWidth(func() float32 { return envPanelWidth(size.Get().Width) }),
 			s.MaxHeight(func() float32 { return envPanelHeight(size.Get().Height) }),
 			s.Padding(0, 0), s.Gap(0))
-		ui.Column().Style(s.Gap(0)).Children(body)
+		body := ui.Column().Style(s.Gap(0))
+		body.OverlayShortcut(0, ui.KeyEscape, func() {
+			repeated := ui.Current().ShortcutRepeated()
+			// The field is open: the press closes it alone. The repeats of the
+			// same hold stop here too, or they would close the dialog the
+			// press just spared.
+			if a.envNewOpen.Peek() {
+				if !repeated {
+					a.envCancelNew()
+				}
+				return
+			}
+			// The field is closed: a fresh press closes the dialog as before,
+			// a held one does nothing.
+			if repeated {
+				return
+			}
+			open.Set(false)
+		})
+		body.Children(fill)
 	})
 }
 
@@ -181,7 +207,7 @@ const (
 var envIconTrash = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M10 11v6M14 11v6"/></svg>`))
 
 func (a *app) envDialog() {
-	envModal(a.envOpen, func() {
+	a.envModal(a.envOpen, func() {
 		col := a.currentCollection()
 		if col == nil {
 			ui.Text(T("请先打开集合。")).Style(s.TextColor(s.Palette.TextMuted))
@@ -314,21 +340,51 @@ func (a *app) envList(col *collection, cols envColumns) {
 			// The inline field and the button are the two branches of the same
 			// signal, so the button really swaps for the field it opens.
 			ui.Show(a.envNewOpen, func() {
-				in := a.ensureForms().input("env-new-name", a.envNewName, func(v string) { a.envNewName = v }).
-					Placeholder(T("环境名，回车创建")).Label(T("新建环境"))
-				in.Style(s.Grow(1))
-				in.OnSubmit(func() {
-					a.envCreate(col)
+				// Escape is handled once, in envModal: the field first, the
+				// dialog after, and a held key's repeats do not fall through.
+				row := ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Height(envRowHeight), s.Padding(0, 6))
+				row.Children(func() {
+					in := a.ensureForms().input("env-new-name", a.envNewName, func(v string) { a.envNewName = v }).
+						Placeholder(T("环境名，回车创建")).Label(T("新建环境"))
+					in.Style(s.Grow(1), s.MinWidth(0))
+					// A fresh open asks for the caret; the flag is cleared after
+					// the frame that focused it, so the next open asks again.
+					if a.envNewFocusWanted {
+						in.AutoFocus()
+						ui.AfterFrame(func() { a.envNewFocusWanted = false })
+					}
+					in.OnSubmit(func() {
+						a.envCreate(col)
+					})
+					iconbuttonGhost(iconClose, T("取消新建环境"), T("取消输入")).OnClick(func() {
+						a.envCancelNew()
+					})
 				})
 			}, func() {
 				b := ui.ButtonBase().Label(T("新建环境")).Style(s.Height(32), s.Radius(6), s.Gap(5), s.Justify(s.Center), s.BorderWidth(1), s.BorderColor(s.Palette.
 					Border))
+				// The cross took the focus away as the field closed; leaving the
+				// keyboard nowhere is a regression, so the button that came back
+				// takes it, once the frame that made it drew it.
+				if a.envNewFocusWanted {
+					ui.AfterFrame(func() {
+						if !a.envNewFocusWanted {
+							return
+						}
+						a.envNewFocusWanted = false
+						b.Focus()
+					})
+				}
 				b.Children(func() {
 					ui.Text(T("+ 新建环境")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				})
 				b.OnClick(func() {
-					a.envNewOpen.Set(true)
+					// Clear before opening: the field is made from the model, and
+					// emptying it after the branch shows made the empty text depend
+					// on whether the rebuild had run yet.
 					a.envNewName = ""
+					a.envNewFocusWanted = true
+					a.envNewOpen.Set(true)
 				})
 			})
 		})
@@ -688,6 +744,17 @@ func (a *app) envSave(col *collection) {
 	a.envOpen.Set(false)
 	a.remember()
 	a.setStatus(T("已保存环境 ")+env.Name, false)
+}
+
+// envCancelNew closes the inline field without creating anything: Escape
+// while the field is open and the cross at its end both come here, so the
+// dialog stays up and the field's text is dropped for the next open. The
+// button that replaces the field takes the focus back, which the cross and
+// the closed field took away (see envNewFocusWanted).
+func (a *app) envCancelNew() {
+	a.envNewName = ""
+	a.envNewOpen.Set(false)
+	a.envNewFocusWanted = true
 }
 
 // envCreate makes the environment named in the list's inline field.

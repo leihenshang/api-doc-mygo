@@ -637,6 +637,8 @@ var enText = map[string]string{
 	"取消批量编辑":      "Cancel the batch edit",
 	"取消新建分组":      "Cancel creating the folder",
 	"取消新建文档":      "Cancel creating the document",
+	"取消新建环境":      "Cancel creating the environment",
+	"取消输入":        "Cancel the input",
 	"取消重命名":       "Cancel rename",
 	"变量":          "Variables",
 	"变量 %d":       "%d variables",

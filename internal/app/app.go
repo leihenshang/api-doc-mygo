@@ -149,15 +149,19 @@ type app struct {
 	envOpen            *ui.Signal[bool]
 	envNewOpen         *ui.Signal[bool] // the left column's inline "new environment" field
 	envNewName         string
-	envShowSecret      bool
-	historyOpen        *ui.Signal[bool]
-	trashOpen          *ui.Signal[bool]
-	transferOpen       *ui.Signal[bool]
-	transferMode       string
-	exportOpen         map[string]bool // export tree groups the user collapsed
-	transferPath       string
-	transferFormat     string
-	exportSelected     map[string]bool
+	// envNewFocusWanted asks the next build of the new-environment row to take
+	// the focus: the field when it opens, the button when the field is
+	// cancelled. A plain field, not a signal — see dialogs_env.go, envModal.
+	envNewFocusWanted bool
+	envShowSecret     bool
+	historyOpen       *ui.Signal[bool]
+	trashOpen         *ui.Signal[bool]
+	transferOpen      *ui.Signal[bool]
+	transferMode      string
+	exportOpen        map[string]bool // export tree groups the user collapsed
+	transferPath      string
+	transferFormat    string
+	exportSelected    map[string]bool
 	// exportSeeded is set once the selection has been filled from the tree, so
 	// the per-frame call in the dialog does not re-walk the whole collection.
 	exportSeeded   bool
