@@ -35,6 +35,31 @@ func (a *app) saveActive() {
 	a.setStatus(msg, false)
 }
 
+// saveAndCloseTab saves the dirty tab and closes it only when the write
+// succeeds; a request without a file goes through Save As and closes after it.
+func (a *app) saveAndCloseTab(seq int) {
+	for i, tb := range a.tabs {
+		if tb.Seq != seq {
+			continue
+		}
+		if a.needsSaveAs(tb) {
+			a.openSaveAs(tb)
+			a.saveAsCloseSeq = seq
+			a.setStatus(T("临时请求请先另存为"), false)
+			return
+		}
+		msg, err := a.saveTab(tb)
+		if err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
+		a.lastSaved = time.Now()
+		a.setStatus(msg, false)
+		a.closeTab(i)
+		return
+	}
+}
+
 // needsSaveAs reports whether t has nowhere to be saved: a scratch request
 // (no ID yet), or a request whose collection is not on disk — the built-in
 // demo collection has a name but no directory.
@@ -196,6 +221,7 @@ func (a *app) openSaveAs(t *tab) {
 		return
 	}
 	a.saveAsTab = t
+	a.saveAsCloseSeq = 0
 	a.saveAsName = t.Req.Name
 	a.saveAsErr = ""
 	a.saveAsCol = ""
@@ -276,6 +302,14 @@ func requestFolderPaths(c *collection) []string {
 // nothing happened.
 func (a *app) saveAs(name string) {
 	t := a.saveAsTab
+	if a.saveAsCloseSeq != 0 {
+		for _, tb := range a.tabs {
+			if tb.Seq == a.saveAsCloseSeq {
+				t = tb
+				break
+			}
+		}
+	}
 	if t == nil {
 		t = a.activeRequestTab()
 	}
@@ -356,6 +390,15 @@ func (a *app) saveAs(name string) {
 		a.tabScrollSeq = t.Seq
 	}
 	a.setStatus(T("已另存为 ")+r.Name, false)
+	if seq := a.saveAsCloseSeq; seq != 0 {
+		a.saveAsCloseSeq = 0
+		for i, tb := range a.tabs {
+			if tb.Seq == seq {
+				a.closeTab(i)
+				break
+			}
+		}
+	}
 }
 
 // detachTab removes t from the tab strip, keeping the active index valid.

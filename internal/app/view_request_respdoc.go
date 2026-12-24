@@ -28,6 +28,7 @@ func (a *app) responseFieldsPane(tab *tab) {
 			// the tab's segment field (a seeded or synced value matches it).
 			watchAfterChange(respFieldsSig.Get, func() int { return tab.RespFieldsMode }, func(v int) {
 				tab.RespFieldsMode = v
+				tab.touchEditor()
 			})
 			ui.Spacer().Style(s.Grow(1))
 			ui.Text(T("响应类型")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
@@ -55,6 +56,8 @@ func (a *app) responseFieldsPane(tab *tab) {
 				} else if derived, err := fields.Derive(doc.Sample); err == nil {
 					doc.Params = respParamsOf(derived)
 					tab.RespFieldsMode = 2
+					tab.ensureForms().ints.sync("resp-fields-mode", 2)
+					tab.touchEditor()
 					tab.setDirty(true)
 					a.setStatus(fmt.Sprintf(T("生成 %d 个字段"), len(derived)), false)
 				} else {
@@ -76,40 +79,45 @@ func (a *app) responseFieldsPane(tab *tab) {
 		})
 		ui.Text(T("响应数据只作用于本页；字段表格需点「生成数据表格」手工派生。JSON/XML 可一键格式化")).
 			Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-		switch tab.RespFieldsMode {
-		case 1:
-			a.kvTable(tab, func() *[]KV {
-				if tab != nil && tab.Req != nil && tab.Req.RespDoc != nil {
-					return &tab.Req.RespDoc.Headers
+		// RespFieldsMode 是普通字段，切分段只改它不会重跑上面的内容，跟着
+		// editorSignal 重建下面的内容区（与请求体分段同一套机制）。
+		ui.Dynamic(func() {
+			tab.editorSignal().Get()
+			switch tab.RespFieldsMode {
+			case 1:
+				a.kvTable(tab, func() *[]KV {
+					if tab != nil && tab.Req != nil && tab.Req.RespDoc != nil {
+						return &tab.Req.RespDoc.Headers
+					}
+					return &doc.Headers
+				}, kvTableOpts{key: "respheader"})
+			case 2:
+				a.respParamsTable(tab, doc)
+			default:
+				// 树形 reuses the response pane's JSON tree; anything that is not a
+				// JSON object/array falls back to the source editor with a hint.
+				treeUp := false
+				ui.Show(func() bool { return tab.respSampleTreeOnSignal().Get() }, func() {
+					treeUp = jsonTreePane(&tab.respSampleTree, doc.Sample, 240)
+				})
+				if treeUp {
+					return
 				}
-				return &doc.Headers
-			}, kvTableOpts{key: "respheader"})
-		case 2:
-			a.respParamsTable(tab, doc)
-		default:
-			// 树形 reuses the response pane's JSON tree; anything that is not a
-			// JSON object/array falls back to the source editor with a hint.
-			treeUp := false
-			ui.Show(func() bool { return tab.respSampleTreeOnSignal().Get() }, func() {
-				treeUp = jsonTreePane(&tab.respSampleTree, doc.Sample, 240)
-			})
-			if treeUp {
-				return
+				// An empty editor used to be a plain grey rectangle with no hint:
+				// it read as a broken control rather than "nothing yet".
+				if tab.RespSampleHL == nil {
+					tab.RespSampleHL = newJSONHighlight(doc.Sample, T("响应数据"), T("// 发送请求后自动填入；也可直接粘贴 JSON / XML"))
+				}
+				h := tab.RespSampleHL
+				h.sync(&doc.Sample, &tab.Dirty)
+				h.bind(&doc.Sample, &tab.Dirty)
+				h.applyLanguage(sampleIsJSON(doc))
+				// The enclosing section Dynamic subscribes to the line-number
+				// signal, so reading it here is deliberate.
+				h.applyTheme(ui.Untrack(c.Theme), a.lineNumbers.Peek())
+				h.view(&tab.sampleEditHeight)
 			}
-			// An empty editor used to be a plain grey rectangle with no hint:
-			// it read as a broken control rather than "nothing yet".
-			if tab.RespSampleHL == nil {
-				tab.RespSampleHL = newJSONHighlight(doc.Sample, T("响应数据"), T("// 发送请求后自动填入；也可直接粘贴 JSON / XML"))
-			}
-			h := tab.RespSampleHL
-			h.sync(&doc.Sample, &tab.Dirty)
-			h.bind(&doc.Sample, &tab.Dirty)
-			h.applyLanguage(sampleIsJSON(doc))
-			// The enclosing section Dynamic subscribes to the line-number
-			// signal, so reading it here is deliberate.
-			h.applyTheme(ui.Untrack(c.Theme), a.lineNumbers.Peek())
-			h.view(&tab.sampleEditHeight)
-		}
+		})
 	})
 }
 

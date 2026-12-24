@@ -464,6 +464,7 @@ var enText = map[string]string{
 	"关闭接口文档":  "Close the API documentation",
 	"关闭未保存标签": "Close the unsaved tab",
 	"关闭标签":    "Close tabs",
+	"保存并关闭":   "Save and close",
 	"关闭环境变量":  "Close environment variables",
 	"关闭自动保存":  "Disable auto-save",
 	"关闭设置":    "Close settings",

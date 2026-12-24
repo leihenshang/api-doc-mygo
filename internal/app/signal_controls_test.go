@@ -10,6 +10,50 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 )
 
+// 响应字段里的「响应数据 / 响应头 / 字段表格」分段切完，模型字段、分段选中态
+// 和下方内容区都要一起跟着变。
+func TestResponseFieldsSegmentSwitchRebuildsContent(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Requests[0])
+	tab := a.activeTab()
+	doc := tab.Req.EnsureRespDoc()
+	doc.Sample = `{"id":1}`
+	tab.setSection(4)
+
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.Frame()
+	if tab.RespFieldsMode != 0 || tt.HasText("启用") || tt.HasText("必填") {
+		t.Fatalf("initial response-fields pane should be sample editor: mode=%d", tab.RespFieldsMode)
+	}
+
+	clickRole(t, tt, "响应头", ui.RoleRadio)
+	tt.Frame()
+	if tab.RespFieldsMode != 1 || !tt.HasText("启用") {
+		t.Fatalf("响应头 click did not show header table: mode=%d", tab.RespFieldsMode)
+	}
+
+	clickRole(t, tt, "字段表格", ui.RoleRadio)
+	tt.Frame()
+	if tab.RespFieldsMode != 2 || !tt.HasText("必填") || tt.HasText("启用") {
+		t.Fatalf("字段表格 click did not show field table: mode=%d", tab.RespFieldsMode)
+	}
+
+	clickRole(t, tt, "响应数据", ui.RoleRadio)
+	tt.Frame()
+	if tab.RespFieldsMode != 0 || tt.HasText("必填") || tt.HasText("启用") {
+		t.Fatalf("响应数据 click did not return to sample editor: mode=%d", tab.RespFieldsMode)
+	}
+
+	if err := tt.Click("生成数据表格"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tab.RespFieldsMode != 2 || !tt.HasText("必填") ||
+		tab.ensureForms().ints.get("resp-fields-mode", 2).Peek() != 2 {
+		t.Fatalf("生成数据表格 did not switch both model and segment signal: mode=%d", tab.RespFieldsMode)
+	}
+}
+
 // The find strip's options are the signals the matches read: ticking 正则 and
 // 区分大小写 marks and counts the hits again, and switching the scope moves
 // the response to the segment the search looks at.

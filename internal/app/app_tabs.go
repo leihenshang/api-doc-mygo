@@ -696,6 +696,7 @@ func (a *app) requestCloseTab(i int) {
 			}
 		}
 	}
+	a.confirmSaveCloseRun = func() { a.saveAndCloseTab(seq) }
 	a.confirmOpen.Set(true)
 }
 

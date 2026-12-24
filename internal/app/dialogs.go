@@ -200,7 +200,7 @@ func (a *app) renameDialog() {
 // confirmDialog is the delete confirmation shared by requests and documents.
 func (a *app) confirmDialog() {
 	appModalAtClose(a.confirmOpen, appDialogNarrow, a.confirmTitle, func() {
-		a.confirmRun, a.confirmOK = nil, ""
+		a.confirmRun, a.confirmOK, a.confirmSaveCloseRun = nil, "", nil
 	}, func() {
 		ui.Text(a.confirmText).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
@@ -208,18 +208,30 @@ func (a *app) confirmDialog() {
 			if action == "" {
 				action = T("删除")
 			}
-			controlButton(T("取消"), T("取消")+action).OnClick(func() {
-				a.confirmOpen.Set(false)
-				a.confirmRun, a.confirmOK = nil, ""
-			})
-			controlPrimaryButton(action, T("确认")+action).OnClick(func() {
+			runOK := func() {
 				run := a.confirmRun
 				a.confirmOpen.Set(false)
-				a.confirmRun, a.confirmOK = nil, ""
+				a.confirmRun, a.confirmOK, a.confirmSaveCloseRun = nil, "", nil
 				if run != nil {
 					run()
 				}
+			}
+			controlButton(T("取消"), T("取消")+action).OnClick(func() {
+				a.confirmOpen.Set(false)
+				a.confirmRun, a.confirmOK, a.confirmSaveCloseRun = nil, "", nil
 			})
+			// confirmSaveCloseRun 只在「关闭标签」确认里出现；action 判断兜底 Esc
+			// 或点遮罩关闭后残留的回调，不让它串到别的确认弹窗。
+			if saveClose := a.confirmSaveCloseRun; saveClose != nil && action == T("关闭标签") {
+				controlButton(action, T("确认")+action).OnClick(runOK)
+				controlPrimaryButton(T("保存并关闭"), T("保存并关闭")).OnClick(func() {
+					a.confirmOpen.Set(false)
+					a.confirmRun, a.confirmOK, a.confirmSaveCloseRun = nil, "", nil
+					saveClose()
+				})
+				return
+			}
+			controlPrimaryButton(action, T("确认")+action).OnClick(runOK)
 		})
 	})
 }

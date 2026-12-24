@@ -186,6 +186,7 @@ type app struct {
 	saveAsFolder     string // 目标分组；空是集合根
 	saveAsErr        string
 	saveAsTab        *tab // Save As target tab; nil means the active one
+	saveAsCloseSeq   int  // 另存为成功后要关闭的页签 Seq；0 表示不关闭
 	exampleOpen      *ui.Signal[bool]
 	exampleUID       string // empty = save new, non-empty = rename
 	exampleNameDraft string
@@ -214,11 +215,12 @@ type app struct {
 
 	folderDel folderDeleteChoice
 
-	confirmOpen  *ui.Signal[bool]
-	confirmTitle string
-	confirmText  string
-	confirmRun   func()
-	confirmOK    string
+	confirmOpen         *ui.Signal[bool]
+	confirmTitle        string
+	confirmText         string
+	confirmRun          func()
+	confirmOK           string
+	confirmSaveCloseRun func()
 
 	findOpen      bool // the response pane's inline find bar is open
 	findText      string
