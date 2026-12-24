@@ -178,8 +178,8 @@ AI 自己的工作守则（去操作手册）。
 
 ### `api-doc-mygo测试记录/` —— 测了什么，结果如何
 
-`历史记录/` 放已完成的测试报告（gRPC/WS、导入导出、同步 e2e、各轮 gstack 交付测试报告 `feature-dev-mygo-beta15-round*.md`、`code-review-env-icon-ui-2026-12-24.md`、`code-review-remove-app-globals-2026-12-24.md`）与用例设计；
-`问题记录/` 按日期记录当次测试发现的缺陷与结论（`YYYYMMDD.md`；如 `20261224.md` 为 MCP 面板 UI 与 MCP 功能实测问题清单）；
+`历史记录/` 放已完成的测试报告（gRPC/WS、导入导出、多用户同步冲突分析、各轮 gstack 交付测试报告 `feature-dev-mygo-beta15-round*.md`、`code-review-*.md`）与用例设计；gstack 交付测试报告由 `api-doc-go-share` 的交付报告归档而来，share 仓库不再留副本；
+`问题记录/` 按日期记录当次测试发现的缺陷与结论（`YYYYMMDD.md`；如 `20261224.md` 含 Mock 功能实测与 MCP 面板 UI / MCP 功能实测两份问题清单）；
 [`同步与冲突处理-测试用例.md`](api-doc-mygo测试记录/同步与冲突处理-测试用例.md) 是同步与冲突的完整测试用例设计（基础、拉推流程、冲突、中断恢复、界面展示、编辑冲突、边界与已知缺口）。
 
 放什么：跑通了什么、覆盖了哪些用例、失败项的归因与复现步骤。

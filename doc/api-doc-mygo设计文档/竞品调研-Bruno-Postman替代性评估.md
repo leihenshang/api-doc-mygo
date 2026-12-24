@@ -148,9 +148,9 @@
 - 脚本 API：`internal/scripts/scripts.go`
 - 断言编辑器：`internal/app/view_request_respdoc.go`
 - Runner / CLI：`internal/app/runner.go`、`cmd/apidocctl/main.go`
-- 导入导出边界：`doc/导入导出格式测试报告.md`
-- gRPC / WS / WSS 边界：`doc/grpc-ws-测试报告.md`
-- 同步边界：`doc/sync-e2e-测试用例.md`
+- 导入导出边界：`doc/api-doc-mygo测试记录/历史记录/导入导出格式测试报告.md`
+- gRPC / WS / WSS 边界：`doc/api-doc-mygo测试记录/历史记录/grpc-ws-测试报告.md`
+- 同步边界：`doc/api-doc-mygo测试记录/同步与冲突处理-测试用例.md`
 - 功能总览：`README.md`
 
 ## 八、总体评分（10 分制，主观）
