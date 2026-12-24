@@ -60,7 +60,7 @@ func (a *app) requestTitle(tab *tab) {
 	// 标题的渲染字号 14.625、取消加粗，属于纯样式调整）。最宽不超过可用宽度 1/3；
 	// 概述字号不变、用弱色压暗，占满剩余空间，间距约为标题宽度的 10%。
 	nameW := c.ShapeText(tab.Req.Name, s.Of(s.FontSize(16.25), s.FontWeight(700)), 0).Width
-	avail := rowW - savedAtWidth - 8
+	avail := rowW - savedAtWidth - appControlHeight - 16
 	nameW = min(nameW+16, max(avail/3, 24)) // 16 = 输入框左右 padding；至少 24，至多可用宽度 1/3
 	gap := min(max(nameW*0.10, 6), 24)
 	ui.Row().Style(s.Gap(gap), s.Padding(0, 2), s.Align(s.Center)).Children(func() {
@@ -81,6 +81,9 @@ func (a *app) requestTitle(tab *tab) {
 			saved = T("已保存 ") + a.lastSaved.Format("15:04")
 		}
 		ui.Text(saved).Style(s.FontSize(11), s.Font("monospace"), s.TextColor(s.Palette.TextMuted), s.Width(savedAtWidth), s.NoShrink(true), s.SingleLine(true)).Tooltip(saved)
+		editHistoryIconButton(T("历史记录"), T("查看编辑记录"), func() {
+			a.openEditHistoryFor(tab.Req.ID)
+		})
 	})
 }
 

@@ -1895,4 +1895,6 @@ var enText = map[string]string{
 	"已清空编辑记录":   "Edit history cleared",
 	"没有可清理的旧版本": "No old versions to clean up",
 	"清理":        "Clean up",
+	"历史记录":      "History",
+	"查看编辑记录":    "View edit history",
 }

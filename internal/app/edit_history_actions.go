@@ -40,6 +40,21 @@ func (a *app) openEditHistory() {
 	a.editHistoryOpen.Set(true)
 }
 
+// openEditHistoryFor 打开编辑记录弹窗并直接选中 rel 对应的文件，供请求/文档
+// 详情上的历史按钮使用；找不到记录时退回列表第一项。
+func (a *app) openEditHistoryFor(rel string) {
+	a.editHistoryKey = ""
+	if col := a.currentCollection(); col != nil && col.Dir != "" {
+		for _, it := range listEditHistory(col) {
+			if it.Rel == rel {
+				a.editHistoryKey = it.Key
+				break
+			}
+		}
+	}
+	a.openEditHistory()
+}
+
 func editHistoryHasKey(items []editHistoryItem, key string) bool {
 	for _, it := range items {
 		if it.Key == key {

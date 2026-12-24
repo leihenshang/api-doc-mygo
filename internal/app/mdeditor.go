@@ -96,6 +96,7 @@ type mdEditor struct {
 	showHints bool
 	onSave    func() // 文档页签的保存回调；nil 表示实验窗口
 	onExport  func() // 文档导出回调
+	onHistory func() // 文档页签的历史记录回调；nil 表示实验窗口
 	onEdit    func() // 文档内容变化回调
 	dirty     bool   // 自上次保存以来有改动
 	// syncedVersion is the buffer version e.source was last copied from. The
@@ -418,6 +419,9 @@ func (e *mdEditor) modeSelector() {
 		// editor reads. Picking 源码 / 预览 / 分屏 therefore switches the view.
 		compactSegmentedSignal(e.modeSignal(), modeLabels()...).Label(T("编辑模式"))
 		ui.Spacer().Style(s.Grow(1))
+		if e.onHistory != nil {
+			editHistoryIconButton(T("历史记录"), T("查看编辑记录"), func() { e.onHistory() })
+		}
 	})
 }
 

@@ -9,6 +9,22 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// editHistoryIconButton 是请求与文档详情上的历史按钮：一个时钟图标，点击
+// 打开该文件的编辑记录弹窗，可以看详情、复制、恢复与清理。
+func editHistoryIconButton(label, tip string, run func()) ui.Element {
+	b := ui.ButtonBase().Label(label).Tooltip(tip).
+		Style(style.Width(appControlHeight), style.Height(appControlHeight),
+			style.Padding(0), style.Radius(appControlRadius), style.Justify(style.Center),
+			style.Align(style.Center), style.NoShrink(true),
+			style.Hover(style.Background(style.Palette.SurfaceHover)))
+	b.Children(func() {
+		ui.Icon(iconClock).Style(style.FontSize(15), style.TextColor(style.Palette.TextMuted),
+			style.Hover(style.TextColor(style.Palette.Text)))
+	})
+	b.OnClick(run)
+	return b
+}
+
 func (a *app) editHistoryDialog() {
 	c := ui.Current()
 	appModalAt(a.editHistoryOpen, appDialogWide, T("编辑记录"), func() {

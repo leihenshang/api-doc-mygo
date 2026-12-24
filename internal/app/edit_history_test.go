@@ -237,3 +237,106 @@ func TestEditHistoryUICleanupAndSettings(t *testing.T) {
 		t.Errorf("清空后不是空态：%q", tt.Texts())
 	}
 }
+
+// 请求详情上的时钟按钮直接打开并定位到该请求的编辑记录。
+func TestEditHistoryButtonOnRequestDetail(t *testing.T) {
+	a, tt, c := editHistoryTestApp(t)
+	editHistorySaveURL(t, a, c, "http://example.test/v2")
+	wantKey := listEditHistory(c)[0].Key
+	a.openRequest(findRequest(c, "登录.yml"))
+	tt.Frame()
+	if err := tt.Click("历史记录"); err != nil {
+		t.Fatalf("请求详情历史按钮：%v", err)
+	}
+	tt.Frame()
+	if !a.editHistoryOpen.Get() {
+		t.Fatal("历史按钮没有打开编辑记录弹窗")
+	}
+	if a.editHistoryKey != wantKey {
+		t.Errorf("没有定位到当前请求：key=%q want=%q", a.editHistoryKey, wantKey)
+	}
+	if !tt.HasText("编辑记录版本 ") || !tt.HasText("清理此文件旧版本") {
+		t.Errorf("弹窗里没有版本详情与清理入口：%q", tt.Texts())
+	}
+}
+
+// 文档详情上的时钟按钮同样定位到该文档，可看详情、可清理。
+func TestEditHistoryButtonOnDocDetail(t *testing.T) {
+	a, tt, c := editHistoryTestApp(t)
+	if _, err := createDoc(c, "", "说明"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := allDocs(c)[0]
+	d.Content = "# 第一版\n"
+	if err := saveDoc(c, d); err != nil {
+		t.Fatal(err)
+	}
+	c, err = loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d = allDocs(c)[0]
+	d.Content = "# 第二版\n"
+	if err := saveDoc(c, d); err != nil {
+		t.Fatal(err)
+	}
+	c, err = loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var docItem *editHistoryItem
+	for _, it := range listEditHistory(c) {
+		if it.Kind == "doc" {
+			copy := it
+			docItem = &copy
+		}
+	}
+	if docItem == nil || len(docItem.Versions) < 2 {
+		t.Fatalf("precondition: doc history = %+v", docItem)
+	}
+	a.openDoc(allDocs(c)[0])
+	tt.Frame()
+	if err := tt.Click("历史记录"); err != nil {
+		t.Fatalf("文档详情历史按钮：%v", err)
+	}
+	tt.Frame()
+	if !a.editHistoryOpen.Get() || a.editHistoryKey != docItem.Key {
+		t.Fatalf("没有定位到当前文档：open=%v key=%q want=%q", a.editHistoryOpen.Get(), a.editHistoryKey, docItem.Key)
+	}
+	oldest := docItem.Versions[len(docItem.Versions)-1]
+	want, err := readEditHistorySnapshot(c, docItem.Key, oldest.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("编辑记录版本 " + editHistoryTimeLabel(oldest.At) + " #" + itoa(len(docItem.Versions))); err != nil {
+		t.Fatalf("选版本：%v", err)
+	}
+	tt.Frame()
+	if a.editHistoryView != "detail" || a.editHistoryText != string(want) {
+		t.Errorf("详情内容不对：view=%q text=%q want=%q", a.editHistoryView, a.editHistoryText, want)
+	}
+	if err := tt.Click("返回列表"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("清理此文件旧版本"); err != nil {
+		t.Fatalf("清理此文件旧版本：%v", err)
+	}
+	tt.Frame()
+	if !a.confirmOpen.Get() {
+		t.Fatal("清理没有二次确认")
+	}
+	if err := tt.Click(a.confirmOK); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	for _, it := range listEditHistory(c) {
+		if it.Key == docItem.Key && len(it.Versions) != 1 {
+			t.Errorf("清理后该文档应只留 1 条，实际 %d", len(it.Versions))
+		}
+	}
+}

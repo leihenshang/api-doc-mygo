@@ -30,6 +30,11 @@ func (a *app) docEditor(src string) *mdEditor {
 	}
 	ed.onSave = a.saveActiveDoc
 	ed.onExport = a.exportDoc
+	ed.onHistory = func() {
+		if tb := a.activeTab(); tb != nil && tb.isDoc() {
+			a.openEditHistoryFor(tb.Doc.Path)
+		}
+	}
 	ed.onEdit = func() {
 		if tb := a.activeTab(); tb != nil && tb.Md == ed {
 			tb.setDirty(true)
