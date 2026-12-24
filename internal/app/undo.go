@@ -68,7 +68,7 @@ func (a *app) undoActive() {
 	t.Req = prev
 	t.undoBase = prev.Clone()
 	t.undoAt = time.Now()
-	t.Dirty = true
+	t.setDirty(true)
 	// The tables and the bound request fields resolve the request they draw
 	// through the tab: the row revision tells them the model was swapped, so
 	// they reconcile against what the tab holds now instead of waiting for the
@@ -91,7 +91,7 @@ func (a *app) redoActive() {
 	t.Req = next
 	t.undoBase = next.Clone()
 	t.undoAt = time.Now()
-	t.Dirty = true
+	t.setDirty(true)
 	t.touchRows()
 	t.syncTabForms()
 	t.syncRequestSettingsForm()

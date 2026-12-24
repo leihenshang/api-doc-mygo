@@ -120,3 +120,40 @@ func inkCenterY(img image.Image, x0, y0, x1, y1 int, keep func(color.Color) bool
 	}
 	return float64(sum) / float64(n), n
 }
+
+// 请求编辑后标签上的未保存提示点要立刻出现，保存后消失，再次编辑又出现。
+// 标签条只构建一次，靠 dirtySignal 重画提示点；任何直接写 tab.Dirty 的
+// 编辑路径漏掉 setDirty，都会让提示点永远不亮。
+func TestRequestEditShowsUnsavedDot(t *testing.T) {
+	a, tt, c := editHistoryTestApp(t)
+	a.openRequest(findRequest(c, "登录.yml"))
+	tt.Frame()
+	tb := a.activeTab()
+	if tt.HasText("未保存") {
+		t.Fatal("刚打开的请求不应显示未保存点")
+	}
+
+	clickInput(t, tt, "请求名称")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("改名")
+	tt.Frame()
+	if !tb.Dirty || !tt.HasText("未保存") {
+		t.Fatalf("改请求名称后提示点没有出现：Dirty=%v texts=%q", tb.Dirty, tt.Texts())
+	}
+
+	if _, err := a.saveTab(tb); err != nil {
+		t.Fatalf("保存：%v", err)
+	}
+	tt.Frame()
+	if tb.Dirty || tt.HasText("未保存") {
+		t.Fatalf("保存后提示点没有消失：Dirty=%v texts=%q", tb.Dirty, tt.Texts())
+	}
+
+	clickInput(t, tt, "请求地址")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("http://example.test/again")
+	tt.Frame()
+	if !tb.Dirty || !tt.HasText("未保存") {
+		t.Fatalf("再次编辑后提示点没有重新出现：Dirty=%v texts=%q", tb.Dirty, tt.Texts())
+	}
+}

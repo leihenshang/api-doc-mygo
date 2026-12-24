@@ -164,7 +164,7 @@ func (a *app) curlImportDialog() {
 				}
 				r.ID, r.Name, r.Folder, r.Seq = tb.Req.ID, tb.Req.Name, tb.Req.Folder, tb.Req.Seq
 				*tb.Req = *r
-				tb.Dirty = true
+				tb.setDirty(true)
 				a.curlOpen.Set(false)
 				a.setStatus(T("已从 cURL 导入"), false)
 

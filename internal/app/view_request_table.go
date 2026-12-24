@@ -52,7 +52,7 @@ func (a *app) kvTableBody(cells *kvTableCells, rowsSig *ui.Signal[int], tab *tab
 	// its tables are drawn again; a scope table only tells its own rows.
 	touch := func() {
 		if tab != nil {
-			tab.Dirty = true
+			tab.setDirty(true)
 			tab.touchRows()
 		} else if rowsSig != nil {
 			rowsSig.Set(rowsSig.Peek() + 1)
@@ -182,7 +182,7 @@ func (a *app) kvRow(tab *tab, rowsFn func() *[]KV, touch func(), opts kvTableOpt
 						}
 						cell.mFile = v
 						if tab != nil {
-							tab.Dirty = true
+							tab.setDirty(true)
 						}
 					})
 				case "desc":

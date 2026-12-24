@@ -68,12 +68,12 @@ func (a *app) requestTitle(tab *tab) {
 		f := tab.ensureForms()
 		softField(f, "req-name", tab.Req.Name, func(v string) {
 			tab.Req.Name = v
-			tab.Dirty = true
+			tab.setDirty(true)
 		}, T("请求名称"), T("请求名称"), 14.625, 0).
 			Style(s.Width(nameW))
 		softField(f, "req-summary", tab.Req.Summary, func(v string) {
 			tab.Req.Summary = v
-			tab.Dirty = true
+			tab.setDirty(true)
 		}, T("请求概述"), T("添加概要…"), 11, 1).Style(s.TextColor(s.Palette.TextMuted))
 		// 空串也占位：保存时间从无到有时概述宽度不变。
 		saved := ""
@@ -276,7 +276,7 @@ func (a *app) syncURLAndParams(tab *tab) {
 			return
 		}
 		tab.urlSig = urlQuerySignature(tab.Req.URL)
-		tab.Dirty = true
+		tab.setDirty(true)
 	case urlSig != tab.urlSig:
 		had := tab.urlSig != ""
 		tab.urlSig = urlSig
@@ -300,7 +300,7 @@ func (a *app) syncURLAndParams(tab *tab) {
 			}
 		}
 		tab.paramsSig = paramsSignature(tab.Req.Params)
-		tab.Dirty = true
+		tab.setDirty(true)
 	}
 }
 
@@ -362,7 +362,7 @@ func (a *app) httpRequestHead(tab *tab) {
 		// build time, so picking another method did nothing.
 		tab.ensureForms().selectStr("req-method", tab.Req.Method, methods, func(v string) {
 			tab.Req.Method = v
-			tab.Dirty = true
+			tab.setDirty(true)
 			tab.touchEditor()
 		}).Style(s.Height(appControlHeight), s.Width(88)).Label(T("请求方法"))
 		a.urlInput(tab)
@@ -462,10 +462,10 @@ func (a *app) urlInput(tab *tab) {
 		f := tab.ensureForms()
 		in := f.input("req-url", tab.Req.URL, func(v string) {
 			tab.Req.URL = v
-			tab.Dirty = true
+			tab.setDirty(true)
 		}).Placeholder("https://api.example.com/users").Style(s.Grow(1), s.NoShrink(true), s.MinWidth(200), s.Font("monospace"), s.FontSize(12)).Label(T("请求地址"))
 		in.OnSubmit(func() {
-			tab.Dirty = true
+			tab.setDirty(true)
 			a.send()
 		})
 		return
@@ -518,7 +518,7 @@ func (a *app) formatRequestURL(tab *tab) {
 	}
 	prev := tab.Req.Clone()
 	tab.Req.URL = out
-	tab.Dirty = true
+	tab.setDirty(true)
 	if tab.URLHL != nil {
 		tab.URLHL.sync(tab)
 	}
@@ -676,5 +676,5 @@ func pickUploadPath(value *string, tab *tab) {
 		return
 	}
 	*value = paths[0]
-	tab.Dirty = true
+	tab.setDirty(true)
 }

@@ -78,7 +78,7 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 			// build time.
 			tab.ensureForms().selectStr("body-type", tab.Req.BodyType, bodyTypes, func(v string) {
 				tab.Req.BodyType = v
-				tab.Dirty = true
+				tab.setDirty(true)
 				tab.touchEditor()
 			}).Style(s.Height(appControlHeight), s.Width(150)).Label(T("请求体类型"))
 			ui.Button(T("格式化")).Label(T("格式化请求体")).Style(s.Height(26)).OnClick(func() {
@@ -119,7 +119,7 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 				if derived, err := fields.Derive(tab.Req.BodyRaw); err == nil {
 					tab.Req.Fields = derived
 					tab.BodyMode = 1
-					tab.Dirty = true
+					tab.setDirty(true)
 					tab.touchEditor()
 					a.setStatus(fmt.Sprintf(T("生成 %d 个字段"), len(derived)), false)
 				} else {
@@ -195,7 +195,7 @@ func (a *app) fieldTable(tab *tab) {
 	rowsSig := tab.rowsSignal()
 	cells := tab.fieldCellSet()
 	touch := func() {
-		tab.Dirty = true
+		tab.setDirty(true)
 		tab.touchRows()
 	}
 	cols := fieldTableCols()
@@ -363,7 +363,7 @@ func (a *app) authEditor(tab *tab) {
 			// nothing and their fields never appeared.
 			tab.ensureForms().selectStr("auth-type", tab.Req.AuthType, authTypes, func(v string) {
 				tab.Req.AuthType = v
-				tab.Dirty = true
+				tab.setDirty(true)
 				tab.touchEditor()
 			}).Style(s.Height(appControlHeight), s.Width(200)).Label(T("认证方式"))
 		})
@@ -419,7 +419,7 @@ func (a *app) authFields(tab *tab) {
 				// when the user picks.
 				tab.ensureForms().selectStr("auth-in", loc, []string{"header", "query"}, func(v string) {
 					tab.Req.AuthIn = v
-					tab.Dirty = true
+					tab.setDirty(true)
 				}).Style(s.Height(appControlHeight), s.Width(120)).Label(T("位置"))
 			})
 		default:
@@ -447,7 +447,7 @@ func (a *app) formatRequestBody(tab *tab) {
 	}
 	prev := tab.Req.Clone()
 	tab.Req.BodyRaw = out
-	tab.Dirty = true
+	tab.setDirty(true)
 	a.pushUndoSnapshot(tab, prev)
 	a.setStatus(T("已格式化请求体（可撤销）"), false)
 }

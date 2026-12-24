@@ -40,7 +40,7 @@ func (a *app) saveResponseSample(tab *tab) {
 		doc.CopyRawFrom(old)
 	}
 	tab.Req.RespDoc = doc
-	tab.Dirty = true
+	tab.setDirty(true)
 	msg := T("已把本次响应存为样例，保存请求后落盘")
 	if truncated {
 		msg = T("已存样例（超过 ") + formatBytes(maxSampleBytes) + T(" 的部分已截断）")

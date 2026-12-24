@@ -269,7 +269,7 @@ func (a *app) importProto(tab *tab) {
 	}
 	g := tab.Req.GRPC
 	g.Proto = display
-	tab.Dirty = true
+	tab.setDirty(true)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	l, err := grpcx.Load(ctx, absAgainst(root, g.Proto), resolveGRPCImports(root, g.Imports))
@@ -299,7 +299,7 @@ func (a *app) applyGRPCMethod(tab *tab, name string) {
 	}
 	tab.Req.GRPC.Service = name[:i]
 	tab.Req.GRPC.Method = name[i+1:]
-	tab.Dirty = true
+	tab.setDirty(true)
 	a.setStatus(T("已选择方法 ")+name, false)
 }
 

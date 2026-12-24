@@ -27,7 +27,7 @@ func (a *app) requestSettingsPane(tab *tab) {
 					v := timeoutSig.Get()
 					tab.Req.TimeoutSec = int(v)
 					f.floats.wrote("req-settings-timeout", v)
-					tab.Dirty = true
+					tab.setDirty(true)
 				}, T("增加"), T("减少"))
 				ui.Text(T("秒（0 = 跟随全局）")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			})
@@ -54,7 +54,7 @@ func (a *app) requestSettingsPane(tab *tab) {
 					default:
 						cur.FollowRedirects = nil
 					}
-					tab.Dirty = true
+					tab.setDirty(true)
 				}).Style(s.Width(160), s.Height(appControlHeight)).Label(T("跟随重定向"))
 			})
 			formRow(T("最大重定向次数"), func() {
@@ -64,7 +64,7 @@ func (a *app) requestSettingsPane(tab *tab) {
 					v := maxRSig.Get()
 					tab.Req.MaxRedirects = int(v)
 					f.floats.wrote("req-settings-maxredirect", v)
-					tab.Dirty = true
+					tab.setDirty(true)
 				}, T("增加"), T("减少"))
 			})
 			formRow(T("URL 编码"), func() {
@@ -88,7 +88,7 @@ func (a *app) requestSettingsPane(tab *tab) {
 					default:
 						cur.EncodeURL = nil
 					}
-					tab.Dirty = true
+					tab.setDirty(true)
 				}).Style(s.Width(160), s.Height(appControlHeight)).Label(T("URL 编码"))
 			})
 			formRow(T("证书校验"), func() {
@@ -105,7 +105,7 @@ func (a *app) requestSettingsPane(tab *tab) {
 						} else {
 							cur.InsecureSSL = nil
 						}
-						tab.Dirty = true
+						tab.setDirty(true)
 					}).Style(s.Width(160), s.Height(appControlHeight)).Label(T("证书校验"))
 					// The hint names the global switch, which can be changed from
 					// the settings dialog while this pane is up: the text is a
