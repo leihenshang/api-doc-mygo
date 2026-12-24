@@ -23,7 +23,6 @@ import (
 
 const (
 	historyDirName       = ".history"
-	historySettingsFile  = "settings.json"
 	historyIndexFile     = "index.json"
 	historySnapExt       = ".snap"
 	historyDefaultDays   = 30
@@ -59,13 +58,11 @@ func currentEditHistorySource() string {
 	return editHistorySource
 }
 
-type EditHistorySettings = editHistorySettings
-
 type editHistorySettings struct {
-	Enabled     bool  `json:"enabled"`
-	Days        int   `json:"days"`
-	MaxVersions int   `json:"maxVersions"`
-	MaxBytes    int64 `json:"maxBytes"`
+	Enabled     bool
+	Days        int
+	MaxVersions int
+	MaxBytes    int64
 }
 
 type EditHistoryVersion = editHistoryVersion
@@ -104,6 +101,30 @@ func defaultEditHistorySettings() editHistorySettings {
 		MaxVersions: historyDefaultMaxVer,
 		MaxBytes:    historyDefaultMaxB,
 	}
+}
+
+// 清理策略来自全局设置（app 启动与保存设置时注入），所有集合共用一套；
+// 单文件条数与集合总量上限固定，不在界面上暴露。
+var editHistoryPolicy = defaultEditHistorySettings()
+
+// SetEditHistoryPolicy 设置全局的编辑记录清理策略：是否自动清理与保存期限（天）。
+// 期限超出 1–3650 时回落到默认值。
+func SetEditHistoryPolicy(enabled bool, days int) {
+	s := defaultEditHistorySettings()
+	s.Enabled = enabled
+	if days >= 1 && days <= 3650 {
+		s.Days = days
+	}
+	historyMu.Lock()
+	editHistoryPolicy = s
+	historyMu.Unlock()
+}
+
+// EditHistoryPolicy 返回当前的清理策略，供测试与界面展示。
+func EditHistoryPolicy() editHistorySettings {
+	historyMu.Lock()
+	defer historyMu.Unlock()
+	return editHistoryPolicy
 }
 
 func historyRoot(col *collection) string {
@@ -171,93 +192,6 @@ func writeAtomic(path string, data []byte, perm os.FileMode) error {
 	}
 	_ = os.Chmod(tmpName, perm)
 	return os.Rename(tmpName, path)
-}
-
-// LoadEditHistorySettings 读取集合的清理设置，缺失或损坏时返回默认值。
-func LoadEditHistorySettings(col *collection) editHistorySettings {
-	root := historyRoot(col)
-	if root == "" {
-		return defaultEditHistorySettings()
-	}
-	historyMu.Lock()
-	defer historyMu.Unlock()
-	return loadEditHistorySettings(root)
-}
-
-func loadEditHistorySettings(root string) editHistorySettings {
-	d := defaultEditHistorySettings()
-	b, err := os.ReadFile(filepath.Join(root, historySettingsFile))
-	if err != nil {
-		return d
-	}
-	var got editHistorySettings
-	if json.Unmarshal(b, &got) != nil {
-		return d
-	}
-	if got.Days < 1 {
-		got.Days = 1
-	}
-	if got.Days > 3650 {
-		got.Days = 3650
-	}
-	if got.MaxVersions < 1 {
-		got.MaxVersions = 1
-	}
-	if got.MaxVersions > 200 {
-		got.MaxVersions = 200
-	}
-	if got.MaxBytes < 1<<20 {
-		got.MaxBytes = 1 << 20
-	}
-	if got.MaxBytes > 512<<20 {
-		got.MaxBytes = 512 << 20
-	}
-	return got
-}
-
-// SaveEditHistorySettings 写入集合的清理设置，并立即按新设置清理一次。
-func SaveEditHistorySettings(col *collection, s editHistorySettings) error {
-	root := historyRoot(col)
-	if root == "" {
-		return errors.New(i18n.T("内置示例集合没有磁盘目录，不能保存设置"))
-	}
-	s = normalizeEditHistorySettings(s)
-	b, err := json.MarshalIndent(s, "", "  ")
-	if err != nil {
-		return err
-	}
-	historyMu.Lock()
-	defer historyMu.Unlock()
-	if err := writeAtomic(filepath.Join(root, historySettingsFile), append(b, '\n'), 0o644); err != nil {
-		return err
-	}
-	if s.Enabled {
-		_, _ = cleanupEditHistoryLocked(root, s, time.Now())
-	}
-	return nil
-}
-
-func normalizeEditHistorySettings(s editHistorySettings) editHistorySettings {
-	d := defaultEditHistorySettings()
-	if s.Days < 1 {
-		s.Days = d.Days
-	}
-	if s.Days > 3650 {
-		s.Days = 3650
-	}
-	if s.MaxVersions < 1 {
-		s.MaxVersions = d.MaxVersions
-	}
-	if s.MaxVersions > 200 {
-		s.MaxVersions = 200
-	}
-	if s.MaxBytes < 1<<20 {
-		s.MaxBytes = d.MaxBytes
-	}
-	if s.MaxBytes > 512<<20 {
-		s.MaxBytes = 512 << 20
-	}
-	return s
 }
 
 func loadEditHistoryIndex(dir string) (editHistoryIndex, bool) {
@@ -350,7 +284,7 @@ func RecordEditRevision(col *collection, rel, uid, kind, name, source string, ol
 	if err := saveEditHistoryIndex(dir, idx); err != nil {
 		return err
 	}
-	if s := loadEditHistorySettings(root); s.Enabled {
+	if s := editHistoryPolicy; s.Enabled {
 		_, _ = cleanupEditHistoryLocked(root, s, now)
 	}
 	return nil
@@ -529,7 +463,7 @@ func DeleteEditRevisions(col *collection, key string, ids []string) error {
 	return saveEditHistoryIndex(dir, idx)
 }
 
-// ClearEditHistory 清空整个集合的编辑记录，包括设置文件。
+// ClearEditHistory 清空整个集合的编辑记录。
 func ClearEditHistory(col *collection) error {
 	root := historyRoot(col)
 	if root == "" {
@@ -548,7 +482,7 @@ func CleanupEditHistory(col *collection) (int, error) {
 	}
 	historyMu.Lock()
 	defer historyMu.Unlock()
-	s := loadEditHistorySettings(root)
+	s := editHistoryPolicy
 	if !s.Enabled {
 		return 0, nil
 	}

@@ -57,6 +57,8 @@ func (a *app) confirmSettingsSave() {
 	if a.mockOn != a.prefs.MockEnabled {
 		a.toggleMock()
 	}
+	// 编辑记录的清理策略是全局设置：保存后立即推给存储层并按新期限清理一次。
+	a.applyEditHistoryPolicy()
 }
 
 // restoreSettings puts the prefs back and re-applies the side effects the

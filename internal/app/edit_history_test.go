@@ -54,23 +54,12 @@ func editHistorySaveURL(t *testing.T, a *app, c *collection, url string) {
 }
 
 func TestEditHistoryDialogEntries(t *testing.T) {
-	a, tt, _ := editHistoryTestApp(t)
-	if err := tt.Click("编辑记录"); err != nil {
-		t.Fatalf("底栏入口：%v", err)
-	}
-	tt.Frame()
-	if !a.editHistoryOpen.Get() {
-		t.Fatal("底栏入口没有打开编辑记录")
-	}
-	if !tt.HasText("编辑记录文件 登录") {
-		t.Errorf("文件列表没有出现：%q", tt.Texts())
-	}
-	if err := tt.Click("关闭编辑记录"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if a.editHistoryOpen.Get() {
-		t.Error("弹窗没有关闭")
+	a, tt, c := editHistoryTestApp(t)
+	// 编辑记录只从请求/文档详情的「历史记录」按钮进入：底栏不再有全局入口。
+	for _, ai := range tt.AccessAll() {
+		if ai.Name == T("编辑记录") && ai.Role == ui.RoleButton {
+			t.Errorf("底栏不应再有全局编辑记录入口：%+v", ai)
+		}
 	}
 	if err := tt.Click("打开命令面板"); err != nil {
 		t.Fatal(err)
@@ -81,12 +70,40 @@ func TestEditHistoryDialogEntries(t *testing.T) {
 	}
 	tt.Type("编辑记录")
 	tt.Frame()
-	if err := tt.Click("编辑记录"); err != nil {
-		t.Fatalf("命令面板入口：%v", err)
+	if _, ok := tt.Find("编辑记录"); ok {
+		t.Error("命令面板不应再有全局编辑记录入口")
+	}
+	if err := tt.Click("关闭命令面板"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+
+	a.openRequest(findRequest(c, "登录.yml"))
+	tt.Frame()
+	if err := tt.Click("历史记录"); err != nil {
+		t.Fatalf("详情历史按钮：%v", err)
 	}
 	tt.Frame()
 	if !a.editHistoryOpen.Get() {
-		t.Error("命令面板没有打开编辑记录")
+		t.Fatal("详情历史按钮没有打开编辑记录")
+	}
+	if !tt.HasText("编辑记录文件 登录") {
+		t.Errorf("文件列表没有出现：%q", tt.Texts())
+	}
+	// 「完成」在弹窗底部。
+	done, ok := tt.Find("关闭编辑记录")
+	if !ok {
+		t.Fatal("底部没有「完成」按钮")
+	}
+	if done.Y < 500 {
+		t.Errorf("「完成」不在弹窗底部：y=%.1f", done.Y)
+	}
+	if err := tt.Click("关闭编辑记录"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.editHistoryOpen.Get() {
+		t.Error("弹窗没有关闭")
 	}
 }
 
@@ -182,35 +199,55 @@ func TestEditHistoryDirtyTabConfirmRestore(t *testing.T) {
 }
 
 func TestEditHistoryUICleanupAndSettings(t *testing.T) {
+	quietThemeSource(t)
 	a, tt, c := editHistoryTestApp(t)
-	for i, u := range []string{"http://example.test/v2", "http://example.test/v3", "http://example.test/v4"} {
+	for _, u := range []string{"http://example.test/v2", "http://example.test/v3", "http://example.test/v4"} {
 		editHistorySaveURL(t, a, c, u)
-		if i == 0 {
-			// 首个版本是夹具保存前的原文，之后每轮各加一条。
-			_ = i
-		}
 	}
 	if got := len(listEditHistory(c)[0].Versions); got < 3 {
 		t.Fatalf("precondition: only %d versions", got)
 	}
-	a.openEditHistory()
-	tt.Frame()
-	if err := tt.Click("清理设置"); err != nil {
+	// 清理设置在全局设置里：本地 → 编辑记录。
+	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("保存期限（天）") || !tt.HasText("自动清理旧版本") {
-		t.Errorf("清理设置没有出现：%q", tt.Texts())
+	if err := tt.Click("设置分区：本地"); err != nil {
+		t.Fatal(err)
 	}
-	clickRole(t, tt, "增加保存天数", ui.RoleButton)
 	tt.Frame()
-	if got := loadEditHistorySettings(c).Days; got != 31 {
+	if !tt.HasText("自动清理旧版本") || !tt.HasText("保存期限（天）") {
+		t.Errorf("全局设置里没有编辑记录清理设置：%q", tt.Texts())
+	}
+	clickStepperPlus(t, tt, "保存期限（天）")
+	tt.Frame()
+	if got := a.prefs.EditHistoryDays; got != 31 {
 		t.Errorf("保存期限没有被修改：%d", got)
 	}
-	if err := tt.Click("返回列表"); err != nil {
+	clickRole(t, tt, "自动清理旧版本", ui.RoleSwitch)
+	tt.Frame()
+	if !a.prefs.NoEditHistoryCleanup {
+		t.Error("关闭自动清理没有写入 prefs")
+	}
+	clickRole(t, tt, "自动清理旧版本", ui.RoleSwitch)
+	tt.Frame()
+	if a.prefs.NoEditHistoryCleanup {
+		t.Error("重新开启自动清理没有写入 prefs")
+	}
+	if err := tt.Click("保存设置"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	if err := tt.Click("关闭设置"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+
+	a.openEditHistory()
+	tt.Frame()
+	if _, ok := tt.Find("清理设置"); ok {
+		t.Error("编辑记录弹窗里不应再有清理设置入口")
+	}
 	if err := tt.Click("清理整个集合的旧记录"); err != nil {
 		t.Fatal(err)
 	}
@@ -235,6 +272,50 @@ func TestEditHistoryUICleanupAndSettings(t *testing.T) {
 	tt.Frame()
 	if len(listEditHistory(c)) != 0 || !strings.Contains(strings.Join(tt.Texts(), " "), "还没有编辑记录") {
 		t.Errorf("清空后不是空态：%q", tt.Texts())
+	}
+}
+
+// 历史很长（很多版本、很多文件）时，内容区在弹窗内滚动，底部「完成」仍在窗口内。
+func TestEditHistoryLongListKeepsDoneVisible(t *testing.T) {
+	a, tt, c := editHistoryTestApp(t)
+	for i := 0; i < 10; i++ {
+		editHistorySaveURL(t, a, c, "http://example.test/v"+itoa(i))
+	}
+	for i := 0; i < 8; i++ {
+		name := "请求" + itoa(i)
+		if _, err := createRequest(c, "", name); err != nil {
+			t.Fatal(err)
+		}
+		if nc, err := loadCollection(c.Dir); err == nil {
+			*c = *nc
+		}
+		r := findRequest(c, name+".yml")
+		r.URL = "http://example.test/f" + itoa(i)
+		if err := saveRequest(c, r); err != nil {
+			t.Fatal(err)
+		}
+		if nc, err := loadCollection(c.Dir); err == nil {
+			*c = *nc
+		}
+	}
+	a.openEditHistory()
+	tt.Frame()
+	done, ok := tt.Find("关闭编辑记录")
+	if !ok {
+		t.Fatal("底部没有「完成」按钮")
+	}
+	if done.Y+done.H > 900 {
+		t.Errorf("「完成」被挤出窗口：y=%.1f h=%.1f", done.Y, done.H)
+	}
+	if done.Y < 600 {
+		t.Errorf("「完成」不在弹窗底部：y=%.1f", done.Y)
+	}
+	if err := tt.Click("关闭编辑记录"); err != nil {
+		t.Fatalf("长列表时点不到「完成」：%v", err)
+	}
+	tt.Frame()
+	if a.editHistoryOpen.Get() {
+		t.Error("弹窗没有关闭")
 	}
 }
 

@@ -94,6 +94,13 @@ type Settings struct {
 	// settings.json keeps working without a migration.
 	CopyPromptTemplate string `json:"copyPromptTemplate,omitempty"`
 
+	// 编辑记录的清理策略是全局的，所有集合共用一套。开关存成负向字段：
+	// 旧 settings.json 没有这个键时零值表示「开启自动清理」，与新默认一致。
+	NoEditHistoryCleanup bool `json:"noEditHistoryCleanup,omitempty"`
+	// EditHistoryDays is how many days a revision is kept; 0 (an older file
+	// without the key) falls back to the 30-day default.
+	EditHistoryDays int `json:"editHistoryDays,omitempty"`
+
 	// SyncDeviceID is this machine's stable id in sync pushes. One machine has
 	// one id even when it syncs several roots.
 	SyncDeviceID string `json:"syncDeviceId,omitempty"`
@@ -152,6 +159,7 @@ func Default() Settings {
 		MCPAddr:          channel.DefaultMCPAddr(),
 		MaxResponseMiB:   10,
 		MdEditorMode:     "preview",
+		EditHistoryDays:  30,
 		// Local servers start off until the user turns them on; a fresh
 		// install must not listen on 2027/3010 behind the user's back.
 		MockEnabled: false,
@@ -185,6 +193,19 @@ func (s Settings) MaxResponseMB() int {
 		return MaxResponseMiBLimit
 	}
 	return s.MaxResponseMiB
+}
+
+// EditHistoryRetentionDays is the effective edit-history retention in days,
+// clamped to 1..3650. A zero value (an older settings.json without the key)
+// means the 30-day default.
+func (s Settings) EditHistoryRetentionDays() int {
+	if s.EditHistoryDays < 1 {
+		return 30
+	}
+	if s.EditHistoryDays > 3650 {
+		return 3650
+	}
+	return s.EditHistoryDays
 }
 
 // Path returns ~/.config/<channel.AppDir()>/settings.json (os.UserConfigDir

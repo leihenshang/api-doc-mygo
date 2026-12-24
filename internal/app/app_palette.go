@@ -168,7 +168,6 @@ func (a *app) paletteActions() []command {
 		{T("Mock 面板…"), T("集合开关、端口、路由"), cmdKindAction, func() { a.mockPanelOpen.Set(true) }},
 		{T("环境设置"), T("环境与变量"), cmdKindAction, func() { a.envOpen.Set(true) }},
 		{T("请求历史"), T("本次会话最近 100 条"), cmdKindAction, func() { a.historyOpen.Set(true) }},
-		{T("编辑记录"), T("请求与文档的旧版本、恢复与清理"), cmdKindAction, func() { a.openEditHistory() }},
 		{tray, "系统托盘图标", cmdKindAction, a.toggleTray},
 		{T("快捷键"), T("查看快捷键"), cmdKindAction, func() { a.shortcutsOpen.Set(true) }},
 		{T("设置…"), T("外观与顶栏"), cmdKindAction, func() { a.openSettings() }},

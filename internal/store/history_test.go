@@ -166,6 +166,7 @@ func TestEditHistoryRenameAndMove(t *testing.T) {
 }
 
 func TestEditHistoryCleanupAndSettings(t *testing.T) {
+	defer SetEditHistoryPolicy(true, 30)
 	c := historyTestCollection(t)
 	it := ListEditHistory(c)[0]
 	// Backdate the only version so retention removes it, but the newest must stay.
@@ -178,9 +179,9 @@ func TestEditHistoryCleanupAndSettings(t *testing.T) {
 	if err := saveEditHistoryIndex(dir, idx); err != nil {
 		t.Fatal(err)
 	}
-	s := LoadEditHistorySettings(c)
-	if s.Days != 30 || !s.Enabled || s.MaxVersions != 50 {
-		t.Fatalf("defaults = %+v", s)
+	p := EditHistoryPolicy()
+	if p.Days != 30 || !p.Enabled || p.MaxVersions != 50 {
+		t.Fatalf("defaults = %+v", p)
 	}
 	removed, err := CleanupEditHistory(c)
 	if err != nil {
@@ -190,30 +191,44 @@ func TestEditHistoryCleanupAndSettings(t *testing.T) {
 		t.Errorf("newest version must be kept: removed=%d", removed)
 	}
 
-	s.Days = 7
-	s.MaxVersions = 2
-	if err := SaveEditHistorySettings(c, s); err != nil {
+	// 全局策略改成 7 天：旧于 7 天的版本在保存新版本时自动清理。
+	SetEditHistoryPolicy(true, 7)
+	if got := EditHistoryPolicy(); got.Days != 7 || !got.Enabled {
+		t.Fatalf("policy not updated: %+v", got)
+	}
+	idx, _ = loadEditHistoryIndex(dir)
+	idx.Versions[0].At = time.Now().AddDate(0, 0, -10)
+	if err := saveEditHistoryIndex(dir, idx); err != nil {
 		t.Fatal(err)
 	}
-	if got := LoadEditHistorySettings(c); got.Days != 7 || got.MaxVersions != 2 {
-		t.Errorf("settings not persisted: %+v", got)
+	writeHistoryRequest(t, c, "登录.yml", testUID(t, c), "http://example.test/v-after")
+	if got := len(ListEditHistory(c)[0].Versions); got != 1 {
+		t.Errorf("retention not applied: %d", got)
 	}
-	for i := 0; i < 4; i++ {
-		writeHistoryRequest(t, c, "登录.yml", testUID(t, c), "http://example.test/v"+string(rune('a'+i)))
+	// 关闭自动清理后，CleanupEditHistory 不再删除任何版本。
+	SetEditHistoryPolicy(false, 7)
+	if removed, err := CleanupEditHistory(c); err != nil || removed != 0 {
+		t.Errorf("disabled policy cleaned %d (err=%v)", removed, err)
 	}
-	if got := len(ListEditHistory(c)[0].Versions); got != 2 {
-		t.Errorf("maxVersions not applied: %d", got)
+	SetEditHistoryPolicy(true, 30)
+
+	// 生成两条以上版本后删一条：保留剩余版本。
+	writeHistoryRequest(t, c, "登录.yml", testUID(t, c), "http://example.test/v-d1")
+	writeHistoryRequest(t, c, "登录.yml", testUID(t, c), "http://example.test/v-d2")
+	items := ListEditHistory(c)
+	if len(items) != 1 || len(items[0].Versions) < 2 {
+		t.Fatalf("precondition for delete: %+v", items)
 	}
-	key := ListEditHistory(c)[0].Key
+	key := items[0].Key
 	ids := []string{}
-	for _, v := range ListEditHistory(c)[0].Versions {
+	for _, v := range items[0].Versions {
 		ids = append(ids, v.ID)
 	}
 	if err := DeleteEditRevisions(c, key, ids[:1]); err != nil {
 		t.Fatal(err)
 	}
-	if got := len(ListEditHistory(c)[0].Versions); got != 1 {
-		t.Errorf("delete one version failed: %d", got)
+	if got := len(ListEditHistory(c)[0].Versions); got != len(ids)-1 {
+		t.Errorf("delete one version failed: %d, want %d", got, len(ids)-1)
 	}
 	if err := ClearEditHistory(c); err != nil {
 		t.Fatal(err)

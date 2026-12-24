@@ -281,7 +281,7 @@ func (a *app) askClearEditHistory(col *collection) {
 		return
 	}
 	a.confirmTitle = T("清空编辑记录")
-	a.confirmText = fmt.Sprintf(T("将删除「%s」的全部 %d 条编辑记录，包含清理设置，无法恢复；集合里的真实文件不受影响。"), col.Name, count)
+	a.confirmText = fmt.Sprintf(T("将删除「%s」的全部 %d 条编辑记录，无法恢复；集合里的真实文件不受影响。"), col.Name, count)
 	a.confirmOK = T("清空")
 	a.confirmRun = func() {
 		if err := clearEditHistory(col); err != nil {
@@ -298,30 +298,19 @@ func (a *app) askClearEditHistory(col *collection) {
 	a.confirmOpen.Set(true)
 }
 
-func (a *app) setEditHistoryAuto(col *collection, on bool) {
-	s := loadEditHistorySettings(col)
-	s.Enabled = on
-	if err := saveEditHistorySettings(col, s); err != nil {
-		a.setStatus(err.Error(), true)
+// applyEditHistoryPolicy 把全局设置里的清理策略推给存储层；开启自动清理时
+// 立即对已打开的集合清理一次，保存设置后马上生效。
+func (a *app) applyEditHistoryPolicy() {
+	enabled := !a.prefs.NoEditHistoryCleanup
+	setEditHistoryPolicy(enabled, a.prefs.EditHistoryRetentionDays())
+	if !enabled {
 		return
 	}
-	a.editHistoryTouch()
-	if on {
-		a.setStatus(T("已开启自动清理"), false)
-	} else {
-		a.setStatus(T("已关闭自动清理"), false)
+	for _, col := range a.collections {
+		if col != nil && col.Dir != "" {
+			_, _ = cleanupEditHistory(col)
+		}
 	}
-}
-
-func (a *app) setEditHistoryDays(col *collection, days int) {
-	s := loadEditHistorySettings(col)
-	s.Days = days
-	if err := saveEditHistorySettings(col, s); err != nil {
-		a.setStatus(err.Error(), true)
-		return
-	}
-	a.editHistoryTouch()
-	a.setStatus(T("已保存清理设置"), false)
 }
 
 func editHistorySizeLabel(size int64) string {

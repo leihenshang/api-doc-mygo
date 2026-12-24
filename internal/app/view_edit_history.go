@@ -1,6 +1,7 @@
 package app
 
-// 编辑记录弹窗：文件列表、版本列表、详情与复制、恢复、自动与手动清理。
+// 编辑记录弹窗：文件列表、版本列表、详情与复制、恢复、手动清理。
+// 自动清理策略在全局设置的「本地 → 编辑记录」里配置。
 
 import (
 	"fmt"
@@ -27,25 +28,39 @@ func editHistoryIconButton(label, tip string, run func()) ui.Element {
 
 func (a *app) editHistoryDialog() {
 	c := ui.Current()
+	size := c.Size()
+	// 内容区高度随窗口伸缩：弹窗限高 88%，扣掉标题栏、上下内边距与统计/按钮/底部行，
+	// 余下的交给 ScrollView；历史很长时滚动，而不是把底部按钮挤出窗口。
+	scrollH := func() float32 {
+		h := size.Get().Height
+		if h <= 0 {
+			return 340
+		}
+		avail := dialogMaxHeight(h) - appDialogTitleHeight - 2*appDialogBodyPadV - 170
+		if avail < 160 {
+			avail = 160
+		}
+		if avail > 420 {
+			avail = 420
+		}
+		return avail
+	}
 	appModalAt(a.editHistoryOpen, appDialogWide, T("编辑记录"), func() {
 		t := ui.Untrack(c.Theme)
 		ui.DynamicOn(a.editHistoryRevision().Get, func(int) {
-			a.editHistoryBody(t)
+			a.editHistoryBody(t, scrollH)
 		})
 	})
 }
 
-func (a *app) editHistoryBody(t *ui.Theme) {
+func (a *app) editHistoryBody(t *ui.Theme, scrollH func() float32) {
 	col := a.currentCollection()
 	if col == nil || col.Dir == "" {
 		ui.Text(T("内置示例集合没有编辑记录。")).Style(style.TextColor(t.TextMuted))
-		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			controlButton(T("完成"), T("关闭编辑记录")).OnClick(func() { a.editHistoryOpen.Set(false) })
-		})
+		a.editHistoryDoneRow()
 		return
 	}
 	items := listEditHistory(col)
-	s := loadEditHistorySettings(col)
 	versions, total := 0, int64(0)
 	for _, it := range items {
 		versions += len(it.Versions)
@@ -56,61 +71,39 @@ func (a *app) editHistoryBody(t *ui.Theme) {
 	ui.Textf(T("%s · %d 个文件，%d 个版本，占用 %s"), col.Name, len(items), versions, editHistorySizeLabel(total)).
 		Style(style.FontSize(11), style.TextColor(t.TextMuted))
 	ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-		back := T("清理设置")
-		if a.editHistoryView != "" {
-			back = T("返回列表")
-		}
-		controlButton(back, back).OnClick(func() {
-			if a.editHistoryView != "" {
+		if a.editHistoryView == "detail" {
+			controlButton(T("返回列表"), T("返回列表")).OnClick(func() {
 				a.editHistoryView = ""
 				a.editHistoryVer = ""
 				a.editHistoryText = ""
 				a.editHistoryTouch()
-			} else {
-				a.editHistoryView = "settings"
-				a.editHistoryTouch()
-			}
-		})
+			})
+		}
 		controlButton(T("清理旧记录"), T("清理整个集合的旧记录")).OnClick(func() {
 			a.askCleanupAllEditHistory(col)
 		})
 		controlButton(T("清空记录"), T("清空整个集合的编辑记录")).OnClick(func() {
 			a.askClearEditHistory(col)
 		})
-		controlButton(T("完成"), T("关闭编辑记录")).OnClick(func() { a.editHistoryOpen.Set(false) })
 	})
 
 	switch a.editHistoryView {
-	case "settings":
-		a.editHistorySettingsBody(col, s, t)
 	case "detail":
-		a.editHistoryDetailBody(col, t)
+		a.editHistoryDetailBody(col, t, scrollH)
 	default:
-		a.editHistoryListBody(col, items, t)
+		a.editHistoryListBody(col, items, t, scrollH)
 	}
+	a.editHistoryDoneRow()
 }
 
-func (a *app) editHistorySettingsBody(col *collection, s editHistorySettings, t *ui.Theme) {
-	ui.Column().Style(style.Gap(10), style.Width(style.Fill)).Children(func() {
-		a.ensureForms().checkbox("edithist-auto", s.Enabled, T("自动清理旧版本"), func(v bool) {
-			a.setEditHistoryAuto(col, v)
-		}).Label(T("自动清理旧版本"))
-		ui.Text(T("按保存期限清理旧版本；每个文件至少保留最新一条。")).
-			Style(style.FontSize(11), style.TextColor(t.TextMuted))
-		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-			ui.Text(T("保存期限（天）")).Style(style.FontSize(12))
-			daysKey := "edit-history-days:" + mockRootKey(col)
-			daysSig := a.ensureForms().floats.get(daysKey, float64(s.Days))
-			a.numberStepperSignalAt(daysKey, "edit-history-days", daysSig, 1, 3650, 1, func() {
-				a.setEditHistoryDays(col, int(daysSig.Get()))
-			}, T("增加保存天数"), T("减少保存天数"))
-		})
-		ui.Text(T("每个文件最多保留 50 个版本，整个集合的编辑记录最多 50 MB；超出时先删最旧的。")).
-			Style(style.FontSize(11), style.TextColor(t.TextMuted))
+// editHistoryDoneRow 是弹窗底部的「完成」：固定在内容下方，长历史滚动时也始终可见。
+func (a *app) editHistoryDoneRow() {
+	ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+		controlPrimaryButton(T("完成"), T("关闭编辑记录")).OnClick(func() { a.editHistoryOpen.Set(false) })
 	})
 }
 
-func (a *app) editHistoryDetailBody(col *collection, t *ui.Theme) {
+func (a *app) editHistoryDetailBody(col *collection, t *ui.Theme, scrollH func() float32) {
 	it, ok := editHistoryFind(listEditHistory(col), a.editHistoryKey)
 	var v editHistoryVersion
 	for _, x := range it.Versions {
@@ -129,7 +122,15 @@ func (a *app) editHistoryDetailBody(col *collection, t *ui.Theme) {
 	ui.Text(T("这里是当时那份文件的完整原文。可以复制后粘贴到对应请求的参数里，也可以直接选中覆盖当前文件。")).
 		Style(style.FontSize(11), style.TextColor(t.TextMuted))
 	contentSig := ui.NewSignal(a.editHistoryText)
-	ui.TextArea(contentSig).Style(style.Height(260), style.Width(style.Fill), style.Font("monospace")).Label(T("版本内容"))
+	// 原文区随窗口伸缩，内部可滚动：很长的文档不会把操作按钮和底部「完成」挤出去。
+	contentH := func() float32 {
+		h := scrollH() - 110
+		if h < 140 {
+			h = 140
+		}
+		return h
+	}
+	ui.TextArea(contentSig).Style(style.Height(contentH), style.Width(style.Fill), style.Font("monospace")).Label(T("版本内容"))
 	ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 		controlButton(T("复制内容"), T("复制编辑记录内容")).OnClick(func() { a.copyEditHistoryContent() })
 		controlButton(T("删除此版本"), T("删除这个版本")).OnClick(func() {
@@ -141,7 +142,7 @@ func (a *app) editHistoryDetailBody(col *collection, t *ui.Theme) {
 	})
 }
 
-func (a *app) editHistoryListBody(col *collection, items []editHistoryItem, t *ui.Theme) {
+func (a *app) editHistoryListBody(col *collection, items []editHistoryItem, t *ui.Theme, scrollH func() float32) {
 	if len(items) == 0 {
 		ui.Text(T("这个集合还没有编辑记录。保存请求或文档后，会在这里留下旧版本。")).
 			Style(style.TextColor(t.TextMuted))
@@ -150,7 +151,7 @@ func (a *app) editHistoryListBody(col *collection, items []editHistoryItem, t *u
 	ui.Row().Style(style.Gap(10), style.Width(style.Fill)).Children(func() {
 		ui.Column().Style(style.Width(260), style.Gap(4)).Children(func() {
 			ui.Text(T("文件")).Style(style.FontSize(12), style.FontWeight(style.Bold))
-			ui.ScrollView().Style(style.MaxHeight(340)).Children(func() {
+			ui.ScrollView().Style(style.MaxHeight(scrollH)).Children(func() {
 				for _, it := range items {
 					it := it
 					selected := it.Key == a.editHistoryKey
@@ -183,7 +184,7 @@ func (a *app) editHistoryListBody(col *collection, items []editHistoryItem, t *u
 					a.askCleanupEditHistoryItem(col, it.Key)
 				})
 			})
-			ui.ScrollView().Style(style.MaxHeight(340)).Children(func() {
+			ui.ScrollView().Style(style.MaxHeight(scrollH)).Children(func() {
 				for i, v := range it.Versions {
 					v := v
 					// 同一秒内可能保存多次，加上序号让每行可区分、可点击。

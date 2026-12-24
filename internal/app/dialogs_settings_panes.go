@@ -175,7 +175,7 @@ func (a *app) settingsLocal() {
 	f := &a.form
 	a.watchSettingsForm(ui.Current())
 	settingsStack(func() {
-		settingsPage(T("本地"), T("自动保存、集合与 Mock 服务"))
+		settingsPage(T("本地"), T("自动保存、集合、编辑记录与 Mock 服务"))
 
 		settingsGroup(T("AI 提示信息"), func() {
 			settingsField(T("复制提示信息模板"), func() {
@@ -261,6 +261,26 @@ func (a *app) settingsLocal() {
 			})
 			ui.Textf(T("最近集合：%d 个 · 环境覆盖：%d 个 · Mock 目录：%d 个"),
 				len(a.prefs.RecentCollections), len(a.prefs.Envs), len(a.prefs.MockDirs)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		})
+		settingsGroup(T("编辑记录"), func() {
+			settingsGrid(func() {
+				settingsField(T("自动清理旧版本"), func() {
+					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Switch(&f.editHistoryAuto, "").Label(T("自动清理旧版本"))
+						ui.Text(T("自动清理旧版本")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+					})
+				})
+			}, func() {
+				settingsField(T("保存期限（天）"), func() {
+					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+						a.numberStepperSignal("settings-edithistory-days", &f.editHistoryDays, 1, 3650, 1, func() {
+							a.prefs.EditHistoryDays = int(f.editHistoryDays.Get())
+						})
+						settingsUnits(T("天"))
+					})
+				})
+			})
+			settingsNote(T("按保存期限清理旧版本；每个文件至少保留最新一条。每个文件最多保留 50 个版本，整个集合的编辑记录最多 50 MB，超出时先删最旧的。"))
 		})
 	})
 }
