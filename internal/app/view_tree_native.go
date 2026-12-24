@@ -86,7 +86,7 @@ func (a *app) tree() ui.Element {
 			expanded := a.treeExpandedSet()
 			tree.Expanded(expanded)
 			a.watchTreeExpanded(expanded)
-			tree.Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(4, 0, 10, 0))
+			tree.Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(4, 0, 10, 0), s.Overflow(s.Scroll))
 		})
 	})
 }

@@ -23,11 +23,11 @@ var overviewIconRefresh = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill=
 // cards and any other reader cannot disagree (the page used to count the same
 // numbers in three places, N1).
 type overviewStats struct {
-	cols, reqs, docs, envs int
+	reqs, docs, envs int
 }
 
-func overviewStatsOf(a *app, col *collection) overviewStats {
-	st := overviewStats{cols: len(a.collections)}
+func overviewStatsOf(col *collection) overviewStats {
+	var st overviewStats
 	if col != nil {
 		st.reqs = len(allRequests(col))
 		st.docs = len(allDocs(col))
@@ -41,7 +41,7 @@ func overviewStatsOf(a *app, col *collection) overviewStats {
 // refresh instead of being cached UI numbers.
 //
 // The page reads top to bottom as one question: where am I (breadcrumb, name,
-// path), how much is here (four cards), what can I do (actions), what is the
+// path), how much is here (three cards), what can I do (actions), what is the
 // state of its two moving parts (field map, sync), and what did I touch last.
 func (a *app) overviewPane() {
 	col := a.currentCollection()
@@ -52,7 +52,7 @@ func (a *app) overviewPane() {
 			a.overviewActions()
 			return
 		}
-		st := overviewStatsOf(a, col)
+		st := overviewStatsOf(col)
 
 		// Where am I: 工作区 / <collection>, then the name with its tag and the
 		// path it lives at.
@@ -79,7 +79,7 @@ func (a *app) overviewPane() {
 			})
 		})
 
-		// How much is here: four cards, one count each, nothing repeated.
+		// How much is here: three cards, one count each, nothing repeated.
 		ui.Spacer().Style(style.Height(13))
 		overviewStatCards(st)
 
@@ -184,8 +184,8 @@ func overviewSectionTitle(title string) {
 	ui.Spacer().Style(style.Height(7))
 }
 
-// overviewStatCards draws the four counters. Two per row in a narrow window:
-// four of them need about 4*(120+10) DIPs, and below that the last one was
+// overviewStatCards draws the three counters. Two per row in a narrow window:
+// three of them need about 3*(120+10) DIPs, and below that the last one was
 // drawn past the right edge.
 func overviewStatCards(st overviewStats) {
 	c := ui.Current()
@@ -194,7 +194,6 @@ func overviewStatCards(st overviewStats) {
 		value     int
 		hint, tip string
 	}{
-		{T("集合"), st.cols, T("已打开的根"), T("当前工作区打开的根集合数")},
 		{T("请求"), st.reqs, T("当前集合"), T("当前集合内的请求数")},
 		{T("文档"), st.docs, "Markdown", T("当前集合内的 Markdown 文档数")},
 		{T("环境"), st.envs, T("变量集"), T("当前集合的环境变量集数")},
