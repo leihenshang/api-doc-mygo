@@ -4,14 +4,14 @@
 
 ## 开工前必读
 
-| 要做什么 | 先读 |
-|---|---|
-| 画或改任何界面 | [`ui设计/`](doc/api-doc-mygo设计文档/ui设计/README.md)，强制 |
-| 用 MyGo 的 API | [`操作手册/README.md`](doc/api-doc-mygo操作手册/README.md) 的「上游资料」 |
-| 动代码前弄清规矩 | [`硬规则.md`](doc/api-doc-mygo操作手册/硬规则.md) 全文 |
-| 跑门禁、看失败 | [`操作手册/README.md`](doc/api-doc-mygo操作手册/README.md) 的「门禁与检查」 |
-| 日常怎么干活、踩过的坑 | [`操作手册/`](doc/api-doc-mygo操作手册/README.md) |
-| 文档该放哪 | [`doc/README.md`](doc/README.md) |
+| 要做什么               | 先读                                                                        |
+| ---------------------- | --------------------------------------------------------------------------- |
+| 画或改任何界面         | [`ui设计/`](doc/api-doc-mygo设计文档/ui设计/README.md)，强制                |
+| 用 MyGo 的 API         | [`操作手册/README.md`](doc/api-doc-mygo操作手册/README.md) 的「上游资料」   |
+| 动代码前弄清规矩       | [`硬规则.md`](doc/api-doc-mygo操作手册/硬规则.md) 全文                      |
+| 跑门禁、看失败         | [`操作手册/README.md`](doc/api-doc-mygo操作手册/README.md) 的「门禁与检查」 |
+| 日常怎么干活、踩过的坑 | [`操作手册/`](doc/api-doc-mygo操作手册/README.md)                           |
+| 文档该放哪             | [`doc/README.md`](doc/README.md)                                            |
 
 ## 项目是什么
 
@@ -98,20 +98,20 @@ static 组按全仓库哈希被触发，但只检查 Go 源码、文案表和任
 按域分组；命名、拆分阈值与依赖方向见 [`代码结构规范.md`](doc/api-doc-mygo设计文档/代码结构规范.md)。
 加文件前先在这里找到它的域，找不到就是新域，先登记再写。
 
-| 域 | 文件（相对 `internal/app/`，另有注明除外） | 职责 |
-|---|---|---|
-| 入口 | 根 `main.go` | 只调用 `internal/app.Main` |
-| 应用外壳 | `app.go`、`app_tabs.go`、`app_topbar.go`、`app_files.go`、`app_palette.go`、`app_actions.go` | 参数与窗口、`app` 状态、根视图、页签栏、顶栏、命令面板、保存与发送动作 |
-| 模型与集合 | `internal/model/*.go`、`model_aliases.go`、`internal/store/collection*.go`、`internal/store/docs.go`、`internal/store/import*.go`、`lifecycle.go`、`drafts.go`、`history.go`、`undo.go`、`find.go`、`find_view.go`、`find_ui.go` | 请求/文档/集合模型；集合 YAML 读写、请求与分组增删改、回收站、响应查找 |
-| 请求与发送 | `internal/send/client*.go`、`internal/send/httpclient.go`、`internal/send/stream_client.go`、`internal/send/cookies.go`、`internal/send/url.go`、`grpc_client.go`、`urlsync.go`、`urlhighlight.go`、`jsonhighlight.go`、`runner.go`、`format.go`、`images.go`、`fieldmap.go` | 变量替换、HTTP/gRPC/SSE 发送、认证与断言、URL、批量运行、格式化、请求体与响应示例的 JSON 着色 |
-| 文档与导出 | `internal/store/docs.go`、`internal/store/examples.go`、`internal/store/import*.go`、`doc_assets.go`、`docgen.go`、`respdoc.go`、`respdoc_view.go`、`mdeditor.go`、`markdown_html.go`、`pdf.go`、`export.go`、`export_scope.go`、`share.go` | 文档、接口文档、响应字段、编辑器、HTML/PDF、导入导出 |
-| 同步 | `sync_binding.go`、`sync_engine.go`、`sync_payload*.go`、`sync_conflict.go`、`sync_index.go`、`watch.go`、`view_sync.go` | 单项目绑定、拉取/推送、冲突、索引、外部监听、同步面板 |
-| MCP | `mcp_server.go`、`mcp_tools.go`、`mcp_tools_args.go`、`view_mcp.go` | 服务开关、鉴权、工具注册、MCP 面板 |
-| 视图 | `view_tree*.go`、`view_request*.go`、`view_response.go`、`view_overview.go`、`view_mock.go`、`view_runner.go`、`view_transfer.go`、`view_trash.go`、`view_welcome.go`、`view_codegen.go`、`view_cookies.go`、`view_fieldmap.go`、`view_grpc.go`、`view_stream.go`、`view_share.go` | 每个文件只画一块 |
-| 弹窗 | `dialogs.go`、`dialogs_settings.go`、`dialogs_settings_panes.go`、`dialogs_env.go`、`dialogs_history.go`、`dialogs_palette.go`、`dialogs_collection.go` | 一个弹窗族一个文件 |
-| 平台与外观 | `icons.go`、`native_experiment.go`、`ui_metrics.go`、`ui_controls.go`、`ui_stepper.go`、`ui_states.go`；`internal/i18n/*` | 图标、托盘、控件常量、共享状态、中英文案 |
-| 设置与记忆 | `settings.go`、`session.go`、`root_state.go` | 设置读写、上次集合/根/环境/缩放 |
-| 示例与工具 | `mock.go`、`examples.go`、`codegen.go`、`update.go` | 内置示例、Mock、代码生成、更新检查 |
+| 域         | 文件（相对 `internal/app/`，另有注明除外）                                                                                                                                                                                                                                         | 职责                                                                                          |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 入口       | 根 `main.go`                                                                                                                                                                                                                                                                       | 只调用 `internal/app.Main`                                                                    |
+| 应用外壳   | `app.go`、`app_tabs.go`、`app_topbar.go`、`app_files.go`、`app_palette.go`、`app_actions.go`                                                                                                                                                                                       | 参数与窗口、`app` 状态、根视图、页签栏、顶栏、命令面板、保存与发送动作                        |
+| 模型与集合 | `internal/model/*.go`、`model_aliases.go`、`internal/store/collection*.go`、`internal/store/docs.go`、`internal/store/import*.go`、`lifecycle.go`、`drafts.go`、`history.go`、`undo.go`、`find.go`、`find_view.go`、`find_ui.go`                                                   | 请求/文档/集合模型；集合 YAML 读写、请求与分组增删改、回收站、响应查找                        |
+| 请求与发送 | `internal/send/client*.go`、`internal/send/httpclient.go`、`internal/send/stream_client.go`、`internal/send/cookies.go`、`internal/send/url.go`、`grpc_client.go`、`urlsync.go`、`urlhighlight.go`、`jsonhighlight.go`、`runner.go`、`format.go`、`images.go`、`fieldmap.go`       | 变量替换、HTTP/gRPC/SSE 发送、认证与断言、URL、批量运行、格式化、请求体与响应示例的 JSON 着色 |
+| 文档与导出 | `internal/store/docs.go`、`internal/store/examples.go`、`internal/store/import*.go`、`doc_assets.go`、`docgen.go`、`respdoc.go`、`respdoc_view.go`、`mdeditor.go`、`markdown_html.go`、`pdf.go`、`export.go`、`export_scope.go`、`share.go`                                        | 文档、接口文档、响应字段、编辑器、HTML/PDF、导入导出                                          |
+| 同步       | `sync_binding.go`、`sync_engine.go`、`sync_payload*.go`、`sync_conflict.go`、`sync_index.go`、`watch.go`、`view_sync.go`                                                                                                                                                           | 单项目绑定、拉取/推送、冲突、索引、外部监听、同步面板                                         |
+| MCP        | `mcp_server.go`、`mcp_tools.go`、`mcp_tools_args.go`、`view_mcp.go`                                                                                                                                                                                                                | 服务开关、鉴权、工具注册、MCP 面板                                                            |
+| 视图       | `view_tree*.go`、`view_request*.go`、`view_response.go`、`view_overview.go`、`view_mock.go`、`view_runner.go`、`view_transfer.go`、`view_trash.go`、`view_welcome.go`、`view_codegen.go`、`view_cookies.go`、`view_fieldmap.go`、`view_grpc.go`、`view_stream.go`、`view_share.go` | 每个文件只画一块                                                                              |
+| 弹窗       | `dialogs.go`、`dialogs_settings.go`、`dialogs_settings_panes.go`、`dialogs_env.go`、`dialogs_history.go`、`dialogs_palette.go`、`dialogs_collection.go`                                                                                                                            | 一个弹窗族一个文件                                                                            |
+| 平台与外观 | `icons.go`、`native_experiment.go`、`ui_metrics.go`、`ui_controls.go`、`ui_stepper.go`、`ui_states.go`；`internal/i18n/*`                                                                                                                                                          | 图标、托盘、控件常量、共享状态、中英文案                                                      |
+| 设置与记忆 | `settings.go`、`session.go`、`root_state.go`                                                                                                                                                                                                                                       | 设置读写、上次集合/根/环境/缩放                                                               |
+| 示例与工具 | `mock.go`、`examples.go`、`codegen.go`、`update.go`                                                                                                                                                                                                                                | 内置示例、Mock、代码生成、更新检查                                                            |
 
 数据流：根 `main` → `internal/app.Main` → `app` → `view_*`；`internal/store` 负责磁盘 ↔ 模型，
 `internal/send` 负责网络；`internal/model`、`internal/store`、`internal/send`、`internal/i18n`
@@ -137,14 +137,14 @@ static 组按全仓库哈希被触发，但只检查 Go 源码、文案表和任
 
 ## 与其它仓库的关系
 
-| 仓库 | 关系 |
-|---|---|
-| `api-doc-go` | 服务端 + Web 前端，集合格式的最终定义方 |
-| `api-doc-go-client` | Wails 桌面客户端，本项目的对照基线 |
-| `api-doc-go-viva` | Viva 原生 GPU 绘制验证版，树键/滚动/弹窗规范可互相参考 |
-| `api-doc-go-share` | 共享集合文件类型，通过 `internal/explorer` 使用 |
-| `goja` | 请求脚本与 JS 断言运行时，见 `internal/scripts` |
-| `mygo` | 上游框架，版本见 `go.mod`；本地源码在 `../mygo`（若存在），否则查 GitHub |
+| 仓库                | 关系                                                                     |
+| ------------------- | ------------------------------------------------------------------------ |
+| `api-doc-go`        | 服务端 + Web 前端，集合格式的最终定义方                                  |
+| `api-doc-go-client` | Wails 桌面客户端，本项目的对照基线                                       |
+| `api-doc-go-viva`   | Viva 原生 GPU 绘制验证版，树键/滚动/弹窗规范可互相参考                   |
+| `api-doc-go-share`  | 共享集合文件类型，通过 `internal/explorer` 使用                          |
+| `goja`              | 请求脚本与 JS 断言运行时，见 `internal/scripts`                          |
+| `mygo`              | 上游框架，版本见 `go.mod`；本地源码在 `../mygo`（若存在），否则查 GitHub |
 
 上游 mygo 的仓库内容只读参考，不要复制进本仓库。
 
@@ -156,3 +156,23 @@ static 组按全仓库哈希被触发，但只检查 Go 源码、文案表和任
 4. 新增文件符合代码结构规范：有域前缀、单文件 ≤ 900 行、领域层不 import `internal/app`；
 5. 新增注释都是「为什么」，没有逐行复述代码在做什么；
 6. 改过的文档通读一遍：没有行话、没有对比句、同一个概念只用一个词。
+
+## 协作纪律：阶段汇报与任务清单
+
+适用于需要工具或多步完成的任务；简单问答不强行汇报。
+
+### 阶段汇报
+
+- 开工先用一两句话说明计划、步骤和预期。
+- 每完成一个可验证阶段，或调用5到8轮工具，向用户做 2–4 行阶段总结：已完成什么、关键发现、风险或计划变化、下一步。
+- 卡住、耗时超预期、方向改变或需要用户决定时，立即汇报，不等用户追问。
+- 不得把关键进展只留到最终回复。
+
+### 任务清单
+
+- 需要 3 步以上或多次工具调用时，开始用 todo_write 建清单；每项必须可验证。
+- 同一时刻只保留一个 in_progress；每完成一项，立即调用 todo_write 标 completed，再开始下一项。
+- 计划变化时立即重写清单，替换或删除失效项，不保留过时的 in_progress。
+- 只要本轮建过清单，给最终答复前必须最后调用一次 todo_write 收尾：
+  完成项标 completed，放弃项删除；只有确实在等用户输入时才允许留 pending 并写明等待什么。
+- todo 是进度账本，不是开场装饰；不能只在开头列一次。
