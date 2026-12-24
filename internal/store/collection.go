@@ -202,10 +202,6 @@ func LoadCollection(dir string) (*collection, error) {
 		sort.Strings(c.EnvOrder)
 	}
 
-	if vars, err := LoadGlobalsFromDisk(c); err == nil {
-		c.Globals = vars
-	}
-
 	// Requests at the root.
 	entries, err := os.ReadDir(abs)
 	if err != nil {
@@ -357,13 +353,6 @@ func ApplyCollectionDefaults(c *collection, root *folder) {
 		r.CollectionVars = CloneKVs(base.Vars)
 		r.FolderVars = nil
 	}
-	// Every request carries the collection's globals so the send path can
-	// substitute them. A copy per request is what the resolver already takes
-	// (a []KV), and the alternative — a new parameter on every send entry —
-	// would thread the same value through five call sites for no gain.
-	for _, r := range AllRequests(c) {
-		r.Globals = c.Globals
-	}
 }
 
 func SortDocs(in []*mdDoc) []*mdDoc {
@@ -451,6 +440,14 @@ func loadRequestFileWithStat(path, folderPath, root string, entry os.DirEntry) *
 	if name == "folder.yml" || name == "opencollection.yml" || name == "field_mappings.yml" ||
 		!strings.HasSuffix(name, ".yml") && !strings.HasSuffix(name, ".yaml") {
 		return nil
+	}
+	// A root-level globals.yml from before application-level globals were
+	// removed is not a request: ignore it without deleting the file. A request
+	// with that name inside a folder is still a normal request.
+	if folderPath == "" {
+		if lower := strings.ToLower(name); lower == "globals.yml" || lower == "globals.yaml" {
+			return nil
+		}
 	}
 	// 解析结果按 mtime+size 复用：重载时绝大多数文件没变，省掉读盘与两次 YAML
 	// 解析。*Request 每次都是新对象，装配段只读 rf，所以共享 rf 不会让两处编辑

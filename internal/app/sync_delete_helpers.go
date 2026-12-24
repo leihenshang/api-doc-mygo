@@ -236,27 +236,3 @@ func (a *app) removeRequestExamplesForDelete(col *collection, r *Request) {
 		_ = deleteResponseExample(col, r, ex.UID)
 	}
 }
-
-// deleteGlobalVariableForSync removes one mirrored global variable from
-// globals.yml and records a pending server delete when it has a synced UID.
-func (a *app) deleteGlobalVariableForSync(col *collection, idx int) error {
-	if col == nil || idx < 0 || idx >= len(col.Globals) {
-		return nil
-	}
-	g := col.Globals[idx]
-	if g.UID != "" {
-		if err := a.recordPendingDelete(col, syncing.TypeVariable, g.UID, g.Name); err != nil {
-			return err
-		}
-	}
-	vars := make([]KV, 0, len(col.Globals)-1)
-	vars = append(vars, col.Globals[:idx]...)
-	vars = append(vars, col.Globals[idx+1:]...)
-	if err := saveGlobals(col, vars); err != nil {
-		if g.UID != "" {
-			_ = a.dropPendingDelete(col, g.UID)
-		}
-		return err
-	}
-	return nil
-}

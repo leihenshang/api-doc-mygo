@@ -26,20 +26,15 @@ type Request struct {
 	BodyForm []KV
 	Fields   []Field
 	// BodyDescs is the legacy path→note map kept for round-trip and sync.
-	BodyDescs map[string]string
-	AuthType  string // none / basic / bearer / apikey
-	AuthUser  string
-	AuthPass  string
-	AuthToken string
-	AuthKey   string
-	AuthValue string
-	AuthIn    string // header / query
-	Vars      []KV
-	// Globals mirrors the collection's globals.yml for variable substitution.
-	// It is a read-only copy filled when the request is loaded: it ranks below
-	// environment and request variables, so a project-level value can still be
-	// overridden per environment. Not persisted per request.
-	Globals         []KV
+	BodyDescs       map[string]string
+	AuthType        string // none / basic / bearer / apikey
+	AuthUser        string
+	AuthPass        string
+	AuthToken       string
+	AuthKey         string
+	AuthValue       string
+	AuthIn          string // header / query
+	Vars            []KV
 	ScriptPre       string
 	ScriptPost      string
 	Assertions      []Assertion
@@ -97,7 +92,6 @@ func (r *Request) Clone() *Request {
 	c.Headers = cloneKVs(r.Headers)
 	c.BodyForm = cloneKVs(r.BodyForm)
 	c.Vars = cloneKVs(r.Vars)
-	c.Globals = cloneKVs(r.Globals)
 	c.CollectionVars = cloneKVs(r.CollectionVars)
 	c.FolderVars = cloneKVs(r.FolderVars)
 	c.Fields = append([]Field(nil), r.Fields...)
@@ -157,7 +151,6 @@ type Collection struct {
 	Requests       []*Request
 	Docs           []*MDDoc
 	Envs           map[string]*Environment
-	Globals        []KV
 	EnvOrder       []string
 	SortMode       int
 	Binding        SyncBinding

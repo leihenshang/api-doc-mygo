@@ -11,8 +11,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The full scope chain is request > folder > collection > environment > global,
-// both at send time and in the hover hint. This test loads a disk collection
+// The full scope chain is request > folder > collection > environment, both at
+// send time and in the hover hint. This test loads a disk collection
 // whose folder.yml carries a var and whose manifest carries a collection var,
 // then resolves URL and headers through the send path against a local server.
 func TestScopeVariablesPrecedenceAndSend(t *testing.T) {
@@ -66,19 +66,16 @@ http:
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Globals = []KV{{Name: "token", Value: "global-token", Enabled: true}, {Name: "onlyGlobal", Value: "from-global", Enabled: true}}
 	env := &environment{Name: "dev", Vars: []KV{
 		{Name: "token", Value: "env-token", Enabled: true},
 		{Name: "onlyEnv", Value: "from-env", Enabled: true},
 	}}
 	r := c.Folders[0].Requests[0]
 	r.Vars = []KV{{Name: "token", Value: "request-token", Enabled: true}}
-	r.Globals = c.Globals
 	if len(r.CollectionVars) == 0 || len(r.FolderVars) == 0 {
 		t.Fatalf("scope vars not propagated to request: collection=%+v folder=%+v", r.CollectionVars, r.FolderVars)
 	}
 
-	envNoToken := &environment{Name: "dev"}
 	cases := []struct {
 		name       string
 		env        *environment
@@ -90,11 +87,10 @@ http:
 		{"request wins", env, r.Vars, r.FolderVars, r.CollectionVars, "request-token"},
 		{"folder beats collection and env", env, nil, r.FolderVars, r.CollectionVars, "folder-token"},
 		{"collection beats env", env, nil, nil, r.CollectionVars, "collection-token"},
-		{"env beats global", env, nil, nil, nil, "env-token"},
-		{"global last", envNoToken, nil, nil, nil, "global-token"},
+		{"env is the last scope", env, nil, nil, nil, "env-token"},
 	}
 	for _, tc := range cases {
-		got, missing := resolveWithScopes("{{token}}", tc.env, tc.reqVars, tc.folderVars, tc.colVars, r.Globals)
+		got, missing := resolveWithScopes("{{token}}", tc.env, tc.reqVars, tc.folderVars, tc.colVars)
 		if len(missing) > 0 || got != tc.want {
 			t.Errorf("%s: got %q missing=%v, want %q", tc.name, got, missing, tc.want)
 		}
@@ -125,7 +121,7 @@ http:
 }
 
 func resolveForRequestTest(r *Request, env *environment, s string) (string, []string) {
-	return resolveWithScopes(s, env, r.Vars, r.FolderVars, r.CollectionVars, r.Globals)
+	return resolveWithScopes(s, env, r.Vars, r.FolderVars, r.CollectionVars)
 }
 
 // The hover hint on table inputs reports each {{var}} with its winning scope.

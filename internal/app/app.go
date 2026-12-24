@@ -119,7 +119,7 @@ type app struct {
 	// write them while the UI thread renders the same fields.
 	statusMu sync.Mutex
 	// statusViewSig carries what the bottom bar draws (status line, toast
-	// count, the Mock/MCP/sync dots and the globals entry) as one comparable
+	// count and the Mock/MCP/sync dots) as one comparable
 	// value: the bar is built once with the window, so a change has to reach it
 	// through this signal (see refreshStatusView).
 	statusViewSig *ui.Signal[statusView]

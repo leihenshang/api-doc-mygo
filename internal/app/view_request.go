@@ -631,9 +631,6 @@ func (a *app) varSignature(tab *tab) string {
 		add(tab.Req.FolderVars)
 		add(tab.Req.CollectionVars)
 	}
-	if col := a.currentCollection(); col != nil {
-		add(col.Globals)
-	}
 	return b.String()
 }
 
@@ -652,11 +649,6 @@ func (a *app) varValueWithSource(tab *tab, name string) (string, bool, string) {
 	if env := a.currentEnv(); env != nil {
 		if value, ok := env.Value(name); ok {
 			return value, true, T("环境 ") + env.Name
-		}
-	}
-	if col := a.currentCollection(); col != nil {
-		if value, ok := a.globalValue(col, name); ok {
-			return value, true, T("全局变量")
 		}
 	}
 	return "", false, T("未定义")

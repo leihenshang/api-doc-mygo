@@ -173,9 +173,10 @@ func TestGroupDeleteOnlyPropagatesWhenEmpty(t *testing.T) {
 	}
 }
 
-// Pulling deletes removes local environments, their variables, globals and
-// empty folders; a non-empty folder deletion keeps local content with a note.
-func TestPullAppliesEnvVariableGlobalAndGroupDeletes(t *testing.T) {
+// Pulling deletes removes local environments, their variables and empty
+// folders; a non-empty folder deletion keeps local content with a note, and a
+// legacy scope-3 global tombstone is skipped safely.
+func TestPullAppliesEnvVariableAndGroupDeletes(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	srv := &syncServer{t: t}
 	ts := httptest.NewServer(srv.handler())
@@ -189,10 +190,6 @@ func TestPullAppliesEnvVariableGlobalAndGroupDeletes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := saveEnvironment(c, prod); err != nil {
-		t.Fatal(err)
-	}
-	c.Globals = []KV{{UID: "global-1", Name: "GLOBAL_HOST", Value: "g", Enabled: true}}
-	if err := saveGlobals(c, c.Globals); err != nil {
 		t.Fatal(err)
 	}
 	write := func(rel, body string) {
@@ -214,7 +211,7 @@ func TestPullAppliesEnvVariableGlobalAndGroupDeletes(t *testing.T) {
 	a := newAppForTest(t, loaded)
 	bindTestRoot(t, a, loaded, ts.URL)
 	b := loaded.Binding
-	b.Pushed = map[string]string{"global:global-1": "GLOBAL_HOST", "env:env-1": "h", "var:env-1:host": "h2"}
+	b.Pushed = map[string]string{"env:env-1": "h", "var:env-1:host": "h2"}
 	if err := a.setSyncBinding(loaded, b); err != nil {
 		t.Fatal(err)
 	}
@@ -237,8 +234,8 @@ func TestPullAppliesEnvVariableGlobalAndGroupDeletes(t *testing.T) {
 	if live.Envs["prod"] == nil {
 		t.Error("unrelated env was deleted")
 	}
-	if len(live.Globals) != 0 {
-		t.Errorf("global tombstone not applied: %+v", live.Globals)
+	if _, err := os.Stat(filepath.Join(live.Dir, "globals.yml")); !os.IsNotExist(err) {
+		t.Errorf("legacy global tombstone must not create globals.yml: %v", err)
 	}
 	if findFolderByUID(live, "group-empty") != nil {
 		t.Error("empty folder was not deleted on pull")
@@ -249,25 +246,21 @@ func TestPullAppliesEnvVariableGlobalAndGroupDeletes(t *testing.T) {
 	if !strings.Contains(strings.Join(rep.Errors, "\n"), "本地仍非空") {
 		t.Errorf("non-empty folder pull delete should explain keeping data: %v", rep.Errors)
 	}
-	for _, key := range []string{"global:global-1", "env:env-1", "var:env-1:host"} {
+	for _, key := range []string{"env:env-1", "var:env-1:host"} {
 		if _, ok := live.Binding.Pushed[key]; ok {
 			t.Errorf("pushed key %s not cleared on pull delete", key)
 		}
 	}
 }
 
-// Removing a mirrored global from globals.yml becomes a pending delete and is
-// pushed to the server with the last seen revision.
-func TestMissingGlobalRecordsAndPushesDelete(t *testing.T) {
+// A stale binding marker or revision for a removed global must not turn into a
+// pending delete or a pushed variable-delete op.
+func TestStaleGlobalRecordDoesNotPushDelete(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	srv := &syncServer{t: t}
 	ts := httptest.NewServer(srv.handler())
 	t.Cleanup(ts.Close)
 	c := syncTestCollection(t)
-	c.Globals = []KV{{UID: "global-1", Name: "GLOBAL_HOST", Value: "g", Enabled: true}}
-	if err := saveGlobals(c, c.Globals); err != nil {
-		t.Fatal(err)
-	}
 	a := newAppForTest(t, c)
 	bindTestRoot(t, a, c, ts.URL)
 	b := c.Binding
@@ -276,30 +269,29 @@ func TestMissingGlobalRecordsAndPushesDelete(t *testing.T) {
 	if err := a.setSyncBinding(c, b); err != nil {
 		t.Fatal(err)
 	}
-	// The user removes it from globals.yml.
-	if err := saveGlobals(c, nil); err != nil {
+	if err := a.recordPendingDelete(c, syncing.TypeVariable, "global-1", "GLOBAL_HOST"); err != nil {
 		t.Fatal(err)
 	}
 	rep := a.runSync(c, false, true)
 	if rep.hasErrors() {
-		t.Fatalf("push global delete: %v", rep.Errors)
+		t.Fatalf("push with stale global record: %v", rep.Errors)
 	}
-	ops := deleteOpsInPushes(srv.pushes)
-	if !hasDeleteOp(ops, syncing.TypeVariable, "global-1") {
-		t.Fatalf("global delete op missing: %+v", ops)
-	}
-	for _, op := range ops {
-		if op.Type == syncing.TypeVariable && op.UID == "global-1" && op.BaseRev != 4 {
-			t.Errorf("global delete BaseRev = %d, want 4", op.BaseRev)
-		}
+	if ops := deleteOpsInPushes(srv.pushes); hasDeleteOp(ops, syncing.TypeVariable, "global-1") {
+		t.Fatalf("stale global record pushed a delete op: %+v", ops)
 	}
 	if left, _ := loadSyncDeletes(c.Dir); len(left.Pending) != 0 {
-		t.Errorf("pending not cleared: %+v", left.Pending)
+		t.Errorf("stale global record created pending delete: %+v", left.Pending)
 	}
-	if _, ok := c.Binding.Pushed["global:global-1"]; ok {
-		t.Error("global pushed marker not cleared")
+	if _, pending := a.pendingDeleteOf(c, "global-1"); pending {
+		t.Error("stale global pending delete not cleared")
 	}
-	if _, ok := c.Binding.Revs["global-1"]; ok {
-		t.Error("global rev not cleared")
+	if _, ok := a.collections[0].Binding.Pushed["global:global-1"]; ok {
+		t.Error("stale global Pushed marker not cleared")
+	}
+	if _, ok := a.collections[0].Binding.Revs["global-1"]; ok {
+		t.Error("stale global revision not cleared")
+	}
+	if _, err := os.Stat(filepath.Join(c.Dir, "globals.yml")); !os.IsNotExist(err) {
+		t.Errorf("stale global record created globals.yml: %v", err)
 	}
 }

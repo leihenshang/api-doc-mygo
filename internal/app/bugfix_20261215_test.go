@@ -90,9 +90,9 @@ http:
 	}
 }
 
-// 3: environment variables resolve in header values for SSE/WS as well (they
-// already did for plain HTTP), including globals.
-func TestStreamHeaderResolvesGlobals(t *testing.T) {
+// 3: environment and request variables resolve in header values for SSE/WS as
+// they already did for plain HTTP.
+func TestStreamHeaderResolvesScopedVariables(t *testing.T) {
 	var got string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = r.Header.Get("X-Tok")
@@ -103,7 +103,6 @@ func TestStreamHeaderResolvesGlobals(t *testing.T) {
 	env := &environment{Name: "dev", Vars: []KV{{Name: "tok", Value: "abc", Enabled: true}}}
 	r := &Request{URL: srv.URL, Method: "GET",
 		Headers: []KV{{Name: "X-Tok", Value: "{{tok}}", Enabled: true}},
-		Globals: []KV{{Name: "gtok", Value: "G", Enabled: true}},
 	}
 	if res := sendSSE(t.Context(), r, env, srv.Client(), nil); res.Err != nil {
 		t.Fatal(res.Err)
@@ -111,15 +110,14 @@ func TestStreamHeaderResolvesGlobals(t *testing.T) {
 	if got != "abc" {
 		t.Errorf("SSE header env var = %q", got)
 	}
-	r2 := &Request{URL: srv.URL, Method: "GET",
-		Headers: []KV{{Name: "X-Tok", Value: "{{gtok}}", Enabled: true}},
-		Globals: []KV{{Name: "gtok", Value: "G", Enabled: true}},
+	r2 := &Request{URL: srv.URL, Method: "GET", Vars: []KV{{Name: "rtok", Value: "R", Enabled: true}},
+		Headers: []KV{{Name: "X-Tok", Value: "{{rtok}}", Enabled: true}},
 	}
 	if res := sendSSE(t.Context(), r2, env, srv.Client(), nil); res.Err != nil {
 		t.Fatal(res.Err)
 	}
-	if got != "G" {
-		t.Errorf("SSE header global var = %q", got)
+	if got != "R" {
+		t.Errorf("SSE header request var = %q", got)
 	}
 }
 

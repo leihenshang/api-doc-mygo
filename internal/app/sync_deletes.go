@@ -1,7 +1,7 @@
 package app
 
 // 待删清单（.sync-deletes.json）：本机明确删除的接口 / 文档 / 环境 / 变量 / 空分组，在下一次同步时
-// 通知服务器；全局变量在本机 globals.yml 中被移除时也会转为待删。只在用户真的删除时记录，不靠「目录里没有这个文件」推断——
+// 通知服务器。只在用户真的删除时记录，不靠「目录里没有这个文件」推断——
 // 新设备、解析失败、只拿到一部分数据都会表现为「文件不在」，误判会删掉别人的数据。
 //
 // 记录先落盘、再移文件；服务器确认前不清记录。规则见
@@ -27,7 +27,7 @@ var (
 )
 
 // recordPendingDelete writes a deletion intent for one synced entity (api, doc,
-// empty group, environment, environment/global variable). It is called before
+// empty group, environment, environment variable). It is called before
 // the local data leaves disk: if the write fails the caller must not remove it,
 // or the deletion would never reach the server.
 //
@@ -173,11 +173,6 @@ func (a *app) reconcilePendingDeletes(col *collection) {
 			}
 		}
 	}
-	for _, g := range col.Globals {
-		if g.UID != "" {
-			live[g.UID] = true
-		}
-	}
 	kept := make([]pendingDelete, 0, len(list.Pending))
 	changed := false
 	for _, p := range list.Pending {
@@ -193,42 +188,6 @@ func (a *app) reconcilePendingDeletes(col *collection) {
 	}
 	list.Pending = kept
 	_ = saveSyncDeletes(col.Dir, list)
-}
-
-// recordMissingGlobalDeletes turns a tracked global variable that vanished
-// from globals.yml into a pending delete intent. Globals are otherwise a
-// read-only mirror; this is the only client-originated change propagated back
-// (and the server accepts it from administrators only).
-func (a *app) recordMissingGlobalDeletes(col *collection, b *syncBinding) {
-	if col == nil || b == nil || !b.IsBound() || b.IsReadOnly() {
-		return
-	}
-	presentUID := map[string]bool{}
-	presentName := map[string]bool{}
-	for _, g := range col.Globals {
-		if g.UID != "" {
-			presentUID[g.UID] = true
-		}
-		if g.Name != "" {
-			presentName[g.Name] = true
-		}
-	}
-	for key, name := range b.Pushed {
-		uid, ok := strings.CutPrefix(key, "global:")
-		if !ok || uid == "" {
-			continue
-		}
-		if presentUID[uid] || (name != "" && presentName[name]) {
-			continue
-		}
-		if _, pending := a.pendingDeleteOf(col, uid); pending {
-			continue
-		}
-		if name == "" {
-			name = T("全局变量")
-		}
-		_ = a.recordPendingDelete(col, syncing.TypeVariable, uid, name)
-	}
 }
 
 // confirmPendingDelete forces a conflicted deletion through: the revision goes
@@ -296,9 +255,8 @@ func (a *app) cancelPendingDelete(col *collection, p pendingDelete) {
 		return
 	}
 	if p.Type == syncing.TypeVariable && !strings.Contains(p.UID, ":") {
-		// A global variable has no local delete action: dropping its tracked
-		// marker lets the next pull restore the server value instead of
-		// recording the deletion again immediately.
+		// Legacy global-variable marker from an older build: drop it so the
+		// removed feature cannot leave stale tracking entries behind.
 		b := col.Binding
 		if b.Pushed != nil {
 			delete(b.Pushed, "global:"+p.UID)

@@ -447,31 +447,14 @@ func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncRepor
 		return nil
 	}
 	if p.Scope == 3 {
-		// Global variables are a read-only mirror: they live in globals.yml and
-		// rank below environment and request variables at send time.
-		value := p.Value
-		if p.Secret && syncing.IsEncrypted(value) {
-			vault := syncing.NewVault(a.syncPassphrase)
-			plain, derr := vault.Decrypt(value)
-			if derr != nil {
-				rep.Errors = append(rep.Errors, "全局变量 "+p.Name+" 解密失败："+derr.Error())
-				return nil
-			}
-			value = plain
-		}
-		enabled := p.Enabled == nil || *p.Enabled
-		if err := upsertGlobal(col, KV{UID: it.UID, Name: p.Name, Value: value, Enabled: enabled, Secret: p.Secret}); err != nil {
-			return err
-		}
-		if b != nil {
-			if b.Pushed == nil {
-				b.Pushed = map[string]string{}
-			}
-			// Track the mirrored global so a local removal from globals.yml can
-			// be detected and propagated as a pending delete.
-			b.Pushed["global:"+it.UID] = p.Name
-		}
-		rep.Applied++
+		// Application-level global variables are no longer a client feature:
+		// a legacy server still sending scope=3 is ignored instead of being
+		// written to disk or turned into an environment variable.
+		rep.Skipped++
+		return nil
+	}
+	if p.EnvUID == "" {
+		rep.Skipped++
 		return nil
 	}
 	var env *environment
@@ -524,47 +507,17 @@ func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncRepor
 	return saveEnvironment(col, env)
 }
 
-// applySyncVariableDelete removes a variable the server deleted: an environment
-// variable by the <envUID>:<name> UID, or a global variable from globals.yml.
+// applySyncVariableDelete removes an environment variable the server deleted,
+// addressed by the <envUID>:<name> UID. A legacy scope-3 global tombstone is
+// skipped: the client no longer keeps global variables.
 func (a *app) applySyncVariableDelete(col *collection, it syncing.Item, p syncing.Payload, rep *syncReport, b *syncBinding) error {
 	uid := it.UID
-	global := p.Scope == int(3) || !strings.Contains(uid, ":")
-	if !global {
-		for _, g := range col.Globals {
-			if g.UID == uid && uid != "" {
-				global = true
-				break
-			}
-		}
-	}
-	if global {
-		name := p.Name
-		vars := make([]KV, 0, len(col.Globals))
-		found := false
-		for _, g := range col.Globals {
-			match := false
-			if g.UID != "" || uid != "" {
-				match = uid != "" && g.UID == uid
-			}
-			if !match && name != "" && g.UID == "" && g.Name == name {
-				match = true
-			}
-			if match {
-				found = true
-				continue
-			}
-			vars = append(vars, g)
-		}
+	if p.Scope == 3 || !strings.Contains(uid, ":") {
+		// Drop any stale intent/revision left by the removed global feature
+		// so it cannot be pushed as a variable delete later.
 		_ = a.dropPendingDelete(col, uid)
 		a.clearDeletedRecord(b, syncing.TypeVariable, uid)
-		if !found {
-			rep.Skipped++
-			return nil
-		}
-		if err := saveGlobals(col, vars); err != nil {
-			return err
-		}
-		rep.Deleted++
+		rep.Skipped++
 		return nil
 	}
 	envUID, varName := "", ""

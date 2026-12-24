@@ -293,8 +293,8 @@ func (a *app) setFilter(v string) {
 func (a *app) bumpSidebar() {
 	rev := a.sidebarRevSignal()
 	rev.Set(rev.Peek() + 1)
-	// The tree's collections, the active one and globals all feed the status
-	// bar's env entry and service dots.
+	// The tree's collections and the active one feed the status bar's service
+	// dots.
 	a.refreshStatusView()
 }
 

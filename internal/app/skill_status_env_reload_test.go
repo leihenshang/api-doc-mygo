@@ -128,26 +128,27 @@ func TestStatusBarSyncStateUpdates(t *testing.T) {
 	}
 }
 
-// The globals entry of the bar appears when the current collection has
-// global variables and goes when it does not.
-func TestStatusBarGlobalsEntryFollowsCollection(t *testing.T) {
-	a := testApp()
-	c := a.collections[0]
-	c.Globals = nil
+// The removed global-variable entry never appears in the status bar or the
+// environment dialog, even when a legacy globals.yml sits in the collection.
+func TestStatusBarHasNoGlobalsEntry(t *testing.T) {
+	c := testDiskCollection(t)
+	if err := os.WriteFile(filepath.Join(c.Dir, "globals.yml"), []byte("info:\n  name: globals\nvars:\n  - name: g\n    value: old\n    enabled: true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp([]*collection{reloaded})
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
-	if a.statusViewSignal().Peek().HasGlobals {
-		t.Fatal("globals entry shown for a collection without globals")
+	if _, ok := tt.Find("全局变量"); ok {
+		t.Errorf("status bar still shows the removed globals entry: %q", tt.Texts())
 	}
-	c.Globals = []KV{{Name: "g", Value: "1", Enabled: true, UID: "g1"}}
-	a.uiBump()
+	a.envOpen.Set(true)
 	tt.Frame()
-	tt.Frame()
-	if !a.statusViewSignal().Peek().HasGlobals {
-		t.Error("globals entry missing after the collection got globals")
-	}
-	if _, ok := tt.Find("全局变量"); !ok {
-		t.Errorf("globals entry not drawn: %q", tt.Texts())
+	if tt.HasText("全局变量") || tt.HasText("刷新全局变量") {
+		t.Errorf("environment dialog still shows globals UI: %q", tt.Texts())
 	}
 }
 

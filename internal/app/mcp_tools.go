@@ -11,7 +11,7 @@ import (
 // mcpToolCount is the number of registered tools, used in the panel's text. A
 // test compares it with len(mcpTools(...)), so adding a tool without bumping
 // this fails the build instead of showing a stale count.
-const mcpToolCount = 43
+const mcpToolCount = 41
 
 func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 	collection := mcpProp("string", T("集合名称或目录；留空为当前集合"))
@@ -255,13 +255,6 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 				return "", errNotFound(T("环境不存在"))
 			}
 			return mcpJSON(map[string]any{"name": env.Name, "vars": env.Vars})
-		}),
-		read("get_globals", "读取集合全局变量", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
-			c, err := a.mcpCollection(mcpArgString(args, "collection"))
-			if err != nil {
-				return "", err
-			}
-			return mcpJSON(c.Globals)
 		}),
 		read("list_history", "列出最近请求历史", "read", mcpSchema(map[string]any{"limit": mcpProp("number", "条数")}), func(args map[string]any) (string, error) {
 			n := mcpArgInt(args, "limit")
@@ -714,26 +707,6 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"deleted": true})
-		}),
-		write("set_globals", "写入集合全局变量", "write", mcpSchema(map[string]any{"collection": collection, "vars": kvList("变量行；传数组即整体替换")}, "vars"), func(args map[string]any) (string, error) {
-			if err := a.requireWritable(); err != nil {
-				return "", err
-			}
-			c, err := a.mcpCollection(mcpArgString(args, "collection"))
-			if err != nil {
-				return "", err
-			}
-			// Through the store, not a hand-built EnvFile: SaveGlobals keeps each
-			// row's secret flag and uid, and the collection cache is invalidated
-			// on the same path every other writer uses. Building the file here
-			// dropped the secret flag (values came back in plain text) and left
-			// a stale snapshot in memory.
-			vars := mcpKVs(args["vars"])
-			if err := saveGlobals(c, vars); err != nil {
-				return "", err
-			}
-			a.mcpReload(c)
-			return mcpJSON(map[string]any{"count": len(vars)})
 		}),
 		write("set_mock_route", "设置请求的 Mock 响应", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "status": mcpProp("number", "状态码"), "body": mcpProp("string", "响应体"), "delayMs": mcpProp("number", "延迟毫秒")}, "id"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {

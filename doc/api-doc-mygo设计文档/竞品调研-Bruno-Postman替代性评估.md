@@ -37,7 +37,7 @@
 | 团队协作 | 自建服务端同步、冲突副本 | Git | 工作区、实时协作、评论、权限 |
 | 导入 | Postman、OpenAPI、Insomnia、Bruno、OpenCollection | Bruno/Postman/OpenAPI | 最全 |
 | 导出 | OpenAPI、Markdown、HTML、PDF | 以 `.bru` 为主 | Postman JSON、代码等 |
-| AI / MCP | 40 个 MCP 工具，独有优势 | 无 | 有 AI，形态不同 |
+| AI / MCP | 41 个 MCP 工具，独有优势 | 无 | 有 AI，形态不同 |
 
 ## 三、已经能打的地方
 
@@ -62,7 +62,7 @@
    对不能把接口资产放公网的对象是明显优势。
 
 6. **MCP 是差异化能力**
-   42 个工具可让 AI 直接读写集合、发请求、跑 Runner。Bruno/Postman 没有同形态能力。
+   41 个工具可让 AI 直接读写集合、发请求、跑 Runner。Bruno/Postman 没有同形态能力。
 
 ## 四、关键短板
 

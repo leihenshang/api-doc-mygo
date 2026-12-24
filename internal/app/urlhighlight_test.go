@@ -190,11 +190,11 @@ func TestURLVariableHoverShowsRequestSource(t *testing.T) {
 	}
 }
 
-// The narrowest scope wins and the hover names it, even when the same name
-// exists in the environment and in the collection's globals.
+// The narrowest remaining scope wins and the hover names it: request over
+// environment. An undefined name no longer has a removed global layer to fall
+// back to.
 func TestURLVariableHoverShowsWinningScope(t *testing.T) {
 	c := testDiskCollection(t)
-	c.Globals = []KV{{Name: "region", Value: "global-cn", Enabled: true}}
 	env := &environment{Name: "dev", Vars: []KV{{Name: "region", Value: "env-us", Enabled: true}}}
 	c.Envs["dev"], c.EnvOrder = env, []string{"dev"}
 	a := newApp([]*collection{c})
@@ -207,12 +207,12 @@ func TestURLVariableHoverShowsWinningScope(t *testing.T) {
 
 	info, _ := a.urlVarAt(tb, tb.Req.URL, 3)
 	if info.Value != "env-us" || info.Source != "环境 dev" {
-		t.Fatalf("env should win over global: %+v", info)
+		t.Fatalf("env should be resolved: %+v", info)
 	}
 	env.Vars = nil
 	info, _ = a.urlVarAt(tb, tb.Req.URL, 3)
-	if info.Value != "global-cn" || info.Source != "全局变量" {
-		t.Fatalf("global should win when env drops the name: %+v", info)
+	if info.OK || info.Source == "全局变量" {
+		t.Fatalf("removed global layer should not resolve when env drops the name: %+v", info)
 	}
 	tb.Req.Vars = []KV{{Name: "region", Value: "request-eu", Enabled: true}}
 	info, _ = a.urlVarAt(tb, tb.Req.URL, 3)

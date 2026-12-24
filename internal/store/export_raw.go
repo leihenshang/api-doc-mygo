@@ -35,6 +35,13 @@ func rawExportSkipped(rel string, isDir bool) bool {
 	if strings.HasSuffix(name, ".secrets.yml") || strings.HasSuffix(name, ".local.yml") {
 		return true
 	}
+	// Legacy application-level global files are no longer part of a collection;
+	// a copied or exported package must not carry them (or their old secrets).
+	if !strings.Contains(strings.ReplaceAll(rel, "\\", "/"), "/") {
+		if lower := strings.ToLower(name); lower == "globals.yml" || lower == "globals.yaml" {
+			return true
+		}
+	}
 	if isDir {
 		switch name {
 		case ".git", ".trash", ".conflicts", "node_modules", "examples":

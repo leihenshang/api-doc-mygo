@@ -21,7 +21,7 @@
 
 - **纯原生绘制**：Go + MyGo，无 Electron / 无 WebView，单个二进制，冷启动快。
 - **文件即真相源**：集合就是普通文件夹，YAML 可读可 diff 可 git 托管，格式与正式客户端互通。
-- **完整工作流**：请求 → 断言 → Runner → CLI，另有 MCP 42 个工具与双向同步。
+- **完整工作流**：请求 → 断言 → Runner → CLI，另有 MCP 41 个工具与双向同步。
 - **离线可用**：文档、Mock、历史、Cookie 全在本地；内置字体，不依赖系统。
 
 ## 功能
@@ -30,14 +30,14 @@
 |---|---|
 | 集合树 | 多根同时打开，拖拽移动、Ctrl 多选、回收站可恢复 |
 | 请求编辑 | 十个分段（参数/体/头/认证/响应字段/变量/脚本/断言/文档/设置） |
-| 变量与环境 | 三级优先级，敏感值 AES-256-GCM 加密打码 |
+| 变量与环境 | 四级优先级（请求 > 分组 > 集合 > 环境），敏感值 AES-256-GCM 加密打码 |
 | 真实发送 | HTTP/SSE/WebSocket/gRPC，支持代理、mTLS、重定向与超时 |
 | 响应区 | 正文/头/Cookie/断言四分段，JSON 树形展开，1–200 MiB 可调 |
 | 断言 | `response.status`、`response.json.<路径>`、`body contains` |
 | Markdown 文档 | 源码/预览/分屏，Mermaid 原生绘制，导出 MD/HTML/PDF |
 | 本地 Mock | 按集合启停，动态路由、桩规则、SSE/WebSocket |
 | Runner 与 CLI | 批量执行、JUnit 输出；`apidocctl` 提供 `init/list/run/send` |
-| MCP | 42 个工具，白名单、只读、风险授权、审计日志 |
+| MCP | 41 个工具，白名单、只读、风险授权、审计日志 |
 | 响应示例 | 一个请求存多个命名示例，Mock 优先返回默认示例 |
 | 同步 | 拉取/推送、游标续传、冲突副本，PAT 本机密文封存 |
 | 导入导出 | Postman / OpenAPI / Insomnia / Bruno / OpenCollection |

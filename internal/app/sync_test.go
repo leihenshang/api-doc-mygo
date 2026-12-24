@@ -576,10 +576,9 @@ func TestSyncBoundPanelHTTPWarning(t *testing.T) {
 	}
 }
 
-// Defaults and global variables land from a pull: the first in the manifest,
-// the second in globals.yml, and neither is pushed back (the server is
-// authoritative for both).
-func TestSyncPullsDefaultsAndGlobals(t *testing.T) {
+// Defaults land from a pull and are not pushed back; a legacy scope-3 global
+// item is skipped rather than written to globals.yml.
+func TestSyncPullsDefaultsAndSkipsLegacyGlobals(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	srv := &syncServer{t: t}
 	ts := httptest.NewServer(srv.handler())
@@ -603,8 +602,8 @@ func TestSyncPullsDefaultsAndGlobals(t *testing.T) {
 	if rep.hasErrors() {
 		t.Fatalf("pull errors: %v", rep.Errors)
 	}
-	if rep.Applied != 2 {
-		t.Errorf("applied = %d, want 2 (%+v)", rep.Applied, rep)
+	if rep.Applied != 1 || rep.Skipped != 1 {
+		t.Errorf("applied=%d skipped=%d, want 1/1 (%+v)", rep.Applied, rep.Skipped, rep)
 	}
 
 	// Defaults are mirrored into the manifest and into memory.
@@ -619,12 +618,10 @@ func TestSyncPullsDefaultsAndGlobals(t *testing.T) {
 		t.Errorf("default auth = %+v", reloaded.DefaultAuth)
 	}
 
-	// A scope-3 variable is a global, not an environment variable.
-	if v, ok := a.globalValue(reloaded, "region"); !ok || v != "cn-north" {
-		t.Errorf("global = %q, %v", v, ok)
-	}
-	if _, err := os.Stat(filepath.Join(c.Dir, "globals.yml")); err != nil {
-		t.Errorf("globals.yml not written: %v", err)
+	// A scope-3 variable is a removed global, not an environment variable and
+	// not a file on disk.
+	if _, err := os.Stat(filepath.Join(c.Dir, "globals.yml")); !os.IsNotExist(err) {
+		t.Errorf("legacy globals.yml must not be written: %v", err)
 	}
 
 	// Pushing sends no defaults/global ops: only request/doc builders run.

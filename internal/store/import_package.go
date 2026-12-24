@@ -129,6 +129,13 @@ func importCollectionZip(src, dest string) error {
 		if strings.ContainsRune(relOS, ':') {
 			continue
 		}
+		// Legacy application-level globals are not imported: the file is no
+		// longer read by the loader and may hold old secret values.
+		if !strings.Contains(clean, "/") {
+			if lower := strings.ToLower(clean); lower == "globals.yml" || lower == "globals.yaml" {
+				continue
+			}
+		}
 		target := filepath.Join(dest, relOS)
 		if !redact.Under(target, dest) {
 			continue
@@ -215,7 +222,8 @@ func copyCollectionDir(src, dest string) error {
 }
 
 // packageSkipNormalize reports paths the normalizer must leave untouched: env
-// and global variable files, assets, trash and other non-collection state.
+// variable files, legacy global files (ignored by the loader now), assets,
+// trash and other non-collection state.
 func packageSkipNormalize(rel string) bool {
 	rel = strings.TrimPrefix(filepath.ToSlash(rel), "./")
 	if rel == "" {
@@ -231,8 +239,13 @@ func packageSkipNormalize(rel string) bool {
 	}
 	lower := strings.ToLower(filepath.Base(rel))
 	switch lower {
-	case "opencollection.yml", "opencollection.yaml", "globals.yml", "globals.yaml", "field_mappings.yml":
+	case "opencollection.yml", "opencollection.yaml", "field_mappings.yml":
 		return true
+	case "globals.yml", "globals.yaml":
+		// Only a root-level legacy global file is ignored; a request that
+		// happens to be named globals.yml inside a folder is a normal request
+		// and must still be normalized with a fresh uid.
+		return !strings.Contains(rel, "/")
 	}
 	return strings.Contains(lower, ".secrets.") || strings.HasSuffix(lower, ".local.yml")
 }

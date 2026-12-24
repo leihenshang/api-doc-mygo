@@ -1,6 +1,6 @@
 package app
 
-// 环境管理弹窗：列表、变量表、全局变量与增删改。
+// 环境管理弹窗：列表、变量表与增删改。
 
 import (
 	"fmt"
@@ -335,8 +335,8 @@ func (a *app) envList(col *collection, cols envColumns) {
 	})
 }
 
-// envPane is the editing side: the name, where the secrets go, the table of
-// variables and the read-only mirror of the collection's globals.
+// envPane is the editing side: the name, where the secrets go and the table
+// of variables.
 func (a *app) envPane(col *collection, cols envColumns) {
 	// The pane is rebuilt when the selected environment changes or when the
 	// variable list is edited: both live in plain fields the once-run view
@@ -355,15 +355,14 @@ func (a *app) envPaneBody(col *collection, env *environment, cols envColumns) {
 	// collection still has: a reload builds new objects, a delete drops one.
 	a.pruneEnvCells(col)
 	// One scroll for the pane, not one for the table: the design stacks the name,
-	// the hint, the table, the add link and the globals from the top, and the
-	// pane scrolls as a whole when a table grows past it. A scrolling table with
-	// the link below it left the link floating at the bottom of the empty space.
+	// the hint, the table and the add link from the top, and the pane scrolls
+	// as a whole when a table grows past it. A scrolling table with the link
+	// below it left the link floating at the bottom of the empty space.
 	ui.ScrollView().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.Padding(14, envPanePadX), s.Gap(10)).Children(func() {
 			if env == nil {
 				ui.Text(T("这个集合还没有环境；可在左侧新建。")).
 					Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-				a.envGlobals(col)
 				return
 			}
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
@@ -407,7 +406,6 @@ func (a *app) envPaneBody(col *collection, env *environment, cols envColumns) {
 					a.envTouch()
 				})
 			})
-			a.envGlobals(col)
 		})
 	})
 }
@@ -627,49 +625,6 @@ func envDeleteVar(env *environment, i int) {
 		delete(env.Secrets, name)
 	}
 	env.Vars = rowDeleteAt(env.Vars, i)
-}
-
-// envGlobals is the read-only mirror as one line: the design gives it a rule
-// above and a small refresh button, not a block of its own.
-func (a *app) envGlobals(col *collection) {
-	ui.Column().Style(s.Gap(4)).Children(func() {
-		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(9, 0, 0, 0), s.BorderColor(s.Palette.
-			Border), s.BorderWidth(1, 0, 0, 0)).Children(func() {
-			ui.Text(T("全局变量")).Style(s.FontSize(11), s.FontWeight(s.Bold), s.NoShrink(true))
-			ui.Textf(T("共 %d 条；优先级低于环境与请求变量，界面不会编辑值，只可删除。"), len(col.Globals)).
-				Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
-			ui.Button(T("刷新")).Label(T("刷新全局变量")).Style(s.Height(24)).OnClick(func() {
-				if err := a.reloadGlobals(col); err != nil {
-					a.setStatus(T("刷新全局变量失败：")+err.Error(), true)
-				} else {
-					a.setStatus(fmt.Sprintf(T("已刷新全局变量，共 %d 条"), len(col.Globals)), false)
-				}
-			})
-		})
-		if len(col.Globals) == 0 {
-			return
-		}
-		for i, g := range col.Globals {
-			i, g := i, g
-			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Height(26)).Children(func() {
-				ui.Text(g.Name).Style(s.FontSize(11.5), s.TextColor(s.Palette.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-				if g.UID != "" {
-					ui.Text(T("可同步删除")).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-				}
-				del := ui.ButtonBase().Label(Tf("删除全局变量 %s", g.Name)).Style(s.Width(22), s.Height(22), s.Padding(2), s.Radius(5), s.NoShrink(true))
-				del.Children(func() {
-					ui.Icon(envIconTrash).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Danger)))
-				})
-				del.OnClick(func() {
-					if err := a.deleteGlobalVariableForSync(col, i); err != nil {
-						a.setStatus(T("删除全局变量失败：")+err.Error(), true)
-					} else {
-						a.setStatus(Tf("已删除全局变量 %s", g.Name), false)
-					}
-				})
-			})
-		}
-	})
 }
 
 func (a *app) envFooter(col *collection) {

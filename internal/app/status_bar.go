@@ -18,7 +18,6 @@ type statusView struct {
 	MockOn     bool
 	SyncOn     bool
 	MCPOn      bool
-	HasGlobals bool
 }
 
 // statusViewNow reads what the bar should show from the app's fields. It runs
@@ -36,9 +35,6 @@ func (a *app) statusViewNow() statusView {
 			break
 		}
 	}
-	if col := a.currentCollection(); col != nil && len(col.Globals) > 0 {
-		v.HasGlobals = true
-	}
 	return v
 }
 
@@ -52,8 +48,8 @@ func (a *app) statusViewSignal() *ui.Signal[statusView] {
 }
 
 // refreshStatusView publishes the bar's state after a change that affects it
-// — a status line, a toast, the Mock/MCP listener, a sync binding or the
-// collection's globals. Comparing first keeps an idle window idle; before the
+// — a status line, a toast, the Mock/MCP listener or a sync binding. Comparing
+// first keeps an idle window idle; before the
 // bar is first built there is nothing to update, and it seeds from the fields.
 func (a *app) refreshStatusView() {
 	sig := a.statusViewSig
@@ -85,9 +81,6 @@ func (a *app) statusBar() {
 			ui.Text(status).Style(s.FontSize(11), s.Font("monospace"), s.TextColor(col), s.Grow(1), s.SingleLine(true)).Tooltip(status)
 
 			statusAction(iconClock, T("请求历史"), false, func() { a.historyOpen.Set(true) })
-			if v.HasGlobals {
-				statusAction(iconGlobe, T("全局变量"), false, func() { a.envOpen.Set(true) })
-			}
 			// 底栏这一项打开的是 Mock 总览（集合开关 + 启停都在里面），
 			// 不是「点一下顺手把服务切了」—— 那个误触代价太大，而且用户根本
 			// 不知道自己刚关了什么。状态点仍然反映服务是否在跑。

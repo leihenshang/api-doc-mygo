@@ -1,6 +1,7 @@
 package store
 
 import (
+	"archive/zip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -130,4 +131,74 @@ func docNames(docs []*mdDoc) map[string]bool {
 		out[d.Name] = true
 	}
 	return out
+}
+
+func TestImportAndExportSkipLegacyGlobals(t *testing.T) {
+	c, dir := packageFixture(t)
+	writeRawFile(t, filepath.Join(dir, "globals.yml"), "info:\n  name: globals\nvars:\n  - name: region\n    value: old\n    enabled: true\n")
+
+	exported, err := ExportRawDir(c, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(exported, "globals.yml")); !os.IsNotExist(err) {
+		t.Errorf("raw export copied the removed globals.yml: %v", err)
+	}
+
+	// An old package directory that still carries globals.yml must not import it.
+	writeRawFile(t, filepath.Join(exported, "globals.yml"), "info:\n  name: globals\nvars:\n  - name: region\n    value: old\n    enabled: true\n")
+	dest, err := ImportCollectionPackage(t.TempDir(), exported, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "globals.yml")); !os.IsNotExist(err) {
+		t.Errorf("directory import kept the removed globals.yml: %v", err)
+	}
+
+	// Old ZIP packages skip it during extraction as well.
+	zipPath := filepath.Join(t.TempDir(), "legacy-globals.zip")
+	f, err := os.Create(zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	for name, body := range map[string]string{
+		"legacy/opencollection.yml": "opencollection: 1.0.0\ninfo:\n  name: zipped\n",
+		"legacy/globals.yml":        "info:\n  name: globals\nvars:\n  - name: region\n    value: old\n    enabled: true\n",
+		"legacy/r.yml":              "info:\n  name: r\n  type: http\nhttp:\n  method: GET\n  url: http://example.test/x\n",
+		"legacy/sub/globals.yml":    "info:\n  name: nested\n  type: http\n  seq: 1\nmeta:\n  uid: old-nested\nhttp:\n  method: GET\n  url: http://example.test/nested\n",
+	} {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dest, err = ImportCollectionPackage(t.TempDir(), zipPath, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "globals.yml")); !os.IsNotExist(err) {
+		t.Errorf("zip import extracted the removed globals.yml: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "r.yml")); err != nil {
+		t.Errorf("zip import dropped the normal request: %v", err)
+	}
+	// A nested request that happens to be named globals.yml is still a normal
+	// request and gets a fresh package uid during normalization.
+	nested, err := os.ReadFile(filepath.Join(dest, "sub", "globals.yml"))
+	if err != nil {
+		t.Fatalf("zip import dropped nested globals.yml request: %v", err)
+	}
+	if strings.Contains(string(nested), "old-nested") {
+		t.Errorf("nested globals.yml request kept the old uid: %s", nested)
+	}
 }

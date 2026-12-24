@@ -56,7 +56,6 @@ var (
 	fromEnvKVs                   = store.FromEnvKVs
 	fromFields                   = store.FromFields
 	fromKVs                      = store.FromKVs
-	globalsPath                  = store.GlobalsPath
 	importBruno                  = store.ImportBruno
 	importCollectionJSON         = store.ImportCollectionJSON
 	importCollectionPackage      = store.ImportCollectionPackage
@@ -70,7 +69,6 @@ var (
 	loadDocFile                  = store.LoadDocFile
 	loadDocsIn                   = store.LoadDocsIn
 	loadFolder                   = store.LoadFolder
-	loadGlobalsFromDisk          = store.LoadGlobalsFromDisk
 	loadRequestFile              = store.LoadRequestFile
 	loadResponseExamples         = store.LoadResponseExamples
 	moveDocFile                  = store.MoveDocFile
@@ -99,7 +97,6 @@ var (
 	validateDocFormat            = store.ValidateDocFormat
 	validateRequestFormat        = store.ValidateRequestFormat
 	saveEnvironment              = store.SaveEnvironment
-	saveGlobals                  = store.SaveGlobals
 	saveRequest                  = store.SaveRequest
 	saveResponseExample          = store.SaveResponseExample
 	seedRequestDefaults          = store.SeedRequestDefaults
@@ -112,7 +109,6 @@ var (
 	trashEntries                 = store.TrashEntries
 	trashOrigin                  = store.TrashOrigin
 	trimDocExt                   = store.TrimDocExt
-	upsertGlobal                 = store.UpsertGlobal
 	validEntryName               = store.ValidEntryName
 	validEnvName                 = store.ValidEnvName
 	writeImportedRequest         = store.WriteImportedRequest

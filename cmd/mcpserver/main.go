@@ -109,10 +109,11 @@ func scanRequests(r root) []entry {
 			return nil
 		}
 		base := d.Name()
+		lowerBase := strings.ToLower(base)
 		if !strings.HasSuffix(base, ".yml") && !strings.HasSuffix(base, ".yaml") {
 			return nil
 		}
-		if base == "opencollection.yml" || base == "folder.yml" || base == "globals.yml" || strings.Contains(base, ".secrets.") {
+		if lowerBase == "opencollection.yml" || lowerBase == "folder.yml" || lowerBase == "globals.yml" || lowerBase == "globals.yaml" || strings.Contains(lowerBase, ".secrets.") {
 			return nil
 		}
 		f, err := explorer.ReadRequest(path)

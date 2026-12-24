@@ -194,7 +194,7 @@ func scanRequests(root string) ([]requestDesc, error) {
 		if !strings.HasSuffix(name, ".yml") && !strings.HasSuffix(name, ".yaml") {
 			return nil
 		}
-		if name == "opencollection.yml" || name == "folder.yml" || name == "globals.yml" || strings.Contains(name, ".secrets.") {
+		if name == "opencollection.yml" || name == "folder.yml" || name == "globals.yml" || name == "globals.yaml" || strings.Contains(name, ".secrets.") {
 			return nil
 		}
 		f, err := explorer.ReadRequest(path)

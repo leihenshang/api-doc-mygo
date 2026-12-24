@@ -96,7 +96,7 @@ func folderUIDForPath(c *collection, path string) string {
 //	TimeoutSec/FollowRedirects/MaxRedirects/InsecureSSL/EncodeURL→settings,
 //	ScriptPre/ScriptPost→script, Vars→vars, Assertions→asserts.
 //
-// Local-only (not part of the server contract): Mock, Extract, ReadOnly, Globals,
+// Local-only (not part of the server contract): Mock, Extract, ReadOnly,
 // Default*, Root/ID/DiskHash, RespDoc.Status/Headers, example headers/note;
 // lifecycle metadata and protocol are server-owned (lifecycle pulled only,
 // protocol left untouched by omitting the key).

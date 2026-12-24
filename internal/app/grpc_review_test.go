@@ -9,26 +9,21 @@ import (
 	"testing"
 )
 
-// S1: gRPC resolves globals like the other request kinds do.
-func TestGRPCResolvesGlobals(t *testing.T) {
-	// The helper is the same one HTTP/SSE/WS use; assert the gRPC send path
-	// reaches it by checking the only difference: resolve vs resolveWithGlobals.
-	// A direct call proves the bridge behaves as the HTTP path does.
-	out, missing := resolveWithGlobals("{{host}}/x", nil, nil, []KV{{Name: "host", Value: "h", Enabled: true}})
+// S1: gRPC resolves the request/folder/collection/environment layers like the
+// other request kinds do; the removed global layer is not a fallback.
+func TestGRPCResolvesScopedVariables(t *testing.T) {
+	out, missing := resolveWithScopes("{{host}}/x", nil, nil, nil, []KV{{Name: "host", Value: "h", Enabled: true}})
 	if len(missing) > 0 || out != "h/x" {
-		t.Fatalf("resolveWithGlobals = %q missing=%v", out, missing)
+		t.Fatalf("resolveWithScopes = %q missing=%v", out, missing)
 	}
-	// And the plain resolve, which gRPC used, cannot see them.
 	out2, missing2 := resolve("{{host}}/x", nil, nil)
 	if len(missing2) == 0 {
-		t.Fatalf("resolve 竟然解析了全局变量：%q", out2)
+		t.Fatalf("resolve 无变量层时不应解析：%q", out2)
 	}
-	// The gRPC send path now calls the global-aware resolver. Asserting on the
-	// behaviour instead of the source: a request with a global-referencing
-	// target resolves it. sendGRPC needs a proto to get past the next step,
-	// so the check stops at the target: the resolver is the same helper.
-	if out3, missing3 := resolveWithGlobals("{{host}}", nil, []KV{{Name: "host", Value: "g", Enabled: true}}, []KV{{Name: "host", Value: "h", Enabled: true}}); len(missing3) > 0 || out3 != "g" {
-		t.Errorf("请求变量应优先于全局：%q %v", out3, missing3)
+	if out3, missing3 := resolveWithScopes("{{host}}", nil,
+		[]KV{{Name: "host", Value: "g", Enabled: true}}, nil,
+		[]KV{{Name: "host", Value: "h", Enabled: true}}); len(missing3) > 0 || out3 != "g" {
+		t.Errorf("请求变量应优先于集合：%q %v", out3, missing3)
 	}
 }
 

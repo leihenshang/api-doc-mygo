@@ -13,7 +13,7 @@ import (
 // KV is one enabled row of a query-string, header or variable table.
 //
 // 行字段（Name/Value/Description/Enabled/Type）复用共享 collection.KV；
-// UID 与 Secret 只在环境/全局变量行上使用（变量稳定身份、敏感值标记），
+// UID 与 Secret 只在环境变量行上使用（变量稳定身份、敏感值标记），
 // 请求参数与请求头行为零值。
 type KV struct {
 	share.KV `yaml:",inline"`
@@ -61,7 +61,7 @@ type ScopeDefaults struct {
 	ScriptPre  string
 	ScriptPost string
 	Auth       *AuthDefaults
-	// Vars 是集合/分组级变量：优先级 分组 > 集合 > 环境 > 全局。
+	// Vars 是集合/分组级变量：优先级 分组 > 集合 > 环境。
 	Vars []KV
 }
 

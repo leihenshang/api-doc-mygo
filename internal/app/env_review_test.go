@@ -10,44 +10,45 @@ import (
 	"testing"
 )
 
-// S1: a variable that exists only in globals.yml must resolve at send time, not
-// only in the hover hint.
-func TestGlobalsParticipateInSend(t *testing.T) {
+// Legacy globals.yml is ignored after application-level globals were removed:
+// it neither loads into the collection nor resolves on send or hover.
+func TestLegacyGlobalsYmlDoesNotParticipateInSend(t *testing.T) {
 	c := testDiskCollection(t)
-	c.Globals = []KV{{Name: "base", Value: "http://globals.test", Enabled: true}}
+	path := filepath.Join(c.Dir, "globals.yml")
+	if err := os.WriteFile(path, []byte("info:\n  name: globals\nvars:\n  - name: base\n    value: http://globals.test\n    enabled: true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	a := newApp([]*collection{c})
 	req := &Request{URL: "{{base}}/x"}
-	// What loadCollection does for every request.
-	req.Globals = c.Globals
-
 	tab := &tab{Req: req}
-	if _, ok, src := a.varValueWithSource(tab, "base"); !ok || src != "全局变量" {
-		t.Fatalf("悬停来源 = %q ok=%v", src, ok)
+	if _, ok, src := a.varValueWithSource(tab, "base"); ok || src != T("未定义") {
+		t.Fatalf("legacy global resolved unexpectedly: ok=%v src=%q", ok, src)
 	}
-
-	got, missing := resolveWithGlobals(req.URL, nil, nil, req.Globals)
-	if strings.Contains(got, "{{") || len(missing) != 0 {
-		t.Fatalf("发送解析 = %q missing=%v，全局变量没有参与替换", got, missing)
-	}
-	if got != "http://globals.test/x" {
-		t.Errorf("解析结果 = %q", got)
+	got, missing := resolveWithScopes(req.URL, nil, nil, nil, nil)
+	if !strings.Contains(got, "{{base}}") || len(missing) != 1 || missing[0] != "base" {
+		t.Fatalf("send resolution = %q missing=%v，旧 globals.yml 不应参与", got, missing)
 	}
 }
 
-// S1 priority: request variables beat environment, environment beats globals.
-func TestVariablePrecedence(t *testing.T) {
-	globals := []KV{{Name: "k", Value: "from-globals", Enabled: true}}
+// The kept layers still rank request > environment when no folder or
+// collection variable defines the name; the removed global layer is no
+// longer a fallback.
+func TestVariablePrecedenceAfterGlobalsRemoval(t *testing.T) {
 	env := &environment{Name: "prod", Vars: []KV{{Name: "k", Value: "from-env", Enabled: true}}}
 	reqVars := []KV{{Name: "k", Value: "from-request", Enabled: true}}
 
-	if got, _ := resolveWithGlobals("{{k}}", nil, nil, globals); got != "from-globals" {
-		t.Errorf("只有全局时 = %q", got)
+	if got, _ := resolveWithScopes("{{k}}", nil, nil, nil, nil); got != "{{k}}" {
+		t.Errorf("无任何层时 = %q，不应由旧全局兜底", got)
 	}
-	if got, _ := resolveWithGlobals("{{k}}", env, nil, globals); got != "from-env" {
-		t.Errorf("环境应压过全局 = %q", got)
+	if got, _ := resolveWithScopes("{{k}}", env, nil, nil, nil); got != "from-env" {
+		t.Errorf("环境 = %q", got)
 	}
-	if got, _ := resolveWithGlobals("{{k}}", env, reqVars, globals); got != "from-request" {
-		t.Errorf("请求变量应压过两者 = %q", got)
+	if got, _ := resolveWithScopes("{{k}}", env, reqVars, nil, nil); got != "from-request" {
+		t.Errorf("请求变量应压过环境 = %q", got)
 	}
 }
 

@@ -30,12 +30,11 @@ func (a *app) sendGRPC(ctx context.Context, r *Request, env *environment, emit f
 			root = c.Dir
 		}
 	}
-	// HTTP, SSE and WebSocket all resolve globals (ResolveWith(..., r.Globals));
-	// gRPC called Resolve, which passes nil for them. A shared host or token
-	// kept in globals worked everywhere except here, reported as a missing
-	// variable — the kind of gap that makes people blame the address.
+	// Resolve through the same request > folder > collection > environment
+	// chain as HTTP, SSE and WebSocket so scoped variables reach proto paths
+	// and messages here too.
 	resolveText := func(s string) (string, error) {
-		out, missing := resolveWithScopes(s, env, r.Vars, r.FolderVars, r.CollectionVars, r.Globals)
+		out, missing := resolveWithScopes(s, env, r.Vars, r.FolderVars, r.CollectionVars)
 		if len(missing) > 0 {
 			return "", fmt.Errorf(T("缺少变量：%s"), strings.Join(missing, ", "))
 		}
