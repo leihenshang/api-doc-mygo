@@ -2,6 +2,7 @@ package app
 
 import (
 	"api-doc-mygo/internal/model"
+	"encoding/json"
 	"strings"
 )
 
@@ -63,6 +64,29 @@ func respTypeName(kind string) string {
 		return T("二进制")
 	}
 	return T("未设置")
+}
+
+// detectRespType guesses the documented response type from pasted response
+// data: valid JSON objects/arrays become json, XML/HTML become xml/html and
+// anything else is text.
+func detectRespType(src string) string {
+	trimmed := strings.TrimSpace(src)
+	if trimmed == "" {
+		return ""
+	}
+	if (trimmed[0] == '{' || trimmed[0] == '[') && json.Valid([]byte(trimmed)) {
+		return respTypeJSON
+	}
+	if strings.HasPrefix(trimmed, "<") {
+		lower := strings.ToLower(trimmed)
+		if strings.HasPrefix(lower, "<!doctype html") || strings.HasPrefix(lower, "<html") {
+			return respTypeHTML
+		}
+		if _, err := formatXML(trimmed); err == nil {
+			return respTypeXML
+		}
+	}
+	return respTypeText
 }
 
 // contentTypeHint is what the response badge shows: the actual response's

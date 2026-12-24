@@ -122,6 +122,16 @@ func (a *app) settingsAppearance() {
 						return s.Palette.TextMuted
 					})).Selectable()
 			})
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Switch(&f.overwriteConfirm, "").Label(T("生成前确认覆盖"))
+				ui.Text(T("生成前确认覆盖")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			})
+			settingsNote(T("生成响应数据或字段表格时，如果目标已有内容，先弹窗确认是否覆盖。"))
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Switch(&f.autoDetectType, "").Label(T("粘贴时自动识别类型"))
+				ui.Text(T("粘贴时自动识别类型")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			})
+			settingsNote(T("粘贴到请求体或响应数据时，自动识别并切换内容类型。"))
 		})
 	})
 }

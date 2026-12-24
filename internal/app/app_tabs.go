@@ -130,12 +130,9 @@ func (a *app) openRequest(r *Request) {
 	tb.setPanePercent(a.panePercent())
 	tb.setPaneVertical(a.paneVertical())
 	// 默认落在「有内容的那一页」：只有字段表、没有原文/示例时直接显示表格。
-	// 否则 MCP 或同步写进来的字段藏在第三个子页里，看起来像没写进去。
+	// 否则 MCP 或同步写进来的字段藏在字段表格子页里，看起来像没写进去。
 	if len(draft.Fields) > 0 && strings.TrimSpace(draft.BodyRaw) == "" {
 		tb.BodyMode = 1
-	}
-	if doc := draft.RespDoc; doc != nil && len(doc.Params) > 0 && strings.TrimSpace(doc.Sample) == "" {
-		tb.RespFieldsMode = 2
 	}
 	a.tabs = append(a.tabs, tb)
 	a.overview = false

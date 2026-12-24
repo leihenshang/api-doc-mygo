@@ -28,6 +28,10 @@ type jsonHighlight struct {
 	// request that is sent.
 	dst   *string
 	dirty *bool
+	// pastePending marks a paste event until its edit has been copied out, so
+	// onPaste sees the full resulting text and only fires for pastes.
+	pastePending bool
+	onPaste      func(text string)
 }
 
 func newJSONHighlight(text, label, placeholder string) *jsonHighlight {
@@ -142,6 +146,12 @@ func (h *jsonHighlight) view(height *float32) {
 		// compared is what the user sees.
 		ui.AfterFrame(func() {
 			h.sync(h.dst, h.dirty)
+			if h.pastePending {
+				h.pastePending = false
+				if h.onPaste != nil {
+					h.onPaste(*h.dst)
+				}
+			}
 		})
 	}
 	ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.NoShrink(true)).Children(func() {

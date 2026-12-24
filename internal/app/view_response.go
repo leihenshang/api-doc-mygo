@@ -387,9 +387,10 @@ func responseFilename(r *result) string {
 	return "response.bin"
 }
 
-// deriveFieldsFromResponse rebuilds the request's field table from the current
-// response body. It is a deliberate overwrite: the response is the source of
-// truth here, and the action is undoable like any other edit.
+// deriveFieldsFromResponse rebuilds the request's documented response field
+// table (respdoc.params) from the current response body. It is a deliberate
+// overwrite: the response is the source of truth here, and the action is
+// undoable like any other edit.
 func (a *app) deriveFieldsFromResponse(tab *tab) {
 	if tab == nil || tab.Req == nil || tab.Res == nil {
 		return
@@ -411,8 +412,27 @@ func (a *app) deriveFieldsFromResponse(tab *tab) {
 		a.setStatus(T("响应里没有可生成的字段"), true)
 		return
 	}
+	if doc := tab.Req.RespDoc; doc != nil && len(doc.Params) > 0 && !a.prefs.NoOverwriteConfirm {
+		a.confirmOverwrite(T("覆盖字段表格"),
+			T("左侧「响应字段」的字段表格已有内容，继续会覆盖现有字段。确定要覆盖吗？"),
+			func() { a.applyResponseFields(tab, derived) })
+		return
+	}
+	a.applyResponseFields(tab, derived)
+}
+
+// applyResponseFields writes a derived field table into the response doc,
+// marks the tab dirty and records an undo snapshot.
+func (a *app) applyResponseFields(tab *tab, derived []Field) {
+	if tab == nil || tab.Req == nil || len(derived) == 0 {
+		return
+	}
 	prev := tab.Req.Clone()
-	tab.Req.Fields = derived
+	tab.Req.EnsureRespDoc().Params = respParamsOf(derived)
+	tab.RespFieldsMode = 0
+	tab.ensureForms().ints.sync("resp-fields-mode", 0)
+	tab.touchRows()
+	tab.touchEditor()
 	tab.setDirty(true)
 	a.pushUndoSnapshot(tab, prev)
 	a.setStatus(fmt.Sprintf(T("已用响应生成 %d 个字段（覆盖原字段表，可撤销）"), len(derived)), false)

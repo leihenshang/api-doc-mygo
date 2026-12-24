@@ -30,9 +30,11 @@ type settingsForm struct {
 	startWindowed ui.Signal[bool]
 	closeToTray   ui.Signal[bool]
 	// 文档与响应
-	mdMode  ui.Signal[string] // source | preview | split
-	maxMiB  ui.Signal[float64]
-	pdfFont ui.Signal[string]
+	mdMode           ui.Signal[string] // source | preview | split
+	maxMiB           ui.Signal[float64]
+	overwriteConfirm ui.Signal[bool]
+	autoDetectType   ui.Signal[bool]
+	pdfFont          ui.Signal[string]
 	// pdfStatus is the line under the PDF font field: the font found for the
 	// text in pdfFont, or why none was. It is recomputed when the field
 	// changes (not on a frame), so the lookup's file reads stay there.
@@ -131,6 +133,8 @@ func (a *app) seedSettingsForm() {
 
 	formSetString(&f.mdMode, mdModeName(p.MdEditorMode))
 	formSetFloat(&f.maxMiB, float64(p.MaxResponseMB()))
+	formSetBool(&f.overwriteConfirm, !p.NoOverwriteConfirm)
+	formSetBool(&f.autoDetectType, !p.NoAutoDetectType)
 	if f.pdfFont.Peek() != p.PDFFont || f.pdfStatus.Peek().Text == "" {
 		f.pdfFont.Set(p.PDFFont)
 		f.pdfStatus.Set(pdfFontStatusFor(p.PDFFont))
@@ -175,6 +179,8 @@ func (a *app) syncSettingsForm() {
 
 	formSetString(&f.mdMode, mdModeName(p.MdEditorMode))
 	formSetFloat(&f.maxMiB, float64(p.MaxResponseMB()))
+	formSetBool(&f.overwriteConfirm, !p.NoOverwriteConfirm)
+	formSetBool(&f.autoDetectType, !p.NoAutoDetectType)
 	if f.pdfFont.Peek() != p.PDFFont {
 		f.pdfFont.Set(p.PDFFont)
 		f.pdfStatus.Set(pdfFontStatusFor(p.PDFFont))
@@ -242,6 +248,12 @@ func (a *app) watchSettingsForm(c *ui.Context) {
 	watchAfterChange(f.mdMode.Get, func() string { return mdModeName(a.prefs.MdEditorMode) }, func(v string) {
 		a.prefs.MdEditorMode = v
 		mdDefaultMode = mdModeFromName(v)
+	})
+	watchAfterChange(f.overwriteConfirm.Get, func() bool { return !a.prefs.NoOverwriteConfirm }, func(v bool) {
+		a.prefs.NoOverwriteConfirm = !v
+	})
+	watchAfterChange(f.autoDetectType.Get, func() bool { return !a.prefs.NoAutoDetectType }, func(v bool) {
+		a.prefs.NoAutoDetectType = !v
 	})
 	watchAfterChange(f.pdfFont.Get, func() string { return a.prefs.PDFFont }, func(v string) {
 		a.prefs.PDFFont = v

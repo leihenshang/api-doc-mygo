@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 func (a *app) paramsPane(tab *tab) {
@@ -59,6 +60,19 @@ func (a *app) scriptPane(tab *tab) {
 	})
 }
 
+// isPasteInput reports whether an editor input event is the paste gesture,
+// either as the system edit command or as the Cmd/Ctrl+V key chord the editor
+// maps to Paste.
+func isPasteInput(ev editor.InputEvent) bool {
+	switch ev.Kind {
+	case editor.InputCommand:
+		return ev.Text == "paste" || ev.Text == "pasteAndMatchStyle"
+	case editor.InputKeyDown:
+		return ev.Key == ui.KeyV && ev.Mods&(ui.Cmd|ui.Ctrl) != 0
+	}
+	return false
+}
+
 func (a *app) bodyEditor(tab *tab) {
 	c := ui.Current()
 	// The editor is rebuilt when its type or its view mode changes: the type
@@ -72,7 +86,8 @@ func (a *app) bodyEditor(tab *tab) {
 
 func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		isForm := tab.Req.BodyType == "form" || tab.Req.BodyType == "multipart"
+		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			// The select writes the request's own field back on change, so the
 			// choice takes effect at once instead of being compared once at
 			// build time.
@@ -81,52 +96,48 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 				tab.setDirty(true)
 				tab.touchEditor()
 			}).Style(s.Height(appControlHeight), s.Width(150)).Label(T("请求体类型"))
-			ui.Button(T("格式化")).Label(T("格式化请求体")).Style(s.Height(26)).OnClick(func() {
+			iconTextBtn := func(icon *ui.SVG, label, text string, onClick func()) ui.Element {
+				b := ui.ButtonBase().Label(label).Tooltip(label).
+					Style(s.Height(26), s.Padding(0, 8), s.Gap(5), s.Radius(appControlRadius),
+						s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Background(s.Palette.Surface)).
+					Style(s.Pressed(s.Background(s.Palette.SurfacePressed)), s.Hover(s.Background(s.Palette.SurfaceHover)))
+				b.Children(func() {
+					ui.Icon(icon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)))
+					ui.Text(text).Style(s.FontSize(12), s.TextColor(s.Palette.Text))
+				})
+				b.OnClick(onClick)
+				return b
+			}
+			if !isForm {
+				iconTextBtn(iconConvert, T("生成数据表格"), T("转换"), func() {
+					if derived, err := fields.Derive(tab.Req.BodyRaw); err == nil {
+						tab.Req.Fields = derived
+						tab.BodyMode = 1
+						tab.touchRows()
+						tab.setDirty(true)
+						tab.touchEditor()
+						a.setStatus(fmt.Sprintf(T("生成 %d 个字段"), len(derived)), false)
+					} else {
+						a.setStatus(err.Error(), true)
+					}
+				})
+			}
+			iconTextBtn(iconFormat, T("格式化请求体"), T("格式化"), func() {
 				a.formatRequestBody(tab)
 			})
-			ui.Button(T("复制")).Label(T("复制请求体")).Style(s.Height(26)).OnClick(func() {
+			iconTextBtn(iconCopy, T("复制请求体"), T("复制"), func() {
 				mygo.Clipboard.WriteText(tab.Req.BodyRaw)
 				a.setStatus(T("已复制请求体"), false)
 			})
+			ui.Spacer().Style(s.Grow(1))
 		})
-		if tab.Req.BodyType == "form" || tab.Req.BodyType == "multipart" {
+		if isForm {
 			ui.Text(T("表单字段（multipart 的值为文件路径时按文件发送）")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			a.kvTable(tab, func() *[]KV { return &tab.Req.BodyForm }, kvTableOpts{
 				key: "form", withDesc: true, files: tab.Req.BodyType == "multipart",
 			})
 			return
 		}
-		// 原文 / 字段表格 are two views of one body, not two stacked blocks: the
-		// field table used to hang under the text area and pushed it out of the
-		// pane as soon as the fields ran long.
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			// The segment binds the tab's persistent int signal; picking a view
-			// writes tab.BodyMode and rebuilds the body editor.
-			bodyModeSig := tab.ensureForms().ints.get("body-mode", tab.BodyMode)
-			compactSegmentedSignal(bodyModeSig, T("原文"), T("字段表格")).Label(T("请求体显示"))
-			// The segment writes its signal; the watch carries the choice into
-			// the tab and rebuilds the body editor (a seeded or synced value
-			// matches the model and is skipped).
-			watchAfterChange(bodyModeSig.Get, func() int { return tab.BodyMode }, func(v int) {
-				tab.BodyMode = v
-				tab.touchEditor()
-			})
-			ui.Switch(tab.bodyTreeOnSignal(), T("树形")).Label(T("树形"))
-			watchAfterChange(tab.bodyTreeOnSignal().Get, func() bool { return tab.BodyTreeOn }, tab.setBodyTreeOn)
-			ui.Text(T("树形")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-			ui.Spacer().Style(s.Grow(1))
-			ui.Button(T("生成数据表格")).Style(s.Height(26)).OnClick(func() {
-				if derived, err := fields.Derive(tab.Req.BodyRaw); err == nil {
-					tab.Req.Fields = derived
-					tab.BodyMode = 1
-					tab.setDirty(true)
-					tab.touchEditor()
-					a.setStatus(fmt.Sprintf(T("生成 %d 个字段"), len(derived)), false)
-				} else {
-					a.setStatus(err.Error(), true)
-				}
-			})
-		})
 		if tab.Req.BodyType == "none" {
 			// Typing content and then switching the type back to "none" left it
 			// invisible: the body was not sent and nothing said why.
@@ -136,34 +147,44 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 			}
 			ui.Text(T("无请求体（空字符串与 none 同义）")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		}
-		if tab.BodyMode == 1 {
+		// The body editor and the field table stack the same way as the
+		// response sample and its fields: data on top, table directly below.
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			if tab.BodyHL == nil {
+				tab.BodyHL = newJSONHighlight(tab.Req.BodyRaw, T("请求体内容"), T("输入 JSON / XML / 表单内容，可用 {{变量}}"))
+			}
+			h := tab.BodyHL
+			h.sync(&tab.Req.BodyRaw, &tab.Dirty)
+			h.bind(&tab.Req.BodyRaw, &tab.Dirty)
+			h.applyLanguage(tab.Req.BodyType == "json")
+			// The enclosing section Dynamic subscribes to the line-number signal, so
+			// reading the value here is deliberate: a tick rebuilds the pane with
+			// the new gutter setting.
+			h.applyTheme(ui.Untrack(c.Theme), a.lineNumbers.Peek())
+			// Pasting into the body re-detects its type from the resulting text.
+			h.state.OnInput = func(ev editor.InputEvent) bool {
+				if isPasteInput(ev) {
+					h.pastePending = true
+				}
+				return false
+			}
+			h.onPaste = func(text string) {
+				if a.prefs.NoAutoDetectType {
+					return
+				}
+				kind := detectBodyType(text)
+				if kind == "" || kind == tab.Req.BodyType {
+					return
+				}
+				tab.Req.BodyType = kind
+				tab.ensureForms().strs.sync("body-type", kind)
+				tab.setDirty(true)
+				tab.touchEditor()
+			}
+			h.view(&tab.bodyEditHeight)
+			// 字段表格直接跟在「请求体」输入框下方，与响应字段保持同一排版。
 			a.fieldTable(tab)
-			return
-		}
-		// 树形 is the same JSON tree the response pane draws, reused here so a
-		// large body is browsable without editing raw text. Non-JSON content
-		// falls back to the source editor with a hint.
-		// The tree switch is a signal, so ticking it swaps the tree in without
-		// rebuilding the editor (and the caret stays where it was).
-		treeUp := false
-		ui.Show(func() bool { return tab.bodyTreeOnSignal().Get() }, func() {
-			treeUp = jsonTreePane(&tab.bodyTree, tab.Req.BodyRaw, 240)
 		})
-		if treeUp {
-			return
-		}
-		if tab.BodyHL == nil {
-			tab.BodyHL = newJSONHighlight(tab.Req.BodyRaw, T("请求体内容"), T("输入 JSON / XML / 表单内容，可用 {{变量}}"))
-		}
-		h := tab.BodyHL
-		h.sync(&tab.Req.BodyRaw, &tab.Dirty)
-		h.bind(&tab.Req.BodyRaw, &tab.Dirty)
-		h.applyLanguage(tab.Req.BodyType == "json")
-		// The enclosing section Dynamic subscribes to the line-number signal, so
-		// reading the value here is deliberate: a tick rebuilds the pane with
-		// the new gutter setting.
-		h.applyTheme(ui.Untrack(c.Theme), a.lineNumbers.Peek())
-		h.view(&tab.bodyEditHeight)
 	})
 }
 
@@ -209,7 +230,7 @@ func (a *app) fieldTable(tab *tab) {
 			})
 			ui.Box().Style(s.Width(20))
 		})
-		ui.ScrollView().Style(s.Width(s.Fill), s.Height(240)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 			// The cell state starts in line with the model (the build is the
 			// component's body, where a row's signals may be made), and a
 			// Watch on the row revision reconciles whenever a row is added,
@@ -229,7 +250,7 @@ func (a *app) fieldTable(tab *tab) {
 				rowsSig.Get()
 				return len(*rowsFn()) == 0
 			}, func() {
-				ui.Text(T("没有字段表。可在请求体写 JSON，然后点「生成数据表格」。")).
+				ui.Text(T("没有字段表。可在请求体写 JSON，然后点「转换」按钮。")).
 					Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(10))
 			})
 			items := func() []rowItem {

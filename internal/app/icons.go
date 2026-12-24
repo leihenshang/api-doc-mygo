@@ -36,6 +36,7 @@ var (
 	iconPlug     = iconbutton.Plug
 	iconSplit    = iconbutton.Split
 	iconTransfer = iconbutton.Transfer
+	iconConvert  = iconbutton.Convert
 	iconPull     = iconbutton.Pull
 	iconPush     = iconbutton.Push
 	iconShuffle  = iconbutton.Shuffle

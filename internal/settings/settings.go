@@ -83,6 +83,14 @@ type Settings struct {
 	// Language is the interface language: "zh" (default) or "en". Empty means
 	// Chinese, which is also the source language of the message table.
 	Language string `json:"language,omitempty"`
+	// NoOverwriteConfirm turns off the confirmation prompt shown before generated
+	// response data or response fields replace existing content. Stored negative
+	// so an older settings.json without this key keeps prompting.
+	NoOverwriteConfirm bool `json:"noOverwriteConfirm,omitempty"`
+	// NoAutoDetectType turns off automatic type detection when pasting into the
+	// request body or the response data editor. Stored negative so old files
+	// keep detecting.
+	NoAutoDetectType bool `json:"noAutoDetectType,omitempty"`
 	// PDFFont is a TrueType font used for PDF export. Empty means the platform
 	// candidates are tried; fpdf cannot read .ttc or CFF outlines, so a user
 	// whose only CJK font is one of those has to point this at a .ttf.

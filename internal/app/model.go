@@ -107,7 +107,7 @@ type tab struct {
 	DocsMode       int // request docs segment: 0 rendered, 1 Markdown source
 	docsModeSig    *ui.Signal[int]
 	BodyMode       int // request body segment: 0 source, 1 field table
-	RespFieldsMode int // response fields segment: 0 sample, 1 headers, 2 field table
+	RespFieldsMode int // response fields segment: 0 sample + field table, 1 headers
 	RespSection    int
 	Raw            bool
 	Seq            int

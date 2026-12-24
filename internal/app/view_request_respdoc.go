@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
 )
 
@@ -21,8 +22,12 @@ func (a *app) responseFieldsPane(tab *tab) {
 	doc := tab.Req.EnsureRespDoc()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
-			respFieldsSig := tab.ensureForms().ints.get("resp-fields-mode", tab.RespFieldsMode)
-			compactSegmentedSignal(respFieldsSig, T("响应数据"), T("响应头"), T("字段表格")).
+			mode := tab.RespFieldsMode
+			if mode != 1 {
+				mode = 0
+			}
+			respFieldsSig := tab.ensureForms().ints.get("resp-fields-mode", mode)
+			compactSegmentedSignal(respFieldsSig, T("响应数据"), T("响应头")).
 				Label(T("响应字段显示"))
 			// The segment writes its signal; the watch carries the choice into
 			// the tab's segment field (a seeded or synced value matches it).
@@ -31,7 +36,8 @@ func (a *app) responseFieldsPane(tab *tab) {
 				tab.touchEditor()
 			})
 			ui.Spacer().Style(s.Grow(1))
-			ui.Text(T("响应类型")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+		})
+		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			current := T("未设置")
 			if doc.ContentType != "" {
 				current = respTypeName(doc.ContentType)
@@ -48,36 +54,42 @@ func (a *app) responseFieldsPane(tab *tab) {
 				}
 				tab.setDirty(true)
 			}).Style(s.Height(appControlHeight), s.Width(104)).Label(T("响应类型"))
-		})
-		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
-			ui.Button(T("生成数据表格")).Style(s.Height(26)).OnClick(func() {
+			iconTextBtn := func(icon *ui.SVG, label, text string, onClick func()) ui.Element {
+				b := ui.ButtonBase().Label(label).Tooltip(label).
+					Style(s.Height(26), s.Padding(0, 8), s.Gap(5), s.Radius(appControlRadius),
+						s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Background(s.Palette.Surface)).
+					Style(s.Pressed(s.Background(s.Palette.SurfacePressed)), s.Hover(s.Background(s.Palette.SurfaceHover)))
+				b.Children(func() {
+					ui.Icon(icon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)))
+					ui.Text(text).Style(s.FontSize(12), s.TextColor(s.Palette.Text))
+				})
+				b.OnClick(onClick)
+				return b
+			}
+			iconTextBtn(iconConvert, T("生成数据表格"), T("转换"), func() {
 				if strings.TrimSpace(doc.Sample) == "" {
 					a.setStatus(T("先粘贴响应数据，再生成字段表格"), true)
-				} else if derived, err := fields.Derive(doc.Sample); err == nil {
-					doc.Params = respParamsOf(derived)
-					tab.RespFieldsMode = 2
-					tab.ensureForms().ints.sync("resp-fields-mode", 2)
-					tab.touchEditor()
-					tab.setDirty(true)
-					a.setStatus(fmt.Sprintf(T("生成 %d 个字段"), len(derived)), false)
-				} else {
-					a.setStatus(err.Error(), true)
+					return
 				}
+				derived, err := fields.Derive(doc.Sample)
+				if err != nil {
+					a.setStatus(err.Error(), true)
+					return
+				}
+				if len(doc.Params) > 0 && !a.prefs.NoOverwriteConfirm {
+					a.confirmOverwrite(T("覆盖字段表格"),
+						T("左侧「响应字段」的字段表格已有内容，继续会覆盖现有字段。确定要覆盖吗？"),
+						func() { a.applyResponseFields(tab, derived) })
+					return
+				}
+				a.applyResponseFields(tab, derived)
 			})
-			ui.Button(T("从当前响应生成")).Style(s.Height(26)).OnClick(func() {
-				a.saveResponseSample(tab)
-			})
-			// The switch binds the tree option's signal, so the tree and the
-			// source editor swap in place (the Show below reads it).
-			ui.Switch(tab.respSampleTreeOnSignal(), "").Label(T("树形"))
-			watchAfterChange(tab.respSampleTreeOnSignal().Get, func() bool { return tab.RespSampleTreeOn }, tab.setRespSampleTreeOn)
-			ui.Text(T("树形")).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-			ui.Spacer().Style(s.Grow(1))
-			ui.Button(T("格式化")).Style(s.Height(26)).OnClick(func() {
+			iconTextBtn(iconFormat, T("格式化"), T("格式化"), func() {
 				a.formatResponseSample(tab)
 			})
+			ui.Spacer().Style(s.Grow(1))
 		})
-		ui.Text(T("响应数据只作用于本页；字段表格需点「生成数据表格」手工派生。JSON/XML 可一键格式化")).
+		ui.Text(T("响应数据只作用于本页；字段表格需点「转换」按钮手工派生。JSON/XML 可一键格式化")).
 			Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		// RespFieldsMode 是普通字段，切分段只改它不会重跑上面的内容，跟着
 		// editorSignal 重建下面的内容区（与请求体分段同一套机制）。
@@ -91,31 +103,49 @@ func (a *app) responseFieldsPane(tab *tab) {
 					}
 					return &doc.Headers
 				}, kvTableOpts{key: "respheader"})
-			case 2:
-				a.respParamsTable(tab, doc)
 			default:
-				// 树形 reuses the response pane's JSON tree; anything that is not a
-				// JSON object/array falls back to the source editor with a hint.
-				treeUp := false
-				ui.Show(func() bool { return tab.respSampleTreeOnSignal().Get() }, func() {
-					treeUp = jsonTreePane(&tab.respSampleTree, doc.Sample, 240)
+				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+					// An empty editor used to be a plain grey rectangle with no hint:
+					// it read as a broken control rather than "nothing yet".
+					if tab.RespSampleHL == nil {
+						tab.RespSampleHL = newJSONHighlight(doc.Sample, T("响应数据"), T("// 发送请求后自动填入；也可直接粘贴 JSON / XML"))
+					}
+					h := tab.RespSampleHL
+					h.sync(&doc.Sample, &tab.Dirty)
+					h.bind(&doc.Sample, &tab.Dirty)
+					h.applyLanguage(sampleIsJSON(doc))
+					// The enclosing section Dynamic subscribes to the line-number
+					// signal, so reading it here is deliberate.
+					h.applyTheme(ui.Untrack(c.Theme), a.lineNumbers.Peek())
+					// Pasting into the response data re-detects its type.
+					h.state.OnInput = func(ev editor.InputEvent) bool {
+						if isPasteInput(ev) {
+							h.pastePending = true
+						}
+						return false
+					}
+					h.onPaste = func(text string) {
+						if a.prefs.NoAutoDetectType {
+							return
+						}
+						kind := detectRespType(text)
+						if kind == "" || kind == doc.ContentType {
+							return
+						}
+						doc.ContentType = kind
+						if kind == respTypeJSON {
+							doc.Type = jsonRootType(text)
+						} else {
+							doc.Type = ""
+						}
+						tab.ensureForms().strs.sync("resp-type", respTypeName(kind))
+						tab.setDirty(true)
+						tab.touchEditor()
+					}
+					h.view(&tab.sampleEditHeight)
+					// 字段表格直接跟在「响应数据」输入框下方，不再单独占一个分段。
+					a.respParamsTable(tab, doc)
 				})
-				if treeUp {
-					return
-				}
-				// An empty editor used to be a plain grey rectangle with no hint:
-				// it read as a broken control rather than "nothing yet".
-				if tab.RespSampleHL == nil {
-					tab.RespSampleHL = newJSONHighlight(doc.Sample, T("响应数据"), T("// 发送请求后自动填入；也可直接粘贴 JSON / XML"))
-				}
-				h := tab.RespSampleHL
-				h.sync(&doc.Sample, &tab.Dirty)
-				h.bind(&doc.Sample, &tab.Dirty)
-				h.applyLanguage(sampleIsJSON(doc))
-				// The enclosing section Dynamic subscribes to the line-number
-				// signal, so reading it here is deliberate.
-				h.applyTheme(ui.Untrack(c.Theme), a.lineNumbers.Peek())
-				h.view(&tab.sampleEditHeight)
 			}
 		})
 	})
@@ -172,7 +202,7 @@ func (a *app) respParamsTable(tab *tab, doc *respDoc) {
 			rowsSig.Get()
 			return len(*rowsFn()) == 0
 		}, func() {
-			ui.Text(T("还没有字段表。粘贴响应数据后点「生成数据表格」。")).
+			ui.Text(T("还没有字段表。粘贴响应数据后点「转换」按钮生成。")).
 				Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(10))
 		})
 		items := func() []rowItem {

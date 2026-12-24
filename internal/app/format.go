@@ -80,6 +80,19 @@ func formatBody(src, kind string) (string, error) {
 	return formatXML(src)
 }
 
+// detectBodyType guesses the request body type from pasted text: a valid JSON
+// object or array becomes json, anything else is plain text.
+func detectBodyType(src string) string {
+	trimmed := strings.TrimSpace(src)
+	if trimmed == "" {
+		return ""
+	}
+	if (trimmed[0] == '{' || trimmed[0] == '[') && json.Valid([]byte(trimmed)) {
+		return "json"
+	}
+	return "text"
+}
+
 // sniffBodyKind guesses the formatter from the response content type so the
 // response toolbar can offer one button instead of a menu.
 func sniffBodyKind(contentType, body string) string {

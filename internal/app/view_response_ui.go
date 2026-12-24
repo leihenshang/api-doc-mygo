@@ -246,6 +246,9 @@ func (a *app) responseExamplesMenu(tab *tab) {
 		m.Item(T("存为示例…")).OnClick(func() {
 			a.openExampleDialog("")
 		})
+		m.Item(T("生成响应数据")).OnClick(func() {
+			a.saveResponseSample(tab)
+		})
 		m.Item(T("从响应生成字段")).OnClick(func() {
 			a.deriveFieldsFromResponse(tab)
 		})
