@@ -36,10 +36,13 @@ type tab struct {
 	Res              *result
 	exampleName      string
 	exampleUID       string
-	formattedBody    string // response body formatted in place; "" means original
-	formattedSrc     string // body the formatting was derived from (auto-invalidates)
-	formattedKind    string // json | xml, for the toggle label
-	Dirty            bool
+	// viewingExample marks that the pane shows a picked saved example or
+	// history response rather than the request's own live/unsent state.
+	viewingExample bool
+	formattedBody  string // response body formatted in place; "" means original
+	formattedSrc   string // body the formatting was derived from (auto-invalidates)
+	formattedKind  string // json | xml, for the toggle label
+	Dirty          bool
 	// serverDeleted marks a tab whose item was removed on the server: the tab
 	// keeps its content for Save As instead of closing. Cleared when the tab
 	// is refreshed or saved as a copy.
@@ -206,6 +209,30 @@ func (t *tab) touchResp() {
 	}
 	sig := t.respSignal()
 	sig.Set(sig.Peek() + 1)
+}
+
+func (t *tab) pickResponseExample(ex responseExample) {
+	t.exampleName, t.exampleUID = ex.Name, ex.UID
+	t.viewingExample = true
+	t.Res = exampleResult(ex)
+	t.setRaw(false)
+	t.touchResp()
+}
+
+// returnFromResponseExample leaves the saved example or history response and
+// returns the pane to the unsent state it has right after opening the tab.
+func (t *tab) returnFromResponseExample() {
+	t.Res = nil
+	t.StreamEvents = nil
+	t.resetResponseExampleMark()
+	t.touchResp()
+}
+
+// resetResponseExampleMark drops the selection marks without touching Res, for
+// paths (send, delete, sync removal) that already own what Res should be.
+func (t *tab) resetResponseExampleMark() {
+	t.exampleName, t.exampleUID = "", ""
+	t.viewingExample = false
 }
 
 // editorSignal is the revision of the request body editor.

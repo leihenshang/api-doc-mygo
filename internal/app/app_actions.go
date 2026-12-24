@@ -26,8 +26,7 @@ func (a *app) send() {
 	// A new send produces a live response, so the example/history selection is
 	// no longer what the pane shows. Clear both marks; otherwise the dropdown
 	// keeps the old example name or checked item after the response arrives.
-	t.exampleName = ""
-	t.exampleUID = ""
+	t.resetResponseExampleMark()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.sendCancel = cancel

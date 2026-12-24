@@ -63,7 +63,8 @@ func (a *app) refreshOpenExamples(r *Request) {
 		}
 		tb.Req.Examples = examples
 		if tb.exampleUID != "" && findResponseExample(a.currentCollection(), r, tb.exampleUID) == nil {
-			tb.exampleName, tb.exampleUID = "", ""
+			tb.resetResponseExampleMark()
+			tb.touchResp()
 		}
 	}
 }

@@ -141,11 +141,23 @@ func (a *app) responseToolRow(tab *tab, res *result) {
 	})
 }
 
-// responseExamplesMenu holds everything that used to be three buttons plus a
-// picker: switching to a saved example, saving the current one, deriving fields
-// and saving a doc sample.
+// responseExamplesMenu holds the switcher and example management. While a
+// picked example or history response is on screen, only a back button shows.
 func (a *app) responseExamplesMenu(tab *tab) {
 	if tab.Req == nil {
+		return
+	}
+	if tab.viewingExample {
+		back := ui.ButtonBase().Label(T("返回")).Style(s.Height(appControlHeight), s.Padding(0, 8), s.Gap(5), s.Radius(appControlRadius), s.BorderWidth(1), s.BorderColor(s.Palette.
+			Border), s.NoShrink(true))
+		back.Style(s.Pressed(s.Background(s.Palette.SurfacePressed)), s.Hover(s.Background(s.Palette.SurfaceHover)))
+		back.Children(func() {
+			ui.Icon(iconChevron).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.Rotate(180))
+			ui.Text(T("返回")).Style(s.FontSize(11.5), s.TextColor(s.Palette.Text), s.SingleLine(true))
+		})
+		back.OnClick(func() {
+			tab.returnFromResponseExample()
+		})
 		return
 	}
 	// Unsent requests still need a way back to an earlier response. Saved
@@ -183,10 +195,7 @@ func (a *app) responseExamplesMenu(tab *tab) {
 				label += " · " + T("默认")
 			}
 			m.Item(label).Checked(ex.UID == tab.exampleUID).OnClick(func() {
-				tab.exampleName, tab.exampleUID = ex.Name, ex.UID
-				tab.Res = exampleResult(ex)
-				tab.setRaw(false)
-				tab.touchResp()
+				tab.pickResponseExample(ex)
 			})
 		}
 		if len(recent) > 0 {
@@ -199,7 +208,8 @@ func (a *app) responseExamplesMenu(tab *tab) {
 					tab.Res = h
 					tab.setRespSection(0)
 					tab.setRaw(false)
-					tab.exampleName, tab.exampleUID = "", ""
+					tab.resetResponseExampleMark()
+					tab.viewingExample = true
 					tab.touchResp()
 				})
 			}
@@ -211,7 +221,8 @@ func (a *app) responseExamplesMenu(tab *tab) {
 					a.setStatus(err.Error(), true)
 				} else {
 					tab.Req.Examples = removeExample(tab.Req.Examples, tab.exampleUID)
-					tab.exampleName, tab.exampleUID = "", ""
+					tab.resetResponseExampleMark()
+					tab.touchResp()
 					a.setStatus(T("已删除响应示例"), false)
 				}
 			})

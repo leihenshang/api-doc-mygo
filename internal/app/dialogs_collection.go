@@ -196,6 +196,8 @@ func (a *app) responseExampleDialog() {
 				}
 				tab.Req.Examples = append([]responseExample{ex}, tab.Req.Examples...)
 				tab.exampleName, tab.exampleUID = ex.Name, ex.UID
+				tab.viewingExample = true
+				tab.touchResp()
 			} else {
 				if err := renameResponseExample(a.currentCollection(), tab.Req, a.exampleUID, a.exampleNameDraft, a.exampleNoteDraft); err != nil {
 					a.exampleErr = err.Error()

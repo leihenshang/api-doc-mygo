@@ -150,6 +150,7 @@ var enText = map[string]string{
 	"删除当前示例":   "Delete the current example",
 	"响应更多":     "More response actions",
 	"响应示例菜单":   "Response examples menu",
+	"返回":       "Back",
 	"域":        "Domain",
 	"复制为 cURL": "Copy as cURL",
 	"复制全部":     "Copy all",
