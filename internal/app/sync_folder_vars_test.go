@@ -191,8 +191,9 @@ func TestFolderVarLocalDeleteRecorded(t *testing.T) {
 	if f == nil || f.Settings == nil || len(f.Settings.Vars) != 1 {
 		t.Fatalf("fixture folders: %+v", c.Folders)
 	}
-	// 模拟服务端建的变量 UID（随机 UUID）。
+	// 模拟服务端建的变量 UID（随机 UUID），且此前已推送/拉取过（有推送基线）。
 	f.Settings.Vars[0].UID = "7f7d6a8e-folder-var-uid"
+	c.Binding.Pushed = map[string]string{"var:grp-1:region": "seen"}
 	oldVars := append([]KV(nil), f.Settings.Vars...)
 	f.Settings.Vars = nil
 	recorded, err := a.recordFolderVarDeletes(c, f, oldVars)

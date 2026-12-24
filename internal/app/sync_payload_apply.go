@@ -425,9 +425,12 @@ func (a *app) applySyncEnvDelete(col *collection, it syncing.Item, rep *syncRepo
 	return nil
 }
 
-// applySyncVariable upserts one variable into its environment. Secret values
-// arrive as ciphertext and are decrypted with the sync passphrase; without a
-// passphrase the value is kept as a placeholder rather than stored as garbage.
+// applySyncVariable upserts one variable into its bucket, routed by Scope:
+// request (scope=1 + api_uid) → request file; collection (scope=2 + empty
+// env_uid) → opencollection.yml scope block; environment (scope=2 + env_uid);
+// folder (scope=3 + group_uid) → folder.yml scope block.
+// Secret values arrive as ciphertext and are decrypted with the sync passphrase;
+// without a passphrase the local value is left untouched.
 func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncReport, b *syncBinding) error {
 	p, err := payloadOf(it)
 	if err != nil {
@@ -446,20 +449,24 @@ func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncRepor
 		rep.Skipped++
 		return nil
 	}
-	if p.Scope == 3 {
+	switch p.Scope {
+	case syncing.VarScopeRequest:
+		return a.applyRequestVariable(col, it, p, rep, b)
+	case syncing.VarScopeFolder:
 		if p.GroupUID == "" {
-			// Legacy application-level global variable from an older server:
-			// no storage bucket any more, ignored instead of turned into an
-			// environment variable.
 			rep.Skipped++
 			return nil
 		}
-		return a.applyFolderVariable(col, it, p, rep)
-	}
-	if p.EnvUID == "" {
+		return a.applyFolderVariable(col, it, p, rep, b)
+	case syncing.VarScopeProject:
+		if p.EnvUID == "" {
+			return a.applyCollectionVariable(col, it, p, rep, b)
+		}
+	default:
 		rep.Skipped++
 		return nil
 	}
+	// Environment-scoped project variable.
 	var env *environment
 	for _, e := range col.Envs {
 		if e.UID == p.EnvUID {
@@ -471,15 +478,10 @@ func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncRepor
 		rep.Skipped++
 		return nil
 	}
-	value := p.Value
-	if p.Secret && syncing.IsEncrypted(value) {
-		vault := syncing.NewVault(a.syncPassphrase)
-		if plain, err := vault.Decrypt(value); err == nil {
-			value = plain
-		} else {
-			rep.Errors = append(rep.Errors, "变量 "+p.Name+" 解密失败："+err.Error())
-			return nil
-		}
+	value, ok := a.syncedVarValue(p, p.Value, rep)
+	if !ok {
+		rep.Skipped++
+		return nil
 	}
 	// A secret's plaintext lives in env.Secrets (the .secrets.yml side), never
 	// in the visible value column; saveEnvironment seals it on the way out.
@@ -497,11 +499,13 @@ func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncRepor
 			if p.Enabled != nil {
 				env.Vars[i].Enabled = *p.Enabled
 			}
+			env.Vars[i].Description = p.Description
+			env.Vars[i].UID = it.UID
 			return saveEnvironment(col, env)
 		}
 	}
 	enabled := p.Enabled == nil || *p.Enabled
-	row := KV{Name: p.Name, Enabled: enabled, Secret: p.Secret}
+	row := KV{UID: it.UID, Name: p.Name, Description: p.Description, Enabled: enabled, Secret: p.Secret}
 	if !p.Secret {
 		row.Value = value
 	}
@@ -510,18 +514,19 @@ func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncRepor
 	return saveEnvironment(col, env)
 }
 
-// applySyncVariableDelete removes an environment variable the server deleted,
-// addressed by the <envUID>:<name> UID. A legacy scope-3 global tombstone is
-// skipped: the client no longer keeps global variables.
+// applySyncVariableDelete removes a variable the server deleted. Deletes with a
+// payload are routed by Scope; incremental tombstones carry no payload, so the
+// uid is looked up in every scoped variable bucket before the environment
+// fallback (<envUID>:<name>).
 func (a *app) applySyncVariableDelete(col *collection, it syncing.Item, p syncing.Payload, rep *syncReport, b *syncBinding) error {
 	uid := it.UID
-	if p.Scope == 3 {
+	switch p.Scope {
+	case syncing.VarScopeRequest:
+		return a.applyRequestVariableDelete(col, it, p, rep, b)
+	case syncing.VarScopeFolder:
 		if p.GroupUID != "" || p.Name != "" {
 			return a.applyFolderVariableDelete(col, it, p, rep, b)
 		}
-		// scope=3 without payload (incremental delete): the target can only be
-		// located from the uid; if it is not a folder variable locally it is a
-		// legacy global tombstone.
 		if f, name, ok := findFolderVariable(col, uid); ok && f != nil && name != "" {
 			return a.applyFolderVariableDelete(col, it, p, rep, b)
 		}
@@ -529,16 +534,26 @@ func (a *app) applySyncVariableDelete(col *collection, it syncing.Item, p syncin
 		a.clearDeletedRecord(b, syncing.TypeVariable, uid)
 		rep.Skipped++
 		return nil
-	}
-	if p.Scope == 0 {
-		// Incremental delete items carry no payload: a folder variable arrives
-		// here with Scope==0 addressed by its uid (stored uid or
-		// <folderUID>:<name>), so look it up before falling through to the
-		// environment / legacy-global branches.
+	case syncing.VarScopeProject:
+		if p.EnvUID == "" {
+			return a.applyCollectionVariableDelete(col, it, p, rep, b)
+		}
+	case 0:
+		// Incremental delete without payload: locate the bucket by uid.
 		if f, name, ok := findFolderVariable(col, uid); ok && f != nil && name != "" {
 			return a.applyFolderVariableDelete(col, it, p, rep, b)
 		}
+		if _, ok := findCollectionVariable(col, uid); ok {
+			return a.applyCollectionVariableDelete(col, it, p, rep, b)
+		}
+		if _, _, ok := findRequestVariable(col, uid); ok {
+			return a.applyRequestVariableDelete(col, it, p, rep, b)
+		}
+	default:
+		rep.Skipped++
+		return nil
 	}
+	// Environment-scoped variable (scope=2 with env_uid, or scope=0 fallback).
 	if !strings.Contains(uid, ":") {
 		_ = a.dropPendingDelete(col, uid)
 		a.clearDeletedRecord(b, syncing.TypeVariable, uid)

@@ -317,7 +317,7 @@ func TestVariablePushCarriesBaseRev(t *testing.T) {
 
 	srv.items = []syncing.Item{
 		{Type: "variable_env", UID: "env-1", Op: "upsert", ItemRev: 4, Payload: payloadJSON(t, syncing.Payload{Name: "dev"})},
-		{Type: "variable", UID: "env-1:host", Op: "upsert", ItemRev: 5, Payload: payloadJSON(t, syncing.Payload{EnvUID: "env-1", Name: "host", Value: "https://v1"})},
+		{Type: "variable", UID: "env-1:host", Op: "upsert", ItemRev: 5, Payload: payloadJSON(t, syncing.Payload{Scope: syncing.VarScopeProject, EnvUID: "env-1", Name: "host", Value: "https://v1"})},
 	}
 	srv.cursor = 5
 	if rep := a.runSync(c, true, false); rep.hasErrors() {

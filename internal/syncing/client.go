@@ -50,6 +50,10 @@ const (
 	StatusOK         = syncapi.StatusOK
 	StatusConflict   = syncapi.StatusConflict
 	StatusRejected   = syncapi.StatusRejected
+	// 变量作用域（Payload.Scope），与共享协议/服务端一致。
+	VarScopeRequest = syncapi.VarScopeRequest
+	VarScopeProject = syncapi.VarScopeProject
+	VarScopeFolder  = syncapi.VarScopeFolder
 )
 
 // maxBody caps any sync response: a broken or hostile server must not be able

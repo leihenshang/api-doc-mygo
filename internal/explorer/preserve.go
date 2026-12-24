@@ -3,6 +3,7 @@ package explorer
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -110,14 +111,50 @@ func mergeUnknownMapping(old, next *yaml.Node, depth int) {
 
 // writePreservingUnknown writes encoded to path, merging back fields the old
 // file had and this build does not model. A missing old file writes as-is.
+// The result is written atomically (temp file in the same directory + rename)
+// so a crash mid-write never leaves a half-written collection file behind.
 func writePreservingUnknown(path string, encoded []byte, perm os.FileMode) error {
 	old, err := os.ReadFile(path)
 	if err != nil {
-		return os.WriteFile(path, encoded, perm)
+		return writeFileAtomic(path, encoded, perm)
 	}
 	merged, err := mergeUnknownYAML(old, encoded)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, merged, perm)
+	return writeFileAtomic(path, merged, perm)
+}
+
+func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	cleanup := func() { _ = os.Remove(name) }
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return err
+	}
+	if err := tmp.Chmod(perm); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		cleanup()
+		return err
+	}
+	if err := os.Rename(name, path); err != nil {
+		cleanup()
+		return err
+	}
+	return nil
 }

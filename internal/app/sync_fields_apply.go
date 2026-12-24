@@ -144,9 +144,6 @@ func applySyncExtended(r *Request, m map[string]any) {
 	if v, ok := m[syncapi.ExtraKeyScript].(string); ok {
 		applySyncScript(r, v)
 	}
-	if v, ok := m[syncapi.ExtraKeyVars].(string); ok {
-		applySyncVars(r, v)
-	}
 	if v, ok := m[syncapi.ExtraKeyAsserts].(string); ok {
 		applySyncAsserts(r, v)
 	}
@@ -333,26 +330,6 @@ func applySyncScript(r *Request, s string) {
 		return
 	}
 	r.ScriptPre, r.ScriptPost = row.PreRequest, row.PostResponse
-}
-
-func applySyncVars(r *Request, s string) {
-	if strings.TrimSpace(s) == "" {
-		r.Vars = nil
-		return
-	}
-	var rows []struct {
-		Name    string `json:"name"`
-		Value   string `json:"value"`
-		Enabled *bool  `json:"enabled"`
-	}
-	if json.Unmarshal([]byte(s), &rows) != nil {
-		return
-	}
-	out := make([]KV, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, KV{Name: row.Name, Value: row.Value, Enabled: enabledOf(row.Enabled)})
-	}
-	r.Vars = out
 }
 
 func applySyncAsserts(r *Request, s string) {

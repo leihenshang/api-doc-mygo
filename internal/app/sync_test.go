@@ -46,6 +46,9 @@ type syncServer struct {
 	serverPayload json.RawMessage
 	// projects is what GET /api/project returns (the binding form's picker).
 	projects []syncing.Project
+	// resultUID, when set, is echoed as OpResult.UID for variable upserts:
+	// simulates the server reusing an existing row with a different ext_uid.
+	resultUID string
 }
 
 func (s *syncServer) writeJSON(w http.ResponseWriter, data any) {
@@ -56,7 +59,7 @@ func (s *syncServer) writeJSON(w http.ResponseWriter, data any) {
 func (s *syncServer) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/meta", func(w http.ResponseWriter, r *http.Request) {
-		s.writeJSON(w, map[string]any{"server_version": "test", "sync_proto": 1, "features": []string{"sync"}})
+		s.writeJSON(w, map[string]any{"server_version": "test", "sync_proto": 2, "features": []string{"sync"}})
 	})
 	mux.HandleFunc("/api/project", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
@@ -128,7 +131,11 @@ func (s *syncServer) handler() http.Handler {
 				results = append(results, syncing.OpResult{OpID: op.OpID, Status: "conflict", ItemRev: op.BaseRev + 5, Reason: "rev changed", Server: s.serverPayload})
 				continue
 			}
-			results = append(results, syncing.OpResult{OpID: op.OpID, Status: "ok", ItemRev: s.cursor + int64(i) + 1})
+			out := syncing.OpResult{OpID: op.OpID, Status: "ok", ItemRev: s.cursor + int64(i) + 1}
+			if s.resultUID != "" && op.Type == syncing.TypeVariable && op.Op == syncing.OpUpsert {
+				out.UID = s.resultUID
+			}
+			results = append(results, out)
 		}
 		s.cursor += int64(len(req.Ops))
 		s.writeJSON(w, map[string]any{"results": results, "cursor": s.cursor})
@@ -194,7 +201,7 @@ func TestSyncPullAndPush(t *testing.T) {
 		})},
 		{Type: "doc", UID: "doc-1", Op: "upsert", ItemRev: 3, Payload: payloadJSON(t, syncing.Payload{Title: "快速开始", Content: "# 快速开始\n", DocSeq: 1})},
 		{Type: "variable_env", UID: "env-1", Op: "upsert", ItemRev: 4, Payload: payloadJSON(t, syncing.Payload{Name: "dev"})},
-		{Type: "variable", UID: "var-1", Op: "upsert", ItemRev: 5, Payload: payloadJSON(t, syncing.Payload{EnvUID: "env-1", Name: "host", Value: "https://api.example.com"})},
+		{Type: "variable", UID: "var-1", Op: "upsert", ItemRev: 5, Payload: payloadJSON(t, syncing.Payload{Scope: syncing.VarScopeProject, EnvUID: "env-1", Name: "host", Value: "https://api.example.com"})},
 	}
 	srv.cursor = 5
 
@@ -422,7 +429,7 @@ func TestSyncSecretVariable(t *testing.T) {
 	srv := &syncServer{t: t, cursor: 2}
 	srv.items = []syncing.Item{
 		{Type: "variable_env", UID: "env-1", Op: "upsert", ItemRev: 1, Payload: payloadJSON(t, syncing.Payload{Name: "prod"})},
-		{Type: "variable", UID: "var-1", Op: "upsert", ItemRev: 2, Payload: payloadJSON(t, syncing.Payload{EnvUID: "env-1", Name: "token", Value: sealed, Secret: true})},
+		{Type: "variable", UID: "var-1", Op: "upsert", ItemRev: 2, Payload: payloadJSON(t, syncing.Payload{Scope: syncing.VarScopeProject, EnvUID: "env-1", Name: "token", Value: sealed, Secret: true})},
 	}
 	ts := httptest.NewServer(srv.handler())
 	defer ts.Close()
@@ -461,7 +468,7 @@ func TestSyncSecretVariable(t *testing.T) {
 	c.Binding.Cursor = 0
 	_ = a.setSyncBinding(c, c.Binding)
 	rep = a.runSync(c, true, false)
-	if !strings.Contains(strings.Join(rep.Errors, "；"), "解密失败") {
+	if !strings.Contains(strings.Join(rep.Errors, "；"), "无法解密") {
 		t.Errorf("missing passphrase should report: %+v", rep)
 	}
 }

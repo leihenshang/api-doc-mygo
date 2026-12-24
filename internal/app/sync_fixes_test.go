@@ -239,7 +239,7 @@ func TestPullPageLimitReportsIncomplete(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/api/meta":
-			writeJSON(map[string]any{"server_version": "test", "sync_proto": 1, "features": []string{"sync"}})
+			writeJSON(map[string]any{"server_version": "test", "sync_proto": 2, "features": []string{"sync"}})
 		case "/api/sync/state":
 			writeJSON(map[string]any{"cursor": maxCursor})
 		case "/api/sync/changes":

@@ -157,7 +157,7 @@ func TestBindFormTestsConnection(t *testing.T) {
 		t.Fatalf("click test connection: %v", err)
 	}
 	tt.Frame()
-	if a.syncTestMsg != fmt.Sprintf("连接成功：协议 1，可读取 1 个项目") {
+	if a.syncTestMsg != fmt.Sprintf("连接成功：协议 2，可读取 1 个项目") {
 		t.Errorf("test message = %q", a.syncTestMsg)
 	}
 	if c.Binding.IsBound() {

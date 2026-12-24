@@ -51,7 +51,6 @@ if ! command -v go >/dev/null 2>&1; then
   exit 1
 fi
 
-export GOWORK=off
 OUT="build/linux-$ARCH"
 BIN="api-doc-mygo"
 CONFIG_BACKUP=""

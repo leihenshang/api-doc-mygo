@@ -72,7 +72,6 @@ fi
 
 # This module is standalone; the parent go.work must not pull in the other
 # api-doc-go modules (their platforms differ).
-export GOWORK=off
 
 args=(-platform "windows/$ARCH")
 if [[ -n "$VERSION" ]]; then

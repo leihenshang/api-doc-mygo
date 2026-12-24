@@ -455,6 +455,10 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 	var ops []syncing.Op
 	hashes := map[string]string{}
 	opKeys := map[string]string{}
+	type envVarOp struct {
+		envName, varName, uid string
+	}
+	varOps := map[string]envVarOp{}
 	skippedSecret := false
 	for _, name := range col.EnvOrder {
 		env := col.Envs[name]
@@ -482,17 +486,19 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 				rep.Skipped++
 			}
 		}
-		for _, v := range env.Vars {
+		for i := range env.Vars {
+			v := env.Vars[i]
 			if !v.Enabled || v.Name == "" {
 				continue
 			}
 			value := v.Value
+			plain := v.Value
 			if v.Secret {
 				if vault == nil {
 					skippedSecret = true
 					continue
 				}
-				plain := env.Secrets[v.Name]
+				plain = env.Secrets[v.Name]
 				sealed, err := vault.Encrypt(plain)
 				if err != nil {
 					rep.Errors = append(rep.Errors, "加密变量 "+v.Name+" 失败："+err.Error())
@@ -502,25 +508,30 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 			}
 			// The dirty check hashes the plaintext, never the ciphertext: the
 			// ciphertext changes on every encryption because of its salt.
-			varHash := syncVarHash(v.Name, env.Secrets[v.Name], strconv.FormatBool(v.Secret), strconv.FormatBool(v.Enabled))
+			varHash := syncVarHash(v.Name, plain, v.Description, strconv.FormatBool(v.Secret), strconv.FormatBool(v.Enabled))
 			varKey := "var:" + env.UID + ":" + v.Name
 			hashes[varKey] = varHash
 			if b.Pushed[varKey] == varHash {
 				continue
 			}
-			if rep.skipVersionlessPull(b, env.UID+":"+v.Name) {
+			uid := strings.TrimSpace(v.UID)
+			if uid == "" {
+				uid = env.UID + ":" + v.Name
+			}
+			if rep.skipVersionlessPull(b, uid) {
 				rep.Skipped++
 				continue
 			}
 			enabled := v.Enabled
 			p, _ := json.Marshal(syncing.Payload{
 				EnvUID: env.UID, Name: v.Name, Value: value, Secret: v.Secret,
-				Enabled: &enabled, Scope: 2,
+				Description: v.Description, Enabled: &enabled, Scope: syncing.VarScopeProject,
 			})
-			id := syncOpID("var", env.UID+":"+v.Name, varHash)
+			id := syncOpID("var", uid, varHash)
 			opKeys[id] = varKey
-			ops = append(ops, syncing.Op{OpID: id, Op: syncing.OpUpsert, Type: syncing.TypeVariable, UID: env.UID + ":" + v.Name,
-				BaseRev: b.Revs[env.UID+":"+v.Name], Payload: p})
+			varOps[id] = envVarOp{envName: name, varName: v.Name, uid: uid}
+			ops = append(ops, syncing.Op{OpID: id, Op: syncing.OpUpsert, Type: syncing.TypeVariable, UID: uid,
+				BaseRev: b.Revs[uid], Payload: p})
 		}
 	}
 	if skippedSecret {
@@ -548,6 +559,21 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 				// The revision of an environment or a variable is keyed by the same
 				// uid the pull reports, so the next push carries a base_rev the
 				// server accepts instead of overwriting a teammate's edit.
+				if info, ok := varOps[res.OpID]; ok {
+					revUID := info.uid
+					if res.UID != "" && res.UID != info.uid {
+						if a.adoptEnvVarUID(col, info.envName, info.varName, res.UID) == nil {
+							revUID = res.UID
+						}
+					}
+					if res.UID != "" {
+						revUID = res.UID
+					}
+					if res.ItemRev > 0 {
+						b.Revs[revUID] = res.ItemRev
+					}
+					continue
+				}
 				if res.ItemRev > 0 {
 					switch {
 					case strings.HasPrefix(key, "var:"):
@@ -568,6 +594,25 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 			}
 		}
 	})
+}
+
+// adoptEnvVarUID records the server's canonical ext_uid on an environment
+// variable row after the server reused a Web-created row of the same name.
+func (a *app) adoptEnvVarUID(col *collection, envName, varName, uid string) error {
+	env := col.Envs[envName]
+	if env == nil {
+		return nil
+	}
+	for i := range env.Vars {
+		if env.Vars[i].Name == varName {
+			if env.Vars[i].UID == uid {
+				return nil
+			}
+			env.Vars[i].UID = uid
+			return saveEnvironment(col, env)
+		}
+	}
+	return nil
 }
 
 // docFolderUID resolves a document's folder to its group uid, creating a

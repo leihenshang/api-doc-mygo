@@ -380,6 +380,10 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 		if err := a.pushFolderVars(col, cl, &b, &rep); err != nil {
 			rep.Errors = append(rep.Errors, T("推送变量失败：")+err.Error())
 		}
+		// Collection-level variables only need the project (already bound).
+		if err := a.pushCollectionVars(col, cl, &b, &rep); err != nil {
+			rep.Errors = append(rep.Errors, T("推送变量失败：")+err.Error())
+		}
 		// Upload local images first: the document payloads must reference
 		// /doc-assets/<hash>, not a path that only exists on this machine.
 		a.syncDocAssetsForPush(context.Background(), cl, col, &rep)
@@ -388,6 +392,10 @@ func (a *app) runSync(col *collection, pull, push bool) syncReport {
 		}
 		if err := a.pushExamples(col, cl, &b, &rep); err != nil {
 			rep.Errors = append(rep.Errors, T("推送响应示例失败：")+err.Error())
+		}
+		// Request-level variables ride after the requests (api_uid must exist).
+		if err := a.pushRequestVars(col, cl, &b, &rep); err != nil {
+			rep.Errors = append(rep.Errors, T("推送变量失败：")+err.Error())
 		}
 		if err := a.pushVariables(col, cl, &b, &rep); err != nil {
 			rep.Errors = append(rep.Errors, "推送变量失败："+err.Error())

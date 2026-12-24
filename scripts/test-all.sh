@@ -22,7 +22,6 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-export GOWORK=off
 
 big=./internal/app
 log_dir=.mygo/tmp

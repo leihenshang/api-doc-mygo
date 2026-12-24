@@ -5,7 +5,6 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-export GOWORK=off
 
 # One file list for every source gate. Tracked files plus untracked ones that
 # are not ignored: a brand new package must be gated before its first commit,

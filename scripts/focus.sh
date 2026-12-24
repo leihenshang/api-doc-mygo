@@ -23,7 +23,6 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-export GOWORK=off
 
 pkg=./internal/app
 if [ "${1:-}" = "-pkg" ]; then

@@ -15,7 +15,6 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-export GOWORK=off
 
 # -race needs cgo and a C compiler. Without one, `go test -race` fails on the
 # tool chain rather than on the code — a red gate that says nothing about the

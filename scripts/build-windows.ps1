@@ -20,7 +20,6 @@ $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
   # 独立模块：不要让父目录的 go.work 拉进其它 api-doc-go 模块。
-  $env:GOWORK = 'off'
 
   $buildArgs = @('-platform', "windows/$Arch")
   if ($Version) { $buildArgs += @('-version', $Version) }

@@ -131,10 +131,17 @@ func (a *app) collectionScopeState(col *collection) *ScopeState {
 		if col.Dir == "" {
 			return errors.New(T("内置示例集合没有目录，设置无法落盘"))
 		}
+		oldVars := []KV(nil)
+		if col.Settings != nil {
+			oldVars = append([]KV(nil), col.Settings.Vars...)
+		}
 		if err := store.SaveCollectionScope(col.Dir, v); err != nil {
 			return err
 		}
 		col.Settings = v.Clone()
+		if _, err := a.recordCollectionVarDeletes(col, oldVars); err != nil {
+			return err
+		}
 		store.ApplyCollectionDefaults(col, &folder{Name: col.Name, Path: "", Children: col.Folders, Requests: col.Requests})
 		a.refreshOpenTabDefaults(col)
 		return nil

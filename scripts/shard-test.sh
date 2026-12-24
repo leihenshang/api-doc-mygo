@@ -28,7 +28,6 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-export GOWORK=off
 
 goflags=()
 while [ "$#" -gt 0 ]; do

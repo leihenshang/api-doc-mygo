@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"api-doc-mygo/internal/explorer"
+	"api-doc-mygo/internal/secretbox"
 )
 
 const (
@@ -17,13 +18,17 @@ const (
 	scopeKeyFolder   = "mygoSettings"
 )
 
+// scopeFile 的所有已知键都显式输出（空列表/空串/null 也一样）：写盘时
+// writePreservingUnknown 会把旧文件里「新文档没有的嵌套键」合并回来，若这里
+// 省略空字段，刚删掉的变量/认证会从旧文件复活。全部写出后只有真正未知的
+// 子字段会被保留。
 type scopeFile struct {
-	Params     []kvFile       `yaml:"params,omitempty"`
-	Headers    []kvFile       `yaml:"headers,omitempty"`
-	Vars       []scopeVarFile `yaml:"vars,omitempty"`
-	ScriptPre  string         `yaml:"scriptPre,omitempty"`
-	ScriptPost string         `yaml:"scriptPost,omitempty"`
-	Auth       *scopeAuthFile `yaml:"auth,omitempty"`
+	Params     []kvFile       `yaml:"params"`
+	Headers    []kvFile       `yaml:"headers"`
+	Vars       []scopeVarFile `yaml:"vars"`
+	ScriptPre  string         `yaml:"scriptPre"`
+	ScriptPost string         `yaml:"scriptPost"`
+	Auth       *scopeAuthFile `yaml:"auth"`
 }
 
 // scopeVarFile 是范围设置里的一行变量。与普通 kvFile 的区别是多了可选的
@@ -37,6 +42,7 @@ type scopeVarFile struct {
 	Description string `yaml:"description,omitempty"`
 	Enabled     bool   `yaml:"enabled"`
 	Type        string `yaml:"type,omitempty"`
+	Secret      bool   `yaml:"secret,omitempty"`
 }
 
 type scopeAuthFile struct {
@@ -52,17 +58,34 @@ type scopeAuthFile struct {
 func scopeVarsToModel(in []scopeVarFile) []KV {
 	out := make([]KV, 0, len(in))
 	for _, k := range in {
-		out = append(out, KV{UID: k.UID, Name: k.Name, Value: k.Value, Description: k.Description, Enabled: k.Enabled, Type: k.Type})
+		value := k.Value
+		if k.Secret && secretbox.IsSealed(value) {
+			if plain, err := secretbox.Unseal(value); err == nil {
+				value = plain
+			}
+			// 解封失败（密钥不在本机/权限错误）时保留磁盘上的密文原样：
+			// scopeVarsFromModel 见 IsSealed 不再二次密封，写盘不会把密文覆盖成空值；
+			// syncValueForPush 也会跳过该行，避免把密文当明文再加密后推给服务端。
+		}
+		out = append(out, KV{UID: k.UID, Name: k.Name, Value: value, Description: k.Description, Enabled: k.Enabled, Type: k.Type, Secret: k.Secret})
 	}
 	return out
 }
 
-func scopeVarsFromModel(in []KV) []scopeVarFile {
+func scopeVarsFromModel(in []KV) ([]scopeVarFile, error) {
 	out := make([]scopeVarFile, 0, len(in))
 	for _, k := range in {
-		out = append(out, scopeVarFile{UID: k.UID, Name: k.Name, Value: k.Value, Description: k.Description, Enabled: k.Enabled, Type: k.Type})
+		value := k.Value
+		if k.Secret && value != "" && !secretbox.IsSealed(value) {
+			sealed, err := secretbox.Seal(value)
+			if err != nil {
+				return nil, err
+			}
+			value = sealed
+		}
+		out = append(out, scopeVarFile{UID: k.UID, Name: k.Name, Value: value, Description: k.Description, Enabled: k.Enabled, Type: k.Type, Secret: k.Secret})
 	}
-	return out
+	return out, nil
 }
 
 func scopeToModel(sf scopeFile) *ScopeDefaults {
@@ -80,14 +103,18 @@ func scopeToModel(sf scopeFile) *ScopeDefaults {
 	return s
 }
 
-func scopeToExtra(s *ScopeDefaults) scopeFile {
+func scopeToExtra(s *ScopeDefaults) (scopeFile, error) {
+	vars, err := scopeVarsFromModel(s.Vars)
+	if err != nil {
+		return scopeFile{}, err
+	}
 	sf := scopeFile{Params: FromKVs(s.Params), Headers: FromKVs(s.Headers),
-		Vars: scopeVarsFromModel(s.Vars), ScriptPre: s.ScriptPre, ScriptPost: s.ScriptPost}
+		Vars: vars, ScriptPre: s.ScriptPre, ScriptPost: s.ScriptPost}
 	if s.Auth != nil {
 		sf.Auth = &scopeAuthFile{Type: s.Auth.Type, User: s.Auth.User, Pass: s.Auth.Pass,
 			Token: s.Auth.Token, Key: s.Auth.Key, Value: s.Auth.Value, In: s.Auth.In}
 	}
-	return sf
+	return sf, nil
 }
 
 func scopeFromExtra(extra map[string]any, key string) *ScopeDefaults {
@@ -111,7 +138,9 @@ func LoadCollectionScope(dir string) *ScopeDefaults {
 }
 
 // SaveCollectionScope writes the local scope block without dropping the
-// server-owned defaults or any other unknown field.
+// server-owned defaults or any other unknown field. One atomic write: the
+// scopeFile always emits all its known keys, so cleared fields cannot be
+// resurrected by the unknown-field merge.
 func SaveCollectionScope(dir string, s *ScopeDefaults) error {
 	path := filepath.Join(dir, "opencollection.yml")
 	mf, err := explorer.ReadManifest(path)
@@ -124,16 +153,11 @@ func SaveCollectionScope(dir string, s *ScopeDefaults) error {
 	if s == nil {
 		delete(mf.Extra, scopeKeyManifest)
 	} else {
-		// writePreservingUnknown merges nested keys back from the old document;
-		// a field cleared in s (e.g. all variables removed) is absent from the
-		// encoded block and would be copied back. Drop the old block first.
-		if _, ok := mf.Extra[scopeKeyManifest]; ok {
-			delete(mf.Extra, scopeKeyManifest)
-			if err := explorer.WriteManifest(path, mf, mf.OpenCollection); err != nil {
-				return err
-			}
+		block, err := scopeToExtra(s)
+		if err != nil {
+			return err
 		}
-		mf.Extra[scopeKeyManifest] = scopeToExtra(s)
+		mf.Extra[scopeKeyManifest] = block
 	}
 	return explorer.WriteManifest(path, mf, mf.OpenCollection)
 }
@@ -169,16 +193,11 @@ func SaveFolderScope(folderDir string, s *ScopeDefaults) error {
 	if s == nil {
 		delete(ff.Extra, scopeKeyFolder)
 	} else {
-		// Same as SaveCollectionScope: drop the old block first so cleared
-		// nested fields (removed variables/params) are not resurrected by the
-		// unknown-field merge.
-		if _, ok := ff.Extra[scopeKeyFolder]; ok {
-			delete(ff.Extra, scopeKeyFolder)
-			if err := explorer.WriteFolder(path, ff); err != nil {
-				return err
-			}
+		block, err := scopeToExtra(s)
+		if err != nil {
+			return err
 		}
-		ff.Extra[scopeKeyFolder] = scopeToExtra(s)
+		ff.Extra[scopeKeyFolder] = block
 	}
 	return explorer.WriteFolder(path, ff)
 }

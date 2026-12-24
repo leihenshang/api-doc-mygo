@@ -56,8 +56,6 @@ type syncAuthRow = syncapi.AuthRow
 
 type syncScriptRow = syncapi.ScriptRow
 
-type syncScriptVar = syncapi.ScriptVar
-
 type syncAssertRow = syncapi.AssertRow
 
 func disabledPtr(enabled bool) *bool {
@@ -205,17 +203,6 @@ func syncScriptJSON(r *Request) string {
 		return ""
 	}
 	return marshalSyncJSON(syncScriptRow{PreRequest: r.ScriptPre, PostResponse: r.ScriptPost})
-}
-
-func syncVarsJSON(vars []KV) string {
-	if len(vars) == 0 {
-		return ""
-	}
-	rows := make([]syncScriptVar, 0, len(vars))
-	for _, v := range vars {
-		rows = append(rows, syncScriptVar{Name: v.Name, Value: v.Value, Enabled: v.Enabled})
-	}
-	return marshalSyncJSON(rows)
 }
 
 func syncAssertsJSON(asserts []Assertion) string {

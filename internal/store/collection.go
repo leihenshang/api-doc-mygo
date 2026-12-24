@@ -33,7 +33,7 @@ type (
 )
 
 type requestVarsFile struct {
-	Pre []kvFile `yaml:"pre-request"`
+	Pre []scopeVarFile `yaml:"pre-request"`
 }
 
 type requestScriptFile struct {
@@ -507,7 +507,7 @@ func loadRequestFileWithStat(path, folderPath, root string, entry os.DirEntry) *
 		BodyForm:        ToKVs(rf.HTTP.Body.Form),
 		Fields:          ToFields(rf.HTTP.Body.Fields),
 		BodyDescs:       cloneDescs(rf.HTTP.Body.Descs),
-		Vars:            ToKVs(vars.Pre),
+		Vars:            scopeVarsToModel(vars.Pre),
 		ScriptPre:       script.Pre,
 		ScriptPost:      script.Post,
 		Docs:            rf.Docs,
@@ -674,7 +674,11 @@ func SaveRequest(c *collection, r *Request) error {
 	if rf.Extra == nil {
 		rf.Extra = map[string]any{}
 	}
-	rf.Extra["vars"] = requestVarsFile{Pre: FromKVs(r.Vars)}
+	reqVars, err := scopeVarsFromModel(r.Vars)
+	if err != nil {
+		return err
+	}
+	rf.Extra["vars"] = requestVarsFile{Pre: reqVars}
 	rf.Extra["script"] = requestScriptFile{Pre: r.ScriptPre, Post: r.ScriptPost}
 	asserts := make([]requestAssertFile, 0, len(r.Assertions))
 	for _, a := range r.Assertions {
@@ -813,7 +817,10 @@ func AllFolders(c *collection) []*folder {
 func mergeScopeKVs(inherited, over []KV) []KV {
 	overNames := make(map[string]bool, len(over))
 	for _, k := range over {
-		overNames[k.Name] = true
+		// 停用行在解析时等同不存在，不能把上层/父分组的同名启用变量顶掉。
+		if k.Enabled {
+			overNames[k.Name] = true
+		}
 	}
 	out := make([]KV, 0, len(inherited)+len(over))
 	for _, k := range inherited {

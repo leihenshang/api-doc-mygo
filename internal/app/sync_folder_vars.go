@@ -10,7 +10,6 @@ package app
 import (
 	"encoding/json"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"api-doc-mygo/internal/store"
@@ -108,10 +107,15 @@ func (a *app) pushFolderVars(col *collection, cl *syncing.Client, b *syncBinding
 	if b.Pushed == nil {
 		b.Pushed = map[string]string{}
 	}
+	var vault *syncing.Vault
+	if a.syncPassphrase != "" {
+		vault = syncing.NewVault(a.syncPassphrase)
+	}
 	var ops []syncing.Op
 	hashes := map[string]string{}
+	skippedSecret := false
 	type folderVarOp struct {
-		key, uid, name string
+		key, uid, name, ownerUID string
 	}
 	opInfos := map[string]folderVarOp{}
 	walkFolders(col.Folders, func(f *folder) {
@@ -134,7 +138,7 @@ func (a *app) pushFolderVars(col *collection, cl *syncing.Client, b *syncBinding
 				continue
 			}
 			key := "var:" + f.UID + ":" + name
-			hash := syncVarHash(name, v.Value, v.Description, strconv.FormatBool(v.Enabled))
+			hash := scopeVarHash(v)
 			hashes[key] = hash
 			if b.Pushed[key] == hash {
 				continue
@@ -143,22 +147,30 @@ func (a *app) pushFolderVars(col *collection, cl *syncing.Client, b *syncBinding
 				rep.Skipped++
 				continue
 			}
+			value, ok := a.syncValueForPush(v, vault)
+			if !ok {
+				skippedSecret = true
+				continue
+			}
 			enabled := v.Enabled
 			p, err := json.Marshal(syncing.Payload{
-				Scope: 3, GroupUID: f.UID, Name: name, Value: v.Value,
-				Description: v.Description, Enabled: &enabled,
+				Scope: syncing.VarScopeFolder, GroupUID: f.UID, Name: name, Value: value,
+				Description: v.Description, Secret: v.Secret, Enabled: &enabled,
 			})
 			if err != nil {
 				continue
 			}
 			id := syncOpID("var", uid, hash)
-			opInfos[id] = folderVarOp{key: key, uid: uid, name: name}
+			opInfos[id] = folderVarOp{key: key, uid: uid, name: name, ownerUID: f.UID}
 			ops = append(ops, syncing.Op{
 				OpID: id, Op: syncing.OpUpsert, Type: syncing.TypeVariable, UID: uid,
 				BaseRev: b.Revs[uid], Payload: p,
 			})
 		}
 	})
+	if skippedSecret {
+		rep.Errors = append(rep.Errors, T("未设置同步口令，secret 变量已跳过"))
+	}
 	if len(ops) == 0 {
 		return nil
 	}
@@ -175,8 +187,17 @@ func (a *app) pushFolderVars(col *collection, cl *syncing.Client, b *syncBinding
 			case syncing.StatusOK:
 				rep.Pushed++
 				b.Pushed[info.key] = hashes[info.key]
+				if res.UID != "" && res.UID != info.uid {
+					if a.adoptFolderVarUID(col, info.ownerUID, info.name, res.UID) == nil {
+						b.Revs[res.UID] = res.ItemRev
+					}
+				}
 				if res.ItemRev > 0 {
-					b.Revs[info.uid] = res.ItemRev
+					revKey := res.UID
+					if revKey == "" {
+						revKey = info.uid
+					}
+					b.Revs[revKey] = res.ItemRev
 				}
 			case syncing.StatusConflict:
 				rep.Conflicts++
@@ -194,7 +215,7 @@ func (a *app) pushFolderVars(col *collection, cl *syncing.Client, b *syncBinding
 
 // applyFolderVariable applies one pulled folder-scope variable (scope=3 with a
 // group_uid) into the folder's scope settings, saving folder.yml.
-func (a *app) applyFolderVariable(col *collection, it syncing.Item, p syncing.Payload, rep *syncReport) error {
+func (a *app) applyFolderVariable(col *collection, it syncing.Item, p syncing.Payload, rep *syncReport, b *syncBinding) error {
 	f := findFolderByUID(col, p.GroupUID)
 	if f == nil {
 		// The folder has not been pulled yet (or no longer exists): nothing to
@@ -205,12 +226,10 @@ func (a *app) applyFolderVariable(col *collection, it syncing.Item, p syncing.Pa
 	if f.Settings == nil {
 		f.Settings = &ScopeDefaults{}
 	}
-	value := p.Value
-	if p.Secret && syncing.IsEncrypted(value) {
-		vault := syncing.NewVault(a.syncPassphrase)
-		if plain, err := vault.Decrypt(value); err == nil {
-			value = plain
-		}
+	value, ok := a.syncedVarValue(p, p.Value, rep)
+	if !ok {
+		rep.Skipped++
+		return nil
 	}
 	enabled := p.Enabled == nil || *p.Enabled
 	for i := range f.Settings.Vars {
@@ -220,14 +239,25 @@ func (a *app) applyFolderVariable(col *collection, it syncing.Item, p syncing.Pa
 		f.Settings.Vars[i].Value = value
 		f.Settings.Vars[i].Description = p.Description
 		f.Settings.Vars[i].Enabled = enabled
+		f.Settings.Vars[i].Secret = p.Secret
 		f.Settings.Vars[i].UID = it.UID
-		return saveFolderScopeForSync(col, f)
+		if err := saveFolderScopeForSync(col, f); err != nil {
+			return err
+		}
+		recordScopeVarPushed(b, "var:"+f.UID+":"+strings.TrimSpace(p.Name), "", f.Settings.Vars[i])
+		return nil
 	}
-	f.Settings.Vars = append(f.Settings.Vars, KV{
-		UID: it.UID, Name: strings.TrimSpace(p.Name), Value: value, Description: p.Description, Enabled: enabled,
-	})
+	row := KV{
+		UID: it.UID, Name: strings.TrimSpace(p.Name), Value: value, Description: p.Description,
+		Enabled: enabled, Secret: p.Secret,
+	}
+	f.Settings.Vars = append(f.Settings.Vars, row)
 	rep.Applied++
-	return saveFolderScopeForSync(col, f)
+	if err := saveFolderScopeForSync(col, f); err != nil {
+		return err
+	}
+	recordScopeVarPushed(b, "var:"+f.UID+":"+strings.TrimSpace(p.Name), "", row)
+	return nil
 }
 
 // applyFolderVariableDelete removes a folder-scope variable the server deleted.
@@ -271,6 +301,12 @@ func (a *app) applyFolderVariableDelete(col *collection, it syncing.Item, p sync
 	found := false
 	for _, v := range f.Settings.Vars {
 		if strings.TrimSpace(v.Name) == varName {
+			// A name match with a different stored uid is a re-created row:
+			// do not let an old tombstone delete it.
+			if rowUID := strings.TrimSpace(v.UID); rowUID != "" && it.UID != "" && rowUID != it.UID {
+				rep.Skipped++
+				return nil
+			}
 			found = true
 			continue
 		}
@@ -284,7 +320,29 @@ func (a *app) applyFolderVariableDelete(col *collection, it syncing.Item, p sync
 	if err := saveFolderScopeForSync(col, f); err != nil {
 		return err
 	}
+	if b != nil && b.Pushed != nil {
+		delete(b.Pushed, "var:"+f.UID+":"+varName)
+	}
 	rep.Deleted++
+	return nil
+}
+
+// adoptFolderVarUID records the server's canonical ext_uid on a folder variable
+// row after the server reused an existing (e.g. Web-created) row of the same name.
+func (a *app) adoptFolderVarUID(col *collection, ownerUID, name, uid string) error {
+	target := findFolderByUID(col, ownerUID)
+	if target == nil || target.Settings == nil {
+		return nil
+	}
+	for i := range target.Settings.Vars {
+		if strings.TrimSpace(target.Settings.Vars[i].Name) == strings.TrimSpace(name) {
+			if target.Settings.Vars[i].UID == uid {
+				return nil
+			}
+			target.Settings.Vars[i].UID = uid
+			return saveFolderScopeForSync(col, target)
+		}
+	}
 	return nil
 }
 
@@ -310,6 +368,9 @@ func (a *app) recordFolderVarDeletes(col *collection, f *folder, oldVars []KV) (
 		}
 		uid := folderVarUID(f, v)
 		if uid == "" {
+			continue
+		}
+		if col.Binding.Pushed["var:"+f.UID+":"+name] == "" {
 			continue
 		}
 		if err := a.recordPendingDelete(col, syncing.TypeVariable, uid, name); err != nil {

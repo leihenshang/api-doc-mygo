@@ -23,7 +23,6 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-export GOWORK=off
 
 # The platforms the client ships to. Keep in sync with the packaging scripts.
 default_platforms="linux/amd64 darwin/arm64 darwin/amd64 windows/amd64"

@@ -109,7 +109,7 @@ func TestConcurrentCollectionSyncsRunInParallel(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/api/meta", func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"code":200,"msg":"ok","data":{"server_version":"t","sync_proto":1,"features":["sync"]}}`))
+			_, _ = w.Write([]byte(`{"code":200,"msg":"ok","data":{"server_version":"t","sync_proto":2,"features":["sync"]}}`))
 		})
 		mux.HandleFunc("/api/sync/state", func(w http.ResponseWriter, r *http.Request) {
 			entered <- struct{}{}

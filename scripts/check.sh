@@ -23,7 +23,9 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-export GOWORK=off
+# Local three-repo development keeps a go.work in a parent directory (see
+# api-doc-go-share/scripts/gowork.sh) so uncommitted shared-library changes are
+# visible; do not force it off here. CI has no go.work and resolves go.mod.
 
 force=${FORCE:-0}
 cross=0

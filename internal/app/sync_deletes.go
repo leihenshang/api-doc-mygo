@@ -170,6 +170,29 @@ func (a *app) reconcilePendingDeletes(col *collection) {
 		}
 	}
 	walk(col.Folders)
+	if col.Settings != nil {
+		for _, v := range col.Settings.Vars {
+			if uid := collectionVarUID(col, v); uid != "" {
+				live[uid] = true
+			}
+			if col.UID != "" && v.Name != "" {
+				live[col.UID+":"+v.Name] = true
+			}
+		}
+	}
+	for _, r := range allRequests(col) {
+		if r == nil {
+			continue
+		}
+		for _, v := range r.Vars {
+			if uid := requestVarUID(r, v); uid != "" {
+				live[uid] = true
+			}
+			if r.UID != "" && v.Name != "" {
+				live[r.UID+":"+v.Name] = true
+			}
+		}
+	}
 	for _, env := range col.Envs {
 		if env == nil {
 			continue

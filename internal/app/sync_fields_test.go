@@ -56,7 +56,6 @@ func TestSyncExtraFieldContract(t *testing.T) {
 		AuthType: "bearer", AuthToken: "tok",
 		TimeoutSec: 30, FollowRedirects: &follow, MaxRedirects: 5, InsecureSSL: &insecure, EncodeURL: &encode,
 		ScriptPre: "var a=1", ScriptPost: "assert(1)",
-		Vars:       []KV{{Name: "v1", Value: "x", Enabled: true}},
 		Assertions: []Assertion{{Name: "状态 200", Expr: "res.status==200"}},
 		RespDoc: &respDoc{
 			Type: "object", ContentType: "json", Sample: `{"code":0}`,
@@ -142,10 +141,8 @@ func TestSyncExtraFieldContract(t *testing.T) {
 	if script["preRequest"] != "var a=1" || script["postResponse"] != "assert(1)" {
 		t.Errorf("script = %v", script)
 	}
-	var vars []map[string]any
-	decodeExtraRows(t, m, "vars", &vars)
-	if len(vars) != 1 || vars[0]["name"] != "v1" || vars[0]["enabled"] != true {
-		t.Errorf("vars = %v", vars)
+	if _, has := m["vars"]; has {
+		t.Errorf("请求变量已走 variable 表（scope=1），extra 不应再带 vars: %v", m["vars"])
 	}
 	var asserts []map[string]any
 	decodeExtraRows(t, m, "asserts", &asserts)
@@ -162,7 +159,7 @@ func TestSyncExtraFieldContract(t *testing.T) {
 	empty := syncExtraMap(t, &Request{Kind: "http"})
 	for _, key := range []string{
 		"headers", "params", "bodyForm", "bodyDescs", "bodyFields", "auth", "settings",
-		"script", "vars", "asserts", "retType", "retParams", "retSample", "retContentType",
+		"script", "asserts", "retType", "retParams", "retSample", "retContentType",
 	} {
 		if v, ok := empty[key]; !ok || v != "" {
 			t.Errorf("空请求 %s 应为空串，got %v (存在=%v)", key, v, ok)
@@ -174,7 +171,7 @@ func TestSyncExtraFieldContract(t *testing.T) {
 	if grpc["desc"] != "rpc" || grpc["summary"] != "概述" || grpc["params"] != "" || grpc["headers"] != "" {
 		t.Errorf("gRPC extra = %v", grpc)
 	}
-	for _, key := range []string{"bodyType", "body", "bodyForm", "bodyDescs", "bodyFields", "auth", "settings", "script", "vars", "asserts", "retContentType"} {
+	for _, key := range []string{"bodyType", "body", "bodyForm", "bodyDescs", "bodyFields", "auth", "settings", "script", "asserts", "retContentType"} {
 		if _, ok := grpc[key]; ok {
 			t.Errorf("gRPC 不应输出扩展键 %s: %v", key, grpc)
 		}
@@ -206,7 +203,6 @@ func TestSyncExtraFieldRoundTrip(t *testing.T) {
 		AuthType: "bearer", AuthToken: "tok",
 		TimeoutSec: 30, FollowRedirects: &follow, MaxRedirects: 5, InsecureSSL: &insecure, EncodeURL: &encode,
 		ScriptPre: "var a=1", ScriptPost: "post()",
-		Vars:       []KV{{Name: "v1", Value: "x", Enabled: true}},
 		Assertions: []Assertion{{Name: "ok", Expr: "res.status==200"}},
 		Summary:    "概述", Docs: "说明",
 		RespDoc: &respDoc{
@@ -252,8 +248,8 @@ func TestSyncExtraFieldRoundTrip(t *testing.T) {
 	if got.ScriptPre != "var a=1" || got.ScriptPost != "post()" {
 		t.Errorf("script = %q/%q", got.ScriptPre, got.ScriptPost)
 	}
-	if !reflect.DeepEqual(got.Vars, src.Vars) || !reflect.DeepEqual(got.Assertions, src.Assertions) {
-		t.Errorf("vars/asserts = %v / %v", got.Vars, got.Assertions)
+	if !reflect.DeepEqual(got.Assertions, src.Assertions) {
+		t.Errorf("asserts = %v, want %v", got.Assertions, src.Assertions)
 	}
 	if got.RespDoc == nil || got.RespDoc.Type != "object" || got.RespDoc.ContentType != "json" ||
 		got.RespDoc.Sample != `{"code":0}` || len(got.RespDoc.Params) != 1 {
@@ -285,7 +281,7 @@ func TestApplyRequestExtraClearAndMissingKeys(t *testing.T) {
 		"desc": "", "summary": "", "headers": "", "params": "",
 		"retType": "", "retParams": "", "retSample": "", "retContentType": "",
 		"bodyType": "", "body": "", "bodyForm": "", "bodyDescs": "", "bodyFields": "",
-		"auth": "", "settings": "", "script": "", "vars": "", "asserts": "",
+		"auth": "", "settings": "", "script": "", "asserts": "",
 	}
 	b, _ := json.Marshal(allEmpty)
 	applyRequestExtra(r, string(b))
@@ -306,8 +302,11 @@ func TestApplyRequestExtraClearAndMissingKeys(t *testing.T) {
 	if r.TimeoutSec != 0 || r.FollowRedirects != nil || r.MaxRedirects != 0 || r.InsecureSSL != nil || r.EncodeURL != nil {
 		t.Errorf("settings 未清空: %+v", r)
 	}
-	if r.ScriptPre != "" || r.ScriptPost != "" || len(r.Vars) != 0 || len(r.Assertions) != 0 {
-		t.Errorf("script/vars/asserts 未清空: %q/%q %v %v", r.ScriptPre, r.ScriptPost, r.Vars, r.Assertions)
+	if r.ScriptPre != "" || r.ScriptPost != "" || len(r.Assertions) != 0 {
+		t.Errorf("script/asserts 未清空: %q/%q %v", r.ScriptPre, r.ScriptPost, r.Assertions)
+	}
+	if len(r.Vars) != 1 {
+		t.Errorf("请求变量不随 extra 清空（走 variable 表）: %+v", r.Vars)
 	}
 	if r.RespDoc != nil {
 		t.Errorf("respdoc 应被移除: %+v", r.RespDoc)
@@ -419,7 +418,7 @@ func TestSyncExtraKeySetExact(t *testing.T) {
 		"desc", "summary", "headers", "params",
 		"retType", "retParams", "retSample", "retContentType",
 		"bodyType", "body", "bodyForm", "bodyDescs", "bodyFields",
-		"auth", "settings", "script", "vars", "asserts",
+		"auth", "settings", "script", "asserts",
 	}
 	if len(m) != len(want) {
 		t.Errorf("extra 键数 = %d, want %d: %v", len(m), len(want), m)

@@ -94,7 +94,7 @@ func folderUIDForPath(c *collection, path string) string {
 //	BodyType→bodyType, BodyData/BodyRaw→body (json/text only), BodyForm→bodyForm,
 //	BodyDescs→bodyDescs, Fields→bodyFields, Auth*→auth,
 //	TimeoutSec/FollowRedirects/MaxRedirects/InsecureSSL/EncodeURL→settings,
-//	ScriptPre/ScriptPost→script, Vars→vars, Assertions→asserts.
+//	ScriptPre/ScriptPost→script, Assertions→asserts. 请求级变量走 variable 表（scope=1），不经过 extra。
 //
 // Local-only (not part of the server contract): Mock, Extract, ReadOnly,
 // Default*, Root/ID/DiskHash, RespDoc.Status/Headers, example headers/note;
@@ -130,7 +130,6 @@ func syncExtraValues(r *Request) map[string]any {
 	extra[syncapi.ExtraKeyAuth] = syncAuthJSON(r)
 	extra[syncapi.ExtraKeySettings] = syncSettingsJSON(r)
 	extra[syncapi.ExtraKeyScript] = syncScriptJSON(r)
-	extra[syncapi.ExtraKeyVars] = syncVarsJSON(r.Vars)
 	extra[syncapi.ExtraKeyAsserts] = syncAssertsJSON(r.Assertions)
 	return extra
 }
