@@ -25,7 +25,9 @@
 
 ## 提交前检查
 
-- [ ] `git status` 只包含本次改动；`gofmt` 已跑；`bash scripts/check.sh` 全绿
+- [ ] `git status` 只包含本次改动；`gofmt` 已跑
+- [ ] 小调整：`go build ./...` 或 `bash scripts/check.sh --compile` 编译通过
+- [ ] 复杂功能：开发完成后已询问用户是否跑全量/复杂测试，并按用户决定执行；发布前/CI 已跑 `FORCE=1 bash scripts/check.sh` 全绿
 - [ ] 新增/删除的 `T()` 词条已同步；新增 UI 控件有 `Label`
 - [ ] 改布局已人工看过 golden PNG，只更新受影响的基线
 - [ ] 改持久化已补 round-trip；改共享状态已跑 `-race`
@@ -35,12 +37,22 @@
 
 ## 门禁与检查
 
-> `bash scripts/check.sh` 该跑就跑，跑完看数字；不要只跑自己改的那个测试就宣布完成。
+> 先按「门禁分级」决定完成检查范围；全量门禁用于发布前、CI 或用户确认后的复杂验证。
+
+### 门禁分级
+
+- **小功能 / 小调整**（局部界面、按钮、文案、排版、样式等）：开发完成后只跑 `go build ./...`
+  或 `bash scripts/check.sh --compile`，确认能编译通过即可交付看效果，不默认跑全量测试。
+- **复杂功能**（改数据结构、持久化、发送/同步核心、跨模块或大范围改动等）：开发完成后先停下，
+  向用户说明改动范围和风险，询问是否开启全量/复杂测试，由用户决定是否跑 `bash scripts/check.sh`、
+  `FORCE=1 bash scripts/check.sh`、`--cross` 等；未得到确认不要自动跑。
+- **发布前 / CI**：必须执行 `FORCE=1 bash scripts/check.sh` 全量。
 
 ### 一条命令，两组检查
 
 ```bash
-bash scripts/check.sh            # 日常：改了什么查什么
+bash scripts/check.sh --compile  # 小调整完成检查：只编译，不跑测试
+bash scripts/check.sh            # 全量：改了什么查什么
 FORCE=1 bash scripts/check.sh    # 发布前 / CI / 刚 clone：忽略内容戳，全量重跑
 SKIP_RACE=1 bash scripts/check.sh # 赶时间：跳 race，且不写 go 戳
 bash scripts/static.sh           # 只跑静态组
@@ -64,7 +76,9 @@ bash scripts/focus.sh <模式>     # 内循环，非完成判定
 | 没改，只确认还绿 | `bash scripts/check.sh` | 0.3s |
 | 改设计文档 / 规范 / README | 不用跑门禁 | 通读确认前后规则一致即可 |
 | 改任务清单或中英文案 | `bash scripts/check.sh` | 3.8s（static 的数字与文案检查真会读这些文件） |
-| 改 Go 代码 / 修 bug / 重构 | `bash scripts/check.sh` | 46s（test 与 race 并行） |
+| 小功能 / 小调整（局部界面、按钮、文案、排版等） | `go build ./...` 或 `bash scripts/check.sh --compile` | 几秒（只确认编译通过） |
+| 复杂功能（数据结构、持久化、发送/同步核心、跨模块等） | 开发完成后先询问用户，再按用户决定跑 `bash scripts/check.sh` / 全量 | 按用户决定 |
+| 改 Go 代码 / 修 bug / 重构（经用户确认后的全量） | `bash scripts/check.sh` | 46s（test 与 race 并行） |
 | 只改一张截图基线 | `bash scripts/check.sh` | 重跑 go 组并比对 PNG |
 | 小改动边改边试 | `bash scripts/focus.sh CollectionMenu` | 4–12s（**非完成判定**） |
 | 本地快跑 | `SKIP_RACE=1 bash scripts/check.sh` | 25s（不写戳，下次补） |

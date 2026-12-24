@@ -60,7 +60,8 @@ api-doc-go 桌面客户端的 MyGo 原生界面版。界面全部用 `github.com
 ## 常用命令
 
 ```bash
-bash scripts/check.sh          # 门禁：按改动内容自动决定跑哪些检查
+bash scripts/check.sh --compile # 小调整完成检查：只编译，不跑测试
+bash scripts/check.sh          # 全量门禁：按改动内容自动决定跑哪些检查
 FORCE=1 bash scripts/check.sh  # 忽略缓存全量重跑（发布前 / CI / 刚 clone）
 bash scripts/focus.sh 关键字    # 内循环只跑匹配用例（几秒，不是完成判定）
 bash scripts/static.sh         # 只跑静态检查（格式、结构、文档一致性）
@@ -71,9 +72,17 @@ go tool mygo build .           # 打包到 build/
 bash scripts/build-windows.sh  # Windows 产物（手写 go build 会丢图标与版本资源）
 ```
 
-改代码提交前必须跑 `bash scripts/check.sh` 全量。只改设计文档 / 规范 / README 不用跑门禁：
-static 组按全仓库哈希被触发，但只检查 Go 源码、文案表和任务清单数字，读不到这些文档；
-改这类文档靠通读确认前后一致。什么时候可以只跑局部、失败怎么读、各自耗时，
+门禁按改动复杂度分级：
+
+- **小功能 / 小调整**（局部界面、按钮、文案、排版、样式等）：开发完成后只跑 `go build ./...`
+  或 `bash scripts/check.sh --compile`，确认能编译通过即可交付看效果，不默认跑全量测试。
+- **复杂功能**（改数据结构、持久化、发送/同步核心、跨模块或大范围改动等）：开发完成后先停下，
+  说明改动范围和风险，询问用户是否开启全量/复杂测试，由用户决定是否跑 `bash scripts/check.sh`、
+  `FORCE=1 bash scripts/check.sh`、`--cross` 等；未得到确认不要自动跑。
+- **发布前 / CI**：仍执行 `FORCE=1 bash scripts/check.sh` 全量。
+
+只改设计文档 / 规范 / README 不用跑门禁：static 组按全仓库哈希被触发，但只检查 Go 源码、
+文案表和任务清单数字，读不到这些文档；改这类文档靠通读确认前后一致。失败怎么读、各自耗时，
 全在 [`操作手册/README.md`](doc/api-doc-mygo操作手册/README.md) 的「门禁与检查」。
 
 ## 硬规则
@@ -150,8 +159,9 @@ static 组按全仓库哈希被触发，但只检查 Go 源码、文案表和任
 
 ## 提交前检查
 
-1. `bash scripts/check.sh` 全绿，不是只跑 `focus.sh`；
-2. 新增交互有 `Label` 与至少一条测试；
+1. 小调整：`go build ./...` 或 `bash scripts/check.sh --compile` 编译通过；复杂功能：已按「门禁分级」
+   询问用户并由用户决定是否开启全量/复杂测试；发布前/CI：`FORCE=1 bash scripts/check.sh` 全绿；
+2. 新增交互有 `Label`；复杂功能按用户决定补测试，小调整不强制补测试；
 3. 没有提交 `.mygo/`、`build/`、二进制、临时集合或截图；
 4. 新增文件符合代码结构规范：有域前缀、单文件 ≤ 900 行、领域层不 import `internal/app`；
 5. 新增注释都是「为什么」，没有逐行复述代码在做什么；

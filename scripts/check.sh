@@ -20,6 +20,8 @@
 # keeps the Go group unstamped, so the next run still checks it.
 # --cross (or CROSS=1) adds a compile+vet pass for linux/darwin/windows, the only
 # check that sees a build-tag or platform-syscall mistake before CI does.
+# --compile (or -c) runs only go build ./..., for small adjustments that only
+# need a compile check; it runs no static checks or tests.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -29,8 +31,10 @@ cd "$(dirname "$0")/.."
 
 force=${FORCE:-0}
 cross=0
+compile=0
 case "${1:-}" in
 --force | -f) force=1 ;;
+--compile | -c) compile=1 ;;
 # The cross-platform pass compiles and vets for linux/darwin/windows, which is
 # what catches a build-tag mistake or a platform-only syscall before CI or a
 # user does. It costs a full recompile per platform (~2 min cold), so it is opt
@@ -38,7 +42,7 @@ case "${1:-}" in
 --cross) cross=1 ;;
 --all) force=1 cross=1 ;;
 --help | -h)
-  sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
   exit 0
   ;;
 esac
@@ -52,6 +56,12 @@ step() {
   "$@"
   printf '    %ss\n' "$((SECONDS - start))"
 }
+
+if [ "$compile" -eq 1 ]; then
+  step build go build ./...
+  echo "==> compile ok"
+  exit 0
+fi
 
 stamp_dir=.mygo/gate
 mkdir -p "$stamp_dir"
