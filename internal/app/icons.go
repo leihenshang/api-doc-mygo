@@ -39,6 +39,8 @@ var (
 	iconPull     = iconbutton.Pull
 	iconPush     = iconbutton.Push
 	iconShuffle  = iconbutton.Shuffle
+	iconWrench   = iconbutton.Wrench
+	iconCloud    = iconbutton.Cloud
 )
 
 // Window control glyphs: the same thin round-capped line style as the

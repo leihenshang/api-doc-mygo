@@ -14,7 +14,7 @@ func TestIconButtonsRender(t *testing.T) {
 		"chevron": iconChevron, "brand": iconBrand, "clock": iconClock, "code": iconCode,
 		"folder": iconFolder, "gear": iconGear, "globe": iconGlobe, "layers": iconLayers,
 		"moon": iconMoon, "search": iconSearch, "sort": iconSort, "sun": iconSun,
-		"pull": iconPull, "push": iconPush,
+		"pull": iconPull, "push": iconPush, "wrench": iconWrench, "cloud": iconCloud,
 	}
 	for name, icon := range icons {
 		if icon == nil {

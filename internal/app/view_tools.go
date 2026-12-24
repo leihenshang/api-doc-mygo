@@ -53,14 +53,14 @@ func (a *app) activityBar() ui.Element {
 		a.activityAction(iconbutton.Folder, T("集合"), active(activityCollection), func() {
 			a.setActivity(activityCollection)
 		})
-		a.activityAction(iconbutton.Code, T("工具"), active(activityTools), func() {
+		a.activityAction(iconWrench, T("工具"), active(activityTools), func() {
 			a.setActivity(activityTools)
 			if a.activeTool == "" {
 				a.activeTool = toolJSON
 			}
 			a.uiBump()
 		})
-		a.activityActionBadge(iconbutton.Layers, T("同步管理"), active(activitySync), func() int {
+		a.activityActionBadge(iconCloud, T("同步管理"), active(activitySync), func() int {
 			return a.syncBadgeSignal().Get()
 		}, func() {
 			a.setActivity(activitySync)
