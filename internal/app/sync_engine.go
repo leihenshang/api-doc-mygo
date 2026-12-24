@@ -47,6 +47,11 @@ type syncReport struct {
 	// skipPush holds "kind:uid" keys with an unresolved conflict record on
 	// disk. Those items wait for the user to pick a side and are not pushed.
 	skipPush map[string]bool
+	// 拉取期间被改动的范围设置按 owner 聚合，页末统一写盘（一次拉多个集合/分组/
+	// 请求变量只写各自文件一次），避免逐行全量重编码。
+	dirtyCollection bool
+	dirtyFolders    map[string]*folder
+	dirtyRequests   map[string]*Request
 }
 
 func (r *syncReport) skipConflict(kind, uid string) bool {

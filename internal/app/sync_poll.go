@@ -288,9 +288,8 @@ func (a *app) manualSyncTargets() []*collection {
 	return out
 }
 
-// checkSyncState asks the server for its current cursors and reports whether
-// either project-level or global-variable changes are newer than the binding,
-// plus an approximate count of the newer items for the sidebar badge.
+// checkSyncState asks the server for its current cursor and reports whether
+// newer changes exist than the binding, plus the server's pending item count.
 func (a *app) checkSyncState(col *collection) (bool, int, error) {
 	if col == nil || !col.Binding.IsBound() {
 		return false, 0, nil
@@ -299,11 +298,11 @@ func (a *app) checkSyncState(col *collection) (bool, int, error) {
 	if err != nil {
 		return false, 0, err
 	}
-	state, err := cl.StateSince(col.Binding.ProjectID, col.Binding.Cursor, col.Binding.GlobalCursor)
+	state, err := cl.StateSince(col.Binding.ProjectID, col.Binding.Cursor)
 	if err != nil {
 		return false, 0, err
 	}
-	changed, n := syncStateUpdate(state, col.Binding.Cursor, col.Binding.GlobalCursor)
+	changed, n := syncStateUpdate(state, col.Binding.Cursor)
 	if !changed {
 		return false, 0, nil
 	}
@@ -319,20 +318,20 @@ func (a *app) pollManualUpdates() {
 // syncPollTask is what one collection's probe needs, taken on the main thread
 // before the probe runs so its goroutine reads nothing of the app.
 type syncPollTask struct {
-	key            string
-	client         *syncing.Client
-	projectID      uint64
-	cursor, global int64
-	err            error
+	key       string
+	client    *syncing.Client
+	projectID uint64
+	cursor    int64
+	err       error
 }
 
 // syncPollResult is what a probe saw, to apply to the live collection back on
 // the main thread (a sync may have moved the binding meanwhile).
 type syncPollResult struct {
-	key            string
-	cursor, global int64
-	changed        bool
-	count          int
+	key     string
+	cursor  int64
+	changed bool
+	count   int
 }
 
 // syncPollTasks takes the probe inputs for targets, on the main thread.
@@ -340,7 +339,7 @@ func (a *app) syncPollTasks(targets []*collection) []syncPollTask {
 	tasks := make([]syncPollTask, 0, len(targets))
 	for _, col := range targets {
 		b := col.Binding
-		t := syncPollTask{key: mockRootKey(col), projectID: b.ProjectID, cursor: b.Cursor, global: b.GlobalCursor}
+		t := syncPollTask{key: mockRootKey(col), projectID: b.ProjectID, cursor: b.Cursor}
 		cl, err := a.syncClientFor(col)
 		if err != nil {
 			t.err = err
@@ -360,42 +359,32 @@ func pollSyncTasks(tasks []syncPollTask) []syncPollResult {
 		if t.err != nil || t.client == nil {
 			continue
 		}
-		state, err := t.client.StateSince(t.projectID, t.cursor, t.global)
+		state, err := t.client.StateSince(t.projectID, t.cursor)
 		if err != nil {
 			continue
 		}
-		changed, n := syncStateUpdate(state, t.cursor, t.global)
-		results = append(results, syncPollResult{key: t.key, cursor: t.cursor, global: t.global, changed: changed, count: n})
+		changed, n := syncStateUpdate(state, t.cursor)
+		results = append(results, syncPollResult{key: t.key, cursor: t.cursor, changed: changed, count: n})
 	}
 	return results
 }
 
-// syncStateUpdate compares the server's cursors with the binding's and
-// reports whether either project-level or global-variable changes are newer,
-// with an approximate count of the newer items for the sidebar badge.
-func syncStateUpdate(state *syncing.StateCounts, cursor, global int64) (bool, int) {
-	changed := state.Cursor > cursor || state.GlobalCursor > global
-	if !changed {
+// syncStateUpdate compares the server cursor with the binding's and reports
+// whether newer changes exist, with an approximate count for the sidebar badge.
+func syncStateUpdate(state *syncing.StateCounts, cursor int64) (bool, int) {
+	if state.Cursor <= cursor {
 		return false, 0
 	}
 	// Prefer the server's row count (it knows how many change_log rows are
-	// pending). Old servers omit both fields, so fall back to the cursor gap.
+	// pending). Old servers omit it, so fall back to the cursor gap.
 	n := 0
-	if state.PendingCount != nil || state.PendingGlobalCount != nil {
-		if state.PendingCount != nil {
-			n += *state.PendingCount
-		}
-		if state.PendingGlobalCount != nil {
-			n += *state.PendingGlobalCount
-		}
+	if state.PendingCount != nil {
+		n = *state.PendingCount
 		if n <= 0 {
 			n = 1
 		}
 	} else {
 		n = int(state.Cursor - cursor)
-		if n <= 0 {
-			n = int(state.GlobalCursor - global)
-		}
 		if n <= 0 {
 			n = 1
 		}
@@ -420,7 +409,7 @@ func (a *app) applySyncPollResults(results []syncPollResult) {
 			continue
 		}
 		// A sync may have advanced the binding while the poll was in flight.
-		if live.Binding.Cursor != r.cursor || live.Binding.GlobalCursor != r.global {
+		if live.Binding.Cursor != r.cursor {
 			continue
 		}
 		a.setSyncRemoteUpdateCount(live, r.changed, r.count)

@@ -211,6 +211,10 @@ func (a *app) scopeSettingsBody(s *ScopeState) {
 	a.scopeKVTable(s, func() *[]KV { return &s.Settings.Headers }, kvTableOpts{key: "scope-header", withDesc: true})
 	tableHead(T("变量"), nil)
 	a.scopeKVTable(s, func() *[]KV { return &s.Settings.Vars }, kvTableOpts{key: "scope-var"})
+	if s.Settings.SecretsErr != "" {
+		ui.Text(T("部分敏感变量无法解密（本机密钥不可用），已保留原密文：")+s.Settings.SecretsErr).
+			Style(style.FontSize(11), style.TextColor(style.Palette.Danger))
+	}
 
 	ui.Text(T("脚本")).Style(style.FontSize(12), style.FontWeight(style.Bold))
 	f := s.ensureForms()

@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	varx "github.com/leihenshang/api-doc-go-share/varx"
 )
 
 var VarPattern = regexp.MustCompile(`\{\{\s*([^{}]+?)\s*\}\}`)
@@ -22,90 +24,102 @@ func Resolve(s string, env *environment, reqVars []KV) (string, []string) {
 // environment > built-ins > default value. Folder and collection are the
 // scope settings' Vars; between them folder wins, and both win over the
 // active environment. Missing names are deduplicated in encounter order.
+//
+// 解析与优先级统一委托共享库 varx：按 varx.Scope 投影四层变量后用 varx.Build
+// 去重排序，再交给 varx.ResolveWithBuiltins 渲染（支持默认值、嵌套与环检测）。
 func ResolveWithScopes(s string, env *environment, reqVars, folderVars, collectionVars []KV) (string, []string) {
-	var missing []string
-	layers := scopeLayers{env: env, req: reqVars, folder: folderVars, collection: collectionVars}
-	out := resolveValueLayers(s, layers, map[string]bool{}, &missing)
-	seen := map[string]bool{}
-	uniq := missing[:0]
-	for _, name := range missing {
-		if !seen[name] {
-			seen[name] = true
-			uniq = append(uniq, name)
-		}
+	if s == "" {
+		return "", nil
 	}
-	return out, uniq
+	return buildResolveTable(env, reqVars, folderVars, collectionVars).Resolve(normalizePlaceholders(s))
 }
 
-// scopeLayers carries every variable layer into one recursive walk so nested
-// references resolve in the same precedence order at every depth.
-type scopeLayers struct {
-	env        *environment
-	req        []KV
-	folder     []KV
-	collection []KV
-}
-
-// ResolveValue resolves variables recursively so an environment value may
-// reference another one. seen breaks cycles; a cyclic reference is reported as
-// missing instead of recursing forever.
-func ResolveValue(s string, env *environment, reqVars []KV, seen map[string]bool, missing *[]string) string {
-	return resolveValueLayers(s, scopeLayers{env: env, req: reqVars}, seen, missing)
-}
-
-func resolveValueLayers(s string, layers scopeLayers, seen map[string]bool, missing *[]string) string {
+// normalizePlaceholders 把占位符名字/默认值两侧空白去掉（沿用客户端既有语义，
+// 如 `{{ missing : dev }}` → `{{missing:dev}}`），再交给共享 varx 渲染。
+func normalizePlaceholders(s string) string {
+	if !strings.Contains(s, "{{") {
+		return s
+	}
 	return VarPattern.ReplaceAllStringFunc(s, func(match string) string {
 		name, fallback, hasFallback := ParseVarExpression(match[2 : len(match)-2])
 		if name == "" {
 			return match
 		}
-		if seen[name] {
-			*missing = append(*missing, name+"（循环）")
-			return match
+		if hasFallback {
+			return "{{" + name + ":" + fallback + "}}"
 		}
-		raw, ok := "", false
-		switch {
-		case len(layers.req) > 0:
-			if v, found := RequestVar(layers.req, name); found {
-				raw, ok = v, true
-			}
-		}
-		if !ok && len(layers.folder) > 0 {
-			if v, found := RequestVar(layers.folder, name); found {
-				raw, ok = v, true
-			}
-		}
-		if !ok && len(layers.collection) > 0 {
-			if v, found := RequestVar(layers.collection, name); found {
-				raw, ok = v, true
-			}
-		}
-		if !ok && layers.env != nil {
-			if v, found := layers.env.Value(name); found {
-				raw, ok = v, true
-			}
-		}
-		if !ok {
-			if v, found := BuiltinVar(name); found {
-				raw, ok = v, true
-			}
-		}
-		if !ok {
-			if hasFallback {
-				raw, ok = fallback, true
-			}
-		}
-		if !ok {
-			*missing = append(*missing, name)
-			return match
-		}
-		next := make(map[string]bool, len(seen)+1)
-		for k := range seen {
-			next[k] = true
-		}
-		next[name] = true
-		return resolveValueLayers(raw, layers, next, missing)
+		return "{{" + name + "}}"
 	})
+}
+
+// clientEnvID 是投影环境变量时使用的占位环境 id：只要求非 0，且所有当前环境
+// 变量都绑定同一个 id。
+const clientEnvID uint64 = 1
+
+// buildResolveTable 把客户端四层变量投影成共享 varx.Table：
+// 请求(1) > 分组(10+Depth=0) > 集合(1000) > 环境(1001)。
+func buildResolveTable(env *environment, reqVars, folderVars, collectionVars []KV) *varx.Table {
+	vars := make([]varx.Var, 0, len(reqVars)+len(folderVars)+len(collectionVars))
+	appendLayer := func(rows []KV, scope varx.Scope) {
+		for _, v := range rows {
+			if v.Name == "" {
+				continue
+			}
+			vars = append(vars, varx.Var{Name: v.Name, Value: normalizePlaceholders(v.Value), Scope: scope, Enabled: v.Enabled})
+		}
+	}
+	appendLayer(reqVars, varx.ScopeRequest)
+	appendLayer(folderVars, varx.ScopeFolder)
+	appendLayer(collectionVars, varx.ScopeCollection)
+
+	// 环境层保持既有语义：同名多行时最后一个启用的生效；secret 值可能只存在
+	// env.Secrets 里（磁盘上值列为空）。
+	if env != nil {
+		seen := map[string]bool{}
+		for i := len(env.Vars) - 1; i >= 0; i-- {
+			v := env.Vars[i]
+			if v.Name == "" || !v.Enabled || seen[v.Name] {
+				continue
+			}
+			value := v.Value
+			if v.Secret && value == "" {
+				if secret, ok := env.Secrets[v.Name]; ok {
+					value = secret
+				}
+			}
+			seen[v.Name] = true
+			vars = append(vars, varx.Var{Name: v.Name, Value: normalizePlaceholders(value), Scope: varx.ScopeEnvironment, EnvID: clientEnvID, Enabled: true})
+		}
+	}
+
+	// 内置变量的非 $ 别名（uuid / timestamp / isoTimestamp / randomInt）沿用历史
+	// 行为：未定义同名普通变量时才生效，优先于默认值；只有真正未被任何层定义时
+	// 才作为低优先级表项补入（与原来 env 之后、默认值之前的顺序一致）。
+	defined := map[string]bool{}
+	for _, v := range vars {
+		if v.Enabled && v.Name != "" {
+			defined[v.Name] = true
+		}
+	}
+	for _, alias := range []string{"uuid", "timestamp", "isoTimestamp", "randomInt"} {
+		if defined[alias] {
+			continue
+		}
+		if val, ok := BuiltinVar(alias); ok {
+			vars = append(vars, varx.Var{Name: alias, Value: val, Scope: varx.ScopeEnvironment, EnvID: clientEnvID, Enabled: true})
+		}
+	}
+	return varx.Build(vars, clientEnvID)
+}
+
+// ResolveValue resolves variables recursively so an environment value may
+// reference another one. Kept for callers that only need request/env layers.
+func ResolveValue(s string, env *environment, reqVars []KV, seen map[string]bool, missing *[]string) string {
+	out, miss := ResolveWithScopes(s, env, reqVars, nil, nil)
+	if missing != nil {
+		*missing = append(*missing, miss...)
+	}
+	return out
 }
 
 // ParseVarExpression parses the inside of {{name}} or {{name:default}}.

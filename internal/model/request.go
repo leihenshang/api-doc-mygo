@@ -66,7 +66,9 @@ type Request struct {
 	// CollectionVars / FolderVars 是集合与分组级变量（分组优先于集合，二者都优先于环境）。
 	CollectionVars []KV
 	FolderVars     []KV
-	DiskHash       string
+	// VarsErr 记录本机无法解密的请求级敏感变量名（保留磁盘密文，不参与序列化）。
+	VarsErr  string
+	DiskHash string
 }
 
 // Folder holds requests, documents and subfolders of a collection.

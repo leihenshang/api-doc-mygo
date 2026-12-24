@@ -8,6 +8,7 @@ package store
 
 import (
 	"path/filepath"
+	"strings"
 
 	"api-doc-mygo/internal/explorer"
 	"api-doc-mygo/internal/secretbox"
@@ -55,21 +56,24 @@ type scopeAuthFile struct {
 	In    string `yaml:"in,omitempty"`
 }
 
-func scopeVarsToModel(in []scopeVarFile) []KV {
+// scopeVarsToModel 读取范围变量并把本机解封失败的敏感变量名一并返回（用于界面告警）。
+// 解封失败时保留磁盘密文原样：scopeVarsFromModel 见 IsSealed 不再二次密封，
+// 写盘不会把密文覆盖成空值；syncValueForPush 也会跳过该行，避免把密文当明文再推送。
+func scopeVarsToModel(in []scopeVarFile) ([]KV, []string) {
 	out := make([]KV, 0, len(in))
+	var unreadable []string
 	for _, k := range in {
 		value := k.Value
 		if k.Secret && secretbox.IsSealed(value) {
 			if plain, err := secretbox.Unseal(value); err == nil {
 				value = plain
+			} else {
+				unreadable = append(unreadable, k.Name)
 			}
-			// 解封失败（密钥不在本机/权限错误）时保留磁盘上的密文原样：
-			// scopeVarsFromModel 见 IsSealed 不再二次密封，写盘不会把密文覆盖成空值；
-			// syncValueForPush 也会跳过该行，避免把密文当明文再加密后推给服务端。
 		}
 		out = append(out, KV{UID: k.UID, Name: k.Name, Value: value, Description: k.Description, Enabled: k.Enabled, Type: k.Type, Secret: k.Secret})
 	}
-	return out
+	return out, unreadable
 }
 
 func scopeVarsFromModel(in []KV) ([]scopeVarFile, error) {
@@ -89,12 +93,14 @@ func scopeVarsFromModel(in []KV) ([]scopeVarFile, error) {
 }
 
 func scopeToModel(sf scopeFile) *ScopeDefaults {
+	vars, unreadable := scopeVarsToModel(sf.Vars)
 	s := &ScopeDefaults{
 		Params:     ToKVs(sf.Params),
 		Headers:    ToKVs(sf.Headers),
-		Vars:       scopeVarsToModel(sf.Vars),
+		Vars:       vars,
 		ScriptPre:  sf.ScriptPre,
 		ScriptPost: sf.ScriptPost,
+		SecretsErr: strings.Join(unreadable, "、"),
 	}
 	if sf.Auth != nil {
 		s.Auth = &AuthDefaults{Type: sf.Auth.Type, User: sf.Auth.User, Pass: sf.Auth.Pass,

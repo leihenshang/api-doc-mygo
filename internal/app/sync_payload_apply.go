@@ -491,27 +491,39 @@ func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncRepor
 		}
 		env.Secrets[p.Name] = value
 	}
+	enabled := p.Enabled == nil || *p.Enabled
 	for i := range env.Vars {
 		if env.Vars[i].Name == p.Name {
 			if !p.Secret {
 				env.Vars[i].Value = value
 			}
-			if p.Enabled != nil {
-				env.Vars[i].Enabled = *p.Enabled
-			}
+			env.Vars[i].Enabled = enabled
 			env.Vars[i].Description = p.Description
+			env.Vars[i].Secret = p.Secret
 			env.Vars[i].UID = it.UID
-			return saveEnvironment(col, env)
+			if err := saveEnvironment(col, env); err != nil {
+				return err
+			}
+			rep.Applied++
+			recordScopeVarPushed(b, "var:"+env.UID+":"+p.Name, "", KV{
+				Name: p.Name, Value: value, Description: p.Description, Enabled: enabled, Secret: p.Secret,
+			})
+			return nil
 		}
 	}
-	enabled := p.Enabled == nil || *p.Enabled
 	row := KV{UID: it.UID, Name: p.Name, Description: p.Description, Enabled: enabled, Secret: p.Secret}
 	if !p.Secret {
 		row.Value = value
 	}
 	env.Vars = append(env.Vars, row)
 	rep.Applied++
-	return saveEnvironment(col, env)
+	if err := saveEnvironment(col, env); err != nil {
+		return err
+	}
+	recordScopeVarPushed(b, "var:"+env.UID+":"+p.Name, "", KV{
+		Name: p.Name, Value: value, Description: p.Description, Enabled: enabled, Secret: p.Secret,
+	})
+	return nil
 }
 
 // applySyncVariableDelete removes a variable the server deleted. Deletes with a

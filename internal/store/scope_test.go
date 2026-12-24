@@ -24,9 +24,12 @@ func TestMergeScopeKVsDisabledDoesNotShadow(t *testing.T) {
 // 本机无法解封的敏感值应保留原密文，读写一轮不得覆盖成空串。
 func TestScopeSecretUnreadablePreserved(t *testing.T) {
 	sealed := "seal:v1:bm90LWEtdmFsaWQtY2lwaGVydGV4dA=="
-	model := scopeVarsToModel([]scopeVarFile{{Name: "token", Value: sealed, Enabled: true, Secret: true}})
+	model, unreadable := scopeVarsToModel([]scopeVarFile{{Name: "token", Value: sealed, Enabled: true, Secret: true}})
 	if len(model) != 1 || model[0].Value != sealed || !model[0].Secret {
 		t.Fatalf("解封失败不应丢密文: %+v", model)
+	}
+	if len(unreadable) != 1 || unreadable[0] != "token" {
+		t.Fatalf("应报告无法解密的变量名: %v", unreadable)
 	}
 	back, err := scopeVarsFromModel(model)
 	if err != nil {

@@ -241,10 +241,9 @@ func (a *app) applyFolderVariable(col *collection, it syncing.Item, p syncing.Pa
 		f.Settings.Vars[i].Enabled = enabled
 		f.Settings.Vars[i].Secret = p.Secret
 		f.Settings.Vars[i].UID = it.UID
-		if err := saveFolderScopeForSync(col, f); err != nil {
-			return err
-		}
+		rep.markFolderDirty(f)
 		recordScopeVarPushed(b, "var:"+f.UID+":"+strings.TrimSpace(p.Name), "", f.Settings.Vars[i])
+		rep.Applied++
 		return nil
 	}
 	row := KV{
@@ -253,9 +252,7 @@ func (a *app) applyFolderVariable(col *collection, it syncing.Item, p syncing.Pa
 	}
 	f.Settings.Vars = append(f.Settings.Vars, row)
 	rep.Applied++
-	if err := saveFolderScopeForSync(col, f); err != nil {
-		return err
-	}
+	rep.markFolderDirty(f)
 	recordScopeVarPushed(b, "var:"+f.UID+":"+strings.TrimSpace(p.Name), "", row)
 	return nil
 }
@@ -317,9 +314,7 @@ func (a *app) applyFolderVariableDelete(col *collection, it syncing.Item, p sync
 		return nil
 	}
 	f.Settings.Vars = kept
-	if err := saveFolderScopeForSync(col, f); err != nil {
-		return err
-	}
+	rep.markFolderDirty(f)
 	if b != nil && b.Pushed != nil {
 		delete(b.Pushed, "var:"+f.UID+":"+varName)
 	}

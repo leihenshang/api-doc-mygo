@@ -37,6 +37,10 @@ func (a *app) varsPane(tab *tab) {
 	ui.Text(T("发送前赋值的变量（值支持双花括号变量）；同名覆盖环境变量。")).
 		Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(0, 2, 4, 2))
 	a.kvTable(tab, func() *[]KV { return &tab.Req.Vars }, kvTableOpts{key: "var"})
+	if tab.Req.VarsErr != "" {
+		ui.Text(T("部分敏感变量无法解密（本机密钥不可用），已保留原密文：")+tab.Req.VarsErr).
+			Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
+	}
 }
 
 func (a *app) scriptPane(tab *tab) {

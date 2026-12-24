@@ -485,6 +485,7 @@ func loadRequestFileWithStat(path, folderPath, root string, entry os.DirEntry) *
 	if kind == "" {
 		kind = "http"
 	}
+	reqVars, unreadableVars := scopeVarsToModel(vars.Pre)
 	r := &Request{
 		ID:              RelID(path, root),
 		UID:             rf.Meta.UID,
@@ -507,7 +508,8 @@ func loadRequestFileWithStat(path, folderPath, root string, entry os.DirEntry) *
 		BodyForm:        ToKVs(rf.HTTP.Body.Form),
 		Fields:          ToFields(rf.HTTP.Body.Fields),
 		BodyDescs:       cloneDescs(rf.HTTP.Body.Descs),
-		Vars:            scopeVarsToModel(vars.Pre),
+		Vars:            reqVars,
+		VarsErr:         strings.Join(unreadableVars, "、"),
 		ScriptPre:       script.Pre,
 		ScriptPost:      script.Post,
 		Docs:            rf.Docs,

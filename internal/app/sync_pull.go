@@ -22,7 +22,7 @@ func (a *app) pullChanges(col *collection, cl *syncing.Client, b *syncBinding, r
 	if err != nil {
 		return err
 	}
-	if state.Cursor <= b.Cursor && state.GlobalCursor <= b.GlobalCursor {
+	if state.Cursor <= b.Cursor {
 		return nil
 	}
 	if b.Cursor > state.Cursor {
@@ -43,7 +43,6 @@ func (a *app) pullChanges(col *collection, cl *syncing.Client, b *syncBinding, r
 			if err := a.pullSnapshot(col, cl, b, rep); err != nil {
 				return err
 			}
-			b.GlobalCursor = state.GlobalCursor
 			return nil
 		}
 		pageFailed := false
@@ -62,6 +61,10 @@ func (a *app) pullChanges(col *collection, cl *syncing.Client, b *syncBinding, r
 				b.Revs[it.UID] = it.ItemRev
 			}
 		}
+		if !a.flushDeferredScopeSaves(col, rep) {
+			pageFailed = true
+			rep.pullIncomplete = true
+		}
 		if pageFailed {
 			// The page was not applied completely; keep the cursor at its
 			// start so the next run retries this page (already applied items
@@ -78,9 +81,6 @@ func (a *app) pullChanges(col *collection, cl *syncing.Client, b *syncBinding, r
 			rep.pullIncomplete = true
 			rep.Errors = append(rep.Errors, T("同步没做完：服务端改动超过 200 页，已保留当前进度"))
 		}
-	}
-	if !rep.pullIncomplete {
-		b.GlobalCursor = state.GlobalCursor
 	}
 	a.reloadCollectionQuiet(col)
 	// A pulled document may reference pictures this machine never saw; fetching
@@ -115,6 +115,10 @@ func (a *app) pullSnapshot(col *collection, cl *syncing.Client, b *syncBinding, 
 			if it.ItemRev > 0 && it.Op != syncing.OpDelete && !it.Deleted {
 				b.Revs[it.UID] = it.ItemRev
 			}
+		}
+		if !a.flushDeferredScopeSaves(col, rep) {
+			pageFailed = true
+			rep.pullIncomplete = true
 		}
 		if pageFailed {
 			// Do not advance the cursor on an incomplete full snapshot: the

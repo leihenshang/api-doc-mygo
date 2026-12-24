@@ -129,6 +129,67 @@ func saveCollectionScopeForSync(col *collection) error {
 	return nil
 }
 
+func (r *syncReport) markCollectionDirty() {
+	if r != nil {
+		r.dirtyCollection = true
+	}
+}
+
+func (r *syncReport) markFolderDirty(f *folder) {
+	if r == nil || f == nil {
+		return
+	}
+	if r.dirtyFolders == nil {
+		r.dirtyFolders = map[string]*folder{}
+	}
+	r.dirtyFolders[f.UID+"\x00"+f.Path] = f
+}
+
+func (r *syncReport) markRequestDirty(req *Request) {
+	if r == nil || req == nil {
+		return
+	}
+	if r.dirtyRequests == nil {
+		r.dirtyRequests = map[string]*Request{}
+	}
+	key := req.UID
+	if key == "" {
+		key = req.ID
+	}
+	r.dirtyRequests[key] = req
+}
+
+// flushDeferredScopeSaves 把一页拉取里累积的范围设置改动按 owner 写一次盘。
+// 任一写盘失败都计入 rep.Errors 并返回 false，调用方据此不推进游标。
+func (a *app) flushDeferredScopeSaves(col *collection, rep *syncReport) bool {
+	if rep == nil {
+		return true
+	}
+	ok := true
+	if rep.dirtyCollection {
+		rep.dirtyCollection = false
+		if err := saveCollectionScopeForSync(col); err != nil {
+			rep.Errors = append(rep.Errors, err.Error())
+			ok = false
+		}
+	}
+	for _, f := range rep.dirtyFolders {
+		if err := saveFolderScopeForSync(col, f); err != nil {
+			rep.Errors = append(rep.Errors, err.Error())
+			ok = false
+		}
+	}
+	rep.dirtyFolders = nil
+	for _, req := range rep.dirtyRequests {
+		if err := saveRequest(col, req); err != nil {
+			rep.Errors = append(rep.Errors, err.Error())
+			ok = false
+		}
+	}
+	rep.dirtyRequests = nil
+	return ok
+}
+
 // findCollectionVariable locates a collection variable by stored uid, then by
 // the <collectionUID>:<name> shape when the local row's computed uid matches.
 func findCollectionVariable(col *collection, uid string) (string, bool) {
@@ -179,9 +240,7 @@ func (a *app) applyCollectionVariable(col *collection, it syncing.Item, p syncin
 		col.Settings.Vars[i].Enabled = enabled
 		col.Settings.Vars[i].Secret = p.Secret
 		col.Settings.Vars[i].UID = it.UID
-		if err := saveCollectionScopeForSync(col); err != nil {
-			return err
-		}
+		rep.markCollectionDirty()
 		oldKey := ""
 		if oldUID != "" && oldUID != it.UID {
 			oldKey = "colvar:" + oldUID
@@ -190,6 +249,7 @@ func (a *app) applyCollectionVariable(col *collection, it syncing.Item, p syncin
 		if b != nil && b.Pushed != nil && fallbackUID != "" && fallbackUID != it.UID {
 			delete(b.Pushed, "colvar:"+fallbackUID)
 		}
+		rep.Applied++
 		return nil
 	}
 	row := KV{
@@ -198,9 +258,7 @@ func (a *app) applyCollectionVariable(col *collection, it syncing.Item, p syncin
 	}
 	col.Settings.Vars = append(col.Settings.Vars, row)
 	rep.Applied++
-	if err := saveCollectionScopeForSync(col); err != nil {
-		return err
-	}
+	rep.markCollectionDirty()
 	recordScopeVarPushed(b, "colvar:"+it.UID, "", row)
 	return nil
 }
@@ -242,9 +300,7 @@ func (a *app) applyCollectionVariableDelete(col *collection, it syncing.Item, p 
 		return nil
 	}
 	col.Settings.Vars = kept
-	if err := saveCollectionScopeForSync(col); err != nil {
-		return err
-	}
+	rep.markCollectionDirty()
 	if b != nil && b.Pushed != nil {
 		delete(b.Pushed, "colvar:"+it.UID)
 		if oldUID != "" {
@@ -487,6 +543,8 @@ func (a *app) applyRequestVariable(col *collection, it syncing.Item, p syncing.P
 		req.Vars[i].Enabled = enabled
 		req.Vars[i].Secret = p.Secret
 		req.Vars[i].UID = it.UID
+		rep.Applied++
+		rep.markRequestDirty(req)
 		return a.finishRequestVarApply(col, req, it.UID, oldUID, name, b)
 	}
 	req.Vars = append(req.Vars, KV{
@@ -494,13 +552,12 @@ func (a *app) applyRequestVariable(col *collection, it syncing.Item, p syncing.P
 		Enabled: enabled, Secret: p.Secret,
 	})
 	rep.Applied++
+	rep.markRequestDirty(req)
 	return a.finishRequestVarApply(col, req, it.UID, "", name, b)
 }
 
 func (a *app) finishRequestVarApply(col *collection, req *Request, uid, oldUID, name string, b *syncBinding) error {
-	if err := saveRequest(col, req); err != nil {
-		return err
-	}
+	// 磁盘写入由拉取页末的 flushDeferredScopeSaves 按请求聚合完成。
 	if oldUID != "" && oldUID != uid && b != nil {
 		delete(b.Revs, oldUID)
 	}
@@ -556,9 +613,7 @@ func (a *app) applyRequestVariableDelete(col *collection, it syncing.Item, p syn
 		return nil
 	}
 	req.Vars = kept
-	if err := saveRequest(col, req); err != nil {
-		return err
-	}
+	rep.markRequestDirty(req)
 	if b != nil && b.Pushed != nil {
 		delete(b.Pushed, "reqvar:"+it.UID)
 		if oldUID != "" {

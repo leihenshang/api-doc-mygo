@@ -63,6 +63,9 @@ type ScopeDefaults struct {
 	Auth       *AuthDefaults
 	// Vars 是集合/分组级变量：优先级 分组 > 集合 > 环境。
 	Vars []KV
+	// SecretsErr 记录本机无法解密的敏感变量名（如换了机器缺密钥）：这些行保留
+	// 磁盘密文，界面据此提示，避免静默显示为空值。运行时字段，不参与序列化。
+	SecretsErr string
 }
 
 func (s *ScopeDefaults) Clone() *ScopeDefaults {

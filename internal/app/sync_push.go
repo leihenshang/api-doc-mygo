@@ -47,19 +47,6 @@ func (a *app) pushDeletes(col *collection, cl *syncing.Client, b *syncBinding, r
 		default:
 			continue
 		}
-		if p.Type == syncing.TypeVariable && !strings.Contains(p.UID, ":") && b.Pushed["global:"+p.UID] != "" {
-			// Legacy application-level global tombstone from an older build
-			// (it carries a tracking marker): drop the stale intent and markers
-			// instead of pushing a delete for a feature the client no longer
-			// has. A folder variable created on the Web has a UUID ext_uid
-			// without a colon too, but no global marker, so it still goes out.
-			_ = a.dropPendingDelete(col, p.UID)
-			if b.Pushed != nil {
-				delete(b.Pushed, "global:"+p.UID)
-			}
-			delete(b.Revs, p.UID)
-			continue
-		}
 		rev := b.Revs[p.UID]
 		if rev <= 0 {
 			// No revision this device ever saw: the item may be hand-copied or
@@ -134,8 +121,6 @@ func (a *app) clearDeletedRecord(b *syncBinding, typ, uid string) {
 		delete(b.Pushed, "env:"+uid)
 	case syncing.TypeVariable:
 		delete(b.Pushed, "var:"+uid)
-		// Legacy marker from the removed global-variable feature.
-		delete(b.Pushed, "global:"+uid)
 	case syncing.TypeExample:
 		delete(b.Pushed, "example:"+uid)
 	}
@@ -508,7 +493,7 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 			}
 			// The dirty check hashes the plaintext, never the ciphertext: the
 			// ciphertext changes on every encryption because of its salt.
-			varHash := syncVarHash(v.Name, plain, v.Description, strconv.FormatBool(v.Secret), strconv.FormatBool(v.Enabled))
+			varHash := scopeVarHash(KV{Name: v.Name, Value: plain, Description: v.Description, Enabled: v.Enabled, Secret: v.Secret})
 			varKey := "var:" + env.UID + ":" + v.Name
 			hashes[varKey] = varHash
 			if b.Pushed[varKey] == varHash {

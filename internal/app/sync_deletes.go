@@ -8,7 +8,6 @@ package app
 // doc/api-doc-mygo设计文档/同步与冲突处理-实现细节.md §14。
 
 import (
-	"strings"
 	"time"
 
 	"api-doc-mygo/internal/model"
@@ -286,18 +285,6 @@ func (a *app) cancelPendingDelete(col *collection, p pendingDelete) {
 	if err := a.dropPendingDelete(col, p.UID); err != nil {
 		a.setStatus(T("取消待删失败：")+err.Error(), true)
 		return
-	}
-	if p.Type == syncing.TypeVariable && !strings.Contains(p.UID, ":") && col.Binding.Pushed["global:"+p.UID] != "" {
-		// Legacy global-variable marker from an older build: drop it so the
-		// removed feature cannot leave stale tracking entries behind. A folder
-		// variable created on the Web has a UUID ext_uid without a colon too,
-		// but no global marker, so its revision must be kept.
-		b := col.Binding
-		if b.Pushed != nil {
-			delete(b.Pushed, "global:"+p.UID)
-		}
-		delete(b.Revs, p.UID)
-		_ = a.setSyncBinding(col, b)
 	}
 	a.resolveDeleteConflictRecords(col, p.UID, "cancelled")
 	for {

@@ -36,18 +36,17 @@ const SyncModeManual = "manual"
 // desktop client, which knows only one source, still reads the directory the
 // same way it always did.
 type SyncBinding struct {
-	ID           string    `json:"id,omitempty"`
-	Linked       bool      `json:"linked,omitempty"`
-	ServerURL    string    `json:"serverUrl,omitempty"`
-	ProjectID    uint64    `json:"projectId,omitempty"`
-	Mode         string    `json:"mode,omitempty"`
-	Cursor       int64     `json:"cursor,omitempty"`
-	GlobalCursor int64     `json:"globalCursor,omitempty"`
-	TokenEnc     string    `json:"tokenEnc,omitempty"` // pat:v1: ciphertext, never plaintext
-	DeviceID     string    `json:"deviceId,omitempty"`
-	ReadOnly     bool      `json:"readonly,omitempty"`
-	LastSync     time.Time `json:"lastSync,omitempty"`
-	BoundAt      time.Time `json:"boundAt,omitempty"`
+	ID        string    `json:"id,omitempty"`
+	Linked    bool      `json:"linked,omitempty"`
+	ServerURL string    `json:"serverUrl,omitempty"`
+	ProjectID uint64    `json:"projectId,omitempty"`
+	Mode      string    `json:"mode,omitempty"`
+	Cursor    int64     `json:"cursor,omitempty"`
+	TokenEnc  string    `json:"tokenEnc,omitempty"` // pat:v1: ciphertext, never plaintext
+	DeviceID  string    `json:"deviceId,omitempty"`
+	ReadOnly  bool      `json:"readonly,omitempty"`
+	LastSync  time.Time `json:"lastSync,omitempty"`
+	BoundAt   time.Time `json:"boundAt,omitempty"`
 	// PollMinutes is this collection's update-poll interval in minutes; 0 means
 	// the default five minutes. It only affects probing, never pull or push.
 	PollMinutes int `json:"pollMinutes,omitempty"`
