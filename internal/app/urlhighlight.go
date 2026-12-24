@@ -117,7 +117,7 @@ func (h *urlHighlight) sync(tab *tab) bool {
 	text := h.state.Buffer.String()
 	if text != h.last {
 		tab.Req.URL = text
-		tab.Dirty = true
+		tab.setDirty(true)
 		h.last = text
 		return true
 	}

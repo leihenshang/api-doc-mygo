@@ -27,7 +27,7 @@ func (a *app) streamRequestPane(tab *tab) {
 		// one the normal request header uses) and writes the request on change.
 		tab.ensureForms().selectStr("req-method", method, methods, func(v string) {
 			tab.Req.Method = v
-			tab.Dirty = true
+			tab.setDirty(true)
 		}).Style(s.Height(appControlHeight), s.Width(100)).Label(T("流请求方法"))
 		a.urlInput(tab)
 	})

@@ -54,6 +54,9 @@ type settingsForm struct {
 	sortMode       ui.Signal[float64]
 	mockEnabled    ui.Signal[bool]
 	mockAddr       ui.Signal[string]
+	// 编辑记录清理（全局）
+	editHistoryAuto ui.Signal[bool] // true = 自动清理旧版本
+	editHistoryDays ui.Signal[float64]
 }
 
 // pdfFontStatus is the PDF font line's text and whether it reports a failure
@@ -149,6 +152,8 @@ func (a *app) seedSettingsForm() {
 	formSetFloat(&f.sortMode, float64(p.SortMode))
 	formSetBool(&f.mockEnabled, p.MockEnabled)
 	formSetString(&f.mockAddr, p.MockAddr)
+	formSetBool(&f.editHistoryAuto, !p.NoEditHistoryCleanup)
+	formSetFloat(&f.editHistoryDays, float64(p.EditHistoryRetentionDays()))
 }
 
 // syncSettingsForm mirrors a change made outside the settings controls into
@@ -191,6 +196,8 @@ func (a *app) syncSettingsForm() {
 	formSetFloat(&f.sortMode, float64(p.SortMode))
 	formSetBool(&f.mockEnabled, p.MockEnabled)
 	formSetString(&f.mockAddr, p.MockAddr)
+	formSetBool(&f.editHistoryAuto, !p.NoEditHistoryCleanup)
+	formSetFloat(&f.editHistoryDays, float64(p.EditHistoryRetentionDays()))
 }
 
 // watchSettingsForm connects the settings dialog's form signals to the app:
@@ -281,5 +288,11 @@ func (a *app) watchSettingsForm(c *ui.Context) {
 	})
 	watchAfterChange(f.mockAddr.Get, func() string { return a.prefs.MockAddr }, func(v string) {
 		a.prefs.MockAddr = v
+	})
+	watchAfterChange(f.editHistoryAuto.Get, func() bool { return !a.prefs.NoEditHistoryCleanup }, func(v bool) {
+		a.prefs.NoEditHistoryCleanup = !v
+	})
+	watchAfterChange(f.editHistoryDays.Get, func() float64 { return float64(a.prefs.EditHistoryRetentionDays()) }, func(v float64) {
+		a.prefs.EditHistoryDays = int(v)
 	})
 }

@@ -340,12 +340,19 @@ func (a *app) applyMockRule(col *collection, req *Request) {
 	if code == 0 {
 		code = 200
 	}
-	req.Mock = &mockRule{Status: code, DelayMs: delay, Body: body}
+	// Headers are not editable in the panel: keep the ones already in the YAML
+	// (Set-Cookie, custom tokens) instead of wiping them on a status edit.
+	var headers []KV
+	if req.Mock != nil {
+		headers = req.Mock.Headers
+	}
+	req.Mock = &mockRule{Status: code, DelayMs: delay, Body: body, Headers: headers}
 	if err := saveRequest(col, req); err != nil {
 		a.setStatus(err.Error(), true)
 		return
 	}
 	a.syncMockRoutes()
+	a.mockTouch()
 	a.setStatus(T("已保存 Mock 规则"), false)
 }
 

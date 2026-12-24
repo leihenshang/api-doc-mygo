@@ -45,7 +45,7 @@ func (a *app) responseFieldsPane(tab *tab) {
 				} else {
 					d.ContentType = respTypeFromName(v)
 				}
-				tab.Dirty = true
+				tab.setDirty(true)
 			}).Style(s.Height(appControlHeight), s.Width(104)).Label(T("响应类型"))
 		})
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
@@ -55,7 +55,7 @@ func (a *app) responseFieldsPane(tab *tab) {
 				} else if derived, err := fields.Derive(doc.Sample); err == nil {
 					doc.Params = respParamsOf(derived)
 					tab.RespFieldsMode = 2
-					tab.Dirty = true
+					tab.setDirty(true)
 					a.setStatus(fmt.Sprintf(T("生成 %d 个字段"), len(derived)), false)
 				} else {
 					a.setStatus(err.Error(), true)
@@ -128,7 +128,7 @@ func (a *app) respParamsTable(tab *tab, doc *respDoc) {
 	rowsSig := tab.rowsSignal()
 	cells := tab.respParamCellSet()
 	touch := func() {
-		tab.Dirty = true
+		tab.setDirty(true)
 		tab.touchRows()
 	}
 	cols := []tableCol{
@@ -282,7 +282,7 @@ func (a *app) formatResponseSample(tab *tab) {
 		return
 	}
 	doc.Sample = out
-	tab.Dirty = true
+	tab.setDirty(true)
 	a.setStatus(T("已格式化响应数据"), false)
 }
 
@@ -309,7 +309,7 @@ func (a *app) assertEditor(tab *tab) {
 		ui.Row().Children(func() {
 			linkButton(T("添加一行")).OnClick(func() {
 				tab.Req.Assertions = append(tab.Req.Assertions, Assertion{Expr: "response.status === 200"})
-				tab.Dirty = true
+				tab.setDirty(true)
 				tab.touchRows()
 			})
 		})
@@ -323,7 +323,7 @@ func (a *app) assertEditor(tab *tab) {
 				sample := sample
 				ui.Button(sample.label).Label(T("断言示例：") + sample.label).Style(s.Height(26)).OnClick(func() {
 					tab.Req.Assertions = append(tab.Req.Assertions, Assertion{Name: sample.label, Expr: sample.expr})
-					tab.Dirty = true
+					tab.setDirty(true)
 					tab.touchRows()
 				})
 			}
@@ -370,7 +370,7 @@ func (a *app) requestDocsBody(tab *tab) {
 		if tab.DocsMode == 1 {
 			tab.ensureForms().textarea("req-docs", tab.Req.Docs, func(v string) {
 				tab.Req.Docs = v
-				tab.Dirty = true
+				tab.setDirty(true)
 			}).
 				Placeholder(T("## 说明")).
 				Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(180), s.Font("monospace")).Label(T("文档"))
@@ -419,7 +419,7 @@ func (a *app) assertRows(tab *tab) {
 	rowsSig := tab.rowsSignal()
 	cells := tab.assertCellSet()
 	touch := func() {
-		tab.Dirty = true
+		tab.setDirty(true)
 		tab.touchRows()
 	}
 	cells.reconcile(*rowsFn())

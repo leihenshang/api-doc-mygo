@@ -413,7 +413,7 @@ func (a *app) deriveFieldsFromResponse(tab *tab) {
 	}
 	prev := tab.Req.Clone()
 	tab.Req.Fields = derived
-	tab.Dirty = true
+	tab.setDirty(true)
 	a.pushUndoSnapshot(tab, prev)
 	a.setStatus(fmt.Sprintf(T("已用响应生成 %d 个字段（覆盖原字段表，可撤销）"), len(derived)), false)
 }

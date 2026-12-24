@@ -58,7 +58,7 @@ func (a *app) grpcRequestPane(tab *tab) {
 				}
 				f.selectStr("grpc-stream", stream, grpcStreams, func(v string) {
 					grpcCfg().Stream = v
-					tab.Dirty = true
+					tab.setDirty(true)
 				}).Style(s.Height(appControlHeight), s.Width(120)).Label(T("gRPC 流类型"))
 			})
 			ui.Row().Style(s.Gap(8)).Children(func() {
@@ -73,7 +73,7 @@ func (a *app) grpcRequestPane(tab *tab) {
 				imports := strings.Join(g.Imports, ", ")
 				f.input("grpc-imports", imports, func(v string) {
 					grpcCfg().Imports = splitList(v)
-					tab.Dirty = true
+					tab.setDirty(true)
 				}).Placeholder(T("额外 import 目录，逗号分隔")).Style(s.Grow(1)).Label(T("proto import 目录"))
 			})
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -125,7 +125,7 @@ func (a *app) grpcRequestPane(tab *tab) {
 						v = ""
 					}
 					grpcCfg().Compress = v
-					tab.Dirty = true
+					tab.setDirty(true)
 				}).Style(s.Height(appControlHeight), s.Width(120)).Label(T("gRPC 压缩"))
 				tlsMode := "none"
 				if g.TLS != nil && g.TLS.Mode != "" {
@@ -143,7 +143,7 @@ func (a *app) grpcRequestPane(tab *tab) {
 						cfg.TLS = &grpcTLS{}
 					}
 					cfg.TLS.Mode = v
-					tab.Dirty = true
+					tab.setDirty(true)
 					// The CA/cert/key fields and the skip-verify box show only
 					// while TLS is on: ask for the pane again so they appear.
 					a.uiBump()

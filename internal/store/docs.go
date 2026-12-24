@@ -333,12 +333,16 @@ func SaveDoc(c *collection, d *mdDoc) error {
 	if !strings.HasSuffix(d.Content, "\n") {
 		b.WriteString("\n")
 	}
+	old, _ := os.ReadFile(path)
 	if err := writeCollectionFile(c.Dir, path, []byte(b.String()), 0o644); err != nil {
 		return err
 	}
+	var written []byte
 	if data, err := os.ReadFile(path); err == nil {
 		d.DiskHash = FileHash(data)
+		written = data
 	}
+	_ = RecordEditRevision(c, rel, d.UID, "doc", d.Name, currentEditHistorySource(), old, written)
 	return nil
 }
 
@@ -464,8 +468,10 @@ func RenameDocFile(c *collection, d *mdDoc, newName string) error {
 			return err
 		}
 	}
+	newRel := filepath.ToSlash(RelID(newPath, c.Dir))
+	UpdateEditHistoryRel(c, rel, newRel, d.UID)
 	d.Name = newName
-	d.Path = filepath.ToSlash(RelID(newPath, c.Dir))
+	d.Path = newRel
 	return SaveDoc(c, d)
 }
 
@@ -511,6 +517,7 @@ func MoveDocFile(c *collection, d *mdDoc, targetFolder string) error {
 	if err := os.Rename(oldPath, newPath); err != nil {
 		return err
 	}
+	UpdateEditHistoryRel(c, oldRel, newRel, d.UID)
 	d.Path = newRel
 	d.Folder = targetFolder
 	return nil

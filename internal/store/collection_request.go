@@ -129,6 +129,7 @@ func RenameRequestFile(c *collection, r *Request, newName string) error {
 	if err := ValidEntryName(newName); err != nil {
 		return err
 	}
+	oldID := r.ID
 	oldPath := filepath.Join(c.Dir, filepath.FromSlash(r.ID))
 	dir := filepath.ToSlash(filepath.Dir(filepath.FromSlash(r.ID)))
 	newID := newName + ".yml"
@@ -153,6 +154,7 @@ func RenameRequestFile(c *collection, r *Request, newName string) error {
 		_ = os.Rename(newPath, oldPath)
 		return err
 	}
+	UpdateEditHistoryRel(c, oldID, newID, r.UID)
 	r.Name, r.ID = newName, newID
 	return nil
 }
@@ -187,6 +189,7 @@ func MoveRequestFile(c *collection, r *Request, targetFolder string) (string, er
 	if targetFolder != "" {
 		newID = targetFolder + "/" + name
 	}
+	oldID := r.ID
 	oldPath := filepath.Join(c.Dir, filepath.FromSlash(r.ID))
 	newPath := filepath.Join(c.Dir, filepath.FromSlash(newID))
 	if _, err := os.Stat(newPath); err == nil {
@@ -195,6 +198,7 @@ func MoveRequestFile(c *collection, r *Request, targetFolder string) (string, er
 	if err := os.Rename(oldPath, newPath); err != nil {
 		return "", err
 	}
+	UpdateEditHistoryRel(c, oldID, newID, r.UID)
 	// 旧路径已不存在，新路径是本次新写的：两个缓存条目都不能再用。
 	InvalidateRequest(oldPath)
 	InvalidateRequest(newPath)

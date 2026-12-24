@@ -75,6 +75,7 @@ func TestSaveLoadRoundTripAllFields(t *testing.T) {
 		MockAddr:           "127.0.0.1:2028",
 		MaxResponseMiB:     25,
 		MdEditorMode:       "preview",
+		EditHistoryDays:    30,
 	}
 	if err := SaveTo(path, want); err != nil {
 		t.Fatal(err)

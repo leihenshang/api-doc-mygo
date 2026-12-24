@@ -133,6 +133,10 @@ func (a *app) send() {
 }
 
 func (a *app) toggleMock() {
+	// The service panel only rebuilds on mockRevision, so every exit (started,
+	// stopped, failed) must bump it — otherwise the button and badge stay stale
+	// after a click and a second click silently does the opposite.
+	defer a.mockTouch()
 	if a.mockOn {
 		if a.mock != nil {
 			_ = a.mock.Close()

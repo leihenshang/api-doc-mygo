@@ -263,6 +263,10 @@ func takeDirSnapshot(root string) dirSnapshot {
 		// order the filesystem happens to return them in.
 		names := make([]string, 0, len(entries))
 		for _, e := range entries {
+			// 编辑记录是本地副本，写快照不该让集合缓存判成外部改动而重载整树。
+			if e.Name() == historyDirName {
+				continue
+			}
 			names = append(names, e.Name())
 		}
 		sort.Strings(names)

@@ -116,4 +116,18 @@ var (
 	storeSaveSyncDeletes         = store.SaveSyncDeletes
 	storeClearSyncDeletes        = store.ClearSyncDeletes
 	writeRequestName             = store.WriteRequestName
+
+	listEditHistory         = store.ListEditHistory
+	readEditHistorySnapshot = store.ReadEditHistorySnapshot
+	restoreEditRevision     = store.RestoreEditRevision
+	deleteEditRevisions     = store.DeleteEditRevisions
+	clearEditHistory        = store.ClearEditHistory
+	cleanupEditHistory      = store.CleanupEditHistory
+	setEditHistoryPolicy    = store.SetEditHistoryPolicy
+	setEditHistorySource    = store.SetEditHistorySource
+)
+
+type (
+	editHistoryItem    = store.EditHistoryItem
+	editHistoryVersion = store.EditHistoryVersion
 )

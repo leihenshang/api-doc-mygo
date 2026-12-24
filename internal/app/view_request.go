@@ -60,7 +60,7 @@ func (a *app) requestTitle(tab *tab) {
 	// 标题的渲染字号 14.625、取消加粗，属于纯样式调整）。最宽不超过可用宽度 1/3；
 	// 概述字号不变、用弱色压暗，占满剩余空间，间距约为标题宽度的 10%。
 	nameW := c.ShapeText(tab.Req.Name, s.Of(s.FontSize(16.25), s.FontWeight(700)), 0).Width
-	avail := rowW - savedAtWidth - 8
+	avail := rowW - savedAtWidth - appControlHeight - 16
 	nameW = min(nameW+16, max(avail/3, 24)) // 16 = 输入框左右 padding；至少 24，至多可用宽度 1/3
 	gap := min(max(nameW*0.10, 6), 24)
 	ui.Row().Style(s.Gap(gap), s.Padding(0, 2), s.Align(s.Center)).Children(func() {
@@ -68,12 +68,12 @@ func (a *app) requestTitle(tab *tab) {
 		f := tab.ensureForms()
 		softField(f, "req-name", tab.Req.Name, func(v string) {
 			tab.Req.Name = v
-			tab.Dirty = true
+			tab.setDirty(true)
 		}, T("请求名称"), T("请求名称"), 14.625, 0).
 			Style(s.Width(nameW))
 		softField(f, "req-summary", tab.Req.Summary, func(v string) {
 			tab.Req.Summary = v
-			tab.Dirty = true
+			tab.setDirty(true)
 		}, T("请求概述"), T("添加概要…"), 11, 1).Style(s.TextColor(s.Palette.TextMuted))
 		// 空串也占位：保存时间从无到有时概述宽度不变。
 		saved := ""
@@ -81,6 +81,9 @@ func (a *app) requestTitle(tab *tab) {
 			saved = T("已保存 ") + a.lastSaved.Format("15:04")
 		}
 		ui.Text(saved).Style(s.FontSize(11), s.Font("monospace"), s.TextColor(s.Palette.TextMuted), s.Width(savedAtWidth), s.NoShrink(true), s.SingleLine(true)).Tooltip(saved)
+		editHistoryIconButton(T("历史记录"), T("查看编辑记录"), func() {
+			a.openEditHistoryFor(tab.Req.ID)
+		})
 	})
 }
 
@@ -273,7 +276,7 @@ func (a *app) syncURLAndParams(tab *tab) {
 			return
 		}
 		tab.urlSig = urlQuerySignature(tab.Req.URL)
-		tab.Dirty = true
+		tab.setDirty(true)
 	case urlSig != tab.urlSig:
 		had := tab.urlSig != ""
 		tab.urlSig = urlSig
@@ -297,7 +300,7 @@ func (a *app) syncURLAndParams(tab *tab) {
 			}
 		}
 		tab.paramsSig = paramsSignature(tab.Req.Params)
-		tab.Dirty = true
+		tab.setDirty(true)
 	}
 }
 
@@ -359,7 +362,7 @@ func (a *app) httpRequestHead(tab *tab) {
 		// build time, so picking another method did nothing.
 		tab.ensureForms().selectStr("req-method", tab.Req.Method, methods, func(v string) {
 			tab.Req.Method = v
-			tab.Dirty = true
+			tab.setDirty(true)
 			tab.touchEditor()
 		}).Style(s.Height(appControlHeight), s.Width(88)).Label(T("请求方法"))
 		a.urlInput(tab)
@@ -459,10 +462,10 @@ func (a *app) urlInput(tab *tab) {
 		f := tab.ensureForms()
 		in := f.input("req-url", tab.Req.URL, func(v string) {
 			tab.Req.URL = v
-			tab.Dirty = true
+			tab.setDirty(true)
 		}).Placeholder("https://api.example.com/users").Style(s.Grow(1), s.NoShrink(true), s.MinWidth(200), s.Font("monospace"), s.FontSize(12)).Label(T("请求地址"))
 		in.OnSubmit(func() {
-			tab.Dirty = true
+			tab.setDirty(true)
 			a.send()
 		})
 		return
@@ -515,7 +518,7 @@ func (a *app) formatRequestURL(tab *tab) {
 	}
 	prev := tab.Req.Clone()
 	tab.Req.URL = out
-	tab.Dirty = true
+	tab.setDirty(true)
 	if tab.URLHL != nil {
 		tab.URLHL.sync(tab)
 	}
@@ -673,5 +676,5 @@ func pickUploadPath(value *string, tab *tab) {
 		return
 	}
 	*value = paths[0]
-	tab.Dirty = true
+	tab.setDirty(true)
 }

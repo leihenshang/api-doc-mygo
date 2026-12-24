@@ -117,7 +117,7 @@ func (a *app) applyBulkEdit() {
 		a.bulkOpen.Set(false)
 		return
 	}
-	tb.Dirty = true
+	tb.setDirty(true)
 	// The rows were replaced wholesale: tell the tables so they draw what the
 	// model holds now (the cell state reconciles against it).
 	tb.touchRows()

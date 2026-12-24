@@ -329,7 +329,7 @@ func (a *app) saveAs(name string) {
 		return
 	}
 	t.Req = r
-	t.Dirty = false
+	t.setDirty(false)
 	t.serverDeleted = false
 	a.lastSaved = time.Now()
 	a.saveAsOpen.Set(false)
