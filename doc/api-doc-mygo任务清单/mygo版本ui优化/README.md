@@ -209,8 +209,8 @@ appTabFrame       = 37.4   // ButtonBase 实际画出来的外框（34 + 内建 
    **不要写 `.Height()`**：Height 是内容高语义，文字从 padding-top 起排，剩余空间全落到下方，
    实测墨迹偏 +4.2 DIP（框内看着贴底）。对称 padding 的写法是 +0.2。
 2. **下拉** 用 `.Height(appControlHeight)`；**按钮**（保存/发送等）同样。
-3. **数字步进**用 `a.numberStepper(...)`（`ui_stepper.go`），不要用 `ui.NumberInput`：
-   后者内部三个子件各自排版，外部 `Height()` 压不到按钮。
+3. **数字步进**用 `a.numberStepper(...)`（`ui_stepper.go`）：它内部用 `ui.NumberInput`，并通过
+   beta.16 的 `Input()` / `Decrease()` / `Increase()` 给三个子部件分别设样式（三者等高）。
 4. **弹窗 footer / 面板工具行的按钮**用 `controlButton` / `controlPrimaryButton`（`ui_controls.go`），
    不要直接写 `ui.Button` / `ui.PrimaryButton`：两者默认分别是 **39.6** 和 **37.4**，并排时
    主按钮反而矮 2.2 DIP、低 1.1 DIP。

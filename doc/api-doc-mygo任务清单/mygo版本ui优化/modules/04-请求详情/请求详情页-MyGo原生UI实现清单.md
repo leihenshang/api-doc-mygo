@@ -228,7 +228,7 @@ ui.Row(c).Height(34).Gap(2).Padding(0, 12).Children(func() {
 
 | 标签 | 字段 | 控件 |
 |---|---|---|
-| 超时 | `TimeoutSec int` | `a.numberStepper(...)`（`ui_stepper.go`）+ 后缀「秒（0 = 跟随全局）」；**不要用 `ui.NumberInput`** |
+| 超时 | `TimeoutSec int` | `a.numberStepper(...)`（`ui_stepper.go`，内部用 `ui.NumberInput` + 子部件设样式）+ 后缀「秒（0 = 跟随全局）」 |
 | 跟随重定向 | `FollowRedirects *bool` | 三态下拉：跟随全局/跟随/不跟随 → `nil/true/false`（复用 `selectString`） |
 | 最大重定向次数 | `MaxRedirects int` | `a.numberStepper(...)`（同上） |
 | URL 编码 | `EncodeURL *bool` | 三态下拉：跟随全局/编码/不编码（复用 `selectString`） |

@@ -1,8 +1,6 @@
 package app
 
 import (
-	"fmt"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	// requestSettingsPane is the 设置 segment: what the ⋯ menu used to open in a
@@ -23,7 +21,7 @@ func (a *app) requestSettingsPane(tab *tab) {
 			formRow(T("超时"), func() {
 				f := tab.ensureForms()
 				timeoutSig := f.floats.get("req-settings-timeout", float64(r.TimeoutSec))
-				a.numberStepperSignalAt(tab.formStateKey("req-settings-timeout"), "req-settings-timeout", timeoutSig, 0, 300, 1, func() {
+				a.numberStepperSignalAt("req-settings-timeout", timeoutSig, 0, 300, 1, func() {
 					v := timeoutSig.Get()
 					tab.Req.TimeoutSec = int(v)
 					f.floats.wrote("req-settings-timeout", v)
@@ -60,7 +58,7 @@ func (a *app) requestSettingsPane(tab *tab) {
 			formRow(T("最大重定向次数"), func() {
 				f := tab.ensureForms()
 				maxRSig := f.floats.get("req-settings-maxredirect", float64(r.MaxRedirects))
-				a.numberStepperSignalAt(tab.formStateKey("req-settings-maxredirect"), "req-settings-maxredirect", maxRSig, 0, 50, 1, func() {
+				a.numberStepperSignalAt("req-settings-maxredirect", maxRSig, 0, 50, 1, func() {
 					v := maxRSig.Get()
 					tab.Req.MaxRedirects = int(v)
 					f.floats.wrote("req-settings-maxredirect", v)
@@ -122,13 +120,6 @@ func (a *app) requestSettingsPane(tab *tab) {
 			})
 		})
 	})
-}
-
-// formStateKey names one tab's stepper buffer for a field the app's stepper
-// state map shares between tabs: the pointer keeps two tabs from typing over
-// each other's half-entered number.
-func (t *tab) formStateKey(name string) string {
-	return fmt.Sprintf("%s@%p", name, t)
 }
 
 // syncRequestSettingsForm mirrors the request's numeric settings into this

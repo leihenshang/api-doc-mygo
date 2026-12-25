@@ -37,7 +37,7 @@ func (a *app) randomToolOptions() {
 		length := float64(a.randomOptions().Len)
 		f := a.ensureForms()
 		lenSig := f.floats.get("random-len", length)
-		a.numberStepperSignalAt("random-len", T("随机长度"), lenSig, 1, randomMaxLen, 1, func() {
+		a.numberStepperSignalAt(T("随机长度"), lenSig, 1, randomMaxLen, 1, func() {
 			v := lenSig.Get()
 			a.randomTool.Len = v
 			f.floats.wrote("random-len", v)

@@ -380,6 +380,19 @@ func (a *app) tabBySeq(seq int) *tab {
 	return nil
 }
 
+// activateTabSeq selects a tab by its stable identity rather than its index:
+// the recent list keeps a row's open closure while the tab order may have
+// changed since it was made (a reorder, a close), and an index would then
+// point at whatever tab moved into that slot.
+func (a *app) activateTabSeq(seq int) {
+	for i, t := range a.tabs {
+		if t != nil && t.Seq == seq {
+			a.activateTab(i)
+			return
+		}
+	}
+}
+
 // activeRequestTab returns the current tab only when it holds a request.
 // Document tabs share a.tabs but have a nil Req, so every HTTP entry point
 // must go through this guard instead of dereferencing activeTab().Req.

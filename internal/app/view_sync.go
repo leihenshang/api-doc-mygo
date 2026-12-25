@@ -813,7 +813,7 @@ func (a *app) syncPollIntervalRow(col *collection, t *ui.Theme) {
 		f := a.ensureForms()
 		pollKey := "sync-poll-minutes:" + mockRootKey(col)
 		pollSig := f.floats.get(pollKey, minutes)
-		a.numberStepperSignalAt(pollKey, "sync-poll-minutes", pollSig, 1, 1440, 1, func() {
+		a.numberStepperSignalAt("sync-poll-minutes", pollSig, 1, 1440, 1, func() {
 			v := pollSig.Get()
 			f.floats.wrote(pollKey, v)
 			if err := a.setSyncPollMinutes(col, int(v)); err != nil {
@@ -846,7 +846,7 @@ func (a *app) syncConflictCleanupRow(col *collection, t *ui.Theme) {
 			f := a.ensureForms()
 			daysKey := "conflict-retention-days:" + mockRootKey(col)
 			daysSig := f.floats.get(daysKey, float64(conflictRetentionDays(col.Binding)))
-			a.numberStepperSignalAt(daysKey, "conflict-retention-days", daysSig, 1, 3650, 1, func() {
+			a.numberStepperSignalAt("conflict-retention-days", daysSig, 1, 3650, 1, func() {
 				v := daysSig.Get()
 				f.floats.wrote(daysKey, v)
 				nb := col.Binding

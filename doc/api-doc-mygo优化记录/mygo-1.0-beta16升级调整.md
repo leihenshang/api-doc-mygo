@@ -39,15 +39,20 @@
 - 发送、同步探测、分享拉取、文件监听的 goroutine 都在主线程先取好参数，结果经 `Window.Update` 或 `c.Post` 回主线程，没有在 goroutine 里读信号。
 - `go tool mygo vet .` 无输出，`mygo vet` 的新检查也通过。
 
-## 四、仍可继续的优化项
+## 四、beta.16 能力带来的三项优化
 
-- [ ] 用 `NumberInput` 替代自研步进器：beta.16 新增 `Input()`、`Decrease()`、`Increase()` 子部件，能像自研版本一样给内部输入框和两个按钮设样式。需要同时改 11 处调用点（设置页 6、请求设置 2、同步 2、随机工具 1）、`ui_stepper.go` 的文本缓冲逻辑与设置页几何/视觉契约测试（当前契约按“输入框 30.8 高、± 按钮同高”断言），并重录设置页截图基线。
-- [ ] `ui.For` 条目若含函数字段（如 `overviewRecent.open`），`reflect.DeepEqual` 对非 nil 函数永远返回 false，行会重建。beta.16 支持条目类型自带 `Equal` 方法，可按需补上以省掉重建；当前列表最多 5 行，收益有限。
-- [ ] 测试里可评估 `TesterOptions.FontRendering` 让 Linux 截图渲染与 Windows 基线更接近；当前容忍度已能覆盖平台差异。
+- [x] 用 `NumberInput` 替代自研步进器：`ui_stepper.go` 改为 `ui.NumberInput`，通过 `Input()`、`Decrease()`、`Increase()` 给输入框与两个按钮分别设样式，输入框 12 字号 + 对称 padding、按钮 `Height(appControlHeight)`；实测三者高 30.8、基线一致、文字居中，设置页几何/语义/视觉契约与控件高度门禁全绿。`stateKey` 文本缓冲参数随自研版本一并移除（`NumberInput` 自带文本信号，重建时保留输入），`formStateKey` 同步删除。硬规则第 10 条、设置页规格与 UI 基线文档里“不要用 `ui.NumberInput`”的旧说法已改为新口径。
+- [x] 给 `overviewRecentItem` 与 `findViewRow` 补 `Equal`：前者之前因 `open` 是函数字段，`reflect.DeepEqual` 每次判不等、同内容重建也会造新行；补 `Equal`（只比外观字段）后同内容不重建。`overviewRecent` 的打开标签改为按 `Tab.Seq`（新增 `activateTabSeq`），标签重排后不会用到过期下标。`findViewRow` 的 `Equal` 先比行文本、再逐个比 span 字段，替代整行反射。新增 `overview_recent_equal_test.go` 三个用例。
 
-## 五、验证
+## 五、FontRendering 评估结论
+
+`TesterOptions.FontRendering` 只作用于 Linux（Pango）的文本栈。Windows 上实测三种设置（默认 / gray+slight / 加 HintMetrics）对同一截图给出完全相同的像素结果（设置页宽窗 10.85% 差），对基线没有影响。截图基线本身在 Linux 录制（`goldenToleranceFor` 给 Windows 18% 容差吸收平台字体差异），因此本项目在 Windows 开发机上无法用该选项缩小差异，也不改动它；Linux 上的基线一致性维持现有做法。
+
+## 六、验证
 
 - 升级前后各跑一次 `bash scripts/test-all.sh -short`，失败用例完全一致：12 个既有失败（字段表、JSON 树、响应字段分段、历史几何行高、同步 E2E 缺测试数据等），与本次升级无关。
 - 弹窗相关契约测试通过：`TestDialogShellsKeepDesignWidthAndClampToWindow`、`TestEnvDialogWidthIsNotClamped`、`TestSettingsGeometry`、`TestSettingsSpec`、`TestSettingsVisual`（强制模式）。
-- 截图基线：`TestGoldenScreens/(settings|request)-` 通过。
+- 设置页几何/语义/视觉契约与 `TestSettingsSectionGolden` 通过；`TestControlHeights` 与改造前同为 14 项既有失败、设置页无新增。
+- 截图基线：`TestGoldenScreens/(settings|request)-` 通过；改造前后同一设置页基线的像素差几乎不变（10.84% → 10.85%）。
+- `go build ./...`、`go vet ./...`、`go tool mygo vet .` 通过；`bash scripts/static.sh` 通过。
 - 依赖文件：`go.mod` 只改 mygo 版本；`go.sum` 由 `go mod tidy` 收掉两行旧版本校验和。

@@ -109,8 +109,7 @@ type app struct {
 	// block is open, keyed by collection. nil-safe reads: a missing key falls
 	// back to "expanded when configured".
 	scopeExpanded map[string]bool
-	numSigSteps   map[string]*signalStepper // 信号版步进器的输入缓冲，按 key 保留
-	docSplits     map[string]float32        // document ID -> split position
+	docSplits     map[string]float32 // document ID -> split position
 	filter        string
 	rootUI        map[string]rootUIState // per-root filter/selected snapshot
 	status        string

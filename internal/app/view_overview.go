@@ -398,7 +398,7 @@ func (a *app) recentItems() []overviewRecent {
 		if tb == nil {
 			continue
 		}
-		idx := i
+		seq := tb.Seq
 		switch {
 		case tb.isDoc():
 			add(overviewRecent{
@@ -406,7 +406,7 @@ func (a *app) recentItems() []overviewRecent {
 				name:  tb.Doc.DisplayName(),
 				where: tb.Doc.Path,
 				at:    tb.lastEdit,
-				open:  func() { a.active, a.overview = idx, false },
+				open:  func() { a.activateTabSeq(seq) },
 			})
 		case tb.Req != nil:
 			add(overviewRecent{
@@ -414,7 +414,7 @@ func (a *app) recentItems() []overviewRecent {
 				name:  tb.Req.Name,
 				where: tb.Req.URL,
 				at:    tb.lastEdit,
-				open:  func() { a.active, a.overview = idx, false },
+				open:  func() { a.activateTabSeq(seq) },
 			})
 		}
 	}
@@ -443,6 +443,16 @@ func (a *app) openRecentRequest(name string) {
 type overviewRecentItem struct {
 	it    overviewRecent
 	first bool
+}
+
+// Equal tells ui.For whether a row under the same key changed. The open
+// closure is deliberately left out: every recentItems call makes a new one
+// for the same entry, and comparing functions would make every row rebuild on
+// every rebuild of the list. What the row draws — kind, name, where, when,
+// and its hairline — is what the comparison is about.
+func (r overviewRecentItem) Equal(o overviewRecentItem) bool {
+	return r.it.kind == o.it.kind && r.it.name == o.it.name && r.it.where == o.it.where &&
+		r.it.at.Equal(o.it.at) && r.first == o.first
 }
 
 func overviewRecentList(items []overviewRecent) {

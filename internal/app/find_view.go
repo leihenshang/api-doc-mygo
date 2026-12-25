@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -20,6 +21,26 @@ type findViewLine struct {
 type findViewRow struct {
 	idx  int
 	line findViewLine
+}
+
+// Equal tells ui.List whether a row under the same index changed its line.
+// The line's spans are a slice of ui.Span, which carries a style.Attr that
+// can't be compared with ==, so the framework would otherwise fall back to
+// reflect.DeepEqual for every visible row; comparing the text first (which
+// settles most rows) and walking the spans by their fields keeps the check
+// cheap.
+func (r findViewRow) Equal(o findViewRow) bool {
+	if r.idx != o.idx || r.line.text != o.line.text || len(r.line.spans) != len(o.line.spans) {
+		return false
+	}
+	for i := range r.line.spans {
+		a, b := r.line.spans[i], o.line.spans[i]
+		if a.Text != b.Text || a.ObjectWidth != b.ObjectWidth || a.ObjectHeight != b.ObjectHeight ||
+			a.ObjectDescent != b.ObjectDescent || a.Box != b.Box || !reflect.DeepEqual(a.Style, b.Style) {
+			return false
+		}
+	}
+	return true
 }
 
 // findViewCache is the line-split projection of a flat body while the find
