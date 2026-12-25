@@ -22,7 +22,7 @@ func historyModal(open *ui.Signal[bool], body func()) {
 	size := c.Size()
 	ui.Dialog(open, func(panel ui.Element) {
 		width := func() float32 { return dialogPanelWidth(960, size.Get().Width) }
-		panel.Style(s.Width(width), s.MaxWidth(width), s.Gap(0))
+		panel.Style(s.Width(width), s.Gap(0))
 		col := ui.Column().Style(s.Gap(0),
 			s.MaxHeight(func() float32 { return dialogMaxHeight(size.Get().Height) }))
 		col.Children(body)

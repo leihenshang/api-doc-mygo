@@ -81,13 +81,9 @@ func envPanelHeight(h float32) float32 {
 func (a *app) envModal(open *ui.Signal[bool], fill func()) {
 	size := ui.Current().Size()
 	ui.Dialog(open, func(panel ui.Element) {
-		// mygo's Dialog styles its panel with MaxWidth(560) in layout units; the
-		// design's 900 has to say so again or the panel is clamped there and the
-		// value column of the table is squeezed to a sliver. MaxWidth carries the
-		// same clamped number as Width: a panel wider than the window would push
-		// 保存 past its right edge.
+		// 宽度取自窗口而不是常量：对话框只开一次，面板要比窗口窄，否则会把
+		// 保存按钮挤出屏幕。
 		panel.Style(s.Width(func() float32 { return envPanelWidth(size.Get().Width) }),
-			s.MaxWidth(func() float32 { return envPanelWidth(size.Get().Width) }),
 			s.MaxHeight(func() float32 { return envPanelHeight(size.Get().Height) }),
 			s.Padding(0, 0), s.Gap(0))
 		body := ui.Column().Style(s.Gap(0))

@@ -812,7 +812,7 @@ func mcpModal(open *ui.Signal[bool], body func()) {
 	size := ui.Current().Size()
 	ui.Dialog(open, func(panel ui.Element) {
 		width := func() float32 { return dialogPanelWidth(900, size.Get().Width) }
-		panel.Style(style.Width(width), style.MaxWidth(width))
+		panel.Style(style.Width(width))
 		panel.Style(style.MaxHeight(func() float32 {
 			h := size.Get().Height
 			if h <= 0 {

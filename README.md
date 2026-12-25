@@ -53,7 +53,7 @@
 
 ## 快速开始
 
-前置：Go **1.27.4**，依赖 `github.com/egoist/mygo` **v0.11.1**（首次构建自动下载）。
+前置：Go **1.27.4**，依赖 `github.com/egoist/mygo` **v1.0.0-beta.16**（首次构建自动下载）。
 
 ```bash
 go run .                              # 内置示例集合 + 本地 Mock

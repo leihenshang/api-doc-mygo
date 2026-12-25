@@ -78,12 +78,8 @@ func (a *app) settingsDialog() {
 		}
 		return v / a.zoom
 	}
-	// mygo's Dialog styles its panel with MaxWidth(560) in layout units; the
-	// design's 960 DIP frame has to say so or the panel is clamped to 560
-	// (616 screen DIPs at zoom 1.1). The panel is also held within what the
-	// window holds: the dialog's backdrop pads 24 layout units on every side,
-	// so a short or zoomed window shortens the panel — its content scrolls —
-	// instead of letting the footer fall off the screen.
+	// 面板宽度还受窗口限制：对话框背板每边留 24 布局单位，窗口矮或缩放时
+	// 面板跟着收窄（内容滚动），而不是让底栏掉出屏幕。
 	panelW, panelH := frame(960), frame(760)
 	if sz := c.Size().Peek(); sz.Width > 0 && sz.Height > 0 {
 		panelW = min(panelW, sz.Width-2*24)
@@ -96,7 +92,8 @@ func (a *app) settingsDialog() {
 		panelH = 0
 	}
 	ui.Dialog(a.settingsOpen, func(panel ui.Element) {
-		panel.Style(style.Width(panelW), style.MaxWidth(frame(960)), style.MinWidth(min(frame(280), panelW)), style.Height(panelH), style.Padding(0, 20), style.Gap(0))
+		// MinWidth 仍显式给出：对话框默认最小 280，窗口更窄时要能继续收。
+		panel.Style(style.Width(panelW), style.MinWidth(min(frame(280), panelW)), style.Height(panelH), style.Padding(0, 20), style.Gap(0))
 		// The section the dialog shows, as a signal: the navigation chip, the
 		// section body and the pane it builds all follow it.
 		section := a.settingsSectionSignal()

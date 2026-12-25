@@ -18,10 +18,9 @@ const (
 )
 
 // dialogPanelWidth keeps a dialog at its design width while the window holds
-// it, with 32 DIP of margin. mygo's ui.Dialog caps its panel at MaxWidth(560)
-// unless the shell says otherwise, so every shell has to set both Width and
-// MaxWidth to this number: setting Width alone clamps wide dialogs to 560 and
-// squeezes their tables.
+// it, with 32 DIP of margin. mygo 1.0 gives the panel the width the app sets
+// instead of its own 560 DIP default, so a shell only states Width; the panel
+// never exceeds what the window holds because the number itself is clamped.
 func dialogPanelWidth(design, winW float32) float32 {
 	if winW > 0 && design > winW-32 {
 		w := winW - 32
@@ -59,8 +58,7 @@ func appModal(open *ui.Signal[bool], body func()) {
 	c := ui.Current()
 	size := c.Size()
 	ui.Dialog(open, func(panel ui.Element) {
-		panel.Style(style.Width(func() float32 { return dialogPanelWidth(appDialogWide, size.Get().Width) }),
-			style.MaxWidth(func() float32 { return dialogPanelWidth(appDialogWide, size.Get().Width) }))
+		panel.Style(style.Width(func() float32 { return dialogPanelWidth(appDialogWide, size.Get().Width) }))
 		col := ui.Column().Style(style.Gap(10),
 			style.MaxHeight(func() float32 { return dialogMaxHeight(size.Get().Height) }))
 		col.Children(body)
@@ -92,7 +90,7 @@ func appModalAtCloseT[V ui.StringValue](open *ui.Signal[bool], width float32, ti
 	size := c.Size()
 	ui.Dialog(open, func(panel ui.Element) {
 		panelWidth := func() float32 { return dialogPanelWidth(width, size.Get().Width) }
-		panel.Style(style.Width(panelWidth), style.MaxWidth(panelWidth), style.Padding(0), style.Gap(0))
+		panel.Style(style.Width(panelWidth), style.Padding(0), style.Gap(0))
 		col := ui.Column().Style(style.Gap(0),
 			style.MaxHeight(func() float32 { return dialogMaxHeight(size.Get().Height) }))
 		col.Children(func() {
