@@ -54,8 +54,8 @@ func TestURLHighlightFollowsTheme(t *testing.T) {
 		var theme *ui.Theme
 		view := func() {
 			c := ui.Current()
-			theme = c.Theme()
 			a.view()
+			theme = c.Theme()
 		}
 		tt := ui.NewTesterWith(view, 1120, 760, ui.TesterOptions{Dark: dark})
 		tt.Frame()

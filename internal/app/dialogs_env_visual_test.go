@@ -17,8 +17,8 @@ import (
 // 三模式：ENVUI_VISUAL_REPORT=1 / ENVUI_VISUAL_ENFORCE=1 / 默认 skip。
 
 const (
-	// 选中项底色 = t.Accent(#2563eb) 以 alpha 0.12 混在白底上 ≈ #e4ecfd
-	envSelR, envSelG, envSelB = 0xe4, 0xec, 0xfd
+	// 选中项底色 = 固定主色 t.Accent(#0078d4) 以 alpha 0.12 混在白底上 ≈ #e0effa
+	envSelR, envSelG, envSelB = 0xe0, 0xef, 0xfa
 	envSelTol                 = 22
 	envSelRatioMin            = 0.45
 

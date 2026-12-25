@@ -21,8 +21,8 @@ const (
 	reqHdTol               = 8
 	reqHdRatioMin          = 0.40
 
-	// 选中指示器 / 变量高亮 = t.Accent = #2563eb
-	reqAccR, reqAccG, reqAccB = 0x25, 0x63, 0xeb
+	// 选中指示器 / 变量高亮 = 固定主色 t.Accent = #0078d4
+	reqAccR, reqAccG, reqAccB = 0x00, 0x78, 0xd4
 	reqAccTol                 = 55
 )
 

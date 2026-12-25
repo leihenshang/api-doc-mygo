@@ -5,6 +5,7 @@ import (
 	"sync"
 	"unicode"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/image/font/sfnt"
 )
@@ -21,6 +22,12 @@ import (
 var embeddedFontTTF []byte
 
 const uiFontFamily = "HarmonyOS Sans SC"
+
+// appAccent is the fixed primary color of the interface: the design blue from
+// the reference screenshot (#0078d4), used for selection, focus and primary
+// actions. MyGo's default theme would otherwise take the desktop's accent
+// color (e.g. the user's Windows accent), so it is set explicitly here.
+var appAccent = style.Hex("#0078d4")
 
 var (
 	uiFontOnce sync.Once
@@ -41,22 +48,25 @@ func registerUIFont() bool {
 	return uiFontOK
 }
 
-// applyUIFont points the frame at the embedded family. MyGo's Theme.Font is the
-// root text family: every widget that does not set its own family inherits it,
-// while code editors and monospace spans keep their own. SetTheme copies the
-// theme because the frame's instance belongs to the runtime.
+// applyUIFont points the frame at the embedded family and fixes the app's
+// accent color. MyGo's Theme.Font is the root text family: every widget that
+// does not set its own family inherits it, while code editors and monospace
+// spans keep their own.
+//
+// Both the light and the dark theme are replaced through SetThemes rather than
+// SetTheme: SetTheme stops the window following the system's appearance, while
+// SetThemes keeps it and our accent (and font) in both. The accent is fixed to
+// the design blue #0078d4 so the control color no longer depends on the
+// desktop's accent, which mygo otherwise copies into the theme.
 func applyUIFont() {
 	c := ui.Current()
-	if !uiFontOK {
-		return
+	light := ui.LightTheme().WithAccent(appAccent)
+	dark := ui.DarkTheme().WithAccent(appAccent)
+	if uiFontOK {
+		light.Font = uiFontFamily
+		dark.Font = uiFontFamily
 	}
-	t := ui.Untrack(c.Theme)
-	if t == nil || t.Font == uiFontFamily {
-		return
-	}
-	withFont := *t
-	withFont.Font = uiFontFamily
-	c.SetTheme(&withFont)
+	c.SetThemes(light, dark)
 }
 
 func embeddedFont() (*sfnt.Font, error) {

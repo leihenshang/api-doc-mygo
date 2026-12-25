@@ -21,8 +21,8 @@ import (
 //   默认跳过
 
 const (
-	// 浅色主题 t.Accent ≈ #2563eb
-	ovAccentR, ovAccentG, ovAccentB = 0x25, 0x63, 0xeb
+	// 固定主色 t.Accent = #0078d4
+	ovAccentR, ovAccentG, ovAccentB = 0x00, 0x78, 0xd4
 	ovAccentTol                     = 60 // 抗锯齿会让竖条边缘变淡，容差放宽
 )
 
