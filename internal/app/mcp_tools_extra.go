@@ -9,7 +9,7 @@ import "api-doc-mygo/internal/mcp"
 // appended to the registry after the main list.
 func (a *app) mcpExtraTools(collection, id map[string]any, kvList func(string) map[string]any, read, write mcpToolRegistrar) []mcp.Tool {
 	return []mcp.Tool{
-		write("create_environment", "创建环境", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名"), "vars": kvList("变量行；传数组即整体替换")}, "name"), func(args map[string]any) (string, error) {
+		write("create_environment", "新建环境及变量。name 必填；vars 传入即整体写入。返回 {name}", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名"), "vars": kvList("环境变量行；传数组即整体替换")}, "name"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -28,7 +28,7 @@ func (a *app) mcpExtraTools(collection, id map[string]any, kvList func(string) m
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"name": env.Name})
 		}),
-		write("update_environment", "更新环境变量", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名"), "vars": kvList("变量行；传数组即整体替换")}, "name", "vars"), func(args map[string]any) (string, error) {
+		write("update_environment", "用 vars 整体替换该环境的变量；未显式给 secret 的同名变量沿用旧 secret 标记。返回 {name, count}", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名"), "vars": kvList("环境变量行；传数组即整体替换")}, "name", "vars"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -47,7 +47,7 @@ func (a *app) mcpExtraTools(collection, id map[string]any, kvList func(string) m
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"name": env.Name, "count": len(env.Vars)})
 		}),
-		write("delete_environment", "删除环境", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名")}, "name"), func(args map[string]any) (string, error) {
+		write("delete_environment", "删除环境（至少保留一个环境，删最后一个返回 CONFLICT）。返回 {deleted: true}", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名")}, "name"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -66,7 +66,7 @@ func (a *app) mcpExtraTools(collection, id map[string]any, kvList func(string) m
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"deleted": true})
 		}),
-		write("set_mock_route", "设置请求的 Mock 响应", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "status": mcpProp("number", "状态码"), "body": mcpProp("string", "响应体"), "delayMs": mcpProp("number", "延迟毫秒")}, "id"), func(args map[string]any) (string, error) {
+		write("set_mock_route", "为请求设置 Mock 规则，整体替换当前规则（已有响应头不保留）。status 100–599 省略为 200；delayMs 0–60000。返回 {id, status}", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "status": mcpProp("number", "HTTP 状态码 100–599，省略为 200"), "body": mcpProp("string", "响应体"), "delayMs": mcpProp("number", "延迟毫秒，0–60000")}, "id"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -102,7 +102,7 @@ func (a *app) mcpExtraTools(collection, id map[string]any, kvList func(string) m
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"id": r.ID, "status": status})
 		}),
-		write("delete_mock_route", "移除请求的 Mock 响应", "write", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
+		write("delete_mock_route", "移除请求上的 Mock 规则。返回 {id, deleted: true}", "write", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -121,7 +121,7 @@ func (a *app) mcpExtraTools(collection, id map[string]any, kvList func(string) m
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"id": r.ID, "deleted": true})
 		}),
-		read("list_trash", "列出回收站", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
+		read("list_trash", "列出集合回收站条目。返回 [{entry（.trash/ 下的相对路径）, origin（原路径）}]", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
@@ -132,7 +132,7 @@ func (a *app) mcpExtraTools(collection, id map[string]any, kvList func(string) m
 			}
 			return mcpJSON(out)
 		}),
-		write("restore_trash", "恢复回收站条目", "write", mcpSchema(map[string]any{"collection": collection, "entry": mcpProp("string", "回收站条目")}, "entry"), func(args map[string]any) (string, error) {
+		write("restore_trash", "把回收站条目恢复到原路径；entry 必须是 list_trash 返回的 .trash/… 路径。返回 {restored: true}", "write", mcpSchema(map[string]any{"collection": collection, "entry": mcpProp("string", "回收站条目")}, "entry"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -150,7 +150,7 @@ func (a *app) mcpExtraTools(collection, id map[string]any, kvList func(string) m
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"restored": true})
 		}),
-		write("empty_trash", "清空回收站", "write", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
+		write("empty_trash", "清空集合回收站（不可恢复）。返回 {emptied: true}", "write", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}

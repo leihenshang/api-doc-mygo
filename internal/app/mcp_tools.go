@@ -27,10 +27,12 @@ const mcpMaxImageBytes = 4 << 20
 type mcpToolRegistrar func(name, desc, group string, schema map[string]any, fn func(map[string]any) (string, error)) mcp.Tool
 
 func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
-	collection := mcpProp("string", T("集合名称或目录；留空为当前集合"))
-	id := mcpProp("string", T("请求/文档 id、路径或名称"))
+	collection := mcpProp("string", T("集合名称、目录名或 uid；留空为当前集合"))
+	id := mcpProp("string", T("请求或文档的 id、uid、集合内路径或名称"))
+	folderID := mcpProp("string", T("分组 uid、集合内路径或名称"))
+	reqID := mcpProp("string", T("请求的 id、uid、集合内路径或名称；同名多请求时须用 id"))
 	read := func(name, desc, group string, schema map[string]any, fn func(map[string]any) (string, error)) mcp.Tool {
-		return mcp.Tool{Name: name, Description: desc, Group: group, InputSchema: schema, Handler: fn}
+		return mcp.Tool{Name: name, Description: desc, Group: group, InputSchema: schema, Handler: fn, ReadOnly: true}
 	}
 	write := func(name, desc, group string, schema map[string]any, fn func(map[string]any) (string, error)) mcp.Tool {
 		return mcp.Tool{Name: name, Description: desc, Group: group, Write: true, InputSchema: schema,
@@ -78,44 +80,58 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 	}
 	reqProps := map[string]any{
 		"collection": collection,
-		"id":         id,
-		"name":       mcpProp("string", "名称"),
-		"method":     mcpProp("string", "HTTP 方法"),
-		"url":        mcpProp("string", "URL"),
-		"summary":    mcpProp("string", "概述"),
-		"folder":     mcpProp("string", "分组"),
-		"bodyType":   mcpProp("string", "none/json/text/form/raw/multipart"),
-		"bodyRaw":    mcpProp("string", "原始请求体"),
-		"docs":       mcpProp("string", "请求文档"),
-		"authType":   mcpProp("string", "鉴权：none/bearer/basic/apikey/inherit"),
-		"authToken":  mcpProp("string", "Bearer Token"),
+		"name":       mcpProp("string", "请求名称"),
+		"method":     mcpEnumProp("HTTP 方法，默认 GET", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"),
+		"url":        mcpProp("string", "请求 URL；查询串可直接写在 URL 里，也可放 params"),
+		"summary":    mcpProp("string", "一句话概述"),
+		"folder":     mcpProp("string", "目标分组 uid、路径或名称；不存在时按路径创建；留空为集合根"),
+		"bodyType":   mcpEnumProp("请求体类型，默认 none", "none", "json", "text", "raw", "form", "multipart"),
+		"bodyRaw":    mcpProp("string", "原始请求体（json/text/raw 类型用）"),
+		"docs":       mcpProp("string", "请求文档正文，Markdown"),
+		"authType":   mcpEnumProp("鉴权方式，默认 none；basic/apikey 请在界面配置（MCP 只写入 bearer token）", "none", "bearer", "inherit"),
+		"authToken":  mcpProp("string", "Bearer Token；authType=bearer 时使用"),
 		"headers":    kvList("请求头；传数组即整体替换"),
-		"params":     kvList("查询参数；传数组即整体替换"),
+		"params":     kvList("查询参数；传数组即整体替换，并同步进 url"),
 		"bodyForm":   kvList("表单字段；传数组即整体替换"),
-		"vars":       kvList("请求变量；传数组即整体替换"),
+		"vars":       kvList("请求级变量；传数组即整体替换"),
 		"fields":     fieldList,
 		"assertions": map[string]any{"type": "array", "description": "断言表；传数组即整体替换", "items": mcpSchema(map[string]any{
 			"name": mcpProp("string", "断言名；留空用表达式"),
 			"expr": mcpProp("string", "断言表达式，如 res.status == 200"),
 		}, "expr")},
-		"response":   map[string]any{"type": "object", "description": "响应文档（UI「响应字段」）", "properties": respProps},
-		"timeoutSec": mcpProp("number", "超时秒数"),
+		"response":   map[string]any{"type": "object", "description": "响应文档（UI「响应字段」）：status/contentType/type/sample/headers/fields", "properties": respProps},
+		"timeoutSec": mcpProp("number", "单请求超时秒数；留空用全局默认"),
 	}
 
-	reqSchema := mcpSchema(reqProps, "name")
-	// 更新用的 schema 必须把可改字段全列出来：只暴露 id/collection 时，
-	// 客户端静态校验会拒掉 headers，而服务端其实接受（声明与实现不一致）。
-	reqUpdateSchema := mcpSchema(reqProps, "id")
-	// upsert 与批量导入用同一组字段，只是把 id 换成 url + dryRun：
+	// create 与 update 的 id 用途不同：update 用 id 指定目标，create/upsert 没有可寻址的 id。
+	updateProps := make(map[string]any, len(reqProps)+1)
+	for k, v := range reqProps {
+		updateProps[k] = v
+	}
+	updateProps["id"] = reqID
+	reqCreateSchema := mcpSchema(reqProps, "name")
+	reqUpdateSchema := mcpSchema(updateProps, "id")
+	// upsert 与批量导入用同一组字段，去掉 collection/id，加 dryRun：
 	// 「目录 + 方法 + URL」才是接口的身份，id 是文件路径的副产品。
 	upsertProps := make(map[string]any, len(reqProps)+1)
 	for k, v := range reqProps {
+		if k == "collection" {
+			continue
+		}
 		upsertProps[k] = v
 	}
-	upsertProps["dryRun"] = mcpProp("boolean", "只校验不写入，返回将要执行的动作")
+	upsertProps["dryRun"] = mcpProp("boolean", "只校验不写入，返回将要执行的动作（created/updated/unchanged）")
+	importItemProps := make(map[string]any, len(upsertProps))
+	for k, v := range upsertProps {
+		if k == "dryRun" {
+			continue
+		}
+		importItemProps[k] = v
+	}
+	importItemSchema := mcpSchema(importItemProps, "url")
 
 	tools := []mcp.Tool{
-		read("list_collections", "列出当前工作区中已授权的集合；writable 表示此刻能否写入", "read", mcpSchema(map[string]any{}), func(map[string]any) (string, error) {
+		read("list_collections", "列出当前工作区中已授权的集合。返回 name/uid/requests/docs/writable；writable=false 时 reason 为 global-write-off（写开关关闭）或 collection-read-only（该集合只读）", "read", mcpSchema(map[string]any{}), func(map[string]any) (string, error) {
 			cols := a.mcpCollections()
 			out := make([]map[string]any, 0, len(cols))
 			for _, c := range cols {
@@ -141,7 +157,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(out)
 		}),
-		read("get_collection", "读取集合概况", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
+		read("get_collection", "读取单个集合概况。返回 {uid, name, dir, requests, docs, environments（环境名数组）}；不传 collection 取当前集合", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
@@ -168,7 +184,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(out)
 		}),
-		read("get_folder", "读取分组概况（uid 或集合内路径）", "read", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
+		read("get_folder", "读取分组概况（id 传分组 uid、集合内路径或名称）。返回 {uid, name, path, requests, folders}", "read", mcpSchema(map[string]any{"collection": collection, "id": folderID}, "id"), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
@@ -187,7 +203,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(out)
 		}),
-		read("get_request", "读取请求（compact=true 只回结构与元数据，省略正文）", "read", mcpSchema(map[string]any{
+		read("get_request", "读取请求完整定义。compact=true 只回结构与元数据，省略 bodyRaw/bodyForm/vars/docs 并在 omitted 列出；返回含 id/uid/name/method/url/headers/params/body/fields/assertions/response", "read", mcpSchema(map[string]any{
 			"collection": collection, "id": id,
 			"compact": mcpProp("boolean", "精简模式：省略 bodyRaw/bodyForm/vars/docs"),
 		}, "id"), func(args map[string]any) (string, error) {
@@ -205,7 +221,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(out)
 		}),
-		read("search_requests", "按名称/URL 搜索请求；query 为空时返回全部", "read", mcpSchema(map[string]any{"collection": collection, "query": mcpProp("string", "搜索词")}, "query"), func(args map[string]any) (string, error) {
+		read("search_requests", "按名称、URL、HTTP 方法做不区分大小写的包含匹配；query 传空串返回全部。返回 [{id, name, method, url}]", "read", mcpSchema(map[string]any{"collection": collection, "query": mcpProp("string", "搜索词；传空串返回全部")}), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
@@ -224,7 +240,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(out)
 		}),
-		read("list_docs", "列出 Markdown 文档", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
+		read("list_docs", "列出集合内 Markdown 文档。返回 [{id, uid, name, folder, path}]", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
@@ -235,7 +251,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(out)
 		}),
-		read("get_doc", "读取文档内容（支持分段与标题大纲）", "read", mcpSchema(map[string]any{
+		read("get_doc", "读取文档内容。startLine 从 1 开始、maxLines 限制行数、outline=true 只返标题大纲；返回 {id, uid, name, path, totalLines, startLine, endLine, content, truncated}", "read", mcpSchema(map[string]any{
 			"collection": collection, "id": id,
 			"startLine": mcpProp("number", "起始行，从 1 开始；留空从头读"),
 			"maxLines":  mcpProp("number", "最多读取行数；留空读全文"),
@@ -251,14 +267,14 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(docSlice(d, mcpArgInt(args, "startLine"), mcpArgInt(args, "maxLines"), mcpArgBool(args, "outline")))
 		}),
-		read("list_environments", "列出环境", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
+		read("list_environments", "列出集合的环境名数组（顺序同 EnvOrder）", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
 			}
 			return mcpJSON(c.EnvOrder)
 		}),
-		read("get_environment", "读取环境变量；secret:true 的变量同样返回明文（Agent 发送请求需要取值）", "read", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名")}, "name"), func(args map[string]any) (string, error) {
+		read("get_environment", "读取某个环境的变量。secret:true 的变量同样返回明文（Agent 发送请求需要取值）；返回 {name, vars:[{name, value, description, enabled, type, secret}]}", "read", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "环境名")}, "name"), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
@@ -269,7 +285,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(map[string]any{"name": env.Name, "vars": env.Vars})
 		}),
-		read("list_history", "列出最近请求历史（只含已授权集合的记录）", "read", mcpSchema(map[string]any{"limit": mcpProp("number", "条数")}), func(args map[string]any) (string, error) {
+		read("list_history", "列出最近的请求历史（只含已授权集合，旧→新）。limit 省略或 ≤0 返回全部；返回 [{method, url, status, at, actor, channel, action, digest, passed, failed, batch}]", "read", mcpSchema(map[string]any{"limit": mcpProp("number", "条数；省略或 ≤0 返回全部")}), func(args map[string]any) (string, error) {
 			rows := a.mcpHistoryRows()
 			n := mcpArgInt(args, "limit")
 			if n <= 0 || n > len(rows) {
@@ -286,7 +302,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(out)
 		}),
-		read("get_history", "读取一条历史详情（只含已授权集合的记录；body 为明文响应）", "read", mcpSchema(map[string]any{"index": mcpProp("number", "从 0 开始")}, "index"), func(args map[string]any) (string, error) {
+		read("get_history", "读取一条历史详情（只含已授权集合，body 为明文响应）。index 是完整历史（旧→新）的下标，不是 list_history 结果里的下标", "read", mcpSchema(map[string]any{"index": mcpProp("number", "从 0 开始")}, "index"), func(args map[string]any) (string, error) {
 			rows := a.mcpHistoryRows()
 			i := mcpArgInt(args, "index")
 			if i < 0 || i >= len(rows) {
@@ -300,7 +316,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 				"error": errorText(h.Err),
 			})
 		}),
-		read("list_cookies", "列出 Cookie Jar（只含已授权集合域名下的 Cookie；value 为明文）", "read", mcpSchema(map[string]any{}), func(map[string]any) (string, error) {
+		read("list_cookies", "列出 Cookie Jar（只含已授权集合域名下的 Cookie；value 为明文）。返回 http.Cookie 数组（字段名首字母大写：Name/Value/Domain/Path/…）", "read", mcpSchema(map[string]any{}), func(map[string]any) (string, error) {
 			if a.cookies == nil {
 				return "[]", nil
 			}
@@ -313,7 +329,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(out)
 		}),
-		read("list_mock_routes", "列出请求上的 Mock 规则", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
+		read("list_mock_routes", "列出集合内已配置 Mock 的请求。返回 [{id, name, status, delayMs, body}]", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
@@ -326,7 +342,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(out)
 		}),
-		read("collection_summary", "集合统计与最近请求", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
+		read("collection_summary", "集合统计：请求数、文档数、按大写 HTTP 方法计数。返回 {name, requests, docs, methods}（不含最近请求）", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
@@ -338,7 +354,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(map[string]any{"name": c.Name, "requests": len(reqs), "docs": len(allDocs(c)), "methods": methods})
 		}),
-		write("create_request", "创建请求", "write", reqSchema, func(args map[string]any) (string, error) {
+		write("create_request", "新建请求并写入集合。name 必填；同名不覆盖，自动加 -2、-3 后缀；按目录+方法+URL 的幂等导入请用 upsert_request。返回 {id, name}", "write", reqCreateSchema, func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -372,7 +388,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"id": r.ID, "name": r.Name})
 		}),
-		write("upsert_request", "按「目录 + 方法 + URL」创建或更新请求；dryRun 只校验", "write",
+		write("upsert_request", "按「目录 + 大写方法(默认 GET) + URL(含查询串，params 会合入 URL 比较)」定位同一个请求：0 个匹配新建、1 个更新、多个返回 CONFLICT；dryRun=true 只校验不写入。返回 {action, id, dryRun}", "write",
 			mcpSchema(upsertProps, "url"), func(args map[string]any) (string, error) {
 				c, err := a.mcpCollection(mcpArgString(args, "collection"))
 				if err != nil {
@@ -388,11 +404,11 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 				}
 				return mcpJSON(map[string]any{"action": res.Action, "id": res.ID, "dryRun": dry})
 			}),
-		write("import_requests", "批量 upsert 请求（同 upsert_request，逐条返回动作与错误）", "write",
+		write("import_requests", "批量 upsert 请求（规则同 upsert_request）。requests 必填、每次最多 200 条；单条失败不中断整批，逐条返回 {index, action, id, error}；返回 {dryRun, created, updated, unchanged, failed, items}", "write",
 			mcpSchema(map[string]any{
 				"collection": collection,
-				"requests": map[string]any{"type": "array", "description": "请求对象数组，字段同 upsert_request",
-					"items": upsertProps},
+				"requests": map[string]any{"type": "array", "description": "请求对象数组；每项字段同 upsert_request，url 必填，最多 200 条",
+					"items": importItemSchema},
 				"dryRun": mcpProp("boolean", "只校验不写入"),
 			}, "requests"), func(args map[string]any) (string, error) {
 				c, err := a.mcpCollection(mcpArgString(args, "collection"))
@@ -434,7 +450,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 					"unchanged": unchanged, "failed": failed, "items": items,
 				})
 			}),
-		write("update_request", "修改请求字段（只覆盖传入的字段；数组整体替换）", "write", reqUpdateSchema, func(args map[string]any) (string, error) {
+		write("update_request", "按 id 修改已有请求：只覆盖传入的字段，数组字段传了就整体替换；传 folder 会移动文件；id/uid 不可改。返回 {id, updated}", "write", reqUpdateSchema, func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -455,7 +471,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"id": r.ID, "updated": true})
 		}),
-		write("delete_request", "把请求移入回收站", "write", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
+		write("delete_request", "把请求移入回收站并加入待删清单，下次同步会从服务器删除该接口（可先用 list_trash 查看，restore_trash 恢复）。返回 {trashed: 原路径}", "write", mcpSchema(map[string]any{"collection": collection, "id": reqID}, "id"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -478,7 +494,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"trashed": r.ID})
 		}),
-		write("move_request", "移动请求到分组（folder 接受分组 uid、路径或名称）", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "folder": mcpProp("string", "目标分组 uid / 路径 / 名称；留空为集合根")}, "id"), func(args map[string]any) (string, error) {
+		write("move_request", "移动请求到分组（folder 接受分组 uid、路径或名称，留空为集合根）。返回 {id, uid, folder}", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "folder": mcpProp("string", "目标分组 uid / 路径 / 名称；留空为集合根")}, "id"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -501,7 +517,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"id": id, "uid": r.UID, "folder": folder})
 		}),
-		write("create_folder", "创建分组（parent 接受分组 uid、路径或名称）", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "分组名"), "parent": mcpProp("string", "父分组 uid / 路径 / 名称；留空为集合根")}, "name"), func(args map[string]any) (string, error) {
+		write("create_folder", "创建分组（parent 接受分组 uid、路径或名称，留空为集合根）。返回 {path, uid, name, parent}", "write", mcpSchema(map[string]any{"collection": collection, "name": mcpProp("string", "分组名"), "parent": mcpProp("string", "父分组 uid / 路径 / 名称；留空为集合根")}, "name"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -520,7 +536,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(folderResult(c, rel))
 		}),
-		write("rename_folder", "重命名分组（path 接受分组 uid、路径或名称）", "write", mcpSchema(map[string]any{"collection": collection, "path": mcpProp("string", "分组 uid / 路径 / 名称"), "name": mcpProp("string", "新名称")}, "path", "name"), func(args map[string]any) (string, error) {
+		write("rename_folder", "重命名分组（path 接受分组 uid、路径或名称）。返回 {path, uid, name, parent}", "write", mcpSchema(map[string]any{"collection": collection, "path": mcpProp("string", "分组 uid / 路径 / 名称"), "name": mcpProp("string", "新名称")}, "path", "name"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -539,7 +555,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(folderResult(c, rel))
 		}),
-		write("delete_folder", "把分组移入回收站（path 接受分组 uid、路径或名称；非空分组默认只删本地，delete_remote=true 时连服务器上的子树一起加入待删）", "write", mcpSchema(map[string]any{"collection": collection, "path": mcpProp("string", "分组 uid / 路径 / 名称"), "delete_remote": mcpProp("boolean", "同时删除服务器上的接口/文档/子分组，默认 false 仅删本地")}, "path"), func(args map[string]any) (string, error) {
+		write("delete_folder", "把分组移入回收站（path 接受分组 uid、路径或名称）。非空分组默认只删本地（不传播到服务器）；delete_remote=true 时把子树里接口/文档/子分组一起加入待删。返回 {trashed, path, propagated}", "write", mcpSchema(map[string]any{"collection": collection, "path": mcpProp("string", "分组 uid / 路径 / 名称"), "delete_remote": mcpProp("boolean", "同时删除服务器上的接口/文档/子分组，默认 false 仅删本地")}, "path"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -558,7 +574,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"trashed": rel, "path": rel, "propagated": propagated})
 		}),
-		write("create_doc", "创建 Markdown 文档（name 不带 .md 扩展名，会自动补）", "write", mcpSchema(map[string]any{
+		write("create_doc", "创建 Markdown 文档。name 必填且不带 .md 扩展名（自动补）；folder 接受分组 uid/路径/名称，不存在时按路径创建；content 为正文。返回 {id, path}", "write", mcpSchema(map[string]any{
 			"collection": collection,
 			"name":       mcpProp("string", "文档名，不需要扩展名"),
 			"folder":     mcpProp("string", "分组路径；留空为集合根"),
@@ -595,7 +611,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"id": d.ID, "path": d.Path})
 		}),
-		write("update_doc", "更新文档正文", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "content": mcpProp("string", "正文")}, "id", "content"), func(args map[string]any) (string, error) {
+		write("update_doc", "用 content 整篇替换文档正文（不是追加）；请先 get_doc 读全文再改。返回 {id, updated}", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "content": mcpProp("string", "正文")}, "id", "content"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -614,7 +630,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"id": d.ID, "updated": true})
 		}),
-		write("save_doc_image", "把 base64 图片写入 assets/ 并插入 Markdown 引用", "write", mcpSchema(map[string]any{
+		write("save_doc_image", "把 base64 图片写入集合 assets/ 并按内容哈希去重；data 可带 data:image/...;base64, 前缀，仅接受 PNG/JPEG/GIF/WebP，解码后最大 4 MB；append=true 才会在文末追加 Markdown 引用（默认 false 只保存文件）。返回 {id, link, appended}", "write", mcpSchema(map[string]any{
 			"collection": collection, "id": id,
 			"data":   mcpProp("string", "图片 base64（可带 data:image/png;base64, 前缀）"),
 			"alt":    mcpProp("string", "替代文字"),
@@ -654,7 +670,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"id": d.ID, "link": link, "appended": mcpArgBool(args, "append")})
 		}),
-		write("delete_doc", "把文档移入回收站", "write", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
+		write("delete_doc", "把文档移入回收站并加入待删清单，下次同步会从服务器删除该文档（可先用 list_trash 查看，restore_trash 恢复）。返回 {trashed: 原路径}", "write", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -676,7 +692,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"trashed": d.Path})
 		}),
-		write("set_request_vars", "替换请求变量", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "vars": kvList("变量行；传数组即整体替换")}, "id", "vars"), func(args map[string]any) (string, error) {
+		write("set_request_vars", "用 vars 整体替换请求级变量。返回 {count}", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "vars": kvList("变量行；传数组即整体替换")}, "id", "vars"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -695,7 +711,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"count": len(r.Vars)})
 		}),
-		write("send_request", "发送单个请求并返回响应摘要", "send", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
+		write("send_request", "真实发送请求并记入历史。返回 {id, name, method, url, status, durationMs, passed, failed, failures, body}；body 超过 1 MB 会截断并置 truncated=true；SSE/WS 最多收 50 个事件或等 10 秒；需写开关开启", "send", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
 			// 发请求会打到外部、还会写历史：写入关闭时必须同样被挡住，
 			// 否则关掉「集合写入」的 MCP 依旧能 POST 到任意地址。
 			if err := a.requireWritable(); err != nil {
@@ -719,7 +735,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(summary)
 		}),
-		write("run_collection", "顺序执行集合请求", "send", mcpSchema(map[string]any{"collection": collection, "folder": mcpProp("string", "只跑分组")}), func(args map[string]any) (string, error) {
+		write("run_collection", "按集合内顺序依次发送全部请求（可用 folder 只跑某个分组）；批量只记一条历史汇总。返回每个请求的摘要数组（同 send_request）", "send", mcpSchema(map[string]any{"collection": collection, "folder": mcpProp("string", "只跑分组")}), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -753,14 +769,14 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 			}
 			return mcpJSON(out)
 		}),
-		read("export_markdown", "导出集合 Markdown", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
+		read("export_markdown", "导出整个集合的 Markdown（纯文本，非 JSON）", "read", mcpSchema(map[string]any{"collection": collection}), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
 			}
 			return exportMarkdownCollection(c), nil
 		}),
-		read("get_audit", "读取 MCP 审计记录", "read", mcpSchema(map[string]any{"limit": mcpProp("number", "条数")}), func(args map[string]any) (string, error) {
+		read("get_audit", "读取 MCP 审计记录（新→旧）。limit 省略或 ≤0 返回全部；MCP 服务未启动时返回 CONFLICT", "read", mcpSchema(map[string]any{"limit": mcpProp("number", "条数；省略或 ≤0 返回全部")}), func(args map[string]any) (string, error) {
 			if srv == nil {
 				return "", errConflict("%s", T("MCP 服务未启动"))
 			}
@@ -770,6 +786,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 	// The environment, mock-route and trash tools live in mcp_tools_extra.go so
 	// this file stays under the 900-line cap.
 	tools = append(tools, a.mcpExtraTools(collection, id, kvList, read, write)...)
+	tools = mcpApplyMeta(tools)
 	sort.SliceStable(tools, func(i, j int) bool { return tools[i].Name < tools[j].Name })
 	return tools
 }

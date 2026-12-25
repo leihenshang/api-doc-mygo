@@ -33,6 +33,14 @@ type Tool struct {
 	Write       bool           `json:"-"`
 	InputSchema map[string]any `json:"inputSchema"`
 	Handler     func(args map[string]any) (string, error)
+	// Annotations are the MCP standard hints a client reads before offering a
+	// call to a model: readOnlyHint, destructiveHint, idempotentHint. They are
+	// optional in the protocol; when the group and write flag say nothing more
+	// than "this tool is a write", the hints still distinguish a delete from a
+	// create.
+	ReadOnly    bool `json:"-"`
+	Destructive bool `json:"-"`
+	Idempotent  bool `json:"-"`
 }
 
 // ToolError is a tool failure with a stable machine-readable code.
@@ -393,6 +401,10 @@ func redactValueCtx(v any, rowRedacts bool) any {
 	}
 }
 
+// mcpInstructions is the one-time note initialize returns: results are JSON and
+// errors carry a machine-readable code. Kept out of the 41 tool descriptions.
+const mcpInstructions = "api-doc-mygo：集合/请求/文档/环境/Mock 的读写工具。工具返回 JSON（export_markdown 除外）；失败时 isError=true 且 structuredContent.code 为 NOT_FOUND/AMBIGUOUS/MISSING_ARG/INVALID_ARG/READ_ONLY/CONFLICT/FAILED。写工具需在桌面端开启写开关并确认。"
+
 // Server serves MCP over HTTP. A client POSTs JSON-RPC 2.0 requests to Path.
 type Server struct {
 	Token      string
@@ -545,20 +557,12 @@ func (s *Server) call(req rpcRequest) (any, *rpcError) {
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo":      map[string]any{"name": s.ServerName, "version": s.ServerVer},
+			"instructions":    mcpInstructions,
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		tools := s.Tools()
-		list := make([]map[string]any, 0, len(tools))
-		for _, t := range tools {
-			m := map[string]any{"name": t.Name, "description": t.Description, "inputSchema": t.InputSchema}
-			if t.Title != "" {
-				m["title"] = t.Title
-			}
-			list = append(list, m)
-		}
-		return map[string]any{"tools": list}, nil
+		return map[string]any{"tools": toolListing(s.Tools())}, nil
 	case "tools/call":
 		var p struct {
 			Name      string         `json:"name"`

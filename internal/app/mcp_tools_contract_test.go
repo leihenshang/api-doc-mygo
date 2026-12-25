@@ -257,3 +257,173 @@ func mcpPost(t *testing.T, h http.Handler, body string) (int, map[string]any) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
 	return rec.Code, out
 }
+
+// 工具描述与 schema 的接入契约：给 AI agent 读的描述要能看出副作用、边界与
+// 返回值，schema 要能静态校验。这些断言防止以后改描述时又退回「创建请求」四个字。
+func TestMCPToolDescriptionsActionable(t *testing.T) {
+	_, tools := mcpToolsFor(t)
+	for _, tool := range tools {
+		if n := len([]rune(tool.Description)); n < 12 {
+			t.Errorf("%s：描述只有 %d 字，AI 无法判断何时调用与副作用", tool.Name, n)
+		}
+		if tool.Group != "read" && tool.Title == "" {
+			t.Errorf("%s：写/发送工具缺 title（tools/list 的 title 字段）", tool.Name)
+		}
+	}
+	must := map[string][]string{
+		"delete_request":     {"待删清单", "服务器"},
+		"delete_doc":         {"待删清单", "服务器"},
+		"update_doc":         {"整篇替换"},
+		"set_mock_route":     {"整体替换"},
+		"import_requests":    {"200"},
+		"save_doc_image":     {"4 MB", "PNG", "append"},
+		"send_request":       {"1 MB", "50", "10 秒"},
+		"list_history":       {"旧→新"},
+		"get_history":        {"index", "旧→新"},
+		"collection_summary": {"不含最近请求"},
+		"list_collections":   {"global-write-off", "collection-read-only"},
+		"get_audit":          {"CONFLICT", "新→旧"},
+		"update_environment": {"secret"},
+		"delete_environment": {"至少保留一个环境"},
+	}
+	for name, words := range must {
+		var desc string
+		for _, tool := range tools {
+			if tool.Name == name {
+				desc = tool.Description
+			}
+		}
+		for _, w := range words {
+			if !strings.Contains(desc, w) {
+				t.Errorf("%s：描述缺 %q：%s", name, w, desc)
+			}
+		}
+	}
+}
+
+// schema 声明要与实现一致：没有死参数、枚举有 enum、import 子项是标准对象。
+func TestMCPToolSchemasDeclareEnumsAndShapes(t *testing.T) {
+	_, tools := mcpToolsFor(t)
+	propsOf := func(name string) map[string]any {
+		for _, tool := range tools {
+			if tool.Name == name {
+				p, _ := tool.InputSchema["properties"].(map[string]any)
+				return p
+			}
+		}
+		t.Fatalf("%s 未注册", name)
+		return nil
+	}
+	if _, ok := propsOf("create_request")["id"]; ok {
+		t.Error("create_request 的 id 从未被读取，不应出现在 schema")
+	}
+	if _, ok := propsOf("upsert_request")["id"]; ok {
+		t.Error("upsert_request 的 id 从未被读取，不应出现在 schema")
+	}
+	if _, ok := propsOf("update_request")["id"]; !ok {
+		t.Error("update_request 缺 id")
+	}
+	for _, name := range []string{"create_request", "update_request", "upsert_request"} {
+		for _, key := range []string{"method", "bodyType", "authType"} {
+			v, _ := propsOf(name)[key].(map[string]any)
+			if _, ok := v["enum"].([]string); !ok {
+				t.Errorf("%s.%s 缺 enum：%v", name, key, v)
+			}
+		}
+	}
+	reqs, _ := propsOf("import_requests")["requests"].(map[string]any)
+	items, _ := reqs["items"].(map[string]any)
+	if items["type"] != "object" {
+		t.Errorf("import_requests.items.type = %v，应为 object", items["type"])
+	}
+	if _, ok := items["properties"].(map[string]any); !ok {
+		t.Error("import_requests.items 缺 properties")
+	}
+	req, _ := items["required"].([]string)
+	if len(req) != 1 || req[0] != "url" {
+		t.Errorf("import_requests.items.required = %v，应为 [url]", req)
+	}
+	for _, tool := range tools {
+		if tool.Name != "search_requests" {
+			continue
+		}
+		if _, ok := tool.InputSchema["required"]; ok {
+			t.Error("search_requests 的 query 传空串是合法语义，不应列为 required")
+		}
+	}
+}
+
+// MCP 标准注解：只读组 readOnlyHint，删除类 destructiveHint，幂等写 idempotentHint。
+func TestMCPToolAnnotations(t *testing.T) {
+	_, tools := mcpToolsFor(t)
+	seen := map[string]mcp.Tool{}
+	for _, tool := range tools {
+		seen[tool.Name] = tool
+	}
+	for _, tool := range tools {
+		if tool.Group == "read" && !tool.ReadOnly {
+			t.Errorf("%s：只读组应标 ReadOnly", tool.Name)
+		}
+	}
+	for _, name := range []string{"delete_request", "delete_doc", "delete_folder", "delete_environment", "delete_mock_route", "empty_trash"} {
+		if !seen[name].Destructive {
+			t.Errorf("%s：应标 Destructive", name)
+		}
+	}
+	for _, name := range []string{"upsert_request", "import_requests", "update_request", "set_request_vars", "update_doc", "update_environment", "set_mock_route", "rename_folder"} {
+		if !seen[name].Idempotent {
+			t.Errorf("%s：应标 Idempotent", name)
+		}
+	}
+	if seen["send_request"].Destructive || seen["send_request"].Idempotent {
+		t.Error("send_request 既非幂等也非破坏性")
+	}
+}
+
+// tools/list 要把 title 与 annotations 真正输出，initialize 要带 instructions。
+func TestMCPToolsListCarriesAnnotations(t *testing.T) {
+	srv := mcp.NewServer()
+	a, _ := mcpContractApp(t, true)
+	srv.SetTools(a.mcpTools(srv))
+	h := srv.Handler()
+
+	_, out := mcpPost(t, h, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`)
+	result, _ := out["result"].(map[string]any)
+	if result["instructions"] == nil || result["instructions"] == "" {
+		t.Error("initialize 未返回 instructions")
+	}
+
+	_, out = mcpPost(t, h, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
+	result, _ = out["result"].(map[string]any)
+	list, _ := result["tools"].([]any)
+	if len(list) != mcpToolCount {
+		t.Fatalf("tools/list 返回 %d 个，应为 %d", len(list), mcpToolCount)
+	}
+	withAnnotations := 0
+	for _, raw := range list {
+		m := raw.(map[string]any)
+		name, _ := m["name"].(string)
+		if ann, ok := m["annotations"].(map[string]any); ok {
+			withAnnotations++
+			if name == "delete_request" && ann["destructiveHint"] != true {
+				t.Errorf("delete_request annotations = %v", ann)
+			}
+			if name == "list_requests" && ann["readOnlyHint"] != true {
+				t.Errorf("list_requests annotations = %v", ann)
+			}
+		}
+		if name == "create_request" {
+			props := m["inputSchema"].(map[string]any)["properties"].(map[string]any)
+			method := props["method"].(map[string]any)
+			if _, ok := method["enum"].([]any); !ok {
+				t.Errorf("tools/list 的 create_request.method 无 enum：%v", method)
+			}
+			if title, _ := m["title"].(string); title == "" {
+				t.Error("create_request 在 tools/list 里没有 title")
+			}
+		}
+	}
+	if withAnnotations < 30 {
+		t.Errorf("只有 %d 个工具带 annotations", withAnnotations)
+	}
+}
