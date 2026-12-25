@@ -249,27 +249,29 @@ func (a *app) setSyncRemoteUpdate(col *collection, has bool) {
 }
 
 func (a *app) setSyncRemoteUpdateCount(col *collection, has bool, count int) {
-	defer a.syncUIBumpAnywhere()
 	if a == nil || col == nil {
 		return
 	}
-	if a.syncRemoteUpdates == nil {
-		a.syncRemoteUpdates = map[string]bool{}
-	}
-	if a.syncRemoteUpdateCounts == nil {
-		a.syncRemoteUpdateCounts = map[string]int{}
-	}
-	key := mockRootKey(col)
-	if has {
-		a.syncRemoteUpdates[key] = true
-		if count <= 0 {
-			count = 1
+	a.onMain(func() {
+		defer a.syncUIBump()
+		if a.syncRemoteUpdates == nil {
+			a.syncRemoteUpdates = map[string]bool{}
 		}
-		a.syncRemoteUpdateCounts[key] = count
-	} else {
-		delete(a.syncRemoteUpdates, key)
-		delete(a.syncRemoteUpdateCounts, key)
-	}
+		if a.syncRemoteUpdateCounts == nil {
+			a.syncRemoteUpdateCounts = map[string]int{}
+		}
+		key := mockRootKey(col)
+		if has {
+			a.syncRemoteUpdates[key] = true
+			if count <= 0 {
+				count = 1
+			}
+			a.syncRemoteUpdateCounts[key] = count
+		} else {
+			delete(a.syncRemoteUpdates, key)
+			delete(a.syncRemoteUpdateCounts, key)
+		}
+	})
 }
 
 // manualSyncTargets lists enabled, bound collections in manual mode. Polling

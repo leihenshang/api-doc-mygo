@@ -314,9 +314,9 @@ func (a *app) mcpReload(c *collection) {
 		// 写工具返回后调用方通常立刻回读（list_docs / list_requests /
 		// get_request）。Window.Update 只是把 fn 排进主线程队列、不等待执行，
 		// 用它就会出现「刚创建的请求第一次查不到、过一会儿又能查到」。
-		// 这里必须同步跑完重载，再请求一次重画。
-		mygo.RunOnMain(func() { a.reloadCollection(c); a.refreshTabsAfterMCP(c.Dir) })
-		a.bumpSidebar()
+		// 这里必须同步跑完重载，再请求一次重画；bumpSidebar 也在主线程上
+		// 执行，不能落在 MCP 的调用 goroutine 上写信号。
+		mygo.RunOnMain(func() { a.reloadCollection(c); a.refreshTabsAfterMCP(c.Dir); a.bumpSidebar() })
 		return
 	}
 	a.reloadCollection(c)

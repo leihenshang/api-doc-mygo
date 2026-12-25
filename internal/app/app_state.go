@@ -288,39 +288,63 @@ func (a *app) setFilter(v string) {
 	a.filterSignal().Set(v)
 }
 
+// runOnMain marshals fn to the window's thread and waits for it to return.
+// A variable so tests can observe the marshalling without a live window.
+var runOnMain = mygo.RunOnMain
+
+// onMain runs fn on the window's thread and waits for it to return. With no
+// window (headless tests) it runs fn inline. MyGo's signals and the UI tree
+// belong to the main thread: a background sync goroutine that changes them
+// directly races the event loop and panics later, anywhere in the framework.
+func (a *app) onMain(fn func()) {
+	if a.win == nil {
+		fn()
+		return
+	}
+	runOnMain(fn)
+}
+
 // bumpSidebar redraws the sidebar (tree, tools, sync) alone: a tree fold, the
 // tree's sort mode, a multi-select mark, a saved name or badge.
 func (a *app) bumpSidebar() {
-	rev := a.sidebarRevSignal()
-	rev.Set(rev.Peek() + 1)
-	// The tree's collections and the active one feed the status bar's service
-	// dots.
-	a.refreshStatusView()
+	a.onMain(func() {
+		rev := a.sidebarRevSignal()
+		rev.Set(rev.Peek() + 1)
+		// The tree's collections and the active one feed the status bar's service
+		// dots.
+		a.refreshStatusView()
+	})
 }
 
 // bumpTabBar redraws the tab strip alone: a tab moved, the dirty dot of a
 // saved tab.
 func (a *app) bumpTabBar() {
-	rev := a.tabBarRevSignal()
-	rev.Set(rev.Peek() + 1)
+	a.onMain(func() {
+		rev := a.tabBarRevSignal()
+		rev.Set(rev.Peek() + 1)
+	})
 }
 
 // bumpWorkspace redraws the work area alone: a pane split toggled, an inline
 // overview card opened.
 func (a *app) bumpWorkspace() {
-	rev := a.workspaceRevSignal()
-	rev.Set(rev.Peek() + 1)
-	a.refreshStatusView()
+	a.onMain(func() {
+		rev := a.workspaceRevSignal()
+		rev.Set(rev.Peek() + 1)
+		a.refreshStatusView()
+	})
 }
 
 // uiBump tells every region that what it shows has changed: the safe default
 // for navigation (a tab opened or activated moves the tree's highlight, the
 // strip and the work area) and for handlers not yet narrowed to a region.
-// Call it from handlers, on the window's thread.
+// Safe from any goroutine: off the window's thread it is marshalled there.
 func (a *app) uiBump() {
-	a.bumpSidebar()
-	a.bumpTabBar()
-	a.bumpWorkspace()
+	a.onMain(func() {
+		a.bumpSidebar()
+		a.bumpTabBar()
+		a.bumpWorkspace()
+	})
 }
 
 func (a *app) currentCollection() *collection {
@@ -415,10 +439,12 @@ func (a *app) setStatus(s string, err bool) {
 	a.setStatusLocked(s, err)
 	grew := len(a.errToasts) != before
 	a.statusMu.Unlock()
-	a.refreshStatusView()
-	if grew {
-		a.toastBump()
-	}
+	a.onMain(func() {
+		a.refreshStatusView()
+		if grew {
+			a.toastBump()
+		}
+	})
 }
 
 // setStatusLocked is setStatus for callers already holding statusMu (the error
@@ -498,8 +524,10 @@ func (a *app) toastSignal() *ui.Signal[int] {
 
 // toastBump rebuilds the toast stack after a toast arrived or was dismissed.
 func (a *app) toastBump() {
-	sig := a.toastSignal()
-	sig.Set(sig.Peek() + 1)
+	a.onMain(func() {
+		sig := a.toastSignal()
+		sig.Set(sig.Peek() + 1)
+	})
 }
 
 // dismissErrorToast closes one entry by index. The stack is rebuilt rather

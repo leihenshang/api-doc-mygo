@@ -11,6 +11,14 @@ import (
 // project: rebinding a different project would make two servers push the same
 // UIDs, so it is refused until the user unbinds first.
 func (a *app) setSyncBinding(col *collection, b syncBinding) error {
+	var err error
+	a.onMain(func() { err = a.setSyncBindingOnMain(col, b) })
+	return err
+}
+
+// setSyncBindingOnMain is setSyncBinding on the window's thread: the binding
+// is read by the sidebar and the fingerprint, and the bump writes signals.
+func (a *app) setSyncBindingOnMain(col *collection, b syncBinding) error {
 	if col == nil {
 		return errors.New(T("没有集合"))
 	}

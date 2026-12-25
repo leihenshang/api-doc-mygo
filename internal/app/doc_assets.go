@@ -142,11 +142,19 @@ func (a *app) downloadDocAssets(ctx context.Context, cl *syncing.Client, col *co
 // pull. It runs once per run rather than per document so a document that did not
 // change still gets a picture it was missing.
 func (a *app) syncDocAssetsForPull(ctx context.Context, cl *syncing.Client, col *collection, rep *syncReport) {
-	for _, d := range allDocs(col) {
-		if strings.TrimSpace(d.Content) == "" {
-			continue
+	// The document content lives in the collection tree the UI reads: snapshot
+	// it on the window's thread, then download the files off it.
+	var contents []string
+	a.onMain(func() {
+		for _, d := range allDocs(col) {
+			if strings.TrimSpace(d.Content) == "" {
+				continue
+			}
+			contents = append(contents, d.Content)
 		}
-		a.downloadDocAssets(ctx, cl, col, d.Content, rep)
+	})
+	for _, content := range contents {
+		a.downloadDocAssets(ctx, cl, col, content, rep)
 	}
 }
 
@@ -214,17 +222,36 @@ func (a *app) uploadDocAssets(ctx context.Context, cl *syncing.Client, col *coll
 // syncDocAssetsForPush uploads the images of every document before the push, so
 // the payloads carry `/doc-assets/<hash>` instead of machine-local paths.
 func (a *app) syncDocAssetsForPush(ctx context.Context, cl *syncing.Client, col *collection, rep *syncReport) {
-	for _, d := range allDocs(col) {
-		if strings.TrimSpace(d.Content) == "" {
-			continue
+	type docAssetJob struct {
+		doc     *mdDoc
+		name    string
+		path    string
+		content string
+	}
+	var jobs []docAssetJob
+	a.onMain(func() {
+		for _, d := range allDocs(col) {
+			if strings.TrimSpace(d.Content) == "" {
+				continue
+			}
+			jobs = append(jobs, docAssetJob{doc: d, name: d.Name, path: d.Path, content: d.Content})
 		}
-		next, changed := a.uploadDocAssets(ctx, cl, col, d, rep)
+	})
+	for _, j := range jobs {
+		// Upload off the window's thread against a shadow doc, then write the
+		// rewritten content back on it: the live tree is the UI's to read.
+		shadow := &mdDoc{Path: j.path, Content: j.content}
+		next, changed := a.uploadDocAssets(ctx, cl, col, shadow, rep)
 		if !changed {
 			continue
 		}
-		d.Content = next
-		if err := saveDoc(col, d); err != nil && rep != nil {
-			rep.Errors = append(rep.Errors, fmt.Sprintf("%s：%v", d.Name, err))
+		var saveErr error
+		a.onMain(func() {
+			j.doc.Content = next
+			saveErr = saveDoc(col, j.doc)
+		})
+		if saveErr != nil && rep != nil {
+			rep.Errors = append(rep.Errors, fmt.Sprintf("%s：%v", j.name, saveErr))
 		}
 	}
 }

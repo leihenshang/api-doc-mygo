@@ -225,31 +225,28 @@ func (a *app) syncRevSignal() *ui.Signal[int] {
 }
 
 // syncUIBump tells the sync surfaces that something they show has changed.
-// Call it from UI handlers and from the main-thread callbacks of a run, never
-// from the run's own goroutine: setting a signal off the window's thread is a
-// race.
+// Safe from any goroutine: off the window's thread the signal writes are
+// marshalled there. The lock is taken on the window's thread only, so a
+// background caller never waits for the lock while the window waits for it.
 func (a *app) syncUIBump() {
-	a.syncBumpMu.Lock()
-	defer a.syncBumpMu.Unlock()
-	rev := a.syncRevSignal()
-	rev.Set(rev.Peek() + 1)
-	// The rail's sync badge is the sum over the collections, so it moves with
-	// the same state the sidebar reads.
-	badge := a.syncBadgeSignal()
-	badge.Set(a.syncPendingRemoteCount())
-	// A binding appearing or going away changes the bottom bar's sync dot.
-	a.refreshStatusView()
+	a.onMain(func() {
+		a.syncBumpMu.Lock()
+		defer a.syncBumpMu.Unlock()
+		rev := a.syncRevSignal()
+		rev.Set(rev.Peek() + 1)
+		// The rail's sync badge is the sum over the collections, so it moves with
+		// the same state the sidebar reads.
+		badge := a.syncBadgeSignal()
+		badge.Set(a.syncPendingRemoteCount())
+		// A binding appearing or going away changes the bottom bar's sync dot.
+		a.refreshStatusView()
+	})
 }
 
 // syncUIBumpAnywhere is syncUIBump for a caller that may be a background
-// goroutine: a run records its report and log off the window's thread, so the
-// bump is handed to the window when there is one. A headless run (tests) has no
-// window and drives everything on one goroutine.
+// goroutine: the signal writes are marshalled to the window's thread. A
+// headless run (tests) has no window and drives everything on one goroutine.
 func (a *app) syncUIBumpAnywhere() {
-	if a.win != nil {
-		a.win.Update(a.syncUIBump)
-		return
-	}
 	a.syncUIBump()
 }
 
@@ -504,32 +501,37 @@ func (a *app) reloadCollectionQuiet(col *collection) {
 	if err != nil {
 		return
 	}
-	// 按 Dir 定位：pull 期间可能已有一次 MCP 重载把结构体换掉，
-	// 此时用旧指针比较会找不到，拉取结果被静默丢弃。
-	if i := a.collectionIndex(col); i >= 0 {
-		nc.Binding = col.Binding
-		nc.SortMode = col.SortMode
-		// 就地更新活跃指针，并把新树写回调用方手里的 col：拉取循环在
-		// applySyncGroup 之后仍用同一个 col 查找后续分组的 parent/group_uid，
-		// 只换 a.collections[i] 会让调用方继续查旧树，嵌套分组和接口落根。
-		live := a.collections[i]
-		if live != nil {
-			*live = *nc
-		} else {
-			a.collections[i] = nc
-			live = nc
+	// 磁盘解析可以留在后台线程；替换内存树与通知界面必须回到主线程——
+	// 树由界面读取，信号只能在主线程写入（后台 goroutine 写会触发 mygo
+	// 的并发保护失效，任意帧内 panic）。
+	a.onMain(func() {
+		// 按 Dir 定位：pull 期间可能已有一次 MCP 重载把结构体换掉，
+		// 此时用旧指针比较会找不到，拉取结果被静默丢弃。
+		if i := a.collectionIndex(col); i >= 0 {
+			nc.Binding = col.Binding
+			nc.SortMode = col.SortMode
+			// 就地更新活跃指针，并把新树写回调用方手里的 col：拉取循环在
+			// applySyncGroup 之后仍用同一个 col 查找后续分组的 parent/group_uid，
+			// 只换 a.collections[i] 会让调用方继续查旧树，嵌套分组和接口落根。
+			live := a.collections[i]
+			if live != nil {
+				*live = *nc
+			} else {
+				a.collections[i] = nc
+				live = nc
+			}
+			if col != live {
+				*col = *live
+			}
+			// The in-memory tree was replaced: the sidebar (and the work area when
+			// this is the collection on screen) have to be told, or an external
+			// change that came through the watcher or a pull stayed invisible until
+			// some unrelated rebuild. duplicated bumps from callers that already
+			// bump are harmless.
+			a.bumpSidebar()
+			if a.currentCollection() == live {
+				a.bumpWorkspace()
+			}
 		}
-		if col != live {
-			*col = *live
-		}
-		// The in-memory tree was replaced: the sidebar (and the work area when
-		// this is the collection on screen) have to be told, or an external
-		// change that came through the watcher or a pull stayed invisible until
-		// some unrelated rebuild. duplicated bumps from callers that already
-		// bump are harmless.
-		a.bumpSidebar()
-		if a.currentCollection() == live {
-			a.bumpWorkspace()
-		}
-	}
+	})
 }

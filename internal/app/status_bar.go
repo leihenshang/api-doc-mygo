@@ -52,13 +52,15 @@ func (a *app) statusViewSignal() *ui.Signal[statusView] {
 // first keeps an idle window idle; before the
 // bar is first built there is nothing to update, and it seeds from the fields.
 func (a *app) refreshStatusView() {
-	sig := a.statusViewSig
-	if sig == nil {
-		return
-	}
-	if v := a.statusViewNow(); sig.Peek() != v {
-		sig.Set(v)
-	}
+	a.onMain(func() {
+		sig := a.statusViewSig
+		if sig == nil {
+			return
+		}
+		if v := a.statusViewNow(); sig.Peek() != v {
+			sig.Set(v)
+		}
+	})
 }
 
 func (a *app) statusBar() {

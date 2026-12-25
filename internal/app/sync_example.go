@@ -56,15 +56,17 @@ func (a *app) refreshOpenExamples(r *Request) {
 	if r == nil {
 		return
 	}
-	examples := loadResponseExamples(a.currentCollection(), r)
-	for _, tb := range a.tabs {
-		if tb == nil || tb.Req == nil || tb.Req.UID != r.UID {
-			continue
+	a.onMain(func() {
+		examples := loadResponseExamples(a.currentCollection(), r)
+		for _, tb := range a.tabs {
+			if tb == nil || tb.Req == nil || tb.Req.UID != r.UID {
+				continue
+			}
+			tb.Req.Examples = examples
+			if tb.exampleUID != "" && findResponseExample(a.currentCollection(), r, tb.exampleUID) == nil {
+				tb.resetResponseExampleMark()
+				tb.touchResp()
+			}
 		}
-		tb.Req.Examples = examples
-		if tb.exampleUID != "" && findResponseExample(a.currentCollection(), r, tb.exampleUID) == nil {
-			tb.resetResponseExampleMark()
-			tb.touchResp()
-		}
-	}
+	})
 }

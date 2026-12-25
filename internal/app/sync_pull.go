@@ -46,25 +46,30 @@ func (a *app) pullChanges(col *collection, cl *syncing.Client, b *syncBinding, r
 			return nil
 		}
 		pageFailed := false
-		for _, it := range ch.Items {
-			rep.Pulled++
-			if err := a.applySyncItem(col, it, rep, b); err != nil {
-				rep.Errors = append(rep.Errors, err.Error())
+		// Network stays on the background goroutine; applying a page mutates
+		// the in-memory tree (env vars, scoped variables, request/doc fields)
+		// the UI renders, so it runs on the main thread.
+		a.onMain(func() {
+			for _, it := range ch.Items {
+				rep.Pulled++
+				if err := a.applySyncItem(col, it, rep, b); err != nil {
+					rep.Errors = append(rep.Errors, err.Error())
+					pageFailed = true
+					rep.pullIncomplete = true
+					continue
+				}
+				// Keep the revision the server reported: push sends it back as
+				// base_rev, and without it a single conflict would make every later
+				// push of this item conflict again for good.
+				if it.ItemRev > 0 && it.Op != syncing.OpDelete && !it.Deleted {
+					b.Revs[it.UID] = it.ItemRev
+				}
+			}
+			if !a.flushDeferredScopeSaves(col, rep) {
 				pageFailed = true
 				rep.pullIncomplete = true
-				continue
 			}
-			// Keep the revision the server reported: push sends it back as
-			// base_rev, and without it a single conflict would make every later
-			// push of this item conflict again for good.
-			if it.ItemRev > 0 && it.Op != syncing.OpDelete && !it.Deleted {
-				b.Revs[it.UID] = it.ItemRev
-			}
-		}
-		if !a.flushDeferredScopeSaves(col, rep) {
-			pageFailed = true
-			rep.pullIncomplete = true
-		}
+		})
 		if pageFailed {
 			// The page was not applied completely; keep the cursor at its
 			// start so the next run retries this page (already applied items
@@ -104,22 +109,24 @@ func (a *app) pullSnapshot(col *collection, cl *syncing.Client, b *syncBinding, 
 			return err
 		}
 		pageFailed := false
-		for _, it := range sn.Items {
-			rep.Pulled++
-			if err := a.applySyncItem(col, it, rep, b); err != nil {
-				rep.Errors = append(rep.Errors, err.Error())
+		a.onMain(func() {
+			for _, it := range sn.Items {
+				rep.Pulled++
+				if err := a.applySyncItem(col, it, rep, b); err != nil {
+					rep.Errors = append(rep.Errors, err.Error())
+					pageFailed = true
+					rep.pullIncomplete = true
+					continue
+				}
+				if it.ItemRev > 0 && it.Op != syncing.OpDelete && !it.Deleted {
+					b.Revs[it.UID] = it.ItemRev
+				}
+			}
+			if !a.flushDeferredScopeSaves(col, rep) {
 				pageFailed = true
 				rep.pullIncomplete = true
-				continue
 			}
-			if it.ItemRev > 0 && it.Op != syncing.OpDelete && !it.Deleted {
-				b.Revs[it.UID] = it.ItemRev
-			}
-		}
-		if !a.flushDeferredScopeSaves(col, rep) {
-			pageFailed = true
-			rep.pullIncomplete = true
-		}
+		})
 		if pageFailed {
 			// Do not advance the cursor on an incomplete full snapshot: the
 			// next run must rebuild it instead of believing it is up to date.

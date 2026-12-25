@@ -136,6 +136,14 @@ func (a *app) reconcilePendingDeletes(col *collection) {
 	if col == nil || col.Dir == "" {
 		return
 	}
+	// Walks the live collection tree and may resolve conflicts: runs on the
+	// window's thread so it cannot race the view.
+	a.onMain(func() {
+		a.reconcilePendingDeletesOnMain(col)
+	})
+}
+
+func (a *app) reconcilePendingDeletesOnMain(col *collection) {
 	list, err := loadSyncDeletes(col.Dir)
 	if err != nil || len(list.Pending) == 0 {
 		return
@@ -324,24 +332,26 @@ func (a *app) resolveDeleteConflictRecords(col *collection, uid, action string) 
 	if col == nil || uid == "" {
 		return
 	}
-	recs, err := loadConflictRecords(col)
-	if err != nil {
-		return
-	}
-	for _, r := range recs {
-		if r.UID != uid || !r.Delete {
-			continue
+	a.onMain(func() {
+		recs, err := loadConflictRecords(col)
+		if err != nil {
+			return
 		}
-		if dir := conflictRecordDir(col, r); dir != "" {
-			if err := markConflictResolved(dir, r.ID, action, r.UID); err != nil {
-				a.setStatus(T("冲突副本状态未能保存：")+err.Error(), true)
+		for _, r := range recs {
+			if r.UID != uid || !r.Delete {
+				continue
 			}
+			if dir := conflictRecordDir(col, r); dir != "" {
+				if err := markConflictResolved(dir, r.ID, action, r.UID); err != nil {
+					a.setStatus(T("冲突副本状态未能保存：")+err.Error(), true)
+				}
+			}
+			if i, ok := a.conflictCopyMatch(col, r); ok {
+				a.dropConflict(col, i)
+			}
+			a.closeConflictTabs(col.Dir, r.UID, r.ID)
 		}
-		if i, ok := a.conflictCopyMatch(col, r); ok {
-			a.dropConflict(col, i)
-		}
-		a.closeConflictTabs(col.Dir, r.UID, r.ID)
-	}
+	})
 }
 
 // indexOfConflict finds a conflict row's index by uid; -1 when it is gone.
