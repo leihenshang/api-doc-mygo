@@ -14,6 +14,13 @@ func mcpProp(typ, desc string) map[string]any {
 	return map[string]any{"type": typ, "description": desc}
 }
 
+// mcpEnumProp is a string property with a closed set of values. Clients validate
+// it statically and models stop guessing "GET" for a method or "json" for a
+// weird body type.
+func mcpEnumProp(desc string, values ...string) map[string]any {
+	return map[string]any{"type": "string", "description": desc, "enum": values}
+}
+
 func mcpSchema(props map[string]any, required ...string) map[string]any {
 	s := map[string]any{"type": "object", "properties": props}
 	if len(required) > 0 {
