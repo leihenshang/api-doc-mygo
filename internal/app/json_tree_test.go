@@ -221,6 +221,41 @@ func TestJSONTreeReusedByBodyAndSample(t *testing.T) {
 	}
 }
 
+// Dragging across rows of the JSON tree selects several rows at once, not
+// just the one the pointer started in: the whole list shares one selection.
+func TestJSONTreeSelectsAcrossRows(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Requests[0])
+	tab := a.activeTab()
+	tab.Res = &result{Status: 200, StatusText: "OK", Method: "GET", URL: "http://example.test/api",
+		Body: `{"user":{"name":"alice","roles":["admin","dev"]},"ok":true}`, ContentType: "application/json"}
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	from, ok := tt.Find(`"ok": true,`)
+	if !ok {
+		t.Fatalf("ok row not found: %q", tt.Texts())
+	}
+	to, ok := tt.Find(`"name": "alice",`)
+	if !ok {
+		t.Fatalf("name row not found: %q", tt.Texts())
+	}
+	tt.Drag(
+		ui.Point{X: from.X + 2, Y: from.Y + from.H/2},
+		ui.Point{X: to.X + to.W - 2, Y: to.Y + to.H/2},
+	)
+	tt.SetClipboard("")
+	tt.Key(ui.Cmd, ui.KeyC)
+	got := tt.Clipboard()
+	if !strings.Contains(got, "\n") {
+		t.Fatalf("selection stayed on one row: %q", got)
+	}
+	for _, want := range []string{`"ok": true`, `"user": {`, `"name": "alice"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("copied selection missing %q: %q", want, got)
+		}
+	}
+}
+
 // Non-JSON text in the body editor falls back to the source editor with a hint
 // instead of drawing an empty tree.
 func TestJSONTreeBodyFallsBackForNonJSON(t *testing.T) {

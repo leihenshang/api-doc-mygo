@@ -280,7 +280,7 @@ func (t *jsonTree) viewList(dark bool, fixedHeight float32) {
 			return
 		}
 		jsonTreeRow(t, row, dark)
-	}).Style(style.Width(style.Fill), style.Padding(10), style.Background(style.Palette.Background), style.Radius(8))
+	}).Style(style.Width(style.Fill), style.Padding(10), style.Background(style.Palette.Background), style.Radius(8)).Selectable()
 	if fixedHeight > 0 {
 		list = list.Style(style.Height(fixedHeight))
 	} else {
@@ -311,7 +311,7 @@ func jsonTreeCloseRow(row jsonListRow) {
 		ui.Box().Style(style.Width(indent))
 		ui.Box().Style(style.Width(14))
 		ui.Spans(jsonPunct(row.close+jsonComma(row.last), ui.Untrack(c.Theme).Dark)).
-			Style(style.Font("monospace"), style.FontSize(12)).Selectable()
+			Style(style.Font("monospace"), style.FontSize(12))
 	})
 }
 
@@ -324,7 +324,7 @@ func jsonTreeRow(t *jsonTree, row jsonListRow, dark bool) {
 			ui.Box().Style(style.Width(14))
 			line := append(jsonKeySpans(n, dark), ui.Span{Text: n.value, Style: style.TextColor(jsonview.Color(n.kind, dark))})
 			ui.Spans(append(line, jsonPunct(jsonComma(row.last), dark)...)).
-				Style(style.Font("monospace"), style.FontSize(12)).Selectable()
+				Style(style.Font("monospace"), style.FontSize(12))
 		})
 		return
 	}
@@ -346,14 +346,14 @@ func jsonTreeRow(t *jsonTree, row jsonListRow, dark bool) {
 			} else {
 				jsonTriangle(t, n, false)
 			}
-			ui.Spans(spans).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
+			ui.Spans(spans).Style(style.Font("monospace"), style.FontSize(12))
 		})
 		return
 	}
 	ui.Row().Style(style.MinHeight(20), style.Align(style.Center)).Children(func() {
 		ui.Box().Style(style.Width(indent))
 		jsonTriangle(t, n, true)
-		ui.Spans(spans).Style(style.Font("monospace"), style.FontSize(12)).Selectable()
+		ui.Spans(spans).Style(style.Font("monospace"), style.FontSize(12))
 	})
 }
 
