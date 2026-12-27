@@ -14,8 +14,7 @@ func (a *app) findBar() {
 		if a.findText != a.findLastQuery {
 			a.findIndex, a.findLastQuery = 0, a.findText
 		}
-		text := a.responseSearchText()
-		matches := findMatches(text, a.findText, a.findCase.Peek(), a.findRegex.Peek())
+		matches := a.findMatchesNow()
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Icon(iconSearch).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 			// The same single-line frame as every form field, so the find
@@ -95,7 +94,7 @@ func (a *app) findCounts() (int, int) {
 	a.findIndexSignal().Get()
 	a.findCase.Get()
 	a.findRegex.Get()
-	matches := findMatches(a.responseSearchText(), a.findText, a.findCase.Peek(), a.findRegex.Peek())
+	matches := a.findMatchesNow()
 	if len(matches) == 0 {
 		return 0, 0
 	}

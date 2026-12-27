@@ -104,6 +104,9 @@ type flowFrame struct {
 // path to a sink, so sources sit first) and routes edges as orthogonal
 // polylines. It intentionally avoids a full Sugiyama implementation: one
 // forward and one backward median sweep remove the worst crossings.
+//
+// 四步各是一个函数：flowLayers 定层与层内顺序，flowMeasure 量层与间隙的尺寸，
+// flowPlace 落坐标，flowRoute 画框与边走线。
 func layoutFlowchart(f *flowchart) *flowLayout {
 	// A graph with top-level subgraphs is laid out group by group: each block
 	// gets its own layout (and its own direction), then the blocks are placed
@@ -112,6 +115,16 @@ func layoutFlowchart(f *flowchart) *flowLayout {
 	if l := layoutGrouped(f); l != nil {
 		return l
 	}
+	rank, layers := flowLayers(f)
+	m := flowMeasure(f, rank, layers)
+	rects, totalW, totalH := flowPlace(f, rank, layers, m)
+	return flowRoute(f, rank, rects, totalW, totalH)
+}
+
+// flowLayers decides which layer every node sits on and in what order: longest
+// path from the sources, then the crossing-count sweep.
+func flowLayers(f *flowchart) (map[string]int, [][]*flowNode) {
+
 	out := map[string][]*flowEdge{}
 	indeg := map[string]int{}
 	for _, n := range f.Nodes {
@@ -216,6 +229,27 @@ func layoutFlowchart(f *flowchart) *flowLayout {
 	}
 	og.orderByCrossings()
 	og.applyOrder(layers)
+	return rank, layers
+}
+
+// flowMetrics is what the measuring pass works out: node sizes, the room each
+// layer and each gap between layers needs, and the horizontal track rows.
+type flowMetrics struct {
+	horizontal bool
+	sizes      map[string]ui.Point
+	layerW     []float32
+	layerH     []float32
+	trackOf    map[string]int
+	trackMax   map[int]float32
+	trackTop   map[int]float32
+	numTracks  int
+	gapAfter   []float32
+}
+
+// flowMeasure measures the layers and the gaps between them: node sizes, the
+// track rows a horizontal chart runs on, and each gap's budget (a label's
+// height plus one lane per extra fork sibling that crosses it).
+func flowMeasure(f *flowchart, rank map[string]int, layers [][]*flowNode) flowMetrics {
 
 	sizes := map[string]ui.Point{}
 	layerW := make([]float32, len(layers))
@@ -391,27 +425,39 @@ func layoutFlowchart(f *flowchart) *flowLayout {
 			}
 		}
 	}
+	return flowMetrics{
+		horizontal: horizontal, sizes: sizes, layerW: layerW, layerH: layerH,
+		trackOf: trackOf, trackMax: trackMax, trackTop: trackTop,
+		numTracks: numTracks, gapAfter: gapAfter,
+	}
+}
+
+// flowPlace puts the nodes where the measurements say: along tracks for a
+// horizontal chart, by predecessor centre for a vertical one, plus the drop
+// band a squeezed group gets. It also returns the drawing's natural size.
+func flowPlace(f *flowchart, rank map[string]int, layers [][]*flowNode, m flowMetrics) (map[string]ui.Rect, float32, float32) {
+
 	rects := map[string]ui.Rect{}
 	var totalW, totalH float32
-	if horizontal {
+	if m.horizontal {
 		totalW = flowGapX * float32(len(layers)-1)
-		for _, w := range layerW {
+		for _, w := range m.layerW {
 			totalW += w
 		}
 		// The tracks already stacked up the whole height, padding included.
-		totalH = trackMax[0]
-		for t := 1; t < numTracks; t++ {
-			totalH += flowGapY + trackMax[t]
+		totalH = m.trackMax[0]
+		for t := 1; t < m.numTracks; t++ {
+			totalH += flowGapY + m.trackMax[t]
 		}
 	} else {
-		for _, h := range layerH {
+		for _, h := range m.layerH {
 			totalH += h
 		}
-		// 层 r 与 r+1 之间用 gapAfter[r]：共 len(layers)-1 个间隙。
+		// 层 r 与 r+1 之间用 m.gapAfter[r]：共 len(layers)-1 个间隙。
 		for g := 0; g+1 < len(layers); g++ {
-			totalH += gapAfter[g]
+			totalH += m.gapAfter[g]
 		}
-		for _, w := range layerW {
+		for _, w := range m.layerW {
 			if w > totalW {
 				totalW = w
 			}
@@ -420,21 +466,21 @@ func layoutFlowchart(f *flowchart) *flowLayout {
 
 	x := flowPad
 	for r, layer := range layers {
-		if !horizontal {
+		if !m.horizontal {
 			continue
 		}
 		for _, n := range layer {
-			w, h := sizes[n.ID].X, sizes[n.ID].Y
-			t := trackOf[n.ID]
+			w, h := m.sizes[n.ID].X, m.sizes[n.ID].Y
+			t := m.trackOf[n.ID]
 			// Centre on the track: all nodes on a track align by their
 			// middles, so a chain reads as one straight line even when
 			// box heights differ.
-			ty := trackTop[t] + (trackMax[t]-h)/2
-			rects[n.ID] = ui.Rect{X: x + (layerW[r]-w)/2, Y: ty, W: w, H: h}
+			ty := m.trackTop[t] + (m.trackMax[t]-h)/2
+			rects[n.ID] = ui.Rect{X: x + (m.layerW[r]-w)/2, Y: ty, W: w, H: h}
 		}
-		x += layerW[r] + flowGapX
+		x += m.layerW[r] + flowGapX
 	}
-	if !horizontal {
+	if !m.horizontal {
 		// Route-2 alignment: instead of packing each layer from one centred
 		// start, nodes with predecessors claim their predecessors' centre
 		// (mean over all of them) first — the chain stays straight — and
@@ -445,10 +491,10 @@ func layoutFlowchart(f *flowchart) *flowLayout {
 		for r := range layers {
 			layerY[r] = y
 			if r+1 < len(layers) {
-				y += layerH[r] + gapAfter[r]
+				y += m.layerH[r] + m.gapAfter[r]
 			}
 		}
-		dropped := alignVerticalByPriority(f, layers, rank, sizes, rects, layerY, flowGapX)
+		dropped := alignVerticalByPriority(f, layers, rank, m.sizes, rects, layerY, flowGapX)
 		// 错层带：一个被挤得离父很远的组不再横向让位，而是在层 r 与 r+1
 		// 之间插入一条独立行，贴在父节点正下方。带高 = 组高 + 上下间隙；
 		// r+1 及之后的层整体下移，所有成员与上下两行都有完整间隙——
@@ -469,7 +515,7 @@ func layoutFlowchart(f *flowchart) *flowLayout {
 			layerH := make([]float32, len(layers))
 			for r, layer := range layers {
 				for _, n := range layer {
-					if h := sizes[n.ID].Y; h > layerH[r] {
+					if h := m.sizes[n.ID].Y; h > layerH[r] {
 						layerH[r] = h
 					}
 				}
@@ -478,7 +524,7 @@ func layoutFlowchart(f *flowchart) *flowLayout {
 			for r := range layers {
 				layerY[r] = y
 				if r+1 < len(layers) {
-					y += layerH[r] + gapAfter[r]
+					y += layerH[r] + m.gapAfter[r]
 				}
 				if h, ok := dropH[r]; ok {
 					y += h
@@ -507,6 +553,13 @@ func layoutFlowchart(f *flowchart) *flowLayout {
 			totalH = maxBottom
 		}
 	}
+	return rects, totalW, totalH
+}
+
+// flowRoute finishes the layout once the nodes are placed: mirror for BT/RL,
+// frame the subgraphs, then route every edge as an orthogonal polyline and grow
+// the drawing where a label reaches past it.
+func flowRoute(f *flowchart, rank map[string]int, rects map[string]ui.Rect, totalW, totalH float32) *flowLayout {
 
 	// Mirror for BT/RL after the natural top-down/left-right placement.
 	if f.Direction == "BT" {

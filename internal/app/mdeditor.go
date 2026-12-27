@@ -135,10 +135,11 @@ type mdEditor struct {
 	anchorLine int
 	// blocks maps a source line to the block starting at or before it, so the
 	// anchor names a block the view can find with AnchorBlock. It is rebuilt
-	// only when the source's block structure changes.
-	blocks   []mdBlock
-	blocksOf string
-	synced   bool
+	// only when the buffer version it was parsed from changes.
+	blocks      []mdBlock
+	blocksVer   uint64
+	blocksReady bool
+	synced      bool
 	// loadImage resolves a Markdown image reference to bytes for the preview.
 	// Documents keep `/doc-assets/<hash>` and relative `./assets/…` references;
 	// both must read from the collection so a preview works offline.
@@ -279,7 +280,7 @@ func (e *mdEditor) reload(src string) {
 	if e.anchorSig != nil {
 		e.anchorSig.Set("")
 	}
-	e.blocks, e.blocksOf = nil, ""
+	e.blocks, e.blocksVer, e.blocksReady = nil, 0, false
 }
 
 // currentSource 返回当前视图里的 Markdown 真相源：源码与分屏都从 buffer 取，
@@ -454,127 +455,6 @@ func (e *mdEditor) switchMode(from, to int) {
 	e.status = T("已切换到「") + modeLabels()[to] + T("」并同步")
 }
 
-// sourceToolbar inserts Markdown around the source selection. Every command
-// is one buffer edit, so one undo reverts the whole insertion.
-func (e *mdEditor) sourceToolbar() {
-	button := func(text, label, tip string, run func()) {
-		// Deliberately compact: the markdown toolbar is a strip of icon-sized
-		// buttons inside a 30 DIP band, not a form row.
-		ui.Button(text).Style(s.Padding(4, 9), s.MinWidth(30)).Label(label).Tooltip(tip).OnClick(func() {
-			run()
-		})
-	}
-	ui.Row().Style(s.Gap(4), s.Wrap(true), s.Align(s.Center)).Children(func() {
-		button("B", T("源码加粗"), T("加粗选中文本"), func() { e.wrapSource("**", "**", T("粗体")) })
-		button("I", T("源码斜体"), T("斜体选中文本"), func() { e.wrapSource("*", "*", T("斜体")) })
-		button("</>", T("源码行内代码"), T("行内代码"), func() { e.wrapSource("`", "`", T("代码")) })
-		button("{}", T("源码代码块"), T("代码块"), func() { e.wrapSource("```\n", "\n```", "code") })
-		button(T("链接"), T("源码链接"), T("插入链接"), func() { e.insertLink() })
-		button("❝", T("源码引用"), T("引用当前行"), func() { e.prefixSourceLines("> ") })
-		button("•", T("源码列表"), T("无序列表"), func() { e.prefixSourceLines("- ") })
-		button(T("表格"), T("源码表格"), T("插入表格"), func() { e.insertSource(T("| 列 1 | 列 2 |\n| --- | --- |\n|  |  |\n")) })
-		ui.Spacer().Style(s.Grow(1))
-		ui.Text(T("源码工具栏")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-	})
-}
-
-func (e *mdEditor) sourceSelection() (int, int) {
-	sel := e.code.Selection()
-	start, end := sel.Start(), sel.End()
-	if start == end {
-		text := e.code.Buffer.String()
-		lineStart := strings.LastIndexByte(text[:start], '\n') + 1
-		lineEnd := strings.IndexByte(text[start:], '\n')
-		if lineEnd < 0 {
-			lineEnd = len(text)
-		} else {
-			lineEnd += start
-		}
-		return lineStart, lineEnd
-	}
-	return start, end
-}
-
-func (e *mdEditor) wrapSource(prefix, suffix, placeholder string) {
-	start, end := e.sourceSelection()
-	selected := e.code.Buffer.Slice(start, end)
-	if selected == "" {
-		selected = placeholder
-	}
-	e.replaceSource(start, end, prefix+selected+suffix)
-}
-
-func (e *mdEditor) insertLink() {
-	start, end := e.sourceSelection()
-	selected := e.code.Buffer.Slice(start, end)
-	if selected == "" {
-		selected = T("链接")
-	}
-	e.replaceSource(start, end, "["+selected+"](https://)")
-}
-
-func (e *mdEditor) prefixSourceLines(prefix string) {
-	start, end := e.sourceSelection()
-	selected := e.code.Buffer.Slice(start, end)
-	lines := strings.Split(selected, "\n")
-	for i := range lines {
-		lines[i] = prefix + lines[i]
-	}
-	e.replaceSource(start, end, strings.Join(lines, "\n"))
-}
-
-func (e *mdEditor) insertSource(text string) {
-	start := e.code.Selection().Head
-	e.replaceSource(start, start, text)
-}
-
-func (e *mdEditor) replaceSource(start, end int, text string) {
-	e.code.Buffer.Transact(func() {
-		e.code.Buffer.Edit(editor.Edit{Start: start, End: end, Text: text})
-	})
-	e.code.SetSelections(editor.Selection{Anchor: start + len(text), Head: start + len(text)})
-	e.source = e.code.Buffer.String()
-	e.markEdited()
-	e.status = T("源码已编辑")
-}
-
-// syncFromBuffer copies the buffer into e.source when it changed since the
-// last sync, and records the edit. Callers run it after the source view has
-// been drawn.
-//
-// The version is compared with syncedVersion, not with a value read before
-// drawing: the editor applies a keystroke while the frame is built, so a
-// same-frame comparison sees the new version on both sides and misses the edit.
-// Across frames the previous value is older than the buffer, so the change
-// shows up on the frame after the keystroke.
-func (e *mdEditor) syncFromBuffer() {
-	v := e.code.Buffer.Version()
-	if v == e.syncedVersion {
-		return
-	}
-	e.syncedVersion = v
-	e.source = e.code.Buffer.String()
-	e.markEdited()
-}
-
-// sourceView 是带 Markdown 语法高亮的源码编辑区，编辑后回写 source。
-func (e *mdEditor) sourceView() {
-	c := ui.Current()
-	t := ui.Untrack(c.Theme)
-	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius)).Children(func() {
-		editor.View(e.code).Style(s.Grow(1), s.Width(s.Fill))
-	})
-	before := e.syncedVersion
-	e.syncFromBuffer()
-	if e.syncedVersion != before {
-		e.status = T("源码已编辑，预览已同步")
-	}
-	// The buffer changes while the user types, without the view running again:
-	// its version is read after each frame so an edit reaches the tab's unsaved
-	// mark. Unchanged frames compare one number and write nothing.
-	ui.AfterFrame(e.syncFromBuffer)
-}
-
 // splitView is the document page's left-source/right-preview mode. Editing
 // the source updates the preview source on the same frame.
 func (e *mdEditor) splitView() {
@@ -623,165 +503,6 @@ func (e *mdEditor) splitView() {
 			}
 		}
 	})
-}
-
-// mdBlock is a top-level block of the source: the line it starts on, from 0,
-// and its index among the document's blocks.
-type mdBlock struct {
-	line  int
-	index int
-}
-
-// blockAtLine returns the block starting at or before line, from 0: the block
-// the preview shows at its top when the source is scrolled to that line.
-//
-// The document is parsed here rather than read from the view, which keeps no
-// handle out: anchoring is asked by line, and the view finds the block back
-// through AnchorBlock from the same parse.
-func (e *mdEditor) blockAtLine(line int) mdBlock {
-	src := e.code.Buffer.String()
-	if e.blocksOf != src {
-		e.blocks, e.blocksOf = mdBlocks(src), src
-	}
-	// The last block starting at or before the line: a heading at the top
-	// names itself, and a line inside a paragraph names that paragraph.
-	best := mdBlock{}
-	for _, b := range e.blocks {
-		if b.line > line {
-			break
-		}
-		best = b
-	}
-	return best
-}
-
-// mdBlocks returns the top-level blocks of src, in order, with the line each
-// starts on.
-//
-// A block's first line is what the preview can align to: a fence's ten lines
-// are one block, so every line inside it resolves to the fence.
-func mdBlocks(src string) []mdBlock {
-	d := parser.New(parser.Default)
-	d.Set(src)
-	out := make([]mdBlock, 0, d.Len())
-	for i := 1; i < d.Len(); i++ {
-		// Top-level blocks only: an item of a list scrolls its list, as the
-		// view folds a table's rows into its table.
-		b := d.Block(i)
-		if b.Parent != 0 {
-			continue
-		}
-		out = append(out, mdBlock{line: mdLineOf(src, b.Start), index: i})
-	}
-	return out
-}
-
-// mdLineOf returns the line of src, from 0, the byte off starts on.
-//
-// The document keeps a block's start offset but not its line, and the view
-// needs a line so the source's top one can name the block it falls in. Counting
-// the newlines before off is what the offsets allow.
-func mdLineOf(src string, off int) int {
-	if off > len(src) {
-		off = len(src)
-	}
-	return strings.Count(src[:off], "\n")
-}
-
-// setAnchorSignal publishes an anchor to the preview only when it changes, so
-// a frame that does not move the block writes nothing.
-func (e *mdEditor) setAnchorSignal(anchor string) {
-	if e.anchorSig != nil && e.anchorSig.Peek() != anchor {
-		e.anchorSig.Set(anchor)
-	}
-}
-
-// splitSync aligns the preview with the source in split view.
-//
-// A line of Markdown is not a row of the rendering: ten lines of a mermaid
-// fence become a few hundred DIPs, one long paragraph becomes a single block.
-// Following the same proportion of each pane's scroll drifts by the end of a
-// long document, so this follows the block the source's top line falls in
-// instead: the view scrolls that block into view, and ScrollIntoView's
-// nearest alignment puts a block above the viewport back at its top, which is
-// where the source's top line is.
-//
-// Only the source drives it: the preview is read-only, and scrolling it while
-// the user drags it would fight them. Nothing is written unless the top block
-// changes, so a frame that moves within one block changes nothing.
-func (e *mdEditor) splitSync() {
-	if e.mode != modeSplit {
-		return
-	}
-	if !e.syncScroll {
-		// Off: an anchor left over from before would still scroll the preview
-		// when the view next builds, so it is dropped here rather than kept.
-		e.anchor, e.synced = "", false
-		e.setAnchorSignal("")
-		return
-	}
-	line := e.topSourceLine()
-	b := e.blockAtLine(line)
-	if e.synced && b.line == e.anchorLine {
-		return
-	}
-	e.anchorLine, e.synced = b.line, true
-	e.anchor = "#L" + itoa(b.line+1)
-	if b.line == 0 {
-		// The top block is where the preview starts; clear the anchor and put
-		// a scrolled preview back at its top instead of aligning to padding.
-		e.setAnchorSignal("")
-		if e.previewScroll != nil {
-			x, y := e.previewScrollPosition()
-			if y > 0 {
-				e.previewScroll.ScrollTo(x, 0)
-			}
-		}
-		return
-	}
-	e.setAnchorSignal(e.anchor)
-}
-
-// topSourceLine returns the source line at the top of the editor, from 0.
-//
-// LineTop is the top of a line in DIPs below the first, as the last frame laid
-// the lines out, so the top line is the last one starting at or above the
-// offset. Binary search: LineTop rises with the line, and a long document has
-// thousands of them.
-func (e *mdEditor) topSourceLine() int {
-	y := e.code.ScrollY()
-	lo, hi := 0, e.lineCount()-1
-	for lo < hi {
-		mid := (lo + hi + 1) / 2
-		if e.code.LineTop(mid) <= y {
-			lo = mid
-		} else {
-			hi = mid - 1
-		}
-	}
-	return lo
-}
-
-// lineCount is the number of lines of the source, the one after the last
-// newline included, which LineTop measures as its height.
-func (e *mdEditor) lineCount() int {
-	return strings.Count(e.code.Buffer.String(), "\n") + 1
-}
-
-// previewScrollPosition returns where the preview is, or where a ScrollTo
-// still on its way is going: Target covers a pending scroll before the next
-// layout lands, and falls back to the last shown place at rest.
-func (e *mdEditor) previewScrollPosition() (float32, float32) {
-	var x, y float32
-	ui.Untrack(func() struct{} {
-		if tx, ty, pending := e.previewScroll.Target(); pending {
-			x, y = tx, ty
-			return struct{}{}
-		}
-		x, y = e.previewScroll.X(), e.previewScroll.Y()
-		return struct{}{}
-	})
-	return x, y
 }
 
 // previewView 是只读的 Markdown 渲染视图。它和分屏共用 previewScroll，

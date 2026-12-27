@@ -273,6 +273,11 @@ var sensitiveWords = []string{
 	"apikey", "api_key", "credential", "cookie", "session", "auth",
 }
 
+// SensitiveName reports whether a key or row name names a credential. The sync
+// diagnostics scrubber shares this list with the audit log so the two cannot
+// drift apart.
+func SensitiveName(name string) bool { return sensitiveName(name) }
+
 func sensitiveName(name string) bool {
 	lower := strings.ToLower(strings.TrimSpace(name))
 	if lower == "" {
@@ -666,8 +671,8 @@ func toolError(message string, err error) map[string]any {
 }
 
 func (s *Server) authorized(header string) bool {
-	if s.Token == "" {
-		return true
+	if s.Token == "" { // 空令牌一律拒绝，漏设 Token 的路径不能变成无鉴权服务
+		return false
 	}
 	const prefix = "Bearer "
 	if !strings.HasPrefix(header, prefix) {

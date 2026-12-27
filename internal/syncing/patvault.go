@@ -31,7 +31,7 @@ func PATKeyPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, configDirName, patKeyFile), nil
+	return filepath.Join(dir, channel.AppDir(), patKeyFile), nil
 }
 
 // loadOrCreatePATKey reads the 32-byte key, creating it on first use. The

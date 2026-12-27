@@ -11,22 +11,29 @@ import (
 	"unicode/utf8"
 
 	"api-doc-mygo/internal/i18n"
+	"api-doc-mygo/internal/model"
 )
 
-var validHTTPMethods = map[string]bool{
-	"GET": true, "POST": true, "PUT": true, "PATCH": true,
-	"DELETE": true, "HEAD": true, "OPTIONS": true,
+// 合法取值只有一份清单（internal/model），这里只把它摊成查表用的集合。
+// 空串是契约里的合法空值（未填写或跟随默认），一并放行。
+func validValues(values []string) map[string]bool {
+	m := make(map[string]bool, len(values)+1)
+	m[""] = true
+	for _, v := range values {
+		m[v] = true
+	}
+	return m
 }
 
-var validBodyTypes = map[string]bool{
-	"": true, "none": true, "json": true, "text": true, "raw": true, "form": true, "multipart": true,
-}
+var validHTTPMethods = validValues(model.Methods)
 
-var validAuthTypes = map[string]bool{
-	"": true, "none": true, "inherit": true, "basic": true, "bearer": true, "apikey": true,
-}
+var validBodyTypes = validValues(model.BodyTypes)
 
-var validAuthIn = map[string]bool{"": true, "header": true, "query": true}
+var validAuthTypes = validValues(model.AuthTypes)
+
+var validAuthIn = validValues(model.AuthLocations)
+
+var validKinds = validValues(model.Kinds)
 
 // ValidateRequestFormat checks a request's fields against the collection file
 // contract before it is allowed to replace the on-disk file. It does not
@@ -52,9 +59,7 @@ func ValidateRequestFormat(r *Request) error {
 	if kind == "" {
 		kind = "http"
 	}
-	switch kind {
-	case "http", "grpc", "sse", "websocket":
-	default:
+	if !validKinds[kind] {
 		return errors.New(i18n.T("请求类型不合法：") + kind)
 	}
 	if kind != "grpc" {

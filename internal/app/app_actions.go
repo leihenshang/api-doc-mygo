@@ -8,6 +8,10 @@ import (
 	"strings"
 )
 
+// streamEventLimit caps one tab's live event list: a chatty stream would
+// otherwise grow it without bound. The response body has its own byte cap.
+const streamEventLimit = 2000
+
 // send runs the active request. With a window it runs in a goroutine so the
 // main thread keeps drawing; ui.Tester has no window, so tests run inline.
 func (a *app) send() {
@@ -22,6 +26,7 @@ func (a *app) send() {
 	t.Sending = true
 	t.Res = nil
 	t.StreamEvents = nil
+	t.StreamEventsTruncated = false
 	t.touchResp()
 	// A new send produces a live response, so the example/history selection is
 	// no longer what the pane shows. Clear both marks; otherwise the dropdown
@@ -67,6 +72,13 @@ func (a *app) send() {
 	emit := func(ev StreamEvent) {
 		apply := func() {
 			if target := a.tabBySeq(seq); target != nil {
+				if len(target.StreamEvents) >= streamEventLimit {
+					if !target.StreamEventsTruncated {
+						target.StreamEventsTruncated = true
+						target.touchResp()
+					}
+					return
+				}
 				target.StreamEvents = append(target.StreamEvents, ev)
 				target.touchResp()
 			}

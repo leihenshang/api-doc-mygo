@@ -121,8 +121,7 @@ func (a *app) responsePaneBody(tab *tab) {
 	var matches [][2]int
 	current := 0
 	if a.findOpen || a.findText != "" {
-		searchText := a.responseSearchText()
-		matches = findMatches(searchText, a.findText, a.findCase.Peek(), a.findRegex.Peek())
+		matches = a.findMatchesNow()
 		current = a.findIndex
 	}
 	if len(matches) == 0 {

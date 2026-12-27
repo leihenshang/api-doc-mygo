@@ -9,6 +9,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -17,12 +18,14 @@ import (
 	"strings"
 	"time"
 
+	"api-doc-mygo/internal/mcp"
 	"api-doc-mygo/internal/model"
 	"api-doc-mygo/internal/redact"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -34,11 +37,13 @@ const (
 )
 
 // 取值里出现的凭证样式：Bearer 令牌、PAT（pat_ 前缀），以及加密的 secret
-// （enc:v1:）。键名脱敏只能盖住结构化的字段，文本副本要靠这两条。
+// （enc:v1:）。键名脱敏只能盖住结构化的字段，文本副本要靠这几条。
 var (
 	diagBearerRe = regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9._\-]{6,}`)
 	diagPATRe    = regexp.MustCompile(`pat_[A-Za-z0-9_\-]{8,}`)
 	diagEncRe    = regexp.MustCompile(`enc:v1:[A-Za-z0-9+/=]+`)
+	// YAML 冲突副本是逐字节拷贝，解析失败时也要把 `password: xxx` 这类行遮掉。
+	diagAssignRe = regexp.MustCompile(`(?i)((?:authorization|x-api-key|api[-_]?key|access[-_]?key|cookie|set-cookie|token|password|passwd|passphrase|secret)\s*["']?\s*[:=]\s*["']?)([^\s,;"']+)`)
 )
 
 // syncDiagnosticsZip builds the diagnostics bundle for one collection: the
@@ -263,38 +268,50 @@ func readDiagJSON(path string) ([]byte, error) {
 }
 
 // scrubDiagJSONBytes parses a JSON document, drops credential-looking keys and
-// values, and re-encodes it. Unparseable input is scrubbed as text.
+// values, and re-encodes it. Conflict copies may be YAML instead; those and
+// anything unparseable fall back to YAML then text scrubbing.
 func scrubDiagJSONBytes(data []byte) []byte {
 	var v any
 	if err := json.Unmarshal(data, &v); err != nil {
-		return []byte(scrubDiagText(string(data)))
+		return scrubDiagYAMLOrText(data)
 	}
 	out, err := json.MarshalIndent(scrubDiagValue(v), "", "  ")
 	if err != nil {
-		return []byte(scrubDiagText(string(data)))
+		return scrubDiagYAMLOrText(data)
 	}
 	return out
 }
 
-// scrubDiagValue walks a parsed JSON value and redacts credentials. Key names
-// catch the structural cases (tokenEnc, pat, password, secret values); the
-// string scrub catches credentials embedded in free text.
+// scrubDiagYAMLOrText handles a YAML conflict copy: a parsed copy gets the same
+// key and row-name rules as JSON so a YAML-only format cannot bypass them.
+func scrubDiagYAMLOrText(data []byte) []byte {
+	var v any
+	if err := yaml.Unmarshal(data, &v); err == nil {
+		if s, ok := v.(string); ok {
+			return []byte(scrubDiagText(s))
+		}
+		if out, err := yaml.Marshal(scrubDiagValue(v)); err == nil {
+			return out
+		}
+	}
+	return []byte(scrubDiagText(string(data)))
+}
+
+// scrubDiagValue walks a parsed JSON/YAML value and redacts credentials. Key
+// names catch the structural cases (tokenEnc, pat, password, secret values);
+// the string scrub catches credentials embedded in free text.
 func scrubDiagValue(v any) any {
 	switch x := v.(type) {
 	case map[string]any:
-		// A variable row carries its value in "value" and marks it with a
-		// boolean "secret"; the boolean itself is not sensitive.
-		secretRow, _ := x["secret"].(bool)
-		out := make(map[string]any, len(x))
+		return scrubDiagMap(x)
+	case map[any]any:
+		// yaml.v3 yields string keys for ordinary maps; anything else is
+		// flattened so the same row rules apply.
+		conv := make(map[string]any, len(x))
 		for k, val := range x {
-			lower := strings.ToLower(k)
-			if diagSensitiveKey(lower) || (secretRow && lower == "value") {
-				out[k] = "[REDACTED]"
-				continue
-			}
-			out[k] = scrubDiagValue(val)
+			conv[fmt.Sprint(k)] = val
 		}
-		return out
+		return scrubDiagMap(conv)
 	case []any:
 		out := make([]any, len(x))
 		for i, item := range x {
@@ -308,9 +325,55 @@ func scrubDiagValue(v any) any {
 	}
 }
 
+func scrubDiagMap(x map[string]any) map[string]any {
+	// Header rows are {name, value} and auth blocks are {type, key, value}:
+	// the credential is in "value", which is not a sensitive key name itself.
+	rowRedacts := diagRowRedacts(x)
+	out := make(map[string]any, len(x))
+	for k, val := range x {
+		lower := strings.ToLower(k)
+		if diagSensitiveKey(lower) || (rowRedacts && lower == "value") {
+			out[k] = "[REDACTED]"
+			continue
+		}
+		out[k] = scrubDiagValue(val)
+	}
+	return out
+}
+
+// diagRowRedacts reports whether a row's own name, key or auth type marks its
+// sibling "value" as a credential.
+func diagRowRedacts(x map[string]any) bool {
+	if b, _ := x["secret"].(bool); b {
+		return true
+	}
+	for _, k := range []string{"name", "key", "type"} {
+		if s, ok := x[k].(string); ok && diagRowNameSensitive(s) {
+			return true
+		}
+	}
+	return false
+}
+
+// diagRowNameSensitive shares the MCP audit's credential list and adds the
+// auth type values ("bearer" and friends) that mark an auth row's value.
+func diagRowNameSensitive(name string) bool {
+	if mcp.SensitiveName(name) {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "bearer", "basic", "digest", "oauth", "oauth2", "jwt":
+		return true
+	}
+	return false
+}
+
 // diagSensitiveKey reports whether a key name carries a credential.
 func diagSensitiveKey(lower string) bool {
-	for _, word := range []string{"token", "password", "passphrase", "secret", "authorization", "cookie", "pat"} {
+	if diagRowNameSensitive(lower) {
+		return true
+	}
+	for _, word := range []string{"pat", "passphrase"} {
 		if strings.Contains(lower, word) {
 			return true
 		}
@@ -326,6 +389,7 @@ func scrubDiagText(s string) string {
 	s = diagBearerRe.ReplaceAllString(s, "${1}[REDACTED]")
 	s = diagPATRe.ReplaceAllString(s, "[REDACTED]")
 	s = diagEncRe.ReplaceAllString(s, "[REDACTED]")
+	s = diagAssignRe.ReplaceAllString(s, "${1}[REDACTED]")
 	return s
 }
 

@@ -310,7 +310,7 @@ func TestMCPSearchEmptyQueryReturnsAll(t *testing.T) {
 // response JSON as text, so a test can see the tool error text the client gets.
 func callMCPJSONRPC(t *testing.T, srv *mcp.Server, name string, args map[string]any) string {
 	t.Helper()
-	srv.Token = ""
+	srv.Token = "t" // 与 mcpPost 里的 Bearer 一致
 	payload, _ := json.Marshal(map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
 		"params": map[string]any{"name": name, "arguments": args},

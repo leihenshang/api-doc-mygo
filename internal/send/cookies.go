@@ -2,6 +2,7 @@ package Send
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -98,6 +99,9 @@ func (j *CookieJar) SetCookies(u *url.URL, cookies []*http.Cookie) {
 			copy.Domain = host
 		}
 		copy.Domain = strings.TrimPrefix(strings.ToLower(copy.Domain), ".")
+		if !CopyDomainMatch(host, copy.Domain) {
+			continue
+		}
 		if copy.Path == "" {
 			copy.Path = "/"
 		}
@@ -122,7 +126,7 @@ func (j *CookieJar) Cookies(u *url.URL) []*http.Cookie {
 	secure := u.Scheme == "https"
 	var out []*http.Cookie
 	for _, c := range j.items {
-		if !CopyDomainMatch(host, c.Domain) || !strings.HasPrefix(path, c.Path) {
+		if !CopyDomainMatch(host, c.Domain) || !cookiePathMatch(path, c.Path) {
 			continue
 		}
 		if c.Secure && !secure {
@@ -143,8 +147,32 @@ func (j *CookieJar) Cookies(u *url.URL) []*http.Cookie {
 }
 
 func CopyDomainMatch(host, domain string) bool {
+	if host == "" || domain == "" {
+		return false
+	}
+	host = strings.ToLower(host)
 	domain = strings.TrimPrefix(strings.ToLower(domain), ".")
+	// An IP is one host, not a label suffix: 127.0.0.1 must not domain-match
+	// 0.1, which plain suffix comparison would allow.
+	if net.ParseIP(host) != nil || net.ParseIP(domain) != nil {
+		return host == domain
+	}
 	return host == domain || strings.HasSuffix(host, "."+domain)
+}
+
+// cookiePathMatch keeps cookie paths on segment boundaries (RFC 6265 §5.1.4),
+// so a cookie scoped to /api is not sent to /apiv2/list.
+func cookiePathMatch(path, cookiePath string) bool {
+	if cookiePath == "" {
+		cookiePath = "/"
+	}
+	if path == cookiePath {
+		return true
+	}
+	if !strings.HasPrefix(path, cookiePath) {
+		return false
+	}
+	return strings.HasSuffix(cookiePath, "/") || path[len(cookiePath)] == '/'
 }
 
 // Count returns how many cookies are stored, without copying or sorting. The

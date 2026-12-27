@@ -34,48 +34,164 @@ const (
 	transferExport = "export"
 )
 
-var exportFormatOptions = []struct{ id, label string }{
-	{fmtExportMarkdown, "Markdown"},
-	{fmtExportHTML, "HTML"},
-	{fmtExportOpenAPI, "OpenAPI"},
-	{fmtExportPDF, "PDF"},
-	{fmtExportRawDir, "集合目录"},
-	{fmtExportRawZip, "集合 ZIP"},
+// exportFormat is one row of the export table: everything that differs
+// between the formats — label, dialog hint and detail line, default file name
+// suffix, whether the scope tree applies and how the files are written.
+// Adding a format is one row; an id not in the table is reported as an error
+// rather than silently exported as a markdown ZIP.
+type exportFormat struct {
+	id    string
+	label string
+	// suffix is appended to the safe collection name for the save dialog's
+	// default name; the directory export picks its own destination instead.
+	suffix string
+	// raw marks a format that exports the whole collection: the scope
+	// checkboxes do not apply and it chooses its own destination.
+	raw bool
+	// dirPicker asks for a directory instead of a file name.
+	dirPicker bool
+	// hint is the note under the picker; nil shows none. A function so the
+	// translation follows the language the dialog is built in.
+	hint func() string
+	// detail draws the format's own state line under the hint (the PDF font
+	// readout and why it cannot be used).
+	detail func(a *app)
+	// write does the export off the main thread and returns the path to show,
+	// the page count for formats that report one, and any error.
+	write func(j *exportJob) (target string, pages int, err error)
+	// done formats the success message; nil uses the shared one.
+	done func(target string, pages int) string
 }
 
-func exportFormatText(label string) string {
-	switch label {
+// exportJob is the snapshot an export writes from: the collection's name and
+// directory (a shallow copy), the checked requests and documents, the chosen
+// destination and the PDF font.
+type exportJob struct {
+	col  *collection
+	reqs []*Request
+	docs []*mdDoc
+	path string
+	font string
+}
+
+// exportRawHint describes the two whole-collection exports in the dialog.
+func exportRawHint() string {
+	return T("集合目录和集合 ZIP 导出整个集合，不使用上面的勾选范围；同步与密钥文件不会导出。")
+}
+
+// pdfExportDetail shows the font the PDF embeds, or why it cannot.
+func pdfExportDetail(a *app) {
+	if font, ferr := findPDFFont(a.prefs.PDFFont); ferr == nil {
+		ui.Text(Tf("PDF 字体：%s", font)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+	} else {
+		ui.Text(ferr.Error()).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
+	}
+}
+
+var exportFormats = []exportFormat{
+	{
+		id: fmtExportMarkdown, label: "Markdown", suffix: "-markdown.zip",
+		write: func(j *exportJob) (string, int, error) {
+			return j.path, 0, writeMarkdownZip(j.col, j.reqs, j.docs, j.path)
+		},
+	},
+	{
+		id: fmtExportHTML, label: "HTML", suffix: ".html",
+		write: func(j *exportJob) (string, int, error) {
+			htmlText := collectionHTMLExport(j.col.Name, j.col.Dir, j.reqs, j.docs)
+			return j.path, 0, os.WriteFile(j.path, []byte(htmlText), 0o644)
+		},
+	},
+	{
+		id: fmtExportOpenAPI, label: "OpenAPI", suffix: "-openapi.json",
+		write: func(j *exportJob) (string, int, error) {
+			b, err := exportOpenAPIScope(j.col, j.reqs)
+			if err != nil {
+				return "", 0, err
+			}
+			return j.path, 0, os.WriteFile(j.path, b, 0o644)
+		},
+	},
+	{
+		id: fmtExportPDF, label: "PDF", suffix: ".pdf",
+		detail: pdfExportDetail,
+		write: func(j *exportJob) (string, int, error) {
+			markdown := exportMarkdownScope(j.col, j.reqs, j.docs)
+			pages, err := exportPDF(markdown, j.path, j.font)
+			return j.path, pages, err
+		},
+		done: func(target string, pages int) string {
+			return Tf("已导出 %s（%d 页）", redact.Path(target), pages)
+		},
+	},
+	{
+		id: fmtExportRawDir, label: "集合目录", raw: true, dirPicker: true,
+		hint: exportRawHint,
+		write: func(j *exportJob) (string, int, error) {
+			target, err := exportRawDir(j.col, j.path)
+			return target, 0, err
+		},
+	},
+	{
+		id: fmtExportRawZip, label: "集合 ZIP", raw: true, suffix: ".zip",
+		hint: exportRawHint,
+		write: func(j *exportJob) (string, int, error) {
+			f, err := os.Create(j.path)
+			if err != nil {
+				return "", 0, err
+			}
+			exportErr := exportRawZip(j.col, f)
+			closeErr := f.Close()
+			if exportErr != nil {
+				return "", 0, exportErr
+			}
+			return j.path, 0, closeErr
+		},
+	},
+}
+
+func exportFormatByID(id string) (*exportFormat, bool) {
+	for i := range exportFormats {
+		if exportFormats[i].id == id {
+			return &exportFormats[i], true
+		}
+	}
+	return nil, false
+}
+
+// labelText is the format's label in the current language. The two collection
+// exports need a translation; product names read the same in both languages.
+func (f *exportFormat) labelText() string {
+	switch f.label {
 	case "集合目录":
 		return T("集合目录")
 	case "集合 ZIP":
 		return T("集合 ZIP")
 	default:
-		return label
+		return f.label
 	}
 }
 
 func exportFormatLabel(id string) string {
-	for _, o := range exportFormatOptions {
-		if o.id == id {
-			return exportFormatText(o.label)
-		}
+	if f, ok := exportFormatByID(id); ok {
+		return f.labelText()
 	}
 	return "Markdown"
 }
 
 func exportFormatFromLabel(label string) string {
-	for _, o := range exportFormatOptions {
-		if exportFormatText(o.label) == label {
-			return o.id
+	for i := range exportFormats {
+		if exportFormats[i].labelText() == label {
+			return exportFormats[i].id
 		}
 	}
 	return fmtExportMarkdown
 }
 
 func exportFormatLabels() []string {
-	labels := make([]string, len(exportFormatOptions))
-	for i, o := range exportFormatOptions {
-		labels[i] = exportFormatText(o.label)
+	labels := make([]string, len(exportFormats))
+	for i := range exportFormats {
+		labels[i] = exportFormats[i].labelText()
 	}
 	return labels
 }
@@ -293,14 +409,12 @@ func (a *app) transferDialog() {
 							}).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("导出格式"))
 						})
 						a.transferFormat = exportFormat
-						if exportFormat == fmtExportRawDir || exportFormat == fmtExportRawZip {
-							ui.Text(T("集合目录和集合 ZIP 导出整个集合，不使用上面的勾选范围；同步与密钥文件不会导出。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-						}
-						if exportFormat == fmtExportPDF {
-							if font, ferr := findPDFFont(a.prefs.PDFFont); ferr == nil {
-								ui.Text(Tf("PDF 字体：%s", font)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-							} else {
-								ui.Text(ferr.Error()).Style(s.FontSize(11), s.TextColor(s.Palette.Danger))
+						if f, ok := exportFormatByID(exportFormat); ok {
+							if f.hint != nil {
+								ui.Text(f.hint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+							}
+							if f.detail != nil {
+								f.detail(a)
 							}
 						}
 					}
@@ -347,6 +461,27 @@ func (a *app) transferTouch() {
 	sig.Set(sig.Peek() + 1)
 }
 
+// transferAsync runs work off the main thread and its apply on it. work
+// returns the main-thread step that shows the outcome (nil when there is
+// nothing to show). With no window, as in headless tests, both run inline so a
+// call still returns with the result in place. The queue is a single slot:
+// one import or export at a time, separate from the shared jobs queue that
+// streaming sends can hold.
+func (a *app) transferAsync(work func() func()) {
+	if a.win == nil {
+		if apply := work(); apply != nil {
+			apply()
+		}
+		return
+	}
+	a.transferJobs.Go(func() {
+		apply := work()
+		if apply != nil {
+			a.win.Update(apply)
+		}
+	})
+}
+
 func (a *app) runImport(col *collection) {
 	path := strings.TrimSpace(a.transferPath)
 	if path == "" {
@@ -362,50 +497,72 @@ func (a *app) runImport(col *collection) {
 		a.importCollectionPackageAt(path)
 		return
 	}
+	// Snapshot the inputs on the main thread: the job below reads them while
+	// the dialog's fields stay editable.
 	folder := strings.Trim(strings.TrimSpace(a.transferFolder), "/")
-	var rep importReport
-	var err error
-	switch {
-	case info.IsDir():
-		rep, err = importBruno(col, folder, path)
-	default:
-		data, rerr := os.ReadFile(path)
-		if rerr != nil {
-			a.transferMsg = rerr.Error()
-			return
-		}
-		lower := strings.ToLower(path) + " " + strings.ToLower(string(data[:min(len(data), 512)]))
+	format := a.importFormat
+	isDir := info.IsDir()
+	// The importers write into the collection directory, and the Insomnia one
+	// also records its imported environments in the collection's in-memory
+	// map. The job runs off the main thread, so it writes a copy whose Envs
+	// and EnvOrder belong to the job; the reload in apply reads the saved
+	// environments back from disk.
+	jobCol := *col
+	jobCol.Envs = make(map[string]*environment, len(col.Envs))
+	for name, env := range col.Envs {
+		jobCol.Envs[name] = env
+	}
+	jobCol.EnvOrder = append([]string(nil), col.EnvOrder...)
+	jobColPtr := &jobCol
+	a.transferAsync(func() func() {
+		var rep importReport
+		var err error
 		switch {
-		case a.importFormat == fmtInsomnia || (a.importFormat == fmtAuto && strings.Contains(lower, "insomnia")):
-			rep, err = importInsomnia(col, folder, data)
-		case a.importFormat == fmtBruno || (a.importFormat == fmtAuto && strings.HasSuffix(strings.ToLower(path), ".bru")):
-			r, perr := parseBru(data)
-			if perr != nil {
-				err = perr
+		case isDir:
+			rep, err = importBruno(jobColPtr, folder, path)
+		default:
+			data, rerr := os.ReadFile(path)
+			if rerr != nil {
+				err = rerr
 			} else {
-				r.Folder = folder
-				if werr := writeImportedRequest(col, r); werr != nil {
-					err = werr
-				} else {
-					rep.Requests = 1
+				lower := strings.ToLower(path) + " " + strings.ToLower(string(data[:min(len(data), 512)]))
+				switch {
+				case format == fmtInsomnia || (format == fmtAuto && strings.Contains(lower, "insomnia")):
+					rep, err = importInsomnia(jobColPtr, folder, data)
+				case format == fmtBruno || (format == fmtAuto && strings.HasSuffix(strings.ToLower(path), ".bru")):
+					r, perr := parseBru(data)
+					if perr != nil {
+						err = perr
+					} else {
+						r.Folder = folder
+						if werr := writeImportedRequest(jobColPtr, r); werr != nil {
+							err = werr
+						} else {
+							rep.Requests = 1
+						}
+					}
+				case format == fmtOpenAPI || (format == fmtAuto && (strings.Contains(lower, "openapi") || strings.Contains(lower, "swagger"))):
+					rep, err = importOpenAPI(jobColPtr, folder, data)
+				default:
+					rep, err = importPostman(jobColPtr, folder, data)
 				}
 			}
-		case a.importFormat == fmtOpenAPI || (a.importFormat == fmtAuto && (strings.Contains(lower, "openapi") || strings.Contains(lower, "swagger"))):
-			rep, err = importOpenAPI(col, folder, data)
-		default:
-			rep, err = importPostman(col, folder, data)
 		}
-	}
-	if err != nil {
-		a.transferMsg = err.Error()
-		return
-	}
-	a.reloadCollection(col)
-	a.transferMsg = fmt.Sprintf(T("已导入 %d 个请求"), rep.Requests)
-	if len(rep.Warnings) > 0 {
-		a.transferMsg += T("；") + strings.Join(rep.Warnings, T("；"))
-	}
-	a.setStatus(a.transferMsg, false)
+		return func() {
+			if err != nil {
+				a.transferMsg = err.Error()
+				return
+			}
+			// The collection is re-read on the main thread: the reload writes
+			// the tree's model, which the UI reads while it draws.
+			a.reloadCollection(col)
+			a.transferMsg = fmt.Sprintf(T("已导入 %d 个请求"), rep.Requests)
+			if len(rep.Warnings) > 0 {
+				a.transferMsg += T("；") + strings.Join(rep.Warnings, T("；"))
+			}
+			a.setStatus(a.transferMsg, false)
+		}
+	})
 }
 
 // wantsCollectionPackage routes collection directories, collection ZIPs and
@@ -427,20 +584,25 @@ func (a *app) wantsCollectionPackage(path string) bool {
 // environment is registered and the tree refreshes. The message names the
 // collection rather than the full path it lives at.
 func (a *app) importCollectionPackageAt(src string) {
-	dest, err := importCollectionPackage(a.windowDir(), src, "")
-	if err != nil {
-		a.transferMsg = err.Error()
-		return
-	}
-	nc, err := loadCollection(dest)
-	if err != nil {
-		a.transferMsg = err.Error()
-		return
-	}
-	a.adoptCollection(nc)
-	a.openOverview()
-	a.transferMsg = Tf("已导入集合包 %s", nc.Name)
-	a.setStatus(a.transferMsg, false)
+	// The destination parent depends on the active collection, so resolve it
+	// before the package unpacks in the background.
+	parent := a.windowDir()
+	a.transferAsync(func() func() {
+		dest, err := importCollectionPackage(parent, src, "")
+		if err != nil {
+			return func() { a.transferMsg = err.Error() }
+		}
+		nc, lerr := loadCollection(dest)
+		if lerr != nil {
+			return func() { a.transferMsg = lerr.Error() }
+		}
+		return func() {
+			a.adoptCollection(nc)
+			a.openOverview()
+			a.transferMsg = Tf("已导入集合包 %s", nc.Name)
+			a.setStatus(a.transferMsg, false)
+		}
+	})
 }
 
 // windowDir is where an imported collection directory is created: beside the
@@ -456,128 +618,81 @@ func (a *app) windowDir() string {
 }
 
 func (a *app) runExport(col *collection, format string) {
+	f, ok := exportFormatByID(format)
+	if !ok {
+		msg := T("不支持的导出格式：") + format
+		a.transferMsg = msg
+		a.setStatus(msg, true)
+		return
+	}
 	// Raw exports take the whole collection; the scope checkboxes do not apply.
-	if format == fmtExportRawDir {
-		a.exportRawCollectionDir(col)
-		return
-	}
-	if format == fmtExportRawZip {
-		a.exportRawCollectionZip(col)
-		return
-	}
-	reqs, docs := a.selectedExport(col)
-	if len(reqs) == 0 && len(docs) == 0 {
-		a.transferMsg = T("没有勾选任何请求或文档")
-		return
-	}
-	var content []byte
-	var markdown string
-	var zipExport bool
-	defaultName := safeFileName(col.Name)
-	switch format {
-	case fmtExportPDF:
-		markdown = exportMarkdownScope(col, reqs, docs)
-		defaultName += ".pdf"
-	case fmtExportHTML:
-		htmlText := collectionHTMLExport(col.Name, col.Dir, reqs, docs)
-		content = []byte(htmlText)
-		defaultName += ".html"
-	case fmtExportOpenAPI:
-		b, err := exportOpenAPIScope(col, reqs)
-		if err != nil {
-			a.transferMsg = err.Error()
+	var reqs []*Request
+	var docs []*mdDoc
+	if !f.raw {
+		reqs, docs = a.selectedExport(col)
+		if len(reqs) == 0 && len(docs) == 0 {
+			a.transferMsg = T("没有勾选任何请求或文档")
 			return
 		}
-		content = b
-		defaultName += "-openapi.json"
-	default:
-		zipExport = true
-		defaultName += "-markdown.zip"
 	}
-	path, err := pickExportSave(defaultName)
+	path, ok := a.pickExportDest(f, col)
+	if !ok {
+		return
+	}
+	// Snapshot what the job reads: the selection slices, the collection's name
+	// and directory (a shallow copy: exports only read them) and the PDF font.
+	// The request and document models are read-only while the modal is up.
+	colSnap := *col
+	job := &exportJob{
+		col:  &colSnap,
+		reqs: append([]*Request(nil), reqs...),
+		docs: append([]*mdDoc(nil), docs...),
+		path: path,
+		font: a.prefs.PDFFont,
+	}
+	a.transferAsync(func() func() {
+		target, pages, err := f.write(job)
+		if err != nil {
+			return func() {
+				a.transferMsg = redact.Error(err)
+				a.setStatus(a.transferMsg, true)
+			}
+		}
+		return func() {
+			if f.done != nil {
+				a.transferMsg = f.done(target, pages)
+			} else {
+				a.transferMsg = Tf("已导出 %s", redact.Path(target))
+			}
+			a.setStatus(a.transferMsg, false)
+		}
+	})
+}
+
+// pickExportDest asks for the destination on the main thread: a folder for the
+// collection directory export, the save dialog for everything else. It
+// reports false when the user cancelled or the picker failed, with the failure
+// already in transferMsg.
+func (a *app) pickExportDest(f *exportFormat, col *collection) (string, bool) {
+	if f.dirPicker {
+		paths, err := pickDirectory(a.win, T("选择导出位置"))
+		if err != nil {
+			a.transferMsg = redact.Error(err)
+			return "", false
+		}
+		if len(paths) == 0 {
+			return "", false
+		}
+		return paths[0], true
+	}
+	path, err := pickExportSave(safeFileName(col.Name) + f.suffix)
 	if err != nil || path == "" {
 		if err != nil {
 			a.transferMsg = redact.Error(err)
 		}
-		return
+		return "", false
 	}
-	if format == fmtExportPDF {
-		pages, perr := exportPDF(markdown, path, a.prefs.PDFFont)
-		if perr != nil {
-			a.transferMsg = redact.Error(perr)
-			a.setStatus(a.transferMsg, true)
-			return
-		}
-		a.transferMsg = Tf("已导出 %s（%d 页）", redact.Path(path), pages)
-		a.setStatus(a.transferMsg, false)
-		return
-	}
-	if zipExport {
-		if err := writeMarkdownZip(col, reqs, docs, path); err != nil {
-			a.transferMsg = redact.Error(err)
-			a.setStatus(a.transferMsg, true)
-			return
-		}
-		a.transferMsg = Tf("已导出 %s", redact.Path(path))
-		a.setStatus(a.transferMsg, false)
-		return
-	}
-	if err := os.WriteFile(path, content, 0o644); err != nil {
-		a.transferMsg = redact.Error(err)
-		a.setStatus(a.transferMsg, true)
-		return
-	}
-	a.transferMsg = Tf("已导出 %s", redact.Path(path))
-	a.setStatus(a.transferMsg, false)
-}
-
-func (a *app) exportRawCollectionDir(col *collection) {
-	paths, err := pickDirectory(a.win, T("选择导出位置"))
-	if err != nil {
-		a.transferMsg = redact.Error(err)
-		return
-	}
-	if len(paths) == 0 {
-		return
-	}
-	target, err := exportRawDir(col, paths[0])
-	if err != nil {
-		a.transferMsg = redact.Error(err)
-		a.setStatus(a.transferMsg, true)
-		return
-	}
-	a.transferMsg = Tf("已导出 %s", redact.Path(target))
-	a.setStatus(a.transferMsg, false)
-}
-
-func (a *app) exportRawCollectionZip(col *collection) {
-	path, err := pickExportSave(safeFileName(col.Name) + ".zip")
-	if err != nil || path == "" {
-		if err != nil {
-			a.transferMsg = redact.Error(err)
-		}
-		return
-	}
-	f, err := os.Create(path)
-	if err != nil {
-		a.transferMsg = redact.Error(err)
-		a.setStatus(a.transferMsg, true)
-		return
-	}
-	exportErr := exportRawZip(col, f)
-	closeErr := f.Close()
-	if exportErr != nil {
-		a.transferMsg = redact.Error(exportErr)
-		a.setStatus(a.transferMsg, true)
-		return
-	}
-	if closeErr != nil {
-		a.transferMsg = redact.Error(closeErr)
-		a.setStatus(a.transferMsg, true)
-		return
-	}
-	a.transferMsg = Tf("已导出 %s", redact.Path(path))
-	a.setStatus(a.transferMsg, false)
+	return path, true
 }
 
 // writeMarkdownZip streams the export straight to the chosen file so a large

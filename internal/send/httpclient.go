@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"api-doc-mygo/internal/i18n"
@@ -71,6 +72,41 @@ func NewHTTPClient(o ClientOptions) (*http.Client, error) {
 		client.CheckRedirect = func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}
+	} else {
+		client.CheckRedirect = redirectPolicy(0)
 	}
 	return client, nil
+}
+
+// denyPlaintextDowngrade refuses a redirect that leaves https for a plaintext
+// scheme: net/http only strips Authorization when the host changes, so a
+// same-host downgrade would resend credentials in clear text.
+func denyPlaintextDowngrade(req *http.Request, via []*http.Request) error {
+	if len(via) == 0 {
+		return nil
+	}
+	if strings.EqualFold(via[len(via)-1].URL.Scheme, "https") && !strings.EqualFold(req.URL.Scheme, "https") {
+		return errors.New(i18n.T("已阻止降级到明文 HTTP 的重定向"))
+	}
+	return nil
+}
+
+// redirectPolicy is the shared follow rule: refuse plaintext downgrades, cap
+// at max redirects when set, and otherwise keep net/http's 10-hop default.
+func redirectPolicy(max int) func(*http.Request, []*http.Request) error {
+	return func(req *http.Request, via []*http.Request) error {
+		if err := denyPlaintextDowngrade(req, via); err != nil {
+			return err
+		}
+		if max > 0 {
+			if len(via) >= max {
+				return http.ErrUseLastResponse
+			}
+			return nil
+		}
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		return nil
+	}
 }

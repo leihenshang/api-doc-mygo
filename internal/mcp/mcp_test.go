@@ -58,6 +58,18 @@ func TestAuthOriginAndToolsList(t *testing.T) {
 	}
 }
 
+// An unset token refuses everything instead of leaving the server open.
+func TestAuthorizedRejectsEmptyToken(t *testing.T) {
+	s := NewServer()
+	if s.authorized("") || s.authorized("Bearer secret") {
+		t.Fatal("empty token must not authorize any request")
+	}
+	rec, _ := post(t, s.Handler(), "", "", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", rec.Code)
+	}
+}
+
 func TestReadOnlyGroupsAndAllowTools(t *testing.T) {
 	s := testServer()
 	s.ReadOnly = true

@@ -145,9 +145,12 @@ type app struct {
 	// keep the highlight on the same record instead of the same index.
 	historySelectedKey string
 	historyRootFilter  string // "" shows every collection; otherwise a collection root
-	envOpen            *ui.Signal[bool]
-	envNewOpen         *ui.Signal[bool] // the left column's inline "new environment" field
-	envNewName         string
+	// historyWriteDone is the completion channel of the last queued history
+	// write, chained so the lines land in the order they were added.
+	historyWriteDone chan struct{}
+	envOpen          *ui.Signal[bool]
+	envNewOpen       *ui.Signal[bool] // the left column's inline "new environment" field
+	envNewName       string
 	// envNewFocusWanted asks the next build of the new-environment row to take
 	// the focus: the field when it opens, the button when the field is
 	// cancelled. A plain field, not a signal — see dialogs_env.go, envModal.
@@ -346,8 +349,13 @@ type app struct {
 	syncTestBusy     bool
 	syncPassphrase   string // in-memory passphrase for secret variables
 	syncIndexes      map[string]*syncindex.Index
-	syncNextPoll     map[string]time.Time // per-collection next update-poll time
-	syncInterval     time.Duration        // global poll period override; tests shorten it
+	// syncIndexMu guards the map above: collection syncs rebuild their index
+	// on the sync queue while the panel's rebuild button and shutdown touch
+	// the same map from the main thread. The indexes carry their own locks,
+	// so this one never covers a query or a rebuild.
+	syncIndexMu  sync.Mutex
+	syncNextPoll map[string]time.Time // per-collection next update-poll time
+	syncInterval time.Duration        // global poll period override; tests shorten it
 	// syncAutoPoll turns on the window's timer loop that polls manual-sync
 	// collections for server updates (main.go sets it before the window is
 	// made; tests leave it off unless they exercise the loop).
@@ -453,6 +461,12 @@ type app struct {
 	// syncJobs keeps collection syncs off the shared jobs queue so several
 	// collections can sync at once without waiting behind send/import work.
 	syncJobs *jobs.Queue
+	// historyJobs and transferJobs keep the history writer and import/export
+	// jobs off the shared queue, whose slots SSE and WebSocket sends can hold
+	// for the life of the connection. One slot each: history is append-only
+	// and an export writes one destination file.
+	historyJobs  *jobs.Queue
+	transferJobs *jobs.Queue
 }
 
 func newApp(collections []*collection) *app {
@@ -495,6 +509,8 @@ func newApp(collections []*collection) *app {
 		prefs:                  settings.Default(),
 		jobs:                   jobs.New(2),
 		syncJobs:               jobs.New(8),
+		historyJobs:            jobs.New(1),
+		transferJobs:           jobs.New(1),
 		randomTool:             randomDefaults(),
 		tabScroll:              ui.NewScrollState(),
 	}

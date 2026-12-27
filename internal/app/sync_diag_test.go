@@ -189,6 +189,49 @@ func TestSyncDiagnosticsBundleForEmptyCollection(t *testing.T) {
 	}
 }
 
+// 冲突副本里的 {name, value} 头和 auth.value 都要脱敏：YAML 与 JSON 两条解析路径都不能漏。
+func TestSyncDiagnosticsScrubsHeaderRowsAndAuthValues(t *testing.T) {
+	c := syncTestCollection(t)
+	a := newAppForTest(t, c)
+	dir := conflictDir(c, "")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const headerKey = "sk-live-header-secret"
+	const authValue = "sk-live-auth-secret"
+	yamlCopy := "name: 用户列表\nmethod: GET\nheaders:\n  - name: X-Api-Key\n    value: " + headerKey +
+		"\nauth:\n  type: apikey\n  key: X-Api-Key\n  value: " + authValue + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "api-1.20260101-000000.yml"), []byte(yamlCopy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	jsonCopy := `{"name":"用户列表","headers":[{"name":"X-Api-Key","value":"` + headerKey +
+		`"}],"auth":{"type":"apikey","value":"` + authValue + `"}}`
+	if err := os.WriteFile(filepath.Join(dir, "api-2.20260101-000000.json"), []byte(jsonCopy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := a.syncDiagnosticsZip(c)
+	if err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	entries := zipEntries(t, data)
+	sawYAML, sawJSON := false, false
+	for name, body := range entries {
+		if strings.Contains(body, headerKey) || strings.Contains(body, authValue) {
+			t.Errorf("%s 泄露了冲突副本里的凭据：%s", name, body)
+		}
+		if strings.HasSuffix(name, ".yml") {
+			sawYAML = true
+		}
+		if strings.HasSuffix(name, ".json") && strings.Contains(name, "api-2") {
+			sawJSON = true
+		}
+	}
+	if !sawYAML || !sawJSON {
+		t.Errorf("诊断包缺少冲突副本：yaml=%v json=%v %v", sawYAML, sawJSON, keysOfMap(entries))
+	}
+}
+
 func keysOfMap(m map[string]string) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

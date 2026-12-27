@@ -33,6 +33,8 @@ type tab struct {
 	findView         *findViewCache                    // line projection of the flat response while find is open
 	findList         *ui.ListElement[findViewRow, int] // scroll position of the virtualized find view
 	findScrollKey    string                            // last match key scrolled to in findList
+	findTextC        findTextCache                     // cached search text of the response (find.go)
+	findMatchC       findMatchCache                    // cached matches of the current search (find.go)
 	Res              *result
 	exampleName      string
 	exampleUID       string
@@ -54,19 +56,20 @@ type tab struct {
 	colDir string
 	// 地址栏与参数表互相跟随：两个指纹记录上一次画帧看到的样子，
 	// 谁的指纹变了就朝另一侧同步（见 syncURLAndParams）。
-	paramsSig    string
-	urlSig       string
-	syncSeeded   bool // 是否已经为 paramSig 播过基线（首次画帧不改 URL）
-	undo         []*Request
-	redo         []*Request
-	undoBase     *Request
-	undoAt       time.Time
-	lastEdit     time.Time
-	lastDraft    time.Time
-	Sending      bool
-	sendCancel   context.CancelFunc
-	StreamEvents []StreamEvent
-	Section      int
+	paramsSig             string
+	urlSig                string
+	syncSeeded            bool // 是否已经为 paramSig 播过基线（首次画帧不改 URL）
+	undo                  []*Request
+	redo                  []*Request
+	undoBase              *Request
+	undoAt                time.Time
+	lastEdit              time.Time
+	lastDraft             time.Time
+	Sending               bool
+	sendCancel            context.CancelFunc
+	StreamEvents          []StreamEvent
+	StreamEventsTruncated bool // 事件数到上限，后面的已丢弃（正文另有字节上限）
+	Section               int
 	// sectionSig and respSectionSig mirror Section/RespSection for the view: the
 	// segment row's chosen chip and the pane it shows follow them, and each is
 	// seeded from its field the first time the view asks.
@@ -224,6 +227,7 @@ func (t *tab) pickResponseExample(ex responseExample) {
 func (t *tab) returnFromResponseExample() {
 	t.Res = nil
 	t.StreamEvents = nil
+	t.StreamEventsTruncated = false
 	t.resetResponseExampleMark()
 	t.touchResp()
 }

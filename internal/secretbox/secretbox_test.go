@@ -5,7 +5,38 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"api-doc-mygo/internal/channel"
 )
+
+// 密钥按通道分目录：开发通道不能读写正式通道的 secrets.key。
+func TestKeyPathFollowsChannel(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("API_DOC_MYGO_CHANNEL", "release")
+	channel.Detect("api-doc-mygo")
+	release, err := keyPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dir, "api-doc-mygo", "secrets.key"); release != want {
+		t.Errorf("release keyPath = %q, want %q", release, want)
+	}
+
+	t.Setenv("API_DOC_MYGO_CHANNEL", "dev")
+	channel.Detect("api-doc-mygo")
+	t.Cleanup(func() {
+		_ = os.Unsetenv("API_DOC_MYGO_CHANNEL")
+		channel.Detect("api-doc-mygo")
+	})
+	dev, err := keyPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dir, "api-doc-mygo-dev", "secrets.key"); dev != want {
+		t.Errorf("dev keyPath = %q, want %q", dev, want)
+	}
+}
 
 func TestSealRoundTripAndKeyMode(t *testing.T) {
 	dir := t.TempDir()

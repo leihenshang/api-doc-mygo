@@ -4,11 +4,13 @@ import (
 	"api-doc-mygo/internal/channel"
 	"api-doc-mygo/internal/redact"
 	"bufio"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -17,6 +19,22 @@ import (
 )
 
 const historyLimit = 300
+
+// historyBodyLimit caps the response body kept in one history row. History is
+// a scrollback log, not an archive of responses: a 10 MiB response kept whole
+// made each row hundreds of kilobytes in memory and on disk, and the old
+// reader's 4 MiB line buffer then lost every row behind it.
+const historyBodyLimit = 256 << 10
+
+// historyBodyTruncated marks a body cut to historyBodyLimit. It is not
+// translated: the history file is plain JSONL that sync and MCP read, so the
+// stored text is the same whatever language the UI runs in.
+const historyBodyTruncated = "\n…（正文已截断）"
+
+// historyLineLimit bounds one line the loader keeps. A row written before the
+// body cap can be larger; such a line is consumed without being kept so the
+// rows behind it still load.
+const historyLineLimit = 4 << 20
 
 type historyEntry struct {
 	Status      int       `json:"status"`
@@ -93,33 +111,60 @@ func loadHistoryFile() []*result {
 	}
 	defer f.Close()
 	var out []*result
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	for sc.Scan() {
-		var e historyEntry
-		if json.Unmarshal(sc.Bytes(), &e) != nil {
+	r := bufio.NewReaderSize(f, 64*1024)
+	for {
+		line, long, err := historyLine(r, historyLineLimit)
+		if err != nil {
+			break
+		}
+		if long {
 			continue
 		}
-		r := &result{
-			Status: e.Status, StatusText: e.StatusText, Size: e.Size,
-			URL: e.URL, Method: e.Method, At: e.At, Passed: e.Passed,
-			Failed: e.Failed, ContentType: e.ContentType, Body: e.Body,
-			Duration: time.Duration(e.DurationMs) * time.Millisecond,
-			Root:     e.Root, RootName: e.RootName, RootKey: e.RootKey, ReqID: e.ReqID, ReqName: e.ReqName,
-			Headers: e.Headers, Proto: e.Proto, TLS: e.TLS,
-			Truncated: e.Truncated, Binary: e.Binary, Assertions: e.Assertions,
-			Actor: e.Actor, Channel: e.Channel, Action: e.Action, Digest: e.Digest,
-			Params: e.Params, ParamsTotal: e.ParamsTotal, ParamsTrunc: e.ParamsTrunc,
+		var e historyEntry
+		if json.Unmarshal(line, &e) != nil {
+			continue
 		}
-		if e.Error != "" {
-			r.Err = errors.New(e.Error)
-		}
-		out = append(out, r)
+		out = append(out, e.result())
 	}
 	if len(out) > historyLimit {
 		out = out[len(out)-historyLimit:]
 	}
 	return out
+}
+
+// historyLine reads one JSONL line, without its line ending. A line longer
+// than limit is consumed and reported long rather than held in memory: with
+// bufio.Scanner one oversized line ended the scan and every row behind it was
+// lost. It reports io.EOF when the input is exhausted, and returns the last
+// line without a newline before that.
+func historyLine(r *bufio.Reader, limit int) ([]byte, bool, error) {
+	var buf []byte
+	long := false
+	for {
+		part, err := r.ReadSlice('\n')
+		if !long && len(part) > 0 {
+			if len(buf)+len(part) > limit {
+				long, buf = true, nil
+			} else {
+				buf = append(buf, part...)
+			}
+		}
+		switch err {
+		case bufio.ErrBufferFull:
+			continue
+		case nil:
+		case io.EOF:
+			if len(buf) == 0 && !long {
+				return nil, false, io.EOF
+			}
+		default:
+			return nil, false, err
+		}
+		if long {
+			return nil, true, nil
+		}
+		return bytes.TrimRight(buf, "\r\n"), false, nil
+	}
 }
 
 func saveHistoryFile(rows []*result) error {
@@ -158,23 +203,54 @@ func (a *app) addHistory(r *result) {
 	if trimmed {
 		a.history = a.history[len(a.history)-historyLimit:]
 	}
+	// Snapshot on the main thread: the writer goroutine must neither touch a
+	// result the UI may still show nor read a.history while a later append
+	// re-slices it. The row is built here too, so its body is cut now.
+	var entry historyEntry
+	var rows []*result
+	if trimmed {
+		rows = append([]*result(nil), a.history...)
+	} else {
+		entry = toHistoryEntry(r)
+	}
 	// Append one line, not the whole file. The reader is line-based JSONL, and
 	// rewriting 300 rows (with bodies) measured ~11ms every time a request
 	// finished — on the main thread, for an append. The whole file is only
 	// rewritten when rows are dropped, which is exactly when the tail must go.
-	var err error
-	if trimmed {
-		err = saveHistoryFile(a.history)
-	} else {
-		err = appendHistoryFile(r)
+	write := func() error {
+		if trimmed {
+			return saveHistoryFile(rows)
+		}
+		return appendHistoryEntry(entry)
 	}
-	if err != nil {
-		a.setStatus(T("保存历史失败：")+err.Error(), true)
+	if a.win == nil {
+		if err := write(); err != nil {
+			a.setStatus(T("保存历史失败：")+err.Error(), true)
+		}
+		return
 	}
+	// Its own single-slot queue: the shared jobs queue can be filled by SSE
+	// and WebSocket sends, and history is append-only so two writes must not
+	// interleave. Chaining on the previous write keeps the lines in the order
+	// they were added: the queue's semaphore does not promise goroutines take
+	// their turn in submission order.
+	prev := a.historyWriteDone
+	done := make(chan struct{})
+	a.historyWriteDone = done
+	a.historyJobs.Go(func() {
+		defer close(done)
+		if prev != nil {
+			<-prev
+		}
+		if err := write(); err != nil {
+			msg := T("保存历史失败：") + err.Error()
+			a.win.Update(func() { a.setStatus(msg, true) })
+		}
+	})
 }
 
-// appendHistoryFile adds one row to the end of the JSONL history.
-func appendHistoryFile(r *result) error {
+// appendHistoryEntry adds one marshalled row to the end of the JSONL history.
+func appendHistoryEntry(e historyEntry) error {
 	path, err := historyFile()
 	if err != nil {
 		return err
@@ -182,7 +258,7 @@ func appendHistoryFile(r *result) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	b, err := json.Marshal(toHistoryEntry(r))
+	b, err := json.Marshal(e)
 	if err != nil {
 		return err
 	}
@@ -204,6 +280,8 @@ func (a *app) clearHistory() {
 	a.historySelected = 0
 	a.historySelectedKey = ""
 	a.touchHistory()
+	// A write still in flight would recreate the file after this returns.
+	a.historyJobs.Wait()
 	path, err := historyFile()
 	if err == nil {
 		_ = os.Remove(path)
@@ -513,10 +591,14 @@ func scopeKey(dir string) string {
 // toHistoryEntry is the on-disk shape of one row, shared by the full rewrite and
 // the append path so the two can never drift apart.
 func toHistoryEntry(r *result) historyEntry {
+	body := r.Body
+	if len(body) > historyBodyLimit {
+		body = truncateUTF8(body, historyBodyLimit) + historyBodyTruncated
+	}
 	e := historyEntry{
 		Status: r.Status, StatusText: r.StatusText, DurationMs: r.Duration.Milliseconds(),
 		Size: r.Size, URL: r.URL, Method: r.Method, At: r.At, Passed: r.Passed,
-		Failed: r.Failed, ContentType: r.ContentType, Body: r.Body,
+		Failed: r.Failed, ContentType: r.ContentType, Body: body,
 		// Root names the collection's directory. The history file is plain JSONL
 		// that sync, MCP and backups can read, so only the last element is
 		// stored: enough to scope the pane, never the user's layout.
@@ -531,4 +613,27 @@ func toHistoryEntry(r *result) historyEntry {
 		e.Error = r.Err.Error()
 	}
 	return e
+}
+
+// result rebuilds the in-memory row from its on-disk shape — the other half of
+// toHistoryEntry, kept beside it so the two field lists can be read as a pair.
+// A field missing here loads as zero (the pane shows it blank); a field missing
+// there never reaches the file. TestHistoryEntryRoundTripCoversEveryField walks
+// every field in both directions.
+func (e historyEntry) result() *result {
+	r := &result{
+		Status: e.Status, StatusText: e.StatusText, Size: e.Size,
+		URL: e.URL, Method: e.Method, At: e.At, Passed: e.Passed,
+		Failed: e.Failed, ContentType: e.ContentType, Body: e.Body,
+		Duration: time.Duration(e.DurationMs) * time.Millisecond,
+		Root:     e.Root, RootName: e.RootName, RootKey: e.RootKey, ReqID: e.ReqID, ReqName: e.ReqName,
+		Headers: e.Headers, Proto: e.Proto, TLS: e.TLS,
+		Truncated: e.Truncated, Binary: e.Binary, Assertions: e.Assertions,
+		Actor: e.Actor, Channel: e.Channel, Action: e.Action, Digest: e.Digest,
+		Params: e.Params, ParamsTotal: e.ParamsTotal, ParamsTrunc: e.ParamsTrunc,
+	}
+	if e.Error != "" {
+		r.Err = errors.New(e.Error)
+	}
+	return r
 }

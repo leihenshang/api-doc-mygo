@@ -163,6 +163,11 @@ func (a *app) handleWindowClose(e *mygo.CloseEvent) {
 }
 
 func (a *app) shutdown() {
+	// Let queued history and transfer writes finish before the files they
+	// touch are torn down: a half-written history line or export would look
+	// like corruption on the next start.
+	a.historyJobs.Wait()
+	a.transferJobs.Wait()
 	a.stopFileWatch()
 	a.prefs.SidebarWidth = a.sidebarWidth()
 	// saveSettings only marks the debounce; quitting must not race it.

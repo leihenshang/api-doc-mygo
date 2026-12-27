@@ -12,7 +12,7 @@ func (a *app) randomOptions() randomTool {
 	if r.Len < 1 {
 		r.Len = randomDefLen
 	}
-	if r.Kind < 0 || r.Kind >= len(randomToolKinds()) {
+	if r.Kind < 0 || r.Kind >= len(randomKindTable) {
 		r.Kind = randomKindDigits
 	}
 	return r

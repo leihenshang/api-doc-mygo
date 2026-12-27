@@ -13,10 +13,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"api-doc-mygo/internal/mcp"
+	"api-doc-mygo/internal/model"
 )
 
 var mcpToolNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
@@ -383,6 +385,7 @@ func TestMCPToolAnnotations(t *testing.T) {
 // tools/list 要把 title 与 annotations 真正输出，initialize 要带 instructions。
 func TestMCPToolsListCarriesAnnotations(t *testing.T) {
 	srv := mcp.NewServer()
+	srv.Token = "t" // 与 mcpPost 里的 Bearer 一致
 	a, _ := mcpContractApp(t, true)
 	srv.SetTools(a.mcpTools(srv))
 	h := srv.Handler()
@@ -425,5 +428,41 @@ func TestMCPToolsListCarriesAnnotations(t *testing.T) {
 	}
 	if withAnnotations < 30 {
 		t.Errorf("只有 %d 个工具带 annotations", withAnnotations)
+	}
+}
+
+// MCP schema 的枚举从 internal/model 的清单展开：清单原本在写盘校验、界面下拉、
+// MCP 三处各写一份，漏改一处既不报错也不影响编译。这里钉住「逐项相等」，
+// authType 是有意收窄的子集（basic/apikey 要在界面里填凭据），跟着 model 里
+// 那份子集走，不能悄悄放大成整个 AuthTypes。
+func TestMCPEnumsComeFromModel(t *testing.T) {
+	_, tools := mcpToolsFor(t)
+	enumOf := func(tool, key string) []string {
+		for _, want := range tools {
+			if want.Name != tool {
+				continue
+			}
+			props, _ := want.InputSchema["properties"].(map[string]any)
+			prop, _ := props[key].(map[string]any)
+			enum, _ := prop["enum"].([]string)
+			if len(enum) == 0 {
+				t.Fatalf("%s.%s 没有 enum：%v", tool, key, prop)
+			}
+			return enum
+		}
+		t.Fatalf("%s 未注册", tool)
+		return nil
+	}
+	lists := map[string][]string{
+		"method":   model.Methods,
+		"bodyType": model.BodyTypes,
+		"authType": model.MCPAuthTypes,
+	}
+	for _, tool := range []string{"create_request", "update_request", "upsert_request"} {
+		for key, want := range lists {
+			if got := enumOf(tool, key); !slices.Equal(got, want) {
+				t.Errorf("%s.%s 的 enum = %v，应为 model 清单 %v", tool, key, got, want)
+			}
+		}
 	}
 }

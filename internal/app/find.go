@@ -11,6 +11,14 @@ import (
 // findMatches returns byte ranges of query in text. Invalid regex simply has
 // no matches; the UI reports 0 instead of failing the dialog.
 func findMatches(text, query string, caseSensitive, regex bool) [][2]int {
+	return findMatchesLower(text, "", query, caseSensitive, regex)
+}
+
+// findMatchesLower is findMatches with the caller's lower-case copy of text
+// for the case-insensitive literal path, which otherwise lowercases the whole
+// haystack on every call. lower is ignored when empty or when the options do
+// not need it.
+func findMatchesLower(text, lower, query string, caseSensitive, regex bool) [][2]int {
 	if query == "" {
 		return nil
 	}
@@ -32,7 +40,10 @@ func findMatches(text, query string, caseSensitive, regex bool) [][2]int {
 	}
 	hay, needle := text, query
 	if !caseSensitive {
-		hay, needle = strings.ToLower(hay), strings.ToLower(needle)
+		if lower == "" {
+			lower = strings.ToLower(text)
+		}
+		hay, needle = lower, strings.ToLower(needle)
 	}
 	var out [][2]int
 	for start := 0; start <= len(hay)-len(needle); {
@@ -48,6 +59,77 @@ func findMatches(text, query string, caseSensitive, regex bool) [][2]int {
 		start = i + len(needle)
 	}
 	return out
+}
+
+// findTextCache is the response search text of one tab while its source is
+// unchanged. Every part of the key shapes responseSearchText: a new result,
+// the 原文 switch, the scope and the JSON tree's parse depth; the combined
+// "all" scope would otherwise copy the whole body on each read.
+type findTextCache struct {
+	res   *result
+	body  string
+	raw   bool
+	scope string
+	depth int
+	text  string
+	valid bool
+}
+
+// findMatchCache is the last match run for a tab's response search: the text,
+// its lower-case copy (the literal case-insensitive path lowercases the whole
+// haystack), the query and its options, and the ranges found.
+type findMatchCache struct {
+	text     string
+	lower    string
+	query    string
+	caseSens bool
+	regex    bool
+	matches  [][2]int
+	valid    bool
+}
+
+// findTextFor is responseSearchTextFor cached on the tab. The pane rebuild,
+// the count binding and the jump to the hit all ask for the same search in one
+// keystroke.
+func (a *app) findTextFor(t *tab, scope string) string {
+	if t == nil || t.Res == nil {
+		return ""
+	}
+	c := &t.findTextC
+	if c.valid && c.res == t.Res && c.body == t.Res.Body && c.raw == t.Raw && c.scope == scope && c.depth == t.jsonTree.depth {
+		return c.text
+	}
+	text := a.responseSearchTextFor(t, scope)
+	*c = findTextCache{res: t.Res, body: t.Res.Body, raw: t.Raw, scope: scope, depth: t.jsonTree.depth, text: text, valid: true}
+	return text
+}
+
+// findMatchesNow returns the current find bar's matches for the active tab,
+// reusing the text and the match run while the inputs are unchanged. Both are
+// keyed per tab on the main thread, so a different tab, result, scope, raw
+// switch or query misses the cache.
+func (a *app) findMatchesNow() [][2]int {
+	t := a.activeTab()
+	if t == nil || t.Res == nil {
+		return nil
+	}
+	text := a.findTextFor(t, a.findScopeKey())
+	query := a.findText
+	caseSens, regex := a.findCase.Peek(), a.findRegex.Peek()
+	c := &t.findMatchC
+	if c.valid && c.text == text && c.query == query && c.caseSens == caseSens && c.regex == regex {
+		return c.matches
+	}
+	lower := c.lower
+	if c.text != text {
+		lower = ""
+	}
+	if !regex && !caseSens && query != "" && lower == "" {
+		lower = strings.ToLower(text)
+	}
+	matches := findMatchesLower(text, lower, query, caseSens, regex)
+	*c = findMatchCache{text: text, lower: lower, query: query, caseSens: caseSens, regex: regex, matches: matches, valid: true}
+	return matches
 }
 
 // The values a.findScope holds: what the search looks at. The zero value and
@@ -83,11 +165,16 @@ func (a *app) findScopeIndex() int {
 // response headers, or both. The header part is flattened to "Name: Value"
 // lines so a header name and its value are both findable.
 func (a *app) responseSearchText() string {
-	t := a.activeTab()
+	return a.responseSearchTextFor(a.activeTab(), a.findScopeKey())
+}
+
+// responseSearchTextFor is responseSearchText for one tab and scope, without
+// the active-tab lookup, so the cache can key on the tab that asked.
+func (a *app) responseSearchTextFor(t *tab, scope string) string {
 	if t == nil || t.Res == nil {
 		return ""
 	}
-	switch a.findScopeKey() {
+	switch scope {
 	case findScopeHeaders:
 		return respHeaderText(t.Res)
 	case findScopeAll:

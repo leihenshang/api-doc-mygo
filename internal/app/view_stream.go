@@ -6,6 +6,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"api-doc-mygo/internal/model"
 )
 
 func (a *app) streamRequestPane(tab *tab) {
@@ -25,7 +27,7 @@ func (a *app) streamRequestPane(tab *tab) {
 		}
 		// The picker binds the tab's persistent method field signal (the same
 		// one the normal request header uses) and writes the request on change.
-		tab.ensureForms().selectStr("req-method", method, methods, func(v string) {
+		tab.ensureForms().selectStr("req-method", method, model.Methods, func(v string) {
 			tab.Req.Method = v
 			tab.setDirty(true)
 		}).Style(s.Height(appControlHeight), s.Width(100)).Label(T("流请求方法"))
@@ -50,6 +52,7 @@ func (a *app) streamRequestPane(tab *tab) {
 		ui.Textf(T("事件 %d 条"), len(tab.StreamEvents)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 		controlButton(T("清空事件"), T("清空流事件")).OnClick(func() {
 			tab.StreamEvents = nil
+			tab.StreamEventsTruncated = false
 		})
 	})
 	ui.ScrollView().Style(s.Grow(1), s.Padding(6, 2)).Children(func() {
@@ -85,8 +88,13 @@ func streamEventsView(tab *tab) {
 		ui.Textf("%s %s", tab.Req.Method, tab.Req.URL).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1)).Tooltip(tab.Req.URL)
 		controlButton(T("清空"), T("清空流事件")).Style(s.Width(48)).OnClick(func() {
 			tab.StreamEvents = nil
+			tab.StreamEventsTruncated = false
 		})
 	})
+	if tab.StreamEventsTruncated {
+		ui.Textf(T("仅保留前 %d 条事件，后续事件不再记录"), streamEventLimit).
+			Style(s.FontSize(10.5), s.TextColor(s.Palette.Warning))
+	}
 	ui.ScrollView().Style(s.MinHeight(90), s.MaxHeight(190), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius), s.Padding(6)).Children(func() {
 		for i, ev := range tab.StreamEvents {
 			ev := ev

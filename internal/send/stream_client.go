@@ -73,7 +73,12 @@ func BuildStreamRequest(ctx context.Context, r *Request, env *environment) (*htt
 
 func SendSSE(ctx context.Context, r *Request, env *environment, client *http.Client, onEvent func(StreamEvent)) *result {
 	res := &result{URL: r.URL, Method: "SSE", At: time.Now()}
-	req, err := BuildStreamRequest(ctx, r, env)
+	// The derived context lets the byte cap stop the read: cancelling it closes
+	// the response body, while the caller's ctx stays untouched for the
+	// "user stopped it" check at the end.
+	streamCtx, cancelStream := context.WithCancel(ctx)
+	defer cancelStream()
+	req, err := BuildStreamRequest(streamCtx, r, env)
 	if err != nil {
 		res.Err = err
 		return res
@@ -107,20 +112,44 @@ func SendSSE(ctx context.Context, r *Request, env *environment, client *http.Cli
 		return res
 	}
 	var body strings.Builder
-	err = ParseSSE(ctx, resp.Body, func(ev StreamEvent) {
+	limit := MaxResponseBytes
+	truncated := false
+	err = ParseSSE(streamCtx, resp.Body, func(ev StreamEvent) {
 		if ev.At.IsZero() {
 			ev.At = time.Now()
+		}
+		if limit > 0 && int64(body.Len()) >= limit {
+			truncated = true
+			cancelStream()
+			return
 		}
 		if onEvent != nil {
 			onEvent(ev)
 		}
-		body.WriteString(ev.Data)
+		if limit <= 0 {
+			body.WriteString(ev.Data)
+			body.WriteByte('\n')
+			return
+		}
+		remain := limit - int64(body.Len())
+		text := ev.Data
+		if int64(len(text)+1) > remain {
+			truncated = true
+			if int64(len(text)) > remain {
+				text = string(trimToRuneBoundary([]byte(text[:remain])))
+			}
+			body.WriteString(text)
+			cancelStream()
+			return
+		}
+		body.WriteString(text)
 		body.WriteByte('\n')
 	})
 	res.Duration = time.Since(start)
 	res.Body = body.String()
 	res.Size = len(res.Body)
-	if err != nil && ctx.Err() == nil {
+	res.Truncated = truncated
+	if err != nil && ctx.Err() == nil && !truncated {
 		res.Err = err
 	}
 	return res
@@ -251,7 +280,13 @@ func SendWebSocket(ctx context.Context, r *Request, env *environment, onEvent fu
 		}
 	}
 	var body strings.Builder
+	limit := MaxResponseBytes
+	truncated := false
 	for {
+		if limit > 0 && int64(body.Len()) >= limit {
+			truncated = true
+			break
+		}
 		conn.SetReadDeadline(time.Now().Add(time.Second))
 		var buf []byte
 		err := websocket.Message.Receive(conn, &buf)
@@ -268,16 +303,29 @@ func SendWebSocket(ctx context.Context, r *Request, env *environment, onEvent fu
 			res.Err = err
 			break
 		}
+		data := buf
+		if limit > 0 && int64(body.Len()+len(data)) > limit {
+			remain := int(limit) - body.Len()
+			if remain < 0 {
+				remain = 0
+			}
+			data = trimToRuneBoundary(data[:remain])
+			truncated = true
+		}
 		ev := StreamEvent{At: time.Now(), Name: "message", Data: string(buf)}
 		if onEvent != nil {
 			onEvent(ev)
 		}
 		// Builder, not +=: a string is immutable, so appending reallocated the
 		// whole body on every frame — O(n²) for a chatty socket.
-		body.Write(buf)
-		res.Size += len(buf)
+		body.Write(data)
+		if truncated {
+			break
+		}
 	}
 	res.Body = body.String()
+	res.Size = len(res.Body)
+	res.Truncated = truncated
 	res.Duration = time.Since(start)
 	return res
 }

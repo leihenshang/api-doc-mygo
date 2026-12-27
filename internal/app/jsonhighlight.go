@@ -21,7 +21,11 @@ var jsonBodyLanguage = editor.LanguageNamed("json")
 type jsonHighlight struct {
 	state *editor.State
 	last  string
-	json  bool
+	// version is the buffer version last compared with last. A frame whose
+	// buffer has not changed skips reading the whole text out of the rope:
+	// Buffer.String() copies the whole body, and this runs every frame.
+	version uint64
+	json    bool
 	// dst and dirty are where the edited text belongs: the editor keeps the
 	// text itself, so a per-frame hook copies an edit out to the request or
 	// the sample it is bound to. Without it a typed body never reached the
@@ -38,8 +42,9 @@ func newJSONHighlight(text, label, placeholder string) *jsonHighlight {
 	buf := editor.NewBuffer(text)
 	buf.SetLanguage(jsonBodyLanguage)
 	return &jsonHighlight{
-		last: text,
-		json: true,
+		last:    text,
+		version: buf.Version(),
+		json:    true,
 		state: &editor.State{
 			Buffer:         buf,
 			LineNumbers:    editor.LineNumbersOff,
@@ -54,15 +59,21 @@ func newJSONHighlight(text, label, placeholder string) *jsonHighlight {
 }
 
 func (h *jsonHighlight) sync(dst *string, dirty *bool) bool {
-	text := h.state.Buffer.String()
-	if text != h.last {
-		*dst = text
-		*dirty = true
-		h.last = text
-		return true
+	if v := h.state.Buffer.Version(); v != h.version {
+		h.version = v
+		text := h.state.Buffer.String()
+		if text != h.last {
+			*dst = text
+			*dirty = true
+			h.last = text
+			return true
+		}
+		// The buffer was reset to exactly last by a load or an undo: the text
+		// agrees with the field again, so fall through to the outside check.
 	}
 	if *dst != h.last {
 		h.state.Buffer.Reset(*dst)
+		h.version = h.state.Buffer.Version()
 		h.last = *dst
 		return true
 	}

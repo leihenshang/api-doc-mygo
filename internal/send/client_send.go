@@ -253,15 +253,9 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 		cp := *cli
 		cp.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 		cli = &cp
-	} else if r.MaxRedirects > 0 {
+	} else {
 		cp := *cli
-		max := r.MaxRedirects
-		cp.CheckRedirect = func(_ *http.Request, via []*http.Request) error {
-			if len(via) >= max {
-				return http.ErrUseLastResponse
-			}
-			return nil
-		}
+		cp.CheckRedirect = redirectPolicy(r.MaxRedirects)
 		cli = &cp
 	}
 

@@ -35,10 +35,7 @@ const (
 // passphraseFile lives next to history/settings, with 0600 permissions. It is
 // optional: without it, secret variables sync as "redacted" placeholders and
 // the local value is kept.
-const (
-	passphraseFile = "sync-passphrase"
-	configDirName  = "api-doc-mygo"
-)
+const passphraseFile = "sync-passphrase"
 
 // Vault encrypts and decrypts secret variable values.
 type Vault struct {
@@ -127,7 +124,7 @@ func PassphrasePath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, configDirName, passphraseFile), nil
+	return filepath.Join(dir, channel.AppDir(), passphraseFile), nil
 }
 
 // LoadPassphrase reads the saved passphrase. A missing file is not an error:

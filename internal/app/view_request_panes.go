@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"api-doc-mygo/internal/fields"
+	"api-doc-mygo/internal/model"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -91,7 +92,7 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 			// The select writes the request's own field back on change, so the
 			// choice takes effect at once instead of being compared once at
 			// build time.
-			tab.ensureForms().selectStr("body-type", tab.Req.BodyType, bodyTypes, func(v string) {
+			tab.ensureForms().selectStr("body-type", tab.Req.BodyType, model.BodyTypes, func(v string) {
 				tab.Req.BodyType = v
 				tab.setDirty(true)
 				tab.touchEditor()
@@ -382,7 +383,7 @@ func (a *app) authEditor(tab *tab) {
 			// form below is rebuilt for the chosen scheme: the old shape compared
 			// a copy once at build time, so switching to bearer/basic/apikey did
 			// nothing and their fields never appeared.
-			tab.ensureForms().selectStr("auth-type", tab.Req.AuthType, authTypes, func(v string) {
+			tab.ensureForms().selectStr("auth-type", tab.Req.AuthType, model.AuthTypes, func(v string) {
 				tab.Req.AuthType = v
 				tab.setDirty(true)
 				tab.touchEditor()
@@ -438,7 +439,7 @@ func (a *app) authFields(tab *tab) {
 				// The choice is written back on change: assigning the copy right
 				// after the call did nothing, since the picker only changes it
 				// when the user picks.
-				tab.ensureForms().selectStr("auth-in", loc, []string{"header", "query"}, func(v string) {
+				tab.ensureForms().selectStr("auth-in", loc, model.AuthLocations, func(v string) {
 					tab.Req.AuthIn = v
 					tab.setDirty(true)
 				}).Style(s.Height(appControlHeight), s.Width(120)).Label(T("位置"))

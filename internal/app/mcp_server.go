@@ -2,6 +2,8 @@ package app
 
 import (
 	"api-doc-mygo/internal/channel"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -63,6 +65,11 @@ func (a *app) startMCP() error {
 	}
 	if strings.TrimSpace(a.prefs.MCPToken) == "" {
 		a.newMCPToken()
+		if a.prefs.MCPToken == "" {
+			err := errors.New(T("无法生成 MCP 访问令牌"))
+			a.mcpErr = err.Error()
+			return err
+		}
 		a.saveSettings()
 	}
 	srv := mcp.NewServer()
@@ -118,8 +125,16 @@ func (a *app) restartMCP() {
 	}
 }
 
+// newMCPToken is the only Bearer secret on the MCP server, so it has to be
+// unpredictable: crypto/rand, and an empty string (which authorized refuses)
+// when the system source fails rather than falling back to a guessable value.
 func (a *app) newMCPToken() string {
-	token := "mcp_" + strings.ReplaceAll(newPackageUID("token"), "token-", "")
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		a.prefs.MCPToken = ""
+		return ""
+	}
+	token := "mcp_" + hex.EncodeToString(buf)
 	a.prefs.MCPToken = token
 	return token
 }

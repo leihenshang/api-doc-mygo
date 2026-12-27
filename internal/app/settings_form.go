@@ -119,45 +119,17 @@ func formSetFloat(sig *ui.Signal[float64], v float64) {
 // the zoom, the appearance source and the interface language. openSettings
 // calls it before the dialog is shown, and a rollback calls it so the controls
 // the user sees on reopening hold what was restored.
+//
+// The field list is the mirror's own (syncSettingsForm) — the two used to be
+// the same forty lines written twice, and a new setting that reached only one
+// of them failed silently. Seeding adds one thing: the PDF font line, which a
+// fresh form has not computed yet. The lookup reads the file system, so it
+// runs here or on a real edit, never per frame.
 func (a *app) seedSettingsForm() {
-	f := &a.form
-	p := a.prefs
-
-	formSetInt(&f.lang, boolInt(langIsEN()))
-	formSetString(&f.zoom, zoomLabel(a.zoom))
-	formSetInt(&f.theme, themeIndex(a.themeSource))
-	formSetFloat(&f.docSplit, float64(p.DocSplit))
-
-	formSetBool(&f.startWindowed, p.StartWindowed)
-	formSetBool(&f.closeToTray, p.CloseToTray)
-
-	formSetString(&f.mdMode, mdModeName(p.MdEditorMode))
-	formSetFloat(&f.maxMiB, float64(p.MaxResponseMB()))
-	formSetBool(&f.overwriteConfirm, !p.NoOverwriteConfirm)
-	formSetBool(&f.autoDetectType, !p.NoAutoDetectType)
-	if f.pdfFont.Peek() != p.PDFFont || f.pdfStatus.Peek().Text == "" {
-		f.pdfFont.Set(p.PDFFont)
-		f.pdfStatus.Set(pdfFontStatusFor(p.PDFFont))
+	a.syncSettingsForm()
+	if f := &a.form; f.pdfStatus.Peek().Text == "" {
+		f.pdfStatus.Set(pdfFontStatusFor(a.prefs.PDFFont))
 	}
-
-	formSetFloat(&f.timeout, float64(p.TimeoutSec))
-	formSetString(&f.proxy, p.Proxy)
-	formSetString(&f.clientCert, p.ClientCert)
-	formSetString(&f.clientKey, p.ClientKey)
-	formSetBool(&f.noFollowRedirects, p.NoFollowRedirects)
-	formSetBool(&f.noCookiePersist, p.NoCookiePersist)
-	formSetBool(&f.insecureSSL, p.InsecureSSL)
-	formSetBool(&f.noSealSecrets, p.NoSealSecrets)
-
-	formSetString(&f.copyPrompt, p.CopyPromptTemplate)
-	formSetBool(&f.noAutoSave, p.NoAutoSave)
-	formSetString(&f.collectionRoot, p.CollectionRoot)
-	formSetFloat(&f.autoSaveSec, float64(p.AutoSaveSec))
-	formSetFloat(&f.sortMode, float64(p.SortMode))
-	formSetBool(&f.mockEnabled, p.MockEnabled)
-	formSetString(&f.mockAddr, p.MockAddr)
-	formSetBool(&f.editHistoryAuto, !p.NoEditHistoryCleanup)
-	formSetFloat(&f.editHistoryDays, float64(p.EditHistoryRetentionDays()))
 }
 
 // syncSettingsForm mirrors a change made outside the settings controls into
@@ -165,6 +137,10 @@ func (a *app) seedSettingsForm() {
 // the status panel (a.prefs.MockEnabled and MockAddr), a theme or zoom set
 // elsewhere, the language switched through i18n. Each control writes a.prefs
 // in its own OnChange, so while the two agree this writes nothing.
+//
+// It is the one field list: seeding calls it too, so adding a setting means
+// adding it here and once per direction (write on change, watch) rather than
+// to two parallel copies.
 func (a *app) syncSettingsForm() {
 	f := &a.form
 	p := a.prefs

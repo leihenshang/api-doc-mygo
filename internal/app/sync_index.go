@@ -19,6 +19,11 @@ func (a *app) indexFor(col *collection) (*syncindex.Index, error) {
 	if col == nil || col.Dir == "" {
 		return nil, errNoIndexRoot()
 	}
+	// The lock covers the map and the one-time open, never a query or a
+	// rebuild: syncindex.Index has its own lock for those, and a whole-collection
+	// rebuild must not hold the main thread's map lock.
+	a.syncIndexMu.Lock()
+	defer a.syncIndexMu.Unlock()
 	if a.syncIndexes == nil {
 		a.syncIndexes = map[string]*syncindex.Index{}
 	}
@@ -36,8 +41,13 @@ func (a *app) indexFor(col *collection) (*syncindex.Index, error) {
 // closeSyncIndexes releases the sqlite handles on shutdown. WAL keeps the file
 // readable without this, but leaving handles open on quit is sloppy.
 func (a *app) closeSyncIndexes() {
-	for dir, idx := range a.syncIndexes {
+	// Take the map off under the lock and close the handles outside it: a
+	// sync still finishing on the queue must not wait for sqlite to flush.
+	a.syncIndexMu.Lock()
+	idxs := a.syncIndexes
+	a.syncIndexes = nil
+	a.syncIndexMu.Unlock()
+	for _, idx := range idxs {
 		_ = idx.Close()
-		delete(a.syncIndexes, dir)
 	}
 }

@@ -45,7 +45,7 @@ func Open(root string) (*Index, error) {
 	}
 	sum := sha256.Sum256([]byte(filepath.Clean(root)))
 	name := hex.EncodeToString(sum[:8]) + ".db"
-	return OpenFile(filepath.Join(dir, "api-doc-mygo", "index", name))
+	return OpenFile(filepath.Join(dir, channel.AppDir(), "index", name))
 }
 
 // OpenFile opens a specific index file (tests use a temporary one).

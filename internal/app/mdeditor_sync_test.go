@@ -230,3 +230,26 @@ func TestMDSyncScrollSwitchInDocTab(t *testing.T) {
 		t.Error("关闭同步没有记进设置，下次打开文档又会打开它")
 	}
 }
+
+// Scrolling reads no text out of the rope while the source is unchanged, so
+// the parsed blocks are reused until the buffer version moves.
+func TestMDBlocksReusedUntilSourceChanges(t *testing.T) {
+	e, _ := newSplitTester(t, longMDDoc())
+	if got := e.blockAtLine(0); got.line != 0 {
+		t.Fatalf("top block line = %d, want 0", got.line)
+	}
+	before := e.blocks
+	if len(before) == 0 {
+		t.Fatal("blocks were not parsed")
+	}
+	e.blockAtLine(len(before))
+	if &e.blocks[0] != &before[0] {
+		t.Error("an unchanged source re-parsed the blocks")
+	}
+
+	e.code.Buffer.Set("# 新标题\n\n新正文\n")
+	e.blockAtLine(0)
+	if &e.blocks[0] == &before[0] {
+		t.Error("an edited source reused the stale blocks")
+	}
+}

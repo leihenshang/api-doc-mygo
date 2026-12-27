@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 
+	"api-doc-mygo/internal/redact"
 	"api-doc-mygo/internal/syncing"
 
 	"github.com/egoist/mygo/ui"
@@ -20,6 +21,10 @@ import (
 // docAssetURLPrefix is the reference form the desktop client stores in a
 // document. The server never serves it; the app resolves it to a local file.
 const docAssetURLPrefix = "/doc-assets/"
+
+// docAssetHash is the bare content hash of a /doc-assets/ reference. Only this
+// exact shape may be joined onto the assets directory, so ".." never gets in.
+var docAssetHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // maxDocAssetBytes caps one asset in either direction. A document image is a
 // screenshot; anything near this limit is not one.
@@ -51,7 +56,7 @@ func docAssetPath(col *collection, docPath, ref string) string {
 	if strings.HasPrefix(ref, docAssetURLPrefix) {
 		hash := strings.TrimPrefix(ref, docAssetURLPrefix)
 		hash = strings.TrimSpace(strings.SplitN(hash, "?", 2)[0])
-		if hash == "" {
+		if !docAssetHash.MatchString(hash) {
 			return ""
 		}
 		for _, ext := range docAssetImageExts {
@@ -63,14 +68,20 @@ func docAssetPath(col *collection, docPath, ref string) string {
 		return ""
 	}
 	ref = strings.SplitN(ref, "?", 2)[0]
-	if filepath.IsAbs(ref) {
-		return ref
+	path := filepath.FromSlash(ref)
+	if !filepath.IsAbs(path) {
+		base := col.Dir
+		if docPath != "" {
+			base = filepath.Join(col.Dir, filepath.Dir(filepath.FromSlash(docPath)))
+		}
+		path = filepath.Join(base, path)
 	}
-	base := col.Dir
-	if docPath != "" {
-		base = filepath.Join(col.Dir, filepath.Dir(filepath.FromSlash(docPath)))
+	// 文档来自导入、克隆或同步，引用不能借这里读到集合目录外的文件。
+	path = filepath.Clean(path)
+	if !redact.Under(path, filepath.Clean(col.Dir)) {
+		return ""
 	}
-	return filepath.Join(base, filepath.FromSlash(ref))
+	return path
 }
 
 // docImageLoader is the markdown preview's image source. Returning an error for

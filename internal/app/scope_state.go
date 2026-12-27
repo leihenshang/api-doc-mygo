@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"api-doc-mygo/internal/model"
 	"api-doc-mygo/internal/store"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -241,7 +242,7 @@ func (a *app) scopeSettingsBody(s *ScopeState) {
 	if at == "" {
 		at = "none"
 	}
-	f.selectStr("scope-auth-type", at, authTypes, func(v string) {
+	f.selectStr("scope-auth-type", at, model.AuthTypes, func(v string) {
 		ensureAuth().Type = v
 		s.Dirty = true
 	}).Style(style.Height(appControlHeight), style.Width(200)).Label(T("范围认证方式"))
@@ -284,7 +285,7 @@ func (a *app) scopeSettingsBody(s *ScopeState) {
 			loc = "header"
 		}
 		formRow(T("位置"), func() {
-			f.selectStr("scope-auth-in", loc, []string{"header", "query"}, func(v string) {
+			f.selectStr("scope-auth-in", loc, model.AuthLocations, func(v string) {
 				ensureAuth().In = v
 				s.Dirty = true
 			}).Style(style.Height(appControlHeight), style.Width(120)).Label(T("范围认证位置"))

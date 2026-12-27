@@ -26,7 +26,7 @@ func keyPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "api-doc-mygo", "secrets.key"), nil
+	return filepath.Join(dir, channel.AppDir(), "secrets.key"), nil
 }
 
 func loadKey(create bool) ([]byte, error) {

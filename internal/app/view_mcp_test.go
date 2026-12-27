@@ -2,6 +2,7 @@ package app
 
 import (
 	"api-doc-mygo/internal/mcp"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -103,6 +104,26 @@ func TestMCPTokenAndConfirmation(t *testing.T) {
 	a.answerMCPConfirm(true)
 	if !<-ch || a.mcpConfirmOpen.Get() {
 		t.Fatal("confirmation did not resolve")
+	}
+}
+
+func TestMCPTokenIsRandom(t *testing.T) {
+	a := testApp()
+	first := a.newMCPToken()
+	second := a.newMCPToken()
+	if first == second {
+		t.Fatal("两次生成的令牌相同")
+	}
+	for _, token := range []string{first, second} {
+		if !strings.HasPrefix(token, "mcp_") || len(token) != len("mcp_")+64 {
+			t.Fatalf("令牌形状不对：%q", token)
+		}
+		if _, err := hex.DecodeString(strings.TrimPrefix(token, "mcp_")); err != nil {
+			t.Fatalf("令牌不是十六进制：%q", token)
+		}
+	}
+	if a.prefs.MCPToken != second {
+		t.Fatal("令牌未写入设置")
 	}
 }
 

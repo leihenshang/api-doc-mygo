@@ -61,6 +61,30 @@ func TestJSONHighlightSync(t *testing.T) {
 	}
 }
 
+// An editor on screen syncs every frame: with the buffer unchanged, sync must
+// not turn the whole body into a string again.
+func TestJSONHighlightSyncSkipsUnchangedBuffer(t *testing.T) {
+	h := newJSONHighlight(`{"name":"api"}`, "请求体内容", "")
+	dst := `{"name":"api"}`
+	dirty := false
+	if h.sync(&dst, &dirty) {
+		t.Fatal("unchanged buffer reported a change")
+	}
+	if got := testing.AllocsPerRun(50, func() { h.sync(&dst, &dirty) }); got != 0 {
+		t.Errorf("unchanged sync allocates %.1f times per call, want 0", got)
+	}
+	// A reset to the text the field already holds is not an edit.
+	h.state.Buffer.Reset(`{"name":"api"}`)
+	if h.sync(&dst, &dirty) {
+		t.Error("reset to the same text reported a change")
+	}
+	// An edit made outside the buffer still resets it.
+	dst = `{"from":"outside"}`
+	if !h.sync(&dst, &dirty) || h.state.Buffer.String() != `{"from":"outside"}` {
+		t.Error("external field change should reset the buffer")
+	}
+}
+
 func TestJSONHighlightLanguageFollowsContentType(t *testing.T) {
 	a := testApp()
 	r := a.collections[0].Folders[0].Requests[0].Clone()

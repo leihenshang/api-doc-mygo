@@ -13,6 +13,8 @@ type randomTool struct {
 	Len  float64 // 1–4096
 }
 
+// randomKind* index randomKindTable: a kind is a row in the table, and the
+// constants exist only so callers and the default selection can name a row.
 const (
 	randomKindDigits = iota
 	randomKindLower
@@ -34,6 +36,25 @@ const (
 	randomHex    = "0123456789abcdef"
 )
 
+// randomKindTable is the one list behind the kind picker and the alphabet
+// lookup. They used to be three lists kept in step by hand (iota constants, a
+// switch, a label slice), and a missed one showed as a kind that generated the
+// wrong characters with the right-looking label. The label is a lazy T call,
+// not a plain string: the language is chosen after the package loads, so
+// translating here at init would freeze one language, and keeping the literal
+// inside T("…") is what lets the i18n gate see the key as used.
+var randomKindTable = []struct {
+	label    func() string
+	alphabet string
+}{
+	{func() string { return T("数字") }, randomDigits},
+	{func() string { return T("小写字母") }, randomLower},
+	{func() string { return T("大写字母") }, randomUpper},
+	{func() string { return T("字母") }, randomLower + randomUpper},
+	{func() string { return T("十六进制") }, randomHex},
+	{func() string { return T("混合") }, randomDigits + randomLower + randomUpper},
+}
+
 // randomDefaults is what a fresh app starts with: a 16-character mixed token,
 // the most common request in an API debugger.
 func randomDefaults() randomTool {
@@ -41,26 +62,21 @@ func randomDefaults() randomTool {
 }
 
 // randomToolKinds returns the selector labels in the order randomTool.Kind
-// indexes them. Kept next to the alphabets so the two cannot drift apart.
+// indexes them.
 func randomToolKinds() []string {
-	return []string{T("数字"), T("小写字母"), T("大写字母"), T("字母"), T("十六进制"), T("混合")}
+	labels := make([]string, len(randomKindTable))
+	for i, k := range randomKindTable {
+		labels[i] = k.label()
+	}
+	return labels
 }
 
 func (r randomTool) alphabet() string {
-	switch r.Kind {
-	case randomKindLower:
-		return randomLower
-	case randomKindUpper:
-		return randomUpper
-	case randomKindLetter:
-		return randomLower + randomUpper
-	case randomKindHex:
-		return randomHex
-	case randomKindMixed:
-		return randomDigits + randomLower + randomUpper
-	default:
-		return randomDigits
+	if r.Kind < 0 || r.Kind >= len(randomKindTable) {
+		// 越界与老的 default 分支一致：退回数字。
+		return randomKindTable[randomKindDigits].alphabet
 	}
+	return randomKindTable[r.Kind].alphabet
 }
 
 // randomString draws n characters from set. crypto/rand is the only source:

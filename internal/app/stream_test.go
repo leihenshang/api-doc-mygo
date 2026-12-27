@@ -76,6 +76,40 @@ func TestStreamRequestPaneAndEvents(t *testing.T) {
 	}
 }
 
+// 事件列表只保留前 streamEventLimit 条：更大的流不能把 tab 撑爆。
+func TestStreamEventsAreCapped(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		for i := 0; i < streamEventLimit+40; i++ {
+			if _, err := fmt.Fprintf(w, "data: %d\n\n", i); err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+
+	a := testApp()
+	r := &Request{Kind: "sse", Name: "many", Method: "GET", URL: srv.URL}
+	a.openRequest(r)
+	a.send()
+	tab := a.activeTab()
+	if len(tab.StreamEvents) != streamEventLimit {
+		t.Fatalf("events = %d, want %d", len(tab.StreamEvents), streamEventLimit)
+	}
+	if !tab.StreamEventsTruncated {
+		t.Fatal("事件列表应标记已截断")
+	}
+	if tab.Res == nil || tab.Res.Truncated {
+		t.Fatalf("正文未超字节上限，结果 = %+v", tab.Res)
+	}
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+	if got := fmt.Sprintf("仅保留前 %d 条事件，后续事件不再记录", streamEventLimit); !tt.HasText(got) {
+		t.Errorf("界面缺少截断提示 %q", got)
+	}
+}
+
 func TestMCPStreamLimit(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")

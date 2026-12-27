@@ -188,3 +188,48 @@ func TestFindVirtualViewPlainBody(t *testing.T) {
 		t.Fatalf("plain find view lines = %+v", tab.findView)
 	}
 }
+
+// The response search reuses its text and match run while the inputs are the
+// same: one keystroke asks for the matches from the pane, the count binding
+// and the jump to the hit, and only the first may pay for lower-casing and
+// scanning the body.
+func TestFindMatchesCachedAcrossCalls(t *testing.T) {
+	a := testApp()
+	a.openRequest(a.collections[0].Requests[0])
+	tab := a.activeTab()
+	tab.setRaw(true)
+	tab.Res = &result{Status: 200, Body: "Alpha alpha ALPHA", ContentType: "text/plain"}
+	a.findText = "alpha"
+	first := a.findMatchesNow()
+	if len(first) != 3 {
+		t.Fatalf("case-insensitive matches = %d, want 3", len(first))
+	}
+	second := a.findMatchesNow()
+	if len(second) != 3 || &second[0] != &first[0] {
+		t.Fatal("unchanged search should reuse the cached matches")
+	}
+	if got := testing.AllocsPerRun(50, func() { a.findMatchesNow() }); got != 0 {
+		t.Errorf("cached find allocates %.1f times per call, want 0", got)
+	}
+
+	// A different query, option, scope or result misses the cache.
+	a.findText = "ALPHA"
+	if got := a.findMatchesNow(); len(got) != 3 || &got[0] == &first[0] {
+		t.Errorf("new query did not recompute: %d matches", len(got))
+	}
+	a.findText = "alpha"
+	a.findCase.Set(true)
+	if got := a.findMatchesNow(); len(got) != 1 {
+		t.Errorf("case-sensitive matches = %d, want 1", len(got))
+	}
+	a.findCase.Set(false)
+	tab.Res.Headers = []KV{{Name: "X-Tag", Value: "alpha-header"}}
+	a.findScope.Set(findScopeAll)
+	if got := a.findMatchesNow(); len(got) != 4 {
+		t.Errorf("all-scope matches = %d, want 4 (3 in the body, 1 in the headers)", len(got))
+	}
+	tab.Res = &result{Status: 200, Body: "nothing here", ContentType: "text/plain"}
+	if got := a.findMatchesNow(); len(got) != 0 {
+		t.Errorf("a new response reused the old matches: %d", len(got))
+	}
+}

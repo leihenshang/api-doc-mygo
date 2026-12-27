@@ -2,9 +2,43 @@ package syncindex
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
+
+	"api-doc-mygo/internal/channel"
 )
+
+// 同步索引按通道分目录，两个通道不会挂载同一个 sqlite 库。
+func TestOpenFollowsChannel(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("API_DOC_MYGO_CHANNEL", "release")
+	channel.Detect("api-doc-mygo")
+	idx, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := filepath.Dir(idx.Path()), filepath.Join(dir, "api-doc-mygo", "index"); got != want {
+		t.Errorf("release index dir = %q, want %q", got, want)
+	}
+	_ = idx.Close()
+
+	t.Setenv("API_DOC_MYGO_CHANNEL", "dev")
+	channel.Detect("api-doc-mygo")
+	t.Cleanup(func() {
+		_ = os.Unsetenv("API_DOC_MYGO_CHANNEL")
+		channel.Detect("api-doc-mygo")
+	})
+	dev, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dev.Close()
+	if got, want := filepath.Dir(dev.Path()), filepath.Join(dir, "api-doc-mygo-dev", "index"); got != want {
+		t.Errorf("dev index dir = %q, want %q", got, want)
+	}
+}
 
 func TestRebuildLookupAndSearch(t *testing.T) {
 	idx, err := OpenFile(filepath.Join(t.TempDir(), "index.db"))

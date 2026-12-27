@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"api-doc-mygo/internal/mcp"
+	"api-doc-mygo/internal/model"
 )
 
 // mcpToolCount is the number of registered tools, used in the panel's text. A
@@ -81,14 +82,14 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 	reqProps := map[string]any{
 		"collection": collection,
 		"name":       mcpProp("string", "请求名称"),
-		"method":     mcpEnumProp("HTTP 方法，默认 GET", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"),
+		"method":     mcpEnumProp("HTTP 方法，默认 GET", model.Methods...),
 		"url":        mcpProp("string", "请求 URL；查询串可直接写在 URL 里，也可放 params"),
 		"summary":    mcpProp("string", "一句话概述"),
 		"folder":     mcpProp("string", "目标分组 uid、路径或名称；不存在时按路径创建；留空为集合根"),
-		"bodyType":   mcpEnumProp("请求体类型，默认 none", "none", "json", "text", "raw", "form", "multipart"),
+		"bodyType":   mcpEnumProp("请求体类型，默认 none", model.BodyTypes...),
 		"bodyRaw":    mcpProp("string", "原始请求体（json/text/raw 类型用）"),
 		"docs":       mcpProp("string", "请求文档正文，Markdown"),
-		"authType":   mcpEnumProp("鉴权方式，默认 none；basic/apikey 请在界面配置（MCP 只写入 bearer token）", "none", "bearer", "inherit"),
+		"authType":   mcpEnumProp("鉴权方式，默认 none；basic/apikey 请在界面配置（MCP 只写入 bearer token）", model.MCPAuthTypes...),
 		"authToken":  mcpProp("string", "Bearer Token；authType=bearer 时使用"),
 		"headers":    kvList("请求头；传数组即整体替换"),
 		"params":     kvList("查询参数；传数组即整体替换，并同步进 url"),

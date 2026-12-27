@@ -119,6 +119,22 @@ func TestDocAssetPathResolves(t *testing.T) {
 	if got := docAssetPath(col, "docs/a.md", "/doc-assets/"+strings.Repeat("b", 64)); got != "" {
 		t.Errorf("missing asset → %q, want empty", got)
 	}
+	inside := filepath.Join(dir, "docs", "assets", "x.png")
+	if got := docAssetPath(col, "docs/a.md", filepath.ToSlash(inside)); got != inside {
+		t.Errorf("absolute path inside collection → %q, want %q", got, inside)
+	}
+	escapes := []string{
+		"../../../etc/passwd",
+		"/etc/passwd",
+		"/doc-assets/../a.png",
+		"/doc-assets/" + strings.Repeat("g", 64),
+		"/doc-assets/" + strings.Repeat("a", 63),
+	}
+	for _, ref := range escapes {
+		if got := docAssetPath(col, "docs/a.md", ref); got != "" {
+			t.Errorf("escape ref %q → %q, want empty", ref, got)
+		}
+	}
 }
 
 // TestDocImageLoaderReadsLocalAssets is the offline check: with no network in

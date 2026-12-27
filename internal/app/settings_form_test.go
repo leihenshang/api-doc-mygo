@@ -1,6 +1,7 @@
 package app
 
 import (
+	"reflect"
 	"strconv"
 	"testing"
 
@@ -379,5 +380,38 @@ func TestSettingsFormLanguageSwitch(t *testing.T) {
 	tt.Frame()
 	if i18n.Current() != langZH {
 		t.Fatalf("uiLang = %q after picking 中文, want zh", i18n.Current())
+	}
+}
+
+// 设置表单的镜像只从 a.prefs 流向控件：外部翻转一个设置后，对应的信号要跟上，
+// 而 a.prefs 一个字段都不能被回写。回写方向的反例是「控件还停在旧值时打开对话框，
+// 把刚在别处改好的设置又改回去」。
+func TestSettingsFormSyncMirrorsWithoutWritingPrefs(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := testApp()
+	a.prefs.MockEnabled = false
+	a.prefs.MockAddr = "127.0.0.1:0"
+	a.prefs.NoSealSecrets = false
+	// 表单停在旧值上，就像控件先画出来、外部才改动一样。
+	a.form.mockEnabled.Set(true)
+	a.form.mockAddr.Set("")
+	a.form.noSealSecrets.Set(true)
+
+	a.prefs.MockEnabled = true
+	a.prefs.NoSealSecrets = true
+	before := a.prefs
+	a.syncSettingsForm()
+
+	if !a.form.mockEnabled.Peek() {
+		t.Error("启动 Mock 信号没跟上外部翻转")
+	}
+	if got := a.form.mockAddr.Peek(); got != "127.0.0.1:0" {
+		t.Errorf("Mock 地址信号 = %q，应为 prefs 的值", got)
+	}
+	if !a.form.noSealSecrets.Peek() {
+		t.Error("明文保存密钥信号没跟上外部翻转")
+	}
+	if !reflect.DeepEqual(a.prefs, before) {
+		t.Errorf("镜像把表单的值写回了 a.prefs：\n got %+v\nwant %+v", a.prefs, before)
 	}
 }

@@ -7,6 +7,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+
+	"api-doc-mygo/internal/model"
 )
 
 // requestSectionLabels are the request pane's segments, in the order
@@ -18,12 +20,6 @@ func requestSectionLabels() []string {
 		T("变量"), T("脚本"), T("断言"), T("文档"), T("设置"),
 	}
 }
-
-var methods = []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
-
-var bodyTypes = []string{"none", "json", "text", "raw", "form", "multipart"}
-
-var authTypes = []string{"none", "inherit", "basic", "bearer", "apikey"}
 
 // iconSaveDisk is the save mark of the URL row: a disk, as the design draws it,
 // rather than the word the row used to spend 64 DIP on.
@@ -360,7 +356,7 @@ func (a *app) httpRequestHead(tab *tab) {
 		// The picker binds the tab's persistent field signal and writes the
 		// request's own field on change: the old shape compared a copy at
 		// build time, so picking another method did nothing.
-		tab.ensureForms().selectStr("req-method", tab.Req.Method, methods, func(v string) {
+		tab.ensureForms().selectStr("req-method", tab.Req.Method, model.Methods, func(v string) {
 			tab.Req.Method = v
 			tab.setDirty(true)
 			tab.touchEditor()
