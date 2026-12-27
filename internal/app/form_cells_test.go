@@ -27,7 +27,7 @@ func TestFieldTableHoverDeleteAndCells(t *testing.T) {
 	r.BodyRaw = `{"a":1,"b":2}`
 	r.Fields = []Field{{Name: "a", Type: "number", Required: true, Example: "1"}, {Name: "b", Type: "number"}}
 	a.openRequest(r)
-	tt := ui.NewTester(a.view, 1120, 760)
+	tt := ui.NewTester(a.view, 1440, 900)
 	tt.Frame()
 	tb := a.activeTab()
 	tb.setSection(1) // 请求体
@@ -99,7 +99,7 @@ func TestRespFieldTableCellsAndHoverDelete(t *testing.T) {
 	r := a.collections[0].Requests[0]
 	r.EnsureRespDoc().Params = []respParam{{FieldName: "id", Type: "string", Required: true}}
 	a.openRequest(r)
-	tt := ui.NewTester(a.view, 1120, 760)
+	tt := ui.NewTester(a.view, 1440, 1000)
 	tt.Frame()
 	tb := a.activeTab()
 	tb.setSection(4) // 响应字段

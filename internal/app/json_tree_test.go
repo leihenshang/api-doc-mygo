@@ -155,10 +155,8 @@ func TestJSONTreeLargeBodyBuildsOnlyVisibleRows(t *testing.T) {
 	}
 }
 
-// The request body and the response sample reuse the same JSON tree component:
-// turning on 树形 draws the foldable, virtualized rows and folding a node hides
-// its children in both places.
-func TestJSONTreeReusedByBodyAndSample(t *testing.T) {
+// 请求体与响应字段的响应数据都只保留可编辑源文本，不再提供树形切换。
+func TestBodyAndSampleUseSourceEditors(t *testing.T) {
 	a := testApp()
 	r := a.collections[0].Folders[0].Requests[0].Clone()
 	r.BodyType = "json"
@@ -172,52 +170,40 @@ func TestJSONTreeReusedByBodyAndSample(t *testing.T) {
 
 	tab.setSection(1)
 	tt.Frame()
-	if tab.BodyTreeOn {
-		t.Fatal("tree should be off by default")
+	if tab.BodyHL == nil || tab.BodyHL.state.Buffer.String() != r.BodyRaw {
+		t.Fatalf("请求体源编辑器缺失或不同步：%+v", tab.BodyHL)
 	}
-	tab.setBodyTreeOn(true)
-	tt.Frame()
-	for _, want := range []string{`"name": "api"`, `"nested": {`, `"id": 1`} {
-		if !tt.HasText(want) {
-			t.Errorf("request body tree missing %q: %q", want, tt.Texts())
-		}
-	}
-	if tab.bodyTree.root == nil || len(tab.bodyTree.rowsFor()) == 0 {
-		t.Fatal("body tree was not built")
-	}
-	nested := findJSONNode(tab.bodyTree.root, "$.nested")
-	if nested == nil {
-		t.Fatal("$.nested missing in body tree")
-	}
-	tab.bodyTree.toggle(nested)
-	tt.Frame()
-	if tt.HasText(`"id": 1`) {
-		t.Error("folding a body tree node did not hide its children")
-	}
-	if !tt.HasText(`"nested": {…}`) {
-		t.Errorf("folded body tree row missing: %q", tt.Texts())
+	if _, ok := tt.Find("树形"); ok {
+		t.Fatal("请求体不应再有树形开关")
 	}
 
 	tab.setSection(4)
 	tt.Frame()
-	tab.setRespSampleTreeOn(true)
+	if tab.RespSampleHL == nil || tab.RespSampleHL.state.Buffer.String() != doc.Sample {
+		t.Fatalf("响应数据源编辑器缺失或不同步：%+v", tab.RespSampleHL)
+	}
+	if _, ok := tt.Find("树形"); ok {
+		t.Fatal("响应数据不应再有树形开关")
+	}
+}
+
+// 非 JSON 的请求体仍是源文本编辑器，不再切换到 JSON 树。
+func TestBodyEditorShowsNonJSONWithoutTree(t *testing.T) {
+	a := testApp()
+	r := a.collections[0].Folders[0].Requests[0].Clone()
+	r.BodyType = "text"
+	r.BodyRaw = `hello world`
+	a.openRequest(r)
+	tab := a.activeTab()
+	tab.setSection(1)
+	tab.setBodyTreeOn(true)
+	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
-	for _, want := range []string{`"code": 0`, `"data": [`, `"id": 7`} {
-		if !tt.HasText(want) {
-			t.Errorf("response sample tree missing %q: %q", want, tt.Texts())
-		}
+	if tt.HasText("内容不是 JSON 对象或数组，无法显示树形") {
+		t.Errorf("不应再出现树形提示：%q", tt.Texts())
 	}
-	if tab.respSampleTree.root == nil || len(tab.respSampleTree.rowsFor()) == 0 {
-		t.Fatal("response sample tree was not built")
-	}
-	data := findJSONNode(tab.respSampleTree.root, "$.data")
-	if data == nil {
-		t.Fatal("$.data missing in sample tree")
-	}
-	tab.respSampleTree.toggle(data)
-	tt.Frame()
-	if tt.HasText(`"id": 7`) {
-		t.Error("folding a sample tree node did not hide its children")
+	if tab.BodyHL == nil || tab.BodyHL.state.Buffer.String() != "hello world" {
+		t.Errorf("非 JSON 请求体应保留在源编辑器：%+v", tab.BodyHL)
 	}
 }
 
@@ -253,26 +239,5 @@ func TestJSONTreeSelectsAcrossRows(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("copied selection missing %q: %q", want, got)
 		}
-	}
-}
-
-// Non-JSON text in the body editor falls back to the source editor with a hint
-// instead of drawing an empty tree.
-func TestJSONTreeBodyFallsBackForNonJSON(t *testing.T) {
-	a := testApp()
-	r := a.collections[0].Folders[0].Requests[0].Clone()
-	r.BodyType = "text"
-	r.BodyRaw = `hello world`
-	a.openRequest(r)
-	tab := a.activeTab()
-	tab.setSection(1)
-	tab.setBodyTreeOn(true)
-	tt := ui.NewTester(a.view, 1120, 760)
-	tt.Frame()
-	if !tt.HasText("内容不是 JSON 对象或数组，无法显示树形") {
-		t.Errorf("missing non-JSON hint: %q", tt.Texts())
-	}
-	if tab.BodyHL == nil || tab.BodyHL.state.Buffer.String() != "hello world" {
-		t.Errorf("non-JSON body should stay in the source editor")
 	}
 }

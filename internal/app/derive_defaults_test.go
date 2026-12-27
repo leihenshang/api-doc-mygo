@@ -6,20 +6,23 @@ import (
 	"testing"
 )
 
-// W14: the response can rebuild the field table, and the overwrite is undoable.
+// W14: the response can rebuild the response field table, and the overwrite is
+// undoable.
 func TestDeriveFieldsFromResponse(t *testing.T) {
 	a := testApp()
+	a.prefs.NoOverwriteConfirm = true // 直接测派生与撤销，绕过覆盖确认弹窗
 	a.openRequest(a.collections[0].Requests[0])
 	tab := a.activeTab()
-	tab.Req.Fields = []Field{{Name: "old", Type: "string"}}
+	tab.Req.EnsureRespDoc().Params = []respParam{{FieldName: "old", Type: "string"}}
 	tab.Res = &result{Status: 200, ContentType: "application/json", Body: `{"name":"x","age":18}`}
 
 	a.deriveFieldsFromResponse(tab)
-	if len(tab.Req.Fields) == 0 {
+	params := tab.Req.EnsureRespDoc().Params
+	if len(params) == 0 {
 		t.Fatal("no fields derived")
 	}
-	if tab.Req.Fields[0].Name == "old" {
-		t.Error("field table was not overwritten")
+	if params[0].FieldName == "old" {
+		t.Error("response field table was not overwritten")
 	}
 	if !tab.Dirty {
 		t.Error("deriving fields should mark the tab dirty")
@@ -28,8 +31,9 @@ func TestDeriveFieldsFromResponse(t *testing.T) {
 		t.Fatal("derive should push an undo snapshot")
 	}
 	a.undoActive()
-	if len(tab.Req.Fields) != 1 || tab.Req.Fields[0].Name != "old" {
-		t.Errorf("undo did not restore the old field table: %+v", tab.Req.Fields)
+	params = tab.Req.EnsureRespDoc().Params
+	if len(params) != 1 || params[0].FieldName != "old" {
+		t.Errorf("undo did not restore the old response field table: %+v", params)
 	}
 }
 
@@ -39,12 +43,13 @@ func TestDeriveFieldsRejectsBinary(t *testing.T) {
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])
 	tab := a.activeTab()
-	tab.Req.Fields = []Field{{Name: "keep"}}
+	tab.Req.EnsureRespDoc().Params = []respParam{{FieldName: "keep"}}
 	tab.Res = &result{Status: 200, ContentType: "application/octet-stream", Body: "AAEC", Binary: true}
 
 	a.deriveFieldsFromResponse(tab)
-	if len(tab.Req.Fields) != 1 || tab.Req.Fields[0].Name != "keep" {
-		t.Errorf("binary response changed the field table: %+v", tab.Req.Fields)
+	params := tab.Req.EnsureRespDoc().Params
+	if len(params) != 1 || params[0].FieldName != "keep" {
+		t.Errorf("binary response changed the response field table: %+v", params)
 	}
 	if !a.statusErr {
 		t.Error("binary response should set an error status")

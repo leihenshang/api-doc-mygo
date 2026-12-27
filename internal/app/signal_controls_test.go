@@ -10,8 +10,8 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 )
 
-// 响应字段里的「响应数据 / 响应头 / 字段表格」分段切完，模型字段、分段选中态
-// 和下方内容区都要一起跟着变。
+// 响应字段里的「响应数据 / 响应头」分段切完，模型字段、分段选中态和下方内容区
+// 一起跟着变；字段表格固定在响应数据输入框下方。
 func TestResponseFieldsSegmentSwitchRebuildsContent(t *testing.T) {
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])
@@ -22,35 +22,31 @@ func TestResponseFieldsSegmentSwitchRebuildsContent(t *testing.T) {
 
 	tt := ui.NewTester(a.view, 1440, 900)
 	tt.Frame()
-	if tab.RespFieldsMode != 0 || tt.HasText("启用") || tt.HasText("必填") {
-		t.Fatalf("initial response-fields pane should be sample editor: mode=%d", tab.RespFieldsMode)
+	if tab.RespFieldsMode != 0 || !tt.HasText("必填") || tt.HasText("启用") {
+		t.Fatalf("initial response-fields pane should show sample and field table: mode=%d", tab.RespFieldsMode)
 	}
 
 	clickRole(t, tt, "响应头", ui.RoleRadio)
 	tt.Frame()
-	if tab.RespFieldsMode != 1 || !tt.HasText("启用") {
+	if tab.RespFieldsMode != 1 || !tt.HasText("启用") || tt.HasText("必填") {
 		t.Fatalf("响应头 click did not show header table: mode=%d", tab.RespFieldsMode)
-	}
-
-	clickRole(t, tt, "字段表格", ui.RoleRadio)
-	tt.Frame()
-	if tab.RespFieldsMode != 2 || !tt.HasText("必填") || tt.HasText("启用") {
-		t.Fatalf("字段表格 click did not show field table: mode=%d", tab.RespFieldsMode)
 	}
 
 	clickRole(t, tt, "响应数据", ui.RoleRadio)
 	tt.Frame()
-	if tab.RespFieldsMode != 0 || tt.HasText("必填") || tt.HasText("启用") {
-		t.Fatalf("响应数据 click did not return to sample editor: mode=%d", tab.RespFieldsMode)
+	if tab.RespFieldsMode != 0 || !tt.HasText("必填") || tt.HasText("启用") {
+		t.Fatalf("响应数据 click did not return to sample and field table: mode=%d", tab.RespFieldsMode)
 	}
 
 	if err := tt.Click("生成数据表格"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if tab.RespFieldsMode != 2 || !tt.HasText("必填") ||
-		tab.ensureForms().ints.get("resp-fields-mode", 2).Peek() != 2 {
-		t.Fatalf("生成数据表格 did not switch both model and segment signal: mode=%d", tab.RespFieldsMode)
+	if tab.RespFieldsMode != 0 || len(doc.Params) == 0 || doc.Params[0].FieldName != "id" {
+		t.Fatalf("生成数据表格 did not fill response fields in place: mode=%d params=%+v", tab.RespFieldsMode, doc.Params)
+	}
+	if got := tab.ensureForms().ints.get("resp-fields-mode", 0).Peek(); got != 0 {
+		t.Fatalf("resp-fields-mode = %d, want 0", got)
 	}
 }
 
@@ -184,10 +180,8 @@ func TestResponseRawSwitchBindsSignal(t *testing.T) {
 	}
 }
 
-// The 树形 switch in the response sample segment holds the sample tree's
-// signal: ticking it swaps the source editor for the JSON tree and ticks the
-// field the rest of the app reads.
-func TestRespSampleTreeSwitchBindsSignal(t *testing.T) {
+// 响应数据编辑器不再提供树形切换：旧的树形标志不会替换源编辑器。
+func TestRespSampleHasNoTreeSwitch(t *testing.T) {
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])
 	tab := a.activeTab()
@@ -197,31 +191,16 @@ func TestRespSampleTreeSwitchBindsSignal(t *testing.T) {
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 
-	if tab.respSampleTreeOnSignal().Peek() || tab.RespSampleTreeOn {
-		t.Fatal("sample tree should start off")
+	if _, ok := tt.Find("树形"); ok {
+		t.Fatal("响应数据不应再有树形开关")
 	}
-	if tab.RespSampleHL == nil {
-		t.Fatal("sample source editor was not built")
-	}
-
-	clickRole(t, tt, "树形", ui.RoleSwitch)
+	tab.setRespSampleTreeOn(true)
 	tt.Frame()
-	if !tab.respSampleTreeOnSignal().Peek() || !tab.RespSampleTreeOn {
-		t.Fatalf("树形 switch did not write the sample tree option: signal=%v field=%v",
-			tab.respSampleTreeOnSignal().Peek(), tab.RespSampleTreeOn)
+	if tab.RespSampleHL == nil || tab.RespSampleHL.state.Buffer.String() != tab.Req.EnsureRespDoc().Sample {
+		t.Fatalf("响应数据源编辑器未保持显示：%+v", tab.RespSampleHL)
 	}
-	if tab.respSampleTree.root == nil || len(tab.respSampleTree.rowsFor()) == 0 {
-		t.Fatal("sample tree was not built by the switch")
-	}
-	if !tt.HasText(`"code": 0`) {
-		t.Errorf("sample tree rows missing: %q", tt.Texts())
-	}
-
-	clickRole(t, tt, "树形", ui.RoleSwitch)
-	tt.Frame()
-	if tab.respSampleTreeOnSignal().Peek() || tab.RespSampleTreeOn {
-		t.Fatalf("树形 switch did not turn back off: signal=%v field=%v",
-			tab.respSampleTreeOnSignal().Peek(), tab.RespSampleTreeOn)
+	if tab.respSampleTree.root != nil {
+		t.Fatal("旧的树形标志不应再构建 JSON 树")
 	}
 }
 

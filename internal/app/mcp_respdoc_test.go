@@ -199,8 +199,8 @@ func TestOpenRequestDefaultsToThePageWithContent(t *testing.T) {
 
 	a.openRequest(&Request{ID: "r.yml", Name: "r", Method: "GET", URL: "http://example.test/r",
 		RespDoc: &respDoc{Params: []respParam{{FieldName: "code"}}}})
-	if got := a.activeTab().RespFieldsMode; got != 2 {
-		t.Errorf("只有响应字段时应显示字段表格，RespFieldsMode=%d", got)
+	if got := a.activeTab().RespFieldsMode; got != 0 {
+		t.Errorf("响应字段默认停在响应数据页（下方带字段表格），RespFieldsMode=%d", got)
 	}
 
 	a.openRequest(&Request{ID: "s.yml", Name: "s", Method: "GET", URL: "http://example.test/s",

@@ -52,7 +52,7 @@ func TestTableNameColumnResize(t *testing.T) {
 func TestFieldTableNameColumnResize(t *testing.T) {
 	a := testApp()
 	a.openRequest(a.collections[0].Requests[0])
-	tt := ui.NewTester(a.view, 1120, 760)
+	tt := ui.NewTester(a.view, 1440, 900)
 	tb := a.activeTab()
 	tb.Req.Fields = []Field{{Name: "id", Type: "string", Required: true}}
 	// 1.0: the editor area rebuilds on the tab's signals, so the section and
@@ -193,7 +193,7 @@ func TestColumnRuleShowsOnlyOnHover(t *testing.T) {
 		a.view()
 		theme = c.Theme()
 	}
-	tt := ui.NewTesterWith(view, 1120, 760, ui.TesterOptions{})
+	tt := ui.NewTesterWith(view, 1440, 900, ui.TesterOptions{})
 	tt.Frame()
 	if theme == nil {
 		t.Fatal("没拿到主题")
