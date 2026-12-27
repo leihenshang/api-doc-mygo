@@ -461,9 +461,14 @@ type app struct {
 	// syncJobs keeps collection syncs off the shared jobs queue so several
 	// collections can sync at once without waiting behind send/import work.
 	syncJobs *jobs.Queue
+	// streamJobs holds SSE, WebSocket and gRPC server-stream sends: a stream
+	// keeps its slot until the connection closes, so on the shared queue two
+	// open stream tabs would starve ordinary sends, file reloads and sync
+	// probes. Four slots keep several streams live without staying unbounded.
+	streamJobs *jobs.Queue
 	// historyJobs and transferJobs keep the history writer and import/export
-	// jobs off the shared queue, whose slots SSE and WebSocket sends can hold
-	// for the life of the connection. One slot each: history is append-only
+	// jobs off the shared queue, which still carries ordinary sends plus
+	// watcher reloads and sync checks. One slot each: history is append-only
 	// and an export writes one destination file.
 	historyJobs  *jobs.Queue
 	transferJobs *jobs.Queue
@@ -509,6 +514,7 @@ func newApp(collections []*collection) *app {
 		prefs:                  settings.Default(),
 		jobs:                   jobs.New(2),
 		syncJobs:               jobs.New(8),
+		streamJobs:             jobs.New(4),
 		historyJobs:            jobs.New(1),
 		transferJobs:           jobs.New(1),
 		randomTool:             randomDefaults(),

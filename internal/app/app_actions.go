@@ -4,6 +4,7 @@ package app
 
 import (
 	"api-doc-mygo/internal/channel"
+	"api-doc-mygo/internal/jobs"
 	"context"
 	"strings"
 )
@@ -137,10 +138,30 @@ func (a *app) send() {
 		}
 	}
 	if a.win != nil {
-		a.jobs.Go(do)
+		a.sendQueueFor(r).Go(do)
 	} else {
 		do()
 	}
+}
+
+// sendQueueFor picks the queue a send runs on. Streams block until the
+// connection closes, so they must not hold the shared queue's slots: two
+// open stream tabs would otherwise starve ordinary sends, file reloads and
+// sync probes. A missing stream queue falls back to the shared one.
+func (a *app) sendQueueFor(r *Request) *jobs.Queue {
+	if r != nil && a.streamJobs != nil {
+		switch r.Kind {
+		case "sse", "websocket":
+			return a.streamJobs
+		case "grpc":
+			// Same test as sendGRPC's own stream check; GRPC is optional on
+			// a request, so an unset config sends unary and stays shared.
+			if r.GRPC != nil && strings.EqualFold(r.GRPC.Stream, "server") {
+				return a.streamJobs
+			}
+		}
+	}
+	return a.jobs
 }
 
 func (a *app) toggleMock() {
