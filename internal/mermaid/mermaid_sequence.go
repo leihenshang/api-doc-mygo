@@ -2,6 +2,7 @@ package mermaid
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -47,6 +48,12 @@ type sequenceDiagram struct {
 	Participants []*seqParticipant
 	ByID         map[string]*seqParticipant
 	Events       []*seqEvent
+	// AutoNumber turns on the `autonumber` directive: messages get a running
+	// index in their label. Steps records the start value and step when the
+	// directive writes them (`autonumber 10 5`), defaulting to 1 and 1.
+	AutoNumber bool
+	NumStart   int
+	NumStep    int
 }
 
 func parseSequence(lines []string) (*sequenceDiagram, error) {
@@ -77,7 +84,18 @@ func parseSequence(lines []string) (*sequenceDiagram, error) {
 			}
 			p := s.participant(id)
 			p.Label, p.Actor = label, actor
-		case strings.HasPrefix(lower, "autonumber"), strings.HasPrefix(lower, "activate "),
+		case strings.HasPrefix(lower, "autonumber"):
+			s.AutoNumber, s.NumStart, s.NumStep = true, 1, 1
+			for i, f := range strings.Fields(line)[1:] {
+				if n, err := strconv.Atoi(f); err == nil {
+					if i == 0 {
+						s.NumStart = n
+					} else if i == 1 {
+						s.NumStep = n
+					}
+				}
+			}
+		case strings.HasPrefix(lower, "activate "),
 			strings.HasPrefix(lower, "deactivate "), strings.HasPrefix(lower, "title "):
 			// Presentation/state directives that don't change this layout.
 			continue

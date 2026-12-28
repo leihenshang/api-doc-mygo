@@ -5,17 +5,20 @@
 // 支持范围（刻意做成可失败的子集）：
 //   - flowchart / graph：TD/TB/LR/RL/BT，矩形/圆角/菱形/圆形节点，
 //     实线/虚线/粗线，箭头/无箭头/x/o 端点，边标签，`&` 多目标，
-//     subgraph（含嵌套，框住成员节点）；
-//   - sequenceDiagram：participant/actor、消息、Note、alt/loop/opt/par 等块。
+//     subgraph（含嵌套，框住成员节点）；`style`/`classDef`/`class`/
+//     `linkStyle` 的填充、边框、文字色、线宽与虚线被绘制（其余 CSS 属性忽略）；
+//   - sequenceDiagram：participant/actor（火柴人外观）、消息、Note、alt/loop/opt/par 等块、
+//     autonumber 编号。
 //
-// 双向箭头不属于本次可行性验证，解析时明确报错并回退；style/classDef
-// 这类纯样式指令忽略，不影响图形结构。
+// 双向箭头不属于本次可行性验证，解析时明确报错并回退；其余样式/交互指令忽略，不影响图形结构。
 package mermaid
 
 import (
 	"fmt"
 	"strings"
 	"unicode"
+
+	s "github.com/egoist/mygo/style"
 )
 
 type mermaidKind int
@@ -195,6 +198,9 @@ type flowNode struct {
 	// FixedW and FixedH size a node that stands for something else, as a whole
 	// subgraph does in the outer layout; zero measures it from its label.
 	FixedW, FixedH float32
+	// Style overrides the theme defaults when a `style`/`classDef` directive
+	// names this node; nil means the theme applies.
+	Style *flowStyle
 }
 
 type flowEdgeStyle int
@@ -221,6 +227,24 @@ type flowEdge struct {
 	Label string
 	Style flowEdgeStyle
 	Head  flowHead
+	// Override is the colour/width applied by a `linkStyle` directive; nil
+	// means the skin's defaults.
+	Override *flowStyle
+}
+
+// flowStyle is the subset of Mermaid's CSS-like style directives the native
+// renderer can honour: fill, stroke, color, stroke-width and stroke-dasharray.
+// It is a pointer-only struct: a directive creates it, the theme covers the
+// rest.
+type flowStyle struct {
+	Fill      s.Color
+	HasFill   bool
+	Stroke    s.Color
+	HasStroke bool
+	Text      s.Color
+	HasText   bool
+	LineWidth float32
+	Dash      bool
 }
 
 // flowGroup is one subgraph: the frame drawn around its members. Groups nest,
@@ -245,12 +269,39 @@ type flowchart struct {
 	// outside and then connected inside a subgraph belongs to that subgraph,
 	// which is what the graph means even though the source order differs.
 	GroupOf map[string]string
+	// groupClasses/classAssign/style/linkStyles hold `classDef`/`class`/`style`
+	// directives until parsing finishes; they are applied once all nodes and
+	// edges exist, because a directive may precede the node it styles.
+	groupClasses map[string]*flowStyle
+	classAssign  map[string]string
+	groupStyles  []string
+	linkStyles   []string
+	// Adjacency is built lazily by adjacency() for the layout passes that used
+	// to rescan Edges for every node; nil means not built yet.
+	inEdges, outEdges map[string][]*flowEdge
 	// curGroup is the subgraph being read, empty at the top level.
 	curGroup string
 }
 
+// adjacency returns the incoming/outgoing edge lists once and caches them on
+// f. Most layout passes need "which edges end at / start from this node"; a
+// per-node scan of Edges made those passes quadratic on dense diagrams.
+func (f *flowchart) adjacency() (in, out map[string][]*flowEdge) {
+	if f.inEdges != nil {
+		return f.inEdges, f.outEdges
+	}
+	in = make(map[string][]*flowEdge, len(f.Nodes))
+	out = make(map[string][]*flowEdge, len(f.Nodes))
+	for _, e := range f.Edges {
+		in[e.To] = append(in[e.To], e)
+		out[e.From] = append(out[e.From], e)
+	}
+	f.inEdges, f.outEdges = in, out
+	return in, out
+}
+
 func parseFlowchart(lines []string) (*flowchart, error) {
-	f := &flowchart{ByID: map[string]*flowNode{}, GroupOf: map[string]string{}}
+	f := &flowchart{ByID: map[string]*flowNode{}, GroupOf: map[string]string{}, groupClasses: map[string]*flowStyle{}, classAssign: map[string]string{}}
 	var stack []*flowGroup
 	for _, raw := range lines {
 		for _, part := range splitFlowStatements(raw) {
@@ -287,11 +338,20 @@ func parseFlowchart(lines []string) (*flowchart, error) {
 					}
 				}
 				continue
-			case strings.HasPrefix(lower, "style "), strings.HasPrefix(lower, "classdef "),
-				strings.HasPrefix(lower, "class "), strings.HasPrefix(lower, "linkstyle "),
-				strings.HasPrefix(lower, "click "):
-				// Cosmetic directives: the graph still renders correctly
-				// without them, so ignore rather than fail the block.
+			case strings.HasPrefix(lower, "style "):
+				f.groupStyles = append(f.groupStyles, stmt[len("style "):])
+				continue
+			case strings.HasPrefix(lower, "classdef "):
+				parseFlowClassDef(f.groupClasses, stmt[len("classdef "):])
+				continue
+			case strings.HasPrefix(lower, "class "):
+				parseFlowClassAssign(f.classAssign, stmt[len("class "):])
+				continue
+			case strings.HasPrefix(lower, "linkstyle "):
+				f.linkStyles = append(f.linkStyles, stmt[len("linkstyle "):])
+				continue
+			case strings.HasPrefix(lower, "click "):
+				// Interactions have no native equivalent; ignore the directive.
 				continue
 			}
 			if err := f.statement(stmt); err != nil {
@@ -306,10 +366,51 @@ func parseFlowchart(lines []string) (*flowchart, error) {
 		return nil, fmt.Errorf("流程图里没有节点")
 	}
 	f.resolveGroupRefs()
+	f.applyStyles()
 	if len(f.Nodes) == 0 {
 		return nil, fmt.Errorf("流程图里没有节点")
 	}
 	return f, nil
+}
+
+// applyStyles resolves the collected `style`/`classDef`/`class`/`linkStyle`
+// directives now that every node and edge exists. Unknown ids and malformed
+// properties are dropped silently: a styling hint must never fail the diagram.
+func (f *flowchart) applyStyles() {
+	for _, raw := range f.groupStyles {
+		head, props, ok := strings.Cut(strings.TrimSpace(raw), " ")
+		if !ok {
+			continue
+		}
+		n := f.ByID[head]
+		if n == nil {
+			continue
+		}
+		if st := parseFlowStyle(props); st != nil {
+			n.Style = mergeFlowStyle(n.Style, st)
+		}
+	}
+	for _, raw := range f.linkStyles {
+		rangePart, propsPart, ok := strings.Cut(strings.TrimSpace(raw), " ")
+		if !ok {
+			continue
+		}
+		st := parseFlowStyle(propsPart)
+		if st == nil {
+			continue
+		}
+		for _, idx := range parseLinkStyleIndexes(rangePart, len(f.Edges)) {
+			f.Edges[idx].Override = mergeFlowStyle(f.Edges[idx].Override, st)
+		}
+	}
+	// `class X,Y className` runs after classDef so definitions always win.
+	for id, cls := range f.classAssign {
+		if def := f.groupClasses[cls]; def != nil {
+			if n := f.ByID[id]; n != nil {
+				n.Style = mergeFlowStyle(n.Style, def)
+			}
+		}
+	}
 }
 
 // resolveGroupRefs drops a node that exists only because an edge named a

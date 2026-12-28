@@ -8,7 +8,7 @@ func flowEdgePoints(dir string, fromRank, toRank int, from, to ui.Rect, self boo
 	// laneGap spreads a fork's edges over the gap between two layers: each
 	// sibling gets its own horizontal line, so a fan-out's runs do not stack
 	// onto one another (and onto each other's labels).
-	laneY := func(base float32) float32 { return base + float32(lane)*26 }
+	laneY := func(base float32) float32 { return base + float32(lane)*flowLaneW }
 	if self {
 		if horizontal {
 			y := from.Y + from.H - 8
@@ -55,7 +55,7 @@ func flowEdgePoints(dir string, fromRank, toRank int, from, to ui.Rect, self boo
 			// The lane nudges the turn point so fork siblings do not share
 			// one vertical.
 			fy1, fy2 := from.Y+from.H/2, to.Y+to.H/2
-			laneX := func(x float32) float32 { return x + float32(lane)*24 }
+			laneX := func(x float32) float32 { return x + float32(lane)*flowLaneX }
 			if dir == "RL" {
 				if fy2 > fy1 {
 					turn := laneX(from.X - 14)
@@ -245,4 +245,111 @@ func maxFloat(a, b float32) float32 {
 		return a
 	}
 	return b
+}
+
+// segmentHitsNode reports whether any straight segment of pts passes through
+// a node rect other than the endpoints' own. A long edge that skips layers
+// would otherwise run straight through the nodes sitting between them.
+func segmentHitsNode(pts []ui.Point, rects map[string]ui.Rect, fromID, toID string) bool {
+	for i := 0; i+1 < len(pts); i++ {
+		a, b := pts[i], pts[i+1]
+		for id, r := range rects {
+			if id == fromID || id == toID {
+				continue
+			}
+			if segmentHitsRect(a, b, r) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// segmentHitsRect is an axis-aligned segment vs rect test: the long edge
+// routes orthogonally, so every segment is either horizontal or vertical.
+func segmentHitsRect(a, b ui.Point, r ui.Rect) bool {
+	const eps = 0.5
+	if absF(a.X-b.X) < 0.01 { // vertical
+		x := a.X
+		if x <= r.X+eps || x >= r.X+r.W-eps {
+			return false
+		}
+		lo, hi := a.Y, b.Y
+		if lo > hi {
+			lo, hi = hi, lo
+		}
+		return hi > r.Y+eps && lo < r.Y+r.H-eps
+	}
+	if absF(a.Y-b.Y) < 0.01 { // horizontal
+		y := a.Y
+		if y <= r.Y+eps || y >= r.Y+r.H-eps {
+			return false
+		}
+		lo, hi := a.X, b.X
+		if lo > hi {
+			lo, hi = hi, lo
+		}
+		return hi > r.X+eps && lo < r.X+r.W-eps
+	}
+	// A non-axis segment (not expected from this router) is treated as a hit
+	// only when its bounding box overlaps the rect interior.
+	minX, maxX := minFloat(a.X, b.X), maxFloat(a.X, b.X)
+	minY, maxY := minFloat(a.Y, b.Y), maxFloat(a.Y, b.Y)
+	return maxX > r.X+eps && minX < r.X+r.W-eps && maxY > r.Y+eps && minY < r.Y+r.H-eps
+}
+
+// longEdgePoints routes a forward edge across several layers around the nodes
+// in between: it leaves its source on the flow side and runs in a corridor
+// right of the widest intermediate layer, then returns to the target. For a
+// horizontal chart the corridor sits below the tallest intermediate row.
+func longEdgePoints(dir string, fromRank, toRank int, from, to ui.Rect, rects map[string]ui.Rect, rank map[string]int, lane int) []ui.Point {
+	horizontal := dir == "LR" || dir == "RL"
+	// The widest rect among the intermediate layers decides the corridor.
+	var edge float32
+	for id, r := range rects {
+		rk := rank[id]
+		if rk <= fromRank || rk >= toRank {
+			continue
+		}
+		if horizontal {
+			if r.X+r.W > edge {
+				edge = r.X + r.W
+			}
+		} else {
+			if r.Y+r.H > edge {
+				edge = r.Y + r.H
+			}
+		}
+	}
+	if edge == 0 {
+		edge = maxFloat(from.X+from.W, to.X+to.W)
+	}
+	off := float32(20) + float32(absInt(lane))*flowLaneX
+	if horizontal {
+		corridor := edge + off
+		// Leave source bottom, drop below the rows, run to the target's column,
+		// and enter the target from below.
+		return []ui.Point{
+			{X: from.X + from.W/2, Y: from.Y + from.H},
+			{X: from.X + from.W/2, Y: corridor},
+			{X: to.X + to.W/2, Y: corridor},
+			{X: to.X + to.W/2, Y: to.Y + to.H},
+		}
+	}
+	corridor := edge + off
+	// Leave source's right edge, run down the corridor to the target's row,
+	// and enter the target from the right.
+	return []ui.Point{
+		{X: from.X + from.W, Y: from.Y + from.H/2},
+		{X: corridor, Y: from.Y + from.H/2},
+		{X: corridor, Y: to.Y + to.H/2},
+		{X: to.X + to.W, Y: to.Y + to.H/2},
+	}
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }

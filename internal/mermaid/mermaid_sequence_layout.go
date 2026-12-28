@@ -6,11 +6,21 @@ import (
 )
 
 const (
-	seqPad      float32 = 18
-	seqGap      float32 = 30
-	seqHeaderH  float32 = 32
-	seqRow      float32 = 34
-	seqNoteFont float32 = 11.5
+	seqPad     float32 = 18
+	seqGap     float32 = 30
+	seqHeaderH float32 = 32
+	// seqHeaderActorH is the room a stick-figure actor header takes: the
+	// figure is taller than the participant box.
+	seqHeaderActorH float32 = 50
+	seqRow          float32 = 34
+	seqNoteFont     float32 = 11.5
+	// seqMsgFont is the message label size, shared with the renderer.
+	seqMsgFont float32 = 11.5
+	// seqLabelWrap bounds a message label to this many px so a long message
+	// wraps onto further lines instead of widening the whole diagram.
+	seqLabelWrap float32 = 220
+	// seqNoteW is the width of a left/right note.
+	seqNoteW float32 = 120
 )
 
 type seqColumn struct {
@@ -28,6 +38,8 @@ type seqEventLayout struct {
 	TextW  float32
 	TextH  float32
 	Note   ui.Rect
+	// Number is the autonumber shown before the message text; 0 means none.
+	Number int
 }
 
 type seqDivider struct {
@@ -70,9 +82,15 @@ func layoutSequence(s *sequenceDiagram) *seqLayout {
 	}
 	contentW := x - seqGap - seqPad
 	headerTop := seqPad
-	headerBottom := headerTop + seqHeaderH
+	headerH := seqHeaderH
+	for _, p := range s.Participants {
+		if p.Actor && seqHeaderActorH > headerH {
+			headerH = seqHeaderActorH
+		}
+	}
+	headerBottom := headerTop + headerH
 	for i := range cols {
-		cols[i].Header = ui.Rect{X: cols[i].X, Y: headerTop, W: cols[i].W, H: seqHeaderH}
+		cols[i].Header = ui.Rect{X: cols[i].X, Y: headerTop, W: cols[i].W, H: headerH}
 	}
 	colByID := map[string]int{}
 	for i, col := range cols {
@@ -83,6 +101,14 @@ func layoutSequence(s *sequenceDiagram) *seqLayout {
 	y := headerBottom + 26
 	var stack []int
 	maxRight := seqPad + contentW
+	num := s.NumStart
+	if num == 0 {
+		num = 1
+	}
+	step := s.NumStep
+	if step == 0 {
+		step = 1
+	}
 
 	for _, ev := range s.Events {
 		el := seqEventLayout{Ev: ev, Y: y}
@@ -127,17 +153,39 @@ func layoutSequence(s *sequenceDiagram) *seqLayout {
 		default:
 			el.X1 = cols[colByID[ev.From]].Center
 			el.X2 = cols[colByID[ev.To]].Center
-			el.TextW, el.TextH = measureLines(ev.Text, 11.5)
+			el.TextW, el.TextH = measureLines(ev.Text, seqMsgFont)
+			if s.AutoNumber {
+				el.Number = num
+				num += step
+			}
 			if ev.From == ev.To {
 				el.TextW += 12
 			}
-			y += seqRow
+			if w := el.TextW; w > seqLabelWrap {
+				// A long label wraps at seqLabelWrap so the diagram does not
+				// grow a single huge column.
+				el.TextW = seqLabelWrap
+				el.TextH = c.ShapeText(ev.Text, style.FontSize(seqMsgFont), seqLabelWrap).Height
+			}
+			if ev.From == ev.To {
+				el.TextW += 12
+			}
+			// A self message draws its label beside the loop, so its width is
+			// capped to the wrap rather than widening the canvas.
+			if ev.From == ev.To {
+				el.TextW = 40 + seqLabelWrap
+			}
+			rowH := seqRow
+			if el.TextH+10 > rowH {
+				rowH = el.TextH + 10
+			}
+			y += rowH
 		}
 		layout.Events = append(layout.Events, el)
 		if ev.Kind == seqMessage {
-			right := (el.X1+el.X2)/2 + el.TextW/2
+			right := (el.X1+el.X2)/2 + minFloat(el.TextW, seqLabelWrap)/2
 			if ev.From == ev.To {
-				right = el.X1 + 58
+				right = el.X1 + 8 + minFloat(el.TextW, seqLabelWrap)
 			}
 			if right > maxRight {
 				maxRight = right
@@ -154,9 +202,9 @@ func noteRect(ev *seqEvent, cols []seqColumn, colByID map[string]int, y float32)
 	from := cols[colByID[ev.From]]
 	switch ev.NoteAt {
 	case seqNoteLeft:
-		return ui.Rect{X: maxFloat(seqPad, from.X-130), Y: y - 4, W: 120}
+		return ui.Rect{X: maxFloat(seqPad, from.X-seqNoteW-10), Y: y - 4, W: seqNoteW}
 	case seqNoteRight:
-		return ui.Rect{X: from.X + from.W + 10, Y: y - 4, W: 120}
+		return ui.Rect{X: from.X + from.W + 10, Y: y - 4, W: seqNoteW}
 	default:
 		to := from
 		if ev.To != "" {

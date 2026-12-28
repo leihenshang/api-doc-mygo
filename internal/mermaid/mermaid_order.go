@@ -2,6 +2,7 @@ package mermaid
 
 import (
 	"sort"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -38,6 +39,12 @@ type orderGraph struct {
 	// edges 是所有相邻层之间的 (from, to) 有序对，其中长边只保留相邻
 	// 段：from→v1、v1→v2、…、vLast→to。交叉计数与中值都基于它。
 	edges [][2]string
+	// rankOfID is the layer index every member sits on, built once so the
+	// crossing count and the sweeps do not rescan the layers for it.
+	rankOfID map[string]int
+	// in/out are adjacency lists for the sweeps: the neighbours to the
+	// previous / next layer.
+	in, out []map[string][]string
 	// groupOf 与 order 保持 subgraph 成员聚集（与旧实现相同的语义）。
 	groupOf map[string]int
 }
@@ -70,7 +77,7 @@ func buildOrderGraph(f *flowchart, rank map[string]int, layers [][]*flowNode) *o
 		ch := &edgeChain{from: f.ByID[e.From], to: f.ByID[e.To]}
 		for r := r1 + 1; r < r2; r++ {
 			on := &orderNode{
-				id:       e.From + "\x00" + e.To + "\x00" + string(rune('0'+r)),
+				id:       e.From + "\x00" + e.To + "\x00" + strconv.Itoa(r),
 				chain:    ch,
 				chainIdx: len(ch.members),
 			}
@@ -96,13 +103,48 @@ func buildOrderGraph(f *flowchart, rank map[string]int, layers [][]*flowNode) *o
 		var prev = e.From
 		chID := e.From + "\x00" + e.To + "\x00"
 		for r := r1 + 1; r < r2; r++ {
-			id := chID + string(rune('0'+r))
+			id := chID + strconv.Itoa(r)
 			g.edges = append(g.edges, [2]string{prev, id})
 			prev = id
 		}
 		g.edges = append(g.edges, [2]string{prev, e.To})
 	}
+	g.buildIndex()
 	return g
+}
+
+// buildIndex snapshots the layer of every member and the in/out adjacency
+// lists, so crossings() and sweep() do constant-time lookups per edge instead
+// of rescanning the whole graph for every pair or neighbour.
+func (g *orderGraph) buildIndex() {
+	g.rankOfID = make(map[string]int, len(g.byID))
+	g.in = make([]map[string][]string, len(g.layers))
+	g.out = make([]map[string][]string, len(g.layers))
+	for r, row := range g.layers {
+		g.in[r] = make(map[string][]string, len(row))
+		g.out[r] = make(map[string][]string, len(row))
+		for _, on := range row {
+			g.rankOfID[on.id] = r
+		}
+	}
+	nextIn := make([]map[string][]string, len(g.layers))
+	for i := range g.layers {
+		nextIn[i] = map[string][]string{}
+	}
+	for _, e := range g.edges {
+		a, b := e[0], e[1]
+		if ra, ok := g.rankOfID[a]; ok && ra+1 < len(g.layers) {
+			if rb, ok := g.rankOfID[b]; ok && rb == ra+1 {
+				nextIn[rb][b] = append(nextIn[rb][b], a)
+				g.out[ra][a] = append(g.out[ra][a], b)
+			}
+		}
+	}
+	// A backward edge's endpoints sit on different layers in reverse order;
+	// it is not part of the adjacent-layer barycenter pass.
+	for r := range g.layers {
+		g.in[r] = nextIn[r]
+	}
 }
 
 // crossings 统计相邻两层之间同层内的交叉数：对每对共享层位的边 (a→b),
@@ -115,42 +157,47 @@ func (g *orderGraph) crossings() int {
 			pos[on.id] = i
 		}
 	}
-	total := 0
-	for i := 0; i < len(g.edges); i++ {
-		a, b := g.edges[i][0], g.edges[i][1]
-		pa, oka := pos[a]
-		pb, okb := pos[b]
+	// Group the adjacent-layer edges by (source rank, target rank) once, so a
+	// dense graph does not test every pair of unrelated edges.
+	type key struct{ ra, rb int }
+	byPair := map[key][]int{}
+	for i, e := range g.edges {
+		a, b := e[0], e[1]
+		if _, ok := pos[a]; !ok {
+			continue
+		}
+		if _, ok := pos[b]; !ok {
+			continue
+		}
+		ra, oka := g.rankOfID[a]
+		rb, okb := g.rankOfID[b]
 		if !oka || !okb {
 			continue
 		}
-		ra, rb := g.rankOf(a), g.rankOf(b)
-		for j := i + 1; j < len(g.edges); j++ {
-			c, d := g.edges[j][0], g.edges[j][1]
-			pc, okc := pos[c]
-			pd, okd := pos[d]
-			if !okc || !okd {
-				continue
-			}
-			rc, rd := g.rankOf(c), g.rankOf(d)
-			if ra != rc || rb != rd {
-				continue
-			}
-			if (pa < pc) != (pb < pd) {
-				total++
+		byPair[key{ra, rb}] = append(byPair[key{ra, rb}], i)
+	}
+	total := 0
+	for _, idxs := range byPair {
+		for ii := 0; ii < len(idxs); ii++ {
+			i := idxs[ii]
+			a, b := g.edges[i][0], g.edges[i][1]
+			pa, pb := pos[a], pos[b]
+			for jj := ii + 1; jj < len(idxs); jj++ {
+				j := idxs[jj]
+				c, d := g.edges[j][0], g.edges[j][1]
+				if (pa < pos[c]) != (pb < pos[d]) {
+					total++
+				}
 			}
 		}
 	}
 	return total
 }
 
-// rankOf 用成员所在层回答 id 的层号（小图，线性查找可接受）。
+// rankOf answers id's layer index; built once by buildIndex.
 func (g *orderGraph) rankOf(id string) int {
-	for r, row := range g.layers {
-		for _, on := range row {
-			if on.id == id {
-				return r
-			}
-		}
+	if r, ok := g.rankOfID[id]; ok {
+		return r
 	}
 	return -1
 }
@@ -165,17 +212,6 @@ func (g *orderGraph) sweep(down bool) {
 		}
 		return m
 	}
-	neighbors := func(id string) []string {
-		var out []string
-		for _, e := range g.edges {
-			if down && e[1] == id {
-				out = append(out, e[0])
-			} else if !down && e[0] == id {
-				out = append(out, e[1])
-			}
-		}
-		return out
-	}
 	r0, r1, step := 1, len(g.layers)-1, 1
 	if !down {
 		r0, r1, step = len(g.layers)-2, 0, -1
@@ -185,23 +221,35 @@ func (g *orderGraph) sweep(down bool) {
 		if !down {
 			adjRow = r + 1
 		}
+		if adjRow < 0 || adjRow >= len(g.layers) {
+			continue
+		}
 		adj := posIn(g.layers[adjRow])
 		cur := posIn(g.layers[r])
-		key := func(id string) float32 {
+		key := func(on *orderNode) float32 {
 			var sum, cnt float32
-			for _, nb := range neighbors(id) {
-				if p, ok := adj[nb]; ok {
-					sum += float32(p)
-					cnt++
+			if down {
+				for _, nb := range g.in[r][on.id] {
+					if p, ok := adj[nb]; ok {
+						sum += float32(p)
+						cnt++
+					}
+				}
+			} else {
+				for _, nb := range g.out[r][on.id] {
+					if p, ok := adj[nb]; ok {
+						sum += float32(p)
+						cnt++
+					}
 				}
 			}
 			if cnt == 0 {
-				return float32(cur[id])
+				return float32(cur[on.id])
 			}
 			return sum / cnt
 		}
 		sort.SliceStable(g.layers[r], func(i, j int) bool {
-			ka, kb := key(g.layers[r][i].id), key(g.layers[r][j].id)
+			ka, kb := key(g.layers[r][i]), key(g.layers[r][j])
 			if ka != kb {
 				return ka < kb
 			}
@@ -285,6 +333,7 @@ type droppedGroup struct {
 
 func alignVerticalByPriority(f *flowchart, layers [][]*flowNode, rank map[string]int,
 	sizes map[string]ui.Point, rects map[string]ui.Rect, layerY []float32, gap float32) []droppedGroup {
+	in, _ := f.adjacency()
 	var dropped []droppedGroup
 	for r, layer := range layers {
 		if len(layer) == 0 {
@@ -324,8 +373,8 @@ func alignVerticalByPriority(f *flowchart, layers [][]*flowNode, rank map[string
 			claims[i] = claim{n: n}
 			var sum float32
 			var cnt float32
-			for _, e := range f.Edges {
-				if e.To != n.ID || rank[e.From] >= rank[n.ID] {
+			for _, e := range in[n.ID] {
+				if rank[e.From] >= rank[n.ID] {
 					continue
 				}
 				pr, ok := rects[e.From]

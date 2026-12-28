@@ -414,14 +414,3 @@ func minFloat(a, b float32) float32 {
 	}
 	return b
 }
-
-func flowLayerWidth(layer []*flowNode, sizes map[string]ui.Point) float32 {
-	var w float32
-	for i, n := range layer {
-		if i > 0 {
-			w += flowGapX
-		}
-		w += sizes[n.ID].X
-	}
-	return w
-}

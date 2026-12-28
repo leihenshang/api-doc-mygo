@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sync"
 
+	"api-doc-mygo/internal/i18n"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -38,30 +40,50 @@ func mermaidCodeBlock(b *markdown.CodeBlockView) {
 
 // mermaidCache is shared by every Markdown view in the app. Parsing depends
 // only on the fence's source, so one entry serves a document tab and the
-// request docs alike.
+// request docs alike. A generation stamp makes it an LRU instead of wiping
+// every entry when one new source shows up.
 var mermaidCache = struct {
 	sync.Mutex
 	entries map[string]mermaidEntry
+	clock   uint64
 }{entries: map[string]mermaidEntry{}}
 
 type mermaidEntry struct {
 	d   *mermaidDiagram
 	err error
+	// used is the clock tick of the last lookup; the longest-idle entry is
+	// the one dropped when the cache is full.
+	used uint64
 }
+
+const mermaidCacheMax = 60
 
 func mermaidFor(src string) (*mermaidDiagram, error) {
 	mermaidCache.Lock()
 	defer mermaidCache.Unlock()
+	mermaidCache.clock++
 	if ent, ok := mermaidCache.entries[src]; ok {
+		ent.used = mermaidCache.clock
+		mermaidCache.entries[src] = ent
 		return ent.d, ent.err
 	}
 	d, err := parseMermaid(src)
-	// Keep the cache bounded: the source grows while typing, and old drafts
-	// are never needed again.
-	if len(mermaidCache.entries) > 60 {
-		mermaidCache.entries = map[string]mermaidEntry{}
+	if len(mermaidCache.entries) >= mermaidCacheMax {
+		// Evict the least recently used entry rather than throwing away all
+		// of them: while typing, the hot entries are the current drafts.
+		var oldest string
+		var oldestTick uint64
+		first := true
+		for k, e := range mermaidCache.entries {
+			if first || e.used < oldestTick {
+				oldest, oldestTick, first = k, e.used, false
+			}
+		}
+		if oldest != "" {
+			delete(mermaidCache.entries, oldest)
+		}
 	}
-	mermaidCache.entries[src] = mermaidEntry{d: d, err: err}
+	mermaidCache.entries[src] = mermaidEntry{d: d, err: err, used: mermaidCache.clock}
 	return d, err
 }
 
@@ -69,7 +91,7 @@ func mermaidFallback(b *markdown.CodeBlockView, err error) {
 	ui.Column().Style(style.Gap(6)).Children(func() {
 		ui.Row().Style(style.Align(style.Center), style.Gap(6), style.Padding(6, 8), style.Background(style.Palette.
 			Warning.Alpha(0.12)), style.Radius(4)).Children(func() {
-			ui.Text("Mermaid 渲染失败："+err.Error()).Style(style.FontSize(11.5), style.TextColor(style.Palette.
+			ui.Text(i18n.T("Mermaid 渲染失败：")+err.Error()).Style(style.FontSize(11.5), style.TextColor(style.Palette.
 				Warning), style.Grow(1))
 		})
 		markdown.DefaultCodeBlock(b)
@@ -81,18 +103,19 @@ func mermaidFallback(b *markdown.CodeBlockView, err error) {
 func mermaidView(d *mermaidDiagram) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
-	label := "Mermaid 图"
+	label := i18n.T("Mermaid 图")
 	switch d.Kind {
 	case mermaidFlow:
-		label = fmt.Sprintf("Mermaid 流程图（%d 个节点，%d 条边）", len(d.Flow.Nodes), len(d.Flow.Edges))
-		l := layoutFlowchart(d.Flow)
+		label = i18n.Tf("Mermaid 流程图（%d 个节点，%d 条边）", len(d.Flow.Nodes), len(d.Flow.Edges))
+		l := layoutFor(d)
 		ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Height(l.H), style.Width(style.Fill)).ScrollbarAxes(true, false).Children(func() {
 			ui.Box().Style(style.Width(l.W), style.Height(l.H)).Role(ui.RoleImage).Label(label).
 				Draw(func(p *ui.Painter, r ui.Rect) { drawFlow(p, r, l, t) })
 		})
 	case mermaidPie:
-		label = fmt.Sprintf("Mermaid 饼图（%d 项）", len(d.Pie.Slices))
-		ui.Box().Style(style.Width(430), style.Height(230)).Role(ui.RoleImage).Label(label).
+		label = i18n.Tf("Mermaid 饼图（%d 项）", len(d.Pie.Slices))
+		w, h := pieSize(d.Pie)
+		ui.Box().Style(style.Width(w), style.Height(h)).Role(ui.RoleImage).Label(label).
 			Draw(func(p *ui.Painter, r ui.Rect) { drawPie(p, r, d.Pie, t) })
 	case mermaidSequence:
 		msgs := 0
@@ -101,13 +124,58 @@ func mermaidView(d *mermaidDiagram) {
 				msgs++
 			}
 		}
-		label = fmt.Sprintf("Mermaid 时序图（%d 个参与者，%d 条消息）", len(d.Sequence.Participants), msgs)
-		l := layoutSequence(d.Sequence)
+		label = i18n.Tf("Mermaid 时序图（%d 个参与者，%d 条消息）", len(d.Sequence.Participants), msgs)
+		l := seqLayoutFor(d)
 		ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Height(l.H), style.Width(style.Fill)).ScrollbarAxes(true, false).Children(func() {
 			ui.Box().Style(style.Width(l.W), style.Height(l.H)).Role(ui.RoleImage).Label(label).
 				Draw(func(p *ui.Painter, r ui.Rect) { drawSequence(p, r, l, t) })
 		})
 	}
+}
+
+// Layouts are pure functions of the parsed diagram, so the view may rebuild
+// every frame without re-laying out the same graph: one cache entry per
+// diagram keeps the last flow/sequence layout alive across redraws.
+var mermaidLayouts = struct {
+	sync.Mutex
+	flow map[*flowchart]*flowLayout
+	seq  map[*sequenceDiagram]*seqLayout
+}{flow: map[*flowchart]*flowLayout{}, seq: map[*sequenceDiagram]*seqLayout{}}
+
+const mermaidLayoutCacheMax = 32
+
+func layoutFor(d *mermaidDiagram) *flowLayout {
+	mermaidLayouts.Lock()
+	if l, ok := mermaidLayouts.flow[d.Flow]; ok {
+		mermaidLayouts.Unlock()
+		return l
+	}
+	mermaidLayouts.Unlock()
+	l := layoutFlowchart(d.Flow)
+	mermaidLayouts.Lock()
+	if len(mermaidLayouts.flow) >= mermaidLayoutCacheMax {
+		mermaidLayouts.flow = map[*flowchart]*flowLayout{}
+	}
+	mermaidLayouts.flow[d.Flow] = l
+	mermaidLayouts.Unlock()
+	return l
+}
+
+func seqLayoutFor(d *mermaidDiagram) *seqLayout {
+	mermaidLayouts.Lock()
+	if l, ok := mermaidLayouts.seq[d.Sequence]; ok {
+		mermaidLayouts.Unlock()
+		return l
+	}
+	mermaidLayouts.Unlock()
+	l := layoutSequence(d.Sequence)
+	mermaidLayouts.Lock()
+	if len(mermaidLayouts.seq) >= mermaidLayoutCacheMax {
+		mermaidLayouts.seq = map[*sequenceDiagram]*seqLayout{}
+	}
+	mermaidLayouts.seq[d.Sequence] = l
+	mermaidLayouts.Unlock()
+	return l
 }
 
 func drawFlow(p *ui.Painter, r ui.Rect, l *flowLayout, t *ui.Theme) {
@@ -135,13 +203,29 @@ func drawFlow(p *ui.Painter, r ui.Rect, l *flowLayout, t *ui.Theme) {
 		if e.Edge.Style == flowThick {
 			width = skin.ThickWidth
 		}
+		lineColor := skin.Line
+		dashed := e.Edge.Style == flowDashed
+		if ov := e.Edge.Override; ov != nil {
+			if ov.HasStroke {
+				lineColor = ov.Stroke
+			}
+			if ov.LineWidth > 0 {
+				width = ov.LineWidth
+			}
+			if ov.Dash {
+				dashed = true
+			}
+		}
 		path, tangent := flowEdgeStroke(e, pts)
-		p.StrokePath(path, width, skin.Line)
+		if dashed && e.Edge.Style != flowDashed {
+			path.Dash(0, 5, 4)
+		}
+		p.StrokePath(path, width, lineColor)
 		if e.Edge.Head != flowNone {
 			tip := pts[len(pts)-1]
 			// The arrow follows the curve's tangent, not the chord between the
 			// last two points, so it keeps pointing into the node on a bend.
-			drawArrowHead(p, tip, ui.Point{X: tip.X - tangent.X*10, Y: tip.Y - tangent.Y*10}, e.Edge.Head, skin.Line)
+			drawArrowHead(p, tip, ui.Point{X: tip.X - tangent.X*10, Y: tip.Y - tangent.Y*10}, e.Edge.Head, lineColor)
 		}
 	}
 	for _, n := range l.NodeList {
@@ -159,6 +243,18 @@ func drawFlow(p *ui.Painter, r ui.Rect, l *flowLayout, t *ui.Theme) {
 }
 
 func drawFlowNode(p *ui.Painter, r ui.Rect, n *flowNode, t *ui.Theme, skin flowTheme) {
+	fill, border, textColor := skin.NodeFill, skin.NodeBorder, skin.NodeText
+	if st := n.Style; st != nil {
+		if st.HasFill {
+			fill = st.Fill
+		}
+		if st.HasStroke {
+			border = st.Stroke
+		}
+		if st.HasText {
+			textColor = st.Text
+		}
+	}
 	switch n.Shape {
 	case flowDiamond:
 		path := ui.Path{}
@@ -167,12 +263,12 @@ func drawFlowNode(p *ui.Painter, r ui.Rect, n *flowNode, t *ui.Theme, skin flowT
 		path.LineTo(r.X+r.W/2, r.Y+r.H)
 		path.LineTo(r.X, r.Y+r.H/2)
 		path.Close()
-		p.FillPath(&path, skin.NodeFill)
-		p.StrokePath(&path, 1, skin.NodeBorder)
+		p.FillPath(&path, fill)
+		p.StrokePath(&path, 1, border)
 	case flowCircle:
 		path := ellipsePath(r.X+r.W/2, r.Y+r.H/2, r.W/2, r.H/2)
-		p.FillPath(path, skin.NodeFill)
-		p.StrokePath(path, 1, skin.NodeBorder)
+		p.FillPath(path, fill)
+		p.StrokePath(path, 1, border)
 	default:
 		radius := skin.RectRadius
 		if n.Shape == flowRounded {
@@ -181,8 +277,8 @@ func drawFlowNode(p *ui.Painter, r ui.Rect, n *flowNode, t *ui.Theme, skin flowT
 				radius = r.H / 2
 			}
 		}
-		p.Fill(r, skin.NodeFill, radius)
-		p.Border(r, skin.NodeBorder, 1, radius)
+		p.Fill(r, fill, radius)
+		p.Border(r, border, 1, radius)
 	}
 	text := n.Label
 	if text == "" {
@@ -195,7 +291,7 @@ func drawFlowNode(p *ui.Painter, r ui.Rect, n *flowNode, t *ui.Theme, skin flowT
 		inner.X += 8
 		inner.W -= 16
 	}
-	drawCenteredText(p, inner, text, skin.Font, skin.NodeText)
+	drawCenteredText(p, inner, text, skin.Font, textColor)
 }
 
 func drawSequence(p *ui.Painter, r ui.Rect, l *seqLayout, t *ui.Theme) {
@@ -220,6 +316,10 @@ func drawSequence(p *ui.Painter, r ui.Rect, l *seqLayout, t *ui.Theme) {
 		p.StrokePath(&path, 1, t.Border)
 		h := c.Header
 		hr := ui.Rect{X: atX(h.X), Y: atY(h.Y), W: h.W, H: h.H}
+		if c.P.Actor {
+			drawActorHeader(p, hr, c.P.Label, t)
+			continue
+		}
 		p.Fill(hr, t.SurfaceHover, 5)
 		p.Border(hr, t.Border, 1, 5)
 		drawCenteredText(p, hr, c.P.Label, 12.5, t.Text)
@@ -266,6 +366,10 @@ func drawSequence(p *ui.Painter, r ui.Rect, l *seqLayout, t *ui.Theme) {
 
 func drawSeqMessage(p *ui.Painter, ev seqEventLayout, atX, atY func(float32) float32, t *ui.Theme) {
 	x1, x2, y := atX(ev.X1), atX(ev.X2), atY(ev.Y)
+	label := ev.Ev.Text
+	if ev.Number > 0 {
+		label = fmt.Sprintf("%d. %s", ev.Number, label)
+	}
 	if ev.X1 == ev.X2 {
 		pts := []ui.Point{
 			{X: x1, Y: y},
@@ -275,16 +379,41 @@ func drawSeqMessage(p *ui.Painter, ev seqEventLayout, atX, atY func(float32) flo
 		}
 		strokePolyline(p, pts, ev.Ev.Dashed, 1.2, t.TextMuted)
 		drawArrowHead(p, pts[len(pts)-1], pts[len(pts)-2], ev.Ev.Head, t.TextMuted)
-		p.Text(p.ShapeText(ev.Ev.Text, style.FontSize(11.5), 0), x1+8, y-16, t.Text)
+		tl := p.ShapeText(label, style.FontSize(seqMsgFont), seqLabelWrap)
+		p.Text(tl, x1+8, y-tl.Height-2, t.Text)
 		return
 	}
 	start, end := ui.Point{X: x1, Y: y}, ui.Point{X: x2, Y: y}
 	strokePolyline(p, []ui.Point{start, end}, ev.Ev.Dashed, 1.2, t.TextMuted)
 	drawArrowHead(p, end, start, ev.Ev.Head, t.TextMuted)
-	if ev.Ev.Text != "" {
-		tl := p.ShapeText(ev.Ev.Text, style.FontSize(11.5), 0)
-		p.Text(tl, (x1+x2)/2-tl.Width/2, y-17, t.Text)
+	if label != "" {
+		tl := p.ShapeText(label, style.FontSize(seqMsgFont), seqLabelWrap)
+		p.Text(tl, (x1+x2)/2-tl.Width/2, y-tl.Height-2, t.Text)
 	}
+}
+
+// drawActorHeader draws a sequence `actor` as the stick figure Mermaid uses:
+// a head circle and a short body, with its label below, so it reads apart
+// from a `participant` box.
+func drawActorHeader(p *ui.Painter, hr ui.Rect, label string, t *ui.Theme) {
+	cx := hr.X + hr.W/2
+	top := hr.Y + 1
+	head := float32(6)
+	// Head
+	p.StrokePath(ellipsePath(cx, top+head, head, head), 1.4, t.Text)
+	// Body, arms, legs
+	path := ui.Path{}
+	path.MoveTo(cx, top+head*2)
+	path.LineTo(cx, top+head*2+11)
+	path.MoveTo(cx-7, top+head*2+5)
+	path.LineTo(cx+7, top+head*2+5)
+	path.MoveTo(cx, top+head*2+11)
+	path.LineTo(cx-5, top+head*2+18)
+	path.MoveTo(cx, top+head*2+11)
+	path.LineTo(cx+5, top+head*2+18)
+	p.StrokePath(&path, 1.4, t.Text)
+	tl := p.ShapeText(label, style.FontSize(11.5), hr.W)
+	p.Text(tl, cx-tl.Width/2, top+head*2+21, t.Text)
 }
 
 func drawCenteredText(p *ui.Painter, r ui.Rect, text string, size float32, color style.Color) {

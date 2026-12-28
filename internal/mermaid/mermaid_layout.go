@@ -13,7 +13,12 @@ const (
 	flowGapX    float32 = 54
 	flowGapY    float32 = 46
 	flowLineGap float32 = 4
-	// framePad and frameTitleH are the room a subgraph frame takes around its
+	// flowLaneW / flowLaneX are the spacing between sibling fork lines in a
+	// vertical / horizontal gap. The gap budget in flowMeasure and the lane
+	// offsets in flowEdgePoints must agree, so both read these constants.
+	flowLaneW float32 = 26
+	flowLaneX float32 = 24
+	// flowPad and frameTitleH are the room a subgraph frame takes around its
 	// members: an inset on every side, plus a strip for its title.
 	framePad    float32 = 8
 	frameTitleH float32 = 16
@@ -102,8 +107,9 @@ type flowFrame struct {
 
 // layoutFlowchart places nodes on layers along the flow direction (longest
 // path to a sink, so sources sit first) and routes edges as orthogonal
-// polylines. It intentionally avoids a full Sugiyama implementation: one
-// forward and one backward median sweep remove the worst crossings.
+// polylines. Layering, ordering (virtual nodes + multi-round barycenter with
+// crossing-count selection), placement (Brandes–Köpf priority in vertical
+// charts, tracks in horizontal ones) and routing each have a dedicated pass.
 //
 // 四步各是一个函数：flowLayers 定层与层内顺序，flowMeasure 量层与间隙的尺寸，
 // flowPlace 落坐标，flowRoute 画框与边走线。
@@ -124,14 +130,12 @@ func layoutFlowchart(f *flowchart) *flowLayout {
 // flowLayers decides which layer every node sits on and in what order: longest
 // path from the sources, then the crossing-count sweep.
 func flowLayers(f *flowchart) (map[string]int, [][]*flowNode) {
-
-	out := map[string][]*flowEdge{}
+	_, out := f.adjacency()
 	indeg := map[string]int{}
 	for _, n := range f.Nodes {
 		indeg[n.ID] = 0
 	}
 	for _, e := range f.Edges {
-		out[e.From] = append(out[e.From], e)
 		if e.From != e.To {
 			indeg[e.To]++
 		}
@@ -244,6 +248,7 @@ type flowMetrics struct {
 	trackTop   map[int]float32
 	numTracks  int
 	gapAfter   []float32
+	gapX       []float32
 }
 
 // flowMeasure measures the layers and the gaps between them: node sizes, the
@@ -278,6 +283,7 @@ func flowMeasure(f *flowchart, rank map[string]int, layers [][]*flowNode) flowMe
 	trackTop := map[int]float32{}
 	numTracks := 0
 	if horizontal {
+		in, _ := f.adjacency()
 		for _, layer := range layers {
 			// Assign tracks in order of preference strength: a node whose
 			// predecessors sit close by (an immediate chain continuation)
@@ -297,10 +303,7 @@ func flowMeasure(f *flowchart, rank map[string]int, layers [][]*flowNode) flowMe
 			// immediate predecessor outweighs a fork three columns back.
 			for i := range order {
 				id := order[i].n.ID
-				for _, e := range f.Edges {
-					if e.To != id {
-						continue
-					}
+				for _, e := range in[id] {
 					if _, ok := trackOf[e.From]; !ok {
 						continue
 					}
@@ -320,10 +323,7 @@ func flowMeasure(f *flowchart, rank map[string]int, layers [][]*flowNode) flowMe
 				// lowest on a tie); a fork's later children take the next
 				// free track below.
 				votes := map[int]float32{}
-				for _, e := range f.Edges {
-					if e.To != n.ID {
-						continue
-					}
+				for _, e := range in[n.ID] {
 					if t, ok := trackOf[e.From]; ok {
 						d := rank[n.ID] - rank[e.From]
 						if d < 1 {
@@ -380,10 +380,11 @@ func flowMeasure(f *flowchart, rank map[string]int, layers [][]*flowNode) flowMe
 		}
 		// labelH 需要测量；先收集每条边穿过的层区间。
 		type span struct {
-			r1, r2 int
-			label  bool
-			labelH float32
-			from   string
+			r1, r2   int
+			label    bool
+			labelH   float32
+			from     string
+			backward bool
 		}
 		var spans []span
 		for _, e := range f.Edges {
@@ -391,10 +392,11 @@ func flowMeasure(f *flowchart, rank map[string]int, layers [][]*flowNode) flowMe
 				continue
 			}
 			r1, r2 := rank[e.From], rank[e.To]
-			if r2 < r1 {
+			backward := r2 < r1
+			if backward {
 				r1, r2 = r2, r1
 			}
-			s := span{r1: r1, r2: r2, from: e.From}
+			s := span{r1: r1, r2: r2, from: e.From, backward: backward}
 			if e.Label != "" {
 				s.label = true
 				_, h := measureLines(e.Label, flowEdgeFontSkin)
@@ -403,7 +405,7 @@ func flowMeasure(f *flowchart, rank map[string]int, layers [][]*flowNode) flowMe
 			spans = append(spans, s)
 		}
 		// 每个间隙：标签高度 + 同源扇出穿过该间隙的额外车道数。
-		laneW := float32(26) // 与 flowEdgePoints laneY 一致：分叉线之间的间距
+		laneW := flowLaneW
 		for g := 0; g < len(gapAfter); g++ {
 			var need float32
 			fanOut := map[string]int{}
@@ -412,7 +414,10 @@ func flowMeasure(f *flowchart, rank map[string]int, layers [][]*flowNode) flowMe
 					if s.label && s.labelH+8 > need {
 						need = s.labelH + 8
 					}
-					fanOut[s.from]++
+					// 反向边贴外侧通道走，不占本层的扇出车道。
+					if !s.backward {
+						fanOut[s.from]++
+					}
 				}
 			}
 			for _, n := range fanOut {
@@ -425,11 +430,60 @@ func flowMeasure(f *flowchart, rank map[string]int, layers [][]*flowNode) flowMe
 			}
 		}
 	}
+	// 横向布局的间隙同理：标签宽 + 扇出边车道宽，避免长标签压住邻列节点。
+	gapX := make([]float32, maxInt(len(layers)-1, 0))
+	hBase := flowGapX
+	if len(f.Groups) > 0 {
+		hBase += frameTitleH
+	}
+	for g := range gapX {
+		gapX[g] = hBase
+	}
+	if horizontal {
+		for g := range gapX {
+			var need float32
+			fanOut := map[string]int{}
+			for _, e := range f.Edges {
+				if e.From == e.To {
+					continue
+				}
+				r1, r2 := rank[e.From], rank[e.To]
+				if r2 < r1 {
+					r1, r2 = r2, r1
+				}
+				if !(r1 <= g && g < r2) {
+					continue
+				}
+				if e.Label != "" {
+					w, _ := measureLines(e.Label, flowEdgeFontSkin)
+					if w+16 > need {
+						need = w + 16
+					}
+				}
+				fanOut[e.From]++
+			}
+			for _, n := range fanOut {
+				if n > 1 {
+					need += float32(n-1) * flowLaneX
+				}
+			}
+			if hBase+need > gapX[g] {
+				gapX[g] = hBase + need
+			}
+		}
+	}
 	return flowMetrics{
 		horizontal: horizontal, sizes: sizes, layerW: layerW, layerH: layerH,
 		trackOf: trackOf, trackMax: trackMax, trackTop: trackTop,
-		numTracks: numTracks, gapAfter: gapAfter,
+		numTracks: numTracks, gapAfter: gapAfter, gapX: gapX,
 	}
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 // flowPlace puts the nodes where the measurements say: along tracks for a
@@ -440,7 +494,9 @@ func flowPlace(f *flowchart, rank map[string]int, layers [][]*flowNode, m flowMe
 	rects := map[string]ui.Rect{}
 	var totalW, totalH float32
 	if m.horizontal {
-		totalW = flowGapX * float32(len(layers)-1)
+		for g := range m.gapX {
+			totalW += m.gapX[g]
+		}
 		for _, w := range m.layerW {
 			totalW += w
 		}
@@ -478,7 +534,12 @@ func flowPlace(f *flowchart, rank map[string]int, layers [][]*flowNode, m flowMe
 			ty := m.trackTop[t] + (m.trackMax[t]-h)/2
 			rects[n.ID] = ui.Rect{X: x + (m.layerW[r]-w)/2, Y: ty, W: w, H: h}
 		}
-		x += m.layerW[r] + flowGapX
+		x += m.layerW[r]
+		if r < len(m.gapX) {
+			x += m.gapX[r]
+		} else {
+			x += flowGapX
+		}
 	}
 	if !m.horizontal {
 		// Route-2 alignment: instead of packing each layer from one centred
@@ -690,12 +751,21 @@ func flowRoute(f *flowchart, rank map[string]int, rects map[string]ui.Rect, tota
 		}
 		lane := outLane[e.From][e.To]
 		pts := flowEdgePoints(f.Direction, rank[e.From], rank[e.To], from, to, e.From == e.To, channel, lane)
+		// A forward edge that skips layers is routed around the nodes it would
+		// otherwise pass straight through: it leaves its source, runs in a
+		// corridor beside the intermediate layers, and enters the target from
+		// the far side.
+		if rank[e.To] > rank[e.From]+1 {
+			if body := segmentHitsNode(pts, rects, e.From, e.To); body {
+				pts = longEdgePoints(f.Direction, rank[e.From], rank[e.To], from, to, rects, rank, lane)
+			}
+		}
 		// A fan-out (several edges from one node) bends its elbows smoothly:
 		// the hard folds used to stack one sibling's vertical onto another's
-		// horizontal run. Only forward edges with an actual bend (more than
-		// two points) are smoothed; a straight two-point run stays straight,
-		// and folds into a merge point keep the crisp orthogonal shape.
-		smooth := len(outLane[e.From]) > 1 && rank[e.To] > rank[e.From] && len(pts) > 2
+		// horizontal run. Smooth every forward edge with an actual bend, not
+		// just a fan-out: a merge or a single elbow gets the same clean
+		// transition, while a straight two-point run stays straight.
+		smooth := rank[e.To] > rank[e.From] && len(pts) > 2
 		ep := flowEdgePath{Edge: e, Pts: pts, Smooth: smooth}
 		if e.Label != "" {
 			ep.LabelW, ep.LabelH = measureLines(e.Label, flowEdgeFontSkin)

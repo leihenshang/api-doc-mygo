@@ -1906,4 +1906,9 @@ var enText = map[string]string{
 	"查看编辑记录":    "View edit history",
 	"按保存期限清理旧版本；每个文件至少保留最新一条。每个文件最多保留 50 个版本，整个集合的编辑记录最多 50 MB，超出时先删最旧的。": "Delete old versions past the retention period; every file keeps at least its latest. Each file keeps up to 50 versions and each collection up to 50 MB of history; the oldest go first.",
 	"自动保存、集合、编辑记录与 Mock 服务": "Autosave, collections, edit history and the Mock service",
+	"Mermaid 图": "Mermaid diagram",
+	"Mermaid 流程图（%d 个节点，%d 条边）":   "Mermaid flowchart (%d nodes, %d edges)",
+	"Mermaid 饼图（%d 项）":            "Mermaid pie chart (%d slices)",
+	"Mermaid 时序图（%d 个参与者，%d 条消息）": "Mermaid sequence diagram (%d participants, %d messages)",
+	"Mermaid 渲染失败：":               "Mermaid render failed: ",
 }

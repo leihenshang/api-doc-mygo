@@ -68,6 +68,51 @@ func piePalette(t *ui.Theme) []style.Color {
 	}
 }
 
+const (
+	piePad    float32 = 18
+	pieRadius float32 = 85
+	pieRow    float32 = 22
+)
+
+// pieSize measures the canvas a pie needs: the chart plus the widest legend
+// label and enough rows for every slice, so a long label or a tall legend is
+// never clipped by a fixed 430x230 box.
+func pieSize(pie *pieChart) (w, h float32) {
+	total := 0.0
+	for _, s := range pie.Slices {
+		total += s.Value
+	}
+	var legendW float32
+	for _, s := range pie.Slices {
+		label := s.Label
+		if pie.ShowData {
+			label += fmt.Sprintf("  %.0f (%.0f%%)", s.Value, s.Value/total*100)
+		}
+		lw, _ := measureLines(label, 11.5)
+		if lw > legendW {
+			legendW = lw
+		}
+	}
+	titleH := float32(0)
+	if pie.Title != "" {
+		_, th := measureLines(pie.Title, 13)
+		titleH = th + 8
+	}
+	legendX := piePad + pieRadius*2 + 16
+	w = legendX + legendW + piePad
+	if w < 430 {
+		w = 430
+	}
+	h = piePad*2 + pieRadius*2
+	if m := titleH + 20 + float32(len(pie.Slices))*pieRow + piePad; m > h {
+		h = m
+	}
+	if h < 230 {
+		h = 230
+	}
+	return w, h
+}
+
 func drawPie(p *ui.Painter, r ui.Rect, pie *pieChart, t *ui.Theme) {
 	total := 0.0
 	for _, s := range pie.Slices {
@@ -76,8 +121,8 @@ func drawPie(p *ui.Painter, r ui.Rect, pie *pieChart, t *ui.Theme) {
 	if total <= 0 {
 		return
 	}
-	cx, cy := r.X+110, r.Y+105
-	radius := float32(85)
+	cx, cy := r.X+piePad+pieRadius, r.Y+piePad+pieRadius+10
+	radius := pieRadius
 	angle := -math.Pi / 2
 	colors := piePalette(t)
 	for i, s := range pie.Slices {
@@ -96,17 +141,18 @@ func drawPie(p *ui.Painter, r ui.Rect, pie *pieChart, t *ui.Theme) {
 		angle += sweep
 	}
 	if pie.Title != "" {
-		p.Text(p.ShapeText(pie.Title, style.FontSize(13), 0), r.X+20, r.Y+8, t.Text)
+		p.Text(p.ShapeText(pie.Title, style.FontSize(13), 0), r.X+piePad, r.Y+8, t.Text)
 	}
-	ly := r.Y + 24
+	legendX := r.X + piePad + pieRadius*2 + 16
+	ly := r.Y + piePad + 4
 	for i, s := range pie.Slices {
 		color := colors[i%len(colors)]
-		p.Fill(ui.Rect{X: r.X + 220, Y: ly + 3, W: 10, H: 10}, color, 2)
+		p.Fill(ui.Rect{X: legendX, Y: ly + 3, W: 10, H: 10}, color, 2)
 		label := s.Label
 		if pie.ShowData {
 			label += fmt.Sprintf("  %.0f (%.0f%%)", s.Value, s.Value/total*100)
 		}
-		p.Text(p.ShapeText(label, style.FontSize(11.5), 0), r.X+238, ly, t.Text)
-		ly += 22
+		p.Text(p.ShapeText(label, style.FontSize(11.5), 0), legendX+18, ly, t.Text)
+		ly += pieRow
 	}
 }
