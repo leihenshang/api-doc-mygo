@@ -53,7 +53,11 @@ type app struct {
 	sidebarRev   *ui.Signal[int]
 	tabBarRev    *ui.Signal[int]
 	workspaceRev *ui.Signal[int]
-	filterSig    *ui.Signal[string]
+	// topbarRev rebuilds the top bar's chips (collection/environment names)
+	// after a pick that changes which name they should show; the toolbar is
+	// otherwise only rebuilt on language/appearance.
+	topbarRev *ui.Signal[int]
+	filterSig *ui.Signal[string]
 	// activitySig mirrors a.activity for the rail, and syncBadge is the number
 	// on the sync icon (see view_tools.go).
 	activitySig *ui.Signal[int]
@@ -608,7 +612,11 @@ func (a *app) view() {
 		// language of its build, and the toolbar's theme button names the state
 		// the other one is in.
 		ui.DynamicOn(a.appearanceSignal().Get, func(string) {
-			a.toolbar()
+			// The top bar's chips name the active collection and environment.
+			// Their text is bound to the selection signal, and the bar also
+			// rebuilds on topbarRev so a pick reaches them through the same
+			// path the theme/language switch uses.
+			ui.DynamicOn(a.topbarRevSignal().Get, func(int) { a.toolbar() })
 			ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Children(func() {
 				a.activityBar().Style(style.Width(appActivityWidth), style.Height(style.Percent(100)), style.NoShrink(true))
 				ui.Split(a.sidebarWidthSignal(), func() {

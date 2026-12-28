@@ -126,7 +126,9 @@ func (a *app) envSelSignal(key string) *ui.Signal[string] {
 }
 
 // setEnvSelected picks the environment an env dialog edits, in the map and in
-// the signal the dialog follows.
+// the signal the dialog follows. The top bar's environment chip reads that
+// signal too, so a pick from the manager reaches it without rebuilding the
+// bar.
 func (a *app) setEnvSelected(col *collection, name string) {
 	if col == nil {
 		return

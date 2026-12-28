@@ -392,6 +392,8 @@ func (a *app) closeCollection(col *collection) {
 		a.remember()
 		// 关掉的集合不再重载，它缓存下来的解析结果没有用了。
 		dropRequestCache(col.Dir)
+		a.bumpTopbar()
+		a.bumpWorkspace()
 		a.setStatus(T("已关闭集合 ")+col.Name, false)
 	}
 }

@@ -204,14 +204,16 @@ func (a *app) chipBase(label string) ui.Element {
 }
 
 func (a *app) collectionChip() {
-	name := T("打开集合")
-	if col := a.currentCollection(); col != nil {
-		name = col.Name
+	name := func() string {
+		if col := a.currentCollection(); col != nil {
+			return col.Name
+		}
+		return T("打开集合")
 	}
 	b := a.chipBase(T("切换集合")).Style(style.NoShrink(true))
 	b.Children(func() {
 		ui.Icon(iconLayers).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-		ui.Text(name).Style(style.FontSize(12.5), style.SingleLine(true), style.MaxWidth(func() float32 { m, _ := a.topbarChipTextMax(); return m })).Tooltip(name)
+		ui.Text(func() string { return name() }).Style(style.FontSize(12.5), style.SingleLine(true), style.MaxWidth(func() float32 { m, _ := a.topbarChipTextMax(); return m })).Tooltip(func() string { return name() })
 		ui.Icon(iconChevron).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted), style.NoShrink(true)).Style(style.Rotate(90))
 	})
 	b.PopoverMenuButton(func(m *ui.Menu) {
@@ -257,14 +259,27 @@ func (a *app) collectionChip() {
 }
 
 func (a *app) envChip() {
-	name := T("无环境")
-	if e := a.currentEnv(); e != nil {
-		name = e.Name
+	// The chip's name follows the environment selection of the active
+	// collection through its signal, so picking another environment from the
+	// chip or the manager redraws the label without rebuilding the whole bar.
+	col := a.currentCollection()
+	label := func() string {
+		if col == nil {
+			return T("无环境")
+		}
+		// Reading the signal (rather than the map) subscribes the text to the
+		// selection: picking another environment updates the label in place.
+		key := envKey(col)
+		a.envSelSignal(key).Get()
+		if e := a.currentEnv(); e != nil {
+			return e.Name
+		}
+		return T("无环境")
 	}
 	b := a.chipBase(T("环境设置")).Style(style.NoShrink(true))
 	b.Children(func() {
 		ui.Icon(iconGlobe).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-		ui.Text(name).Style(style.FontSize(12.5), style.SingleLine(true), style.MaxWidth(func() float32 { _, m := a.topbarChipTextMax(); return m })).Tooltip(name)
+		ui.Text(func() string { return label() }).Style(style.FontSize(12.5), style.SingleLine(true), style.MaxWidth(func() float32 { _, m := a.topbarChipTextMax(); return m })).Tooltip(func() string { return label() })
 		ui.Icon(iconChevron).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted), style.NoShrink(true)).Style(style.Rotate(90))
 	})
 	b.PopoverMenuButton(func(m *ui.Menu) {
@@ -278,8 +293,9 @@ func (a *app) envChip() {
 		}
 		for _, env := range col.EnvOrder {
 			m.Item(env).Checked(a.envNames[envKey(col)] == env).OnClick(func() {
-				a.envNames[envKey(col)] = env
+				a.setEnvSelected(col, env)
 				a.remember()
+				a.bumpWorkspace()
 			})
 		}
 		m.Separator()

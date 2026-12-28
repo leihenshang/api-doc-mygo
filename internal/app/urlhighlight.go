@@ -69,6 +69,19 @@ func (h *urlHighlight) applyLanguage(a *app, tab *tab) {
 	h.state.Buffer.SetLanguage(a.urlVarLanguageFor(tab))
 }
 
+// refreshScopes redraws the {{var}} colors after the variable scopes changed
+// outside the editor (an environment pick, a variable edit elsewhere). The URL
+// field is built once per workspace, so its tokenizer and background ranges
+// would otherwise keep the snapshot they were built with. It runs from the
+// per-frame hook, and does nothing while the scopes are unchanged.
+func (h *urlHighlight) refreshScopes(a *app, tab *tab) {
+	if a.varSignature(tab) == h.langSig {
+		return
+	}
+	h.applyLanguage(a, tab)
+	h.applyTheme(a, tab)
+}
+
 // urlHighlight is the state behind the experimental URL field. The editor's
 // buffer is the live text while the user types; Request.URL is updated on
 // each frame. last tells an editor edit from a URL changed elsewhere.

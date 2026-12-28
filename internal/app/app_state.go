@@ -42,6 +42,23 @@ func (a *app) workspaceRevSignal() *ui.Signal[int] {
 	return a.workspaceRev
 }
 
+func (a *app) topbarRevSignal() *ui.Signal[int] {
+	if a.topbarRev == nil {
+		a.topbarRev = ui.NewSignal(0)
+	}
+	return a.topbarRev
+}
+
+// bumpTopbar rebuilds the top bar's chips: picking another collection or
+// environment changes which name the chips show, and the bar otherwise only
+// rebuilds on a language or appearance switch.
+func (a *app) bumpTopbar() {
+	a.onMain(func() {
+		rev := a.topbarRevSignal()
+		rev.Set(rev.Peek() + 1)
+	})
+}
+
 // sidebarWidthSignal, panePercentSignal and paneVerticalSignal are the
 // splitters' widths as signals: dragging writes the signal directly, and the
 // methods below read it without keeping a separate field in step.
@@ -125,6 +142,12 @@ func (a *app) urlParamsTick() {
 		return
 	}
 	h := tab.URLHL
+	if h != nil {
+		// An environment pick or a variable edit elsewhere changes what {{var}}
+		// resolves to; the URL field is built once per workspace, so its color
+		// and background ranges have to follow the scopes on their own.
+		h.refreshScopes(a, tab)
+	}
 	if h != nil && h.sync(tab) {
 		a.syncURLAndParams(tab)
 		tab.touchRows()

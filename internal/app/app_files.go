@@ -740,6 +740,8 @@ func (a *app) adoptCollection(c *collection) {
 		a.envNames[envKey(c)] = c.EnvOrder[0]
 	}
 	a.remember()
+	a.bumpTopbar()
+	a.bumpWorkspace()
 	a.setStatus(T("已打开集合 ")+c.Name, false)
 }
 
