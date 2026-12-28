@@ -144,6 +144,16 @@ func (a *app) send() {
 	}
 }
 
+// cancelSend stops a send that is still running. A closed tab leaves no tab to
+// show the result in, and a stream would otherwise keep its connection and its
+// streamJobs slot for the rest of the session: the stream pane promises that
+// closing the tab ends the connection.
+func (t *tab) cancelSend() {
+	if t != nil && t.sendCancel != nil {
+		t.sendCancel()
+	}
+}
+
 // sendQueueFor picks the queue a send runs on. Streams block until the
 // connection closes, so they must not hold the shared queue's slots: two
 // open stream tabs would otherwise starve ordinary sends, file reloads and

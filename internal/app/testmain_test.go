@@ -3,6 +3,8 @@ package app
 import (
 	"os"
 	"testing"
+
+	"github.com/egoist/mygo/apptest"
 )
 
 // TestMain primes the UI's text system once before any test runs, with the
@@ -18,7 +20,11 @@ import (
 // real environment) passed. Priming it here makes the order tests are picked
 // in irrelevant. registerUIFont is the app's own one-time registration
 // (sync.Once), so the later newApp calls are no-ops.
+//
+// The tests then run inside the app on mygo's fake desktop: the event loop
+// runs on the main goroutine, so a test can create a real window, send requests
+// and see the results come back through Window.Update as the shipped app does.
 func TestMain(m *testing.M) {
 	registerUIFont()
-	os.Exit(m.Run())
+	os.Exit(apptest.Run(m))
 }

@@ -243,6 +243,7 @@ func (a *app) closeTab(i int) {
 		return
 	}
 	closed := a.tabs[i]
+	closed.cancelSend()
 	a.tabs = append(a.tabs[:i], a.tabs[i+1:]...)
 	// A big body just went out of reach; hand its pages back now instead of
 	// waiting for Go's next cycle, which the process would hold in the meantime.
@@ -378,7 +379,9 @@ func (a *app) dropTabs(keep func(*tab) bool) {
 	for _, t := range a.tabs {
 		if keep(t) {
 			out = append(out, t)
+			continue
 		}
+		t.cancelSend()
 	}
 	a.tabs = out
 	if a.active >= len(a.tabs) {

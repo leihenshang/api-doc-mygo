@@ -173,7 +173,9 @@ func (a *app) closeTabsExcept(keep func(i int) bool) {
 	for i, tb := range a.tabs {
 		if keep(i) {
 			out = append(out, tb)
+			continue
 		}
+		tb.cancelSend()
 	}
 	if len(out) == 0 {
 		return
@@ -219,6 +221,9 @@ func (a *app) closeTabsAfter(i int) {
 
 func (a *app) closeAllTabs() {
 	defer a.uiBump()
+	for _, tb := range a.tabs {
+		tb.cancelSend()
+	}
 	a.tabs = nil
 	a.active = -1
 	a.overview = false
