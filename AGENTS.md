@@ -70,6 +70,7 @@ go tool mygo vet .             # 检查存进结构体的 build 值、goroutine 
 go tool mygo dev .             # 热重载开发窗口
 go tool mygo build .           # 打包到 build/
 bash scripts/build-windows.sh  # Windows 产物（手写 go build 会丢图标与版本资源）
+bash scripts/build-macos.sh    # macOS .app（默认 Intel，可 --arch arm64|universal）
 ```
 
 门禁按改动复杂度分级：

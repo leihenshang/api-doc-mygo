@@ -12,10 +12,10 @@
 |---|---|
 | Linux | ✅ 实测可用（deb / rpm / tar.gz 打包，见[使用手册](doc/api-doc-mygo使用手册/运行与构建.md)） |
 | Windows | ✅ 实测可用（amd64 / arm64 + NSIS 安装包，可交叉编译） |
-| macOS | ❌ 无对应开发环境，**不提供可用性保证** |
+| macOS | ⚠️ 可交叉构建 `.app`（`scripts/build-macos.sh`，支持 Intel / Apple Silicon / universal），无 macOS 开发环境，**未实机验证** |
 
-> 当前项目是**桌面版本**，以上为真实实测结论；macOS 如需支持，需在 macOS 环境
-> 完成构建与真机验证后才可提升状态。
+> 当前项目是**桌面版本**，以上为真实实测结论；macOS 的 `.app` 仅在 Linux 上完成编译与
+> 打包验证，签名、公证与实机运行需在 macOS 环境验证后才可提升状态。
 
 ## 亮点
 
