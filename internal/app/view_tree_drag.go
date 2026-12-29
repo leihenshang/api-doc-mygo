@@ -203,7 +203,7 @@ func (a *app) moveTreeEntryTo(from treeDrag, targetCol *collection, target strin
 		if d == nil {
 			return
 		}
-		if err := moveDocFile(srcCol, d, target); err != nil {
+		if _, err := a.moveDocWithLinkFix(srcCol, d, target, true); err != nil {
 			a.setStatus(err.Error(), true)
 			return
 		}

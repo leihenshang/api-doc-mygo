@@ -204,7 +204,7 @@ func (a *app) mcpHeader() {
 		mcpBadge(a.mcpOn)
 		// While stopped there is no registry to ask, so the constant stands in;
 		// while running the count is the visible one, which is what read-only
-		// mode reduces, and saying 41 there read as "41 tools are usable now".
+		// mode reduces, and saying the total there read as "all tools are usable now".
 		summary := fmt.Sprintf(T("已注册工具 %d 个；只读模式会隐藏写工具。"), mcpToolCount)
 		if a.mcpSrv != nil {
 			summary = fmt.Sprintf(T("当前可见工具 %d 个（共 %d 个）；只读模式会隐藏写工具。"), len(a.mcpSrv.Tools()), mcpToolCount)

@@ -2,11 +2,16 @@ package app
 
 // MCP 的分组写工具：创建、重命名、删除分组。
 
-import "api-doc-mygo/internal/mcp"
+import (
+	"path/filepath"
+	"strings"
+
+	"api-doc-mygo/internal/mcp"
+)
 
 func (a *app) mcpFolderTools(deps mcpToolDeps) []mcp.Tool {
 	return []mcp.Tool{
-		deps.write("create_folder", "创建分组（parent 接受分组 uid、路径或名称，留空为集合根）。返回 {path, uid, name, parent}", "write", mcpSchema(map[string]any{"collection": deps.collection, "name": mcpProp("string", "分组名"), "parent": mcpProp("string", "父分组 uid / 路径 / 名称；留空为集合根")}, "name"), func(args map[string]any) (string, error) {
+		deps.write("create_folder", "创建分组：给 name + parent（parent 接受分组 uid、路径或名称，留空为集合根）创建一级；或给 path（完整路径，如 a/b/c）逐级创建，缺少的目录都会补建，已存在时直接返回原有分组。返回 {path, uid, name, parent}", "write", mcpSchema(map[string]any{"collection": deps.collection, "name": mcpProp("string", "分组名；用 path 时可省略"), "parent": mcpProp("string", "父分组的完整路径（不存在会逐级创建）或已有分组的 uid / 路径 / 名称；留空为集合根"), "path": mcpProp("string", "完整路径（如 a/b/c）；提供时按路径逐级创建并返回该分组")}), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -14,11 +19,22 @@ func (a *app) mcpFolderTools(deps mcpToolDeps) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			parent, err := a.mcpFolderPath(c, mcpArgString(args, "parent"), false)
+			if rawPath := strings.Trim(filepath.ToSlash(strings.TrimSpace(mcpArgString(args, "path"))), "/"); rawPath != "" && rawPath != "." {
+				if _, err := ensureFolderPath(c, rawPath); err != nil {
+					return "", err
+				}
+				a.mcpReload(c)
+				return mcpJSON(folderResult(c, rawPath))
+			}
+			name := strings.TrimSpace(mcpArgString(args, "name"))
+			if name == "" {
+				return "", errMissingArg(T("缺少 name"))
+			}
+			parent, err := a.mcpEnsureFolderPath(c, mcpArgString(args, "parent"))
 			if err != nil {
 				return "", err
 			}
-			rel, err := createFolder(c, parent, mcpArgString(args, "name"))
+			rel, err := createFolder(c, parent, name)
 			if err != nil {
 				return "", err
 			}

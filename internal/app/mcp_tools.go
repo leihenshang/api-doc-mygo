@@ -13,7 +13,7 @@ import (
 //
 // Keep this in step with 01-任务清单 / MCP 文档 when a tool is added: the
 // panel's header quotes this number while the server is stopped.
-const mcpToolCount = 41
+const mcpToolCount = 48
 
 // mcpMaxImageBytes caps a pasted image. The HTTP and stdio layers cap a whole
 // request (4 MB / 16 MB), which a large base64 payload can still fill on its
@@ -168,6 +168,7 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 	tools = append(tools, a.mcpFolderTools(deps)...)
 	tools = append(tools, a.mcpSendTools(deps)...)
 	tools = append(tools, a.mcpDocTools(deps)...)
+	tools = append(tools, a.mcpDocToolsBatch(deps)...)
 	tools = append(tools, a.mcpHistoryTools(deps)...)
 	// The environment, mock-route and trash tools live in mcp_tools_extra.go so
 	// this file stays under the 900-line cap.

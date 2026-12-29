@@ -105,6 +105,87 @@ func CreateFolder(c *collection, parent, name string) (string, error) {
 	return rel, nil
 }
 
+// EnsureFolderPath creates every missing directory in a collection-relative
+// path and gives each level a folder.yml with a uid, so imports and moves can
+// take a full path without walking the tree first. An existing directory is
+// reused; the empty path or "." is the collection root and returns nil.
+func EnsureFolderPath(c *collection, path string) (*folder, error) {
+	if c == nil || c.Dir == "" {
+		return nil, errors.New(i18n.T("请先打开磁盘集合再新建分组"))
+	}
+	path = strings.Trim(filepath.ToSlash(strings.TrimSpace(path)), "/")
+	if path == "" || path == "." {
+		return nil, nil
+	}
+	cur := ""
+	for _, seg := range strings.Split(path, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return nil, fmt.Errorf(i18n.T("分组路径不合法：%s"), path)
+		}
+		if err := ValidEntryName(seg); err != nil {
+			return nil, err
+		}
+		parent := cur
+		if cur == "" {
+			cur = seg
+		} else {
+			cur += "/" + seg
+		}
+		dir := filepath.Join(c.Dir, filepath.FromSlash(cur))
+		if !pathUnderRoot(dir, c.Dir) {
+			return nil, fmt.Errorf(i18n.T("分组路径不合法：%s"), path)
+		}
+		if info, err := os.Stat(dir); err == nil {
+			if !info.IsDir() {
+				return nil, fmt.Errorf(i18n.T("路径被文件占用：%s"), cur)
+			}
+		} else if os.IsNotExist(err) {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return nil, err
+			}
+		} else {
+			return nil, err
+		}
+		f := EnsureFolder(c, cur)
+		if f == nil {
+			return nil, fmt.Errorf(i18n.T("无法创建分组：%s"), cur)
+		}
+		metaPath := filepath.Join(dir, "folder.yml")
+		ff, rerr := explorer.ReadFolder(metaPath)
+		if rerr != nil || ff.Meta.UID == "" {
+			seq := f.Seq
+			if seq <= 0 {
+				seq = NextFolderSeq(c, parent)
+			}
+			if err := EnsureFolderMeta(dir, seg, seq); err != nil {
+				return nil, err
+			}
+			ff, rerr = explorer.ReadFolder(metaPath)
+		}
+		if rerr == nil && ff != nil {
+			if ff.Meta.UID != "" {
+				f.UID = ff.Meta.UID
+			}
+			if ff.Info.Name != "" {
+				f.Name = ff.Info.Name
+			}
+			if ff.Info.Seq > 0 {
+				f.Seq = ff.Info.Seq
+			}
+		}
+	}
+	return FindFolder(c, path), nil
+}
+
+// pathUnderRoot reports whether target is inside root (or equal to it).
+func pathUnderRoot(target, root string) bool {
+	rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(target))
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+}
+
 // SetFolderSeq writes one folder's info.seq. Reordering the tree writes every
 // sibling's new seq, and folders share the container with requests and
 // documents, so leaving them out made a mixed drag look applied while the

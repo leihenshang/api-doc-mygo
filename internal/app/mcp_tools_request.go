@@ -34,6 +34,11 @@ func (a *app) mcpRequestTools(deps mcpToolDeps) []mcp.Tool {
 			if err := applyRequestArgs(r, args); err != nil {
 				return "", err
 			}
+			if r.Folder != "" {
+				if _, err := ensureFolderPath(c, r.Folder); err != nil {
+					return "", err
+				}
+			}
 			if err := writeImportedRequest(c, r); err != nil {
 				return "", err
 			}
@@ -146,7 +151,7 @@ func (a *app) mcpRequestTools(deps mcpToolDeps) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"trashed": r.ID})
 		}),
-		deps.write("move_request", "移动请求到分组（folder 接受分组 uid、路径或名称，留空为集合根）。返回 {id, uid, folder}", "write", mcpSchema(map[string]any{"collection": deps.collection, "id": deps.id, "folder": mcpProp("string", "目标分组 uid / 路径 / 名称；留空为集合根")}, "id"), func(args map[string]any) (string, error) {
+		deps.write("move_request", "移动请求到分组（folder 接受分组 uid、路径或名称，不存在时按路径创建；留空为集合根）。返回 {id, uid, folder}", "write", mcpSchema(map[string]any{"collection": deps.collection, "id": deps.id, "folder": mcpProp("string", "目标分组 uid / 路径 / 名称；留空为集合根")}, "id"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -158,7 +163,7 @@ func (a *app) mcpRequestTools(deps mcpToolDeps) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			folder, err := a.mcpFolderPath(c, mcpArgString(args, "folder"), false)
+			folder, err := a.mcpEnsureFolderPath(c, mcpArgString(args, "folder"))
 			if err != nil {
 				return "", err
 			}

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"api-doc-mygo/internal/explorer"
 	"api-doc-mygo/internal/i18n"
 	"gopkg.in/yaml.v3"
 )
@@ -193,6 +192,9 @@ func CreateDoc(c *collection, folder, name string) (*mdDoc, error) {
 				return nil, fmt.Errorf(i18n.T("分组 %q 不存在"), folder)
 			}
 		}
+		if _, err := EnsureFolderPath(c, docFolder); err != nil {
+			return nil, err
+		}
 		base = filepath.Join(base, filepath.FromSlash(docFolder))
 	}
 	if err := os.MkdirAll(base, 0o755); err != nil {
@@ -215,19 +217,6 @@ func CreateDoc(c *collection, folder, name string) (*mdDoc, error) {
 	}
 	if err := SaveDoc(c, d); err != nil {
 		return nil, err
-	}
-	// The folder may not exist in the in-memory tree yet, so make sure it is
-	// there before attaching the document; give a folder that has no
-	// folder.yml one, so the document can be synced under a real group uid.
-	if docFolder != "" {
-		f := EnsureFolder(c, docFolder)
-		if f != nil && f.UID == "" {
-			if err := EnsureFolderMeta(base, filepath.Base(docFolder), 0); err == nil {
-				if ff, rerr := explorer.ReadFolder(filepath.Join(base, "folder.yml")); rerr == nil {
-					f.UID = ff.Meta.UID
-				}
-			}
-		}
 	}
 	// Wire it into the in-memory tree so the tree shows it immediately.
 	AttachDoc(c, d)
@@ -494,8 +483,10 @@ func MoveDocFile(c *collection, d *mdDoc, targetFolder string) error {
 		return errors.New(i18n.T("文档没有关联的磁盘集合"))
 	}
 	targetFolder = strings.Trim(filepath.ToSlash(targetFolder), "/")
-	if targetFolder != "" && FindFolder(c, targetFolder) == nil {
-		return fmt.Errorf(i18n.T("目标分组 %q 不存在"), targetFolder)
+	if targetFolder != "" {
+		if _, err := EnsureFolderPath(c, targetFolder); err != nil {
+			return err
+		}
 	}
 	oldRel := DocRelPath(d)
 	if oldRel == "" {

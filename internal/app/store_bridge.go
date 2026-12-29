@@ -34,6 +34,7 @@ var (
 	docRelPath                   = store.DocRelPath
 	emptyTrash                   = store.EmptyTrash
 	ensureFolder                 = store.EnsureFolder
+	ensureFolderPath             = store.EnsureFolderPath
 	envPaths                     = store.EnvPaths
 	envVarNamesOnDisk            = store.EnvironmentVarNamesOnDisk
 	escapeMD                     = store.EscapeMD

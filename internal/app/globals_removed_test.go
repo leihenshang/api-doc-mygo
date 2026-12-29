@@ -91,8 +91,8 @@ func TestMCPToolsHaveNoLegacyGlobals(t *testing.T) {
 			t.Errorf("removed tool %q is still registered", tool.Name)
 		}
 	}
-	if len(tools) != 41 {
-		t.Errorf("registered tools = %d, want 41", len(tools))
+	if len(tools) != mcpToolCount {
+		t.Errorf("registered tools = %d, want %d", len(tools), mcpToolCount)
 	}
 }
 

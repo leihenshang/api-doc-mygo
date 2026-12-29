@@ -39,6 +39,10 @@ func rawExportSkipped(rel string, isDir bool) bool {
 	if strings.HasPrefix(strings.ReplaceAll(rel, "\\", "/"), historyDirName+"/") {
 		return true
 	}
+	// .mcp-batches 是文档导入批次记录，也属于集合内的本地状态。
+	if strings.HasPrefix(strings.ReplaceAll(rel, "\\", "/"), ".mcp-batches/") {
+		return true
+	}
 	// Legacy application-level global files are no longer part of a collection;
 	// a copied or exported package must not carry them (or their old secrets).
 	if !strings.Contains(strings.ReplaceAll(rel, "\\", "/"), "/") {
@@ -48,7 +52,7 @@ func rawExportSkipped(rel string, isDir bool) bool {
 	}
 	if isDir {
 		switch name {
-		case ".git", ".trash", ".conflicts", ".history", "node_modules", "examples":
+		case ".git", ".trash", ".conflicts", ".history", ".mcp-batches", "node_modules", "examples":
 			return true
 		}
 	}

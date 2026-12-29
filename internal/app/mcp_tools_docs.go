@@ -10,18 +10,21 @@ import (
 
 func (a *app) mcpDocTools(deps mcpToolDeps) []mcp.Tool {
 	return []mcp.Tool{
-		deps.read("list_docs", "列出集合内 Markdown 文档。返回 [{id, uid, name, folder, path}]", "read", mcpSchema(map[string]any{"collection": deps.collection}), func(args map[string]any) (string, error) {
+		deps.read("list_docs", "列出集合内 Markdown 文档。返回 [{id, uid, name, folder, path, updatedAt, words, version}]（updatedAt 为文件最后修改时间，words 为非空白字符数，version 为正文校验值，可用于比较内容是否变化）", "read", mcpSchema(map[string]any{"collection": deps.collection}), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
 			}
 			out := make([]map[string]any, 0)
 			for _, d := range allDocs(c) {
-				out = append(out, map[string]any{"id": d.ID, "uid": d.UID, "name": d.Name, "folder": d.Folder, "path": d.Path})
+				out = append(out, map[string]any{
+					"id": d.ID, "uid": d.UID, "name": d.Name, "folder": d.Folder, "path": d.Path,
+					"updatedAt": docUpdatedAt(c, d), "words": docWordCount(d.Content), "version": docVersion(d.Content),
+				})
 			}
 			return mcpJSON(out)
 		}),
-		deps.read("get_doc", "读取文档内容。startLine 从 1 开始、maxLines 限制行数、outline=true 只返标题大纲；返回 {id, uid, name, path, totalLines, startLine, endLine, content, truncated}", "read", mcpSchema(map[string]any{
+		deps.read("get_doc", "读取文档内容。startLine 从 1 开始、maxLines 限制行数、outline=true 只返标题大纲；返回 {id, uid, name, path, totalLines, startLine, endLine, content, truncated, version, updatedAt, words}；version 用于 update_doc 的 expectedVersion", "read", mcpSchema(map[string]any{
 			"collection": deps.collection, "id": deps.id,
 			"startLine": mcpProp("number", "起始行，从 1 开始；留空从头读"),
 			"maxLines":  mcpProp("number", "最多读取行数；留空读全文"),
@@ -35,7 +38,11 @@ func (a *app) mcpDocTools(deps mcpToolDeps) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
-			return mcpJSON(docSlice(d, mcpArgInt(args, "startLine"), mcpArgInt(args, "maxLines"), mcpArgBool(args, "outline")))
+			out := docSlice(d, mcpArgInt(args, "startLine"), mcpArgInt(args, "maxLines"), mcpArgBool(args, "outline"))
+			out["version"] = docVersion(d.Content)
+			out["updatedAt"] = docUpdatedAt(c, d)
+			out["words"] = docWordCount(d.Content)
+			return mcpJSON(out)
 		}),
 		deps.write("create_doc", "创建 Markdown 文档。name 必填且不带 .md 扩展名（自动补）；folder 接受分组 uid/路径/名称，不存在时按路径创建；content 为正文。返回 {id, path}", "write", mcpSchema(map[string]any{
 			"collection": deps.collection,
@@ -74,7 +81,10 @@ func (a *app) mcpDocTools(deps mcpToolDeps) []mcp.Tool {
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"id": d.ID, "path": d.Path})
 		}),
-		deps.write("update_doc", "用 content 整篇替换文档正文（不是追加）；请先 get_doc 读全文再改。返回 {id, updated}", "write", mcpSchema(map[string]any{"collection": deps.collection, "id": deps.id, "content": mcpProp("string", "正文")}, "id", "content"), func(args map[string]any) (string, error) {
+		deps.write("update_doc", "用 content 整篇替换文档正文（不是追加）；请先 get_doc 读全文再改。expectedVersion 可选：传读取时的 version，文档已被修改则返回 CONFLICT 且不写入。返回 {id, updated}", "write", mcpSchema(map[string]any{
+			"collection": deps.collection, "id": deps.id, "content": mcpProp("string", "正文"),
+			"expectedVersion": mcpProp("string", "读取文档时拿到的 version；提供后若正文已被修改则返回 CONFLICT"),
+		}, "id", "content"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -85,6 +95,9 @@ func (a *app) mcpDocTools(deps mcpToolDeps) []mcp.Tool {
 			d, err := a.mcpDoc(c, mcpArgString(args, "id"))
 			if err != nil {
 				return "", err
+			}
+			if want := strings.TrimSpace(mcpArgString(args, "expectedVersion")); want != "" && docVersion(d.Content) != want {
+				return "", docVersionConflict(d)
 			}
 			d.Content = mcpArgString(args, "content")
 			if err := saveDoc(c, d); err != nil {

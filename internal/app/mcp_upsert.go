@@ -161,6 +161,11 @@ func (a *app) mcpUpsertOne(c *collection, args map[string]any, dryRun bool) (mcp
 		if err := applyRequestArgs(r, args); err != nil {
 			return mcpUpsertAction{}, err
 		}
+		if r.Folder != "" {
+			if _, err := ensureFolderPath(c, r.Folder); err != nil {
+				return mcpUpsertAction{}, err
+			}
+		}
 		if err := writeImportedRequest(c, r); err != nil {
 			return mcpUpsertAction{}, err
 		}
