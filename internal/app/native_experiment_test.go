@@ -122,6 +122,44 @@ func TestWindowStartAndClosePolicy(t *testing.T) {
 	}
 }
 
+func TestWindowClosePolicyAllowsQuit(t *testing.T) {
+	a := testApp()
+	a.prefs.CloseToTray = true
+	e := &mygo.CloseEvent{Quitting: true}
+	a.handleWindowClose(e)
+	if e.DefaultPrevented() {
+		t.Fatal("quitting must not be intercepted by 关闭到托盘")
+	}
+}
+
+func TestTrayMenuQuitAndMockToggle(t *testing.T) {
+	a := testApp()
+	items := a.trayMenu().Items()
+	if len(items) != 4 {
+		t.Fatalf("tray menu has %d items, want 4", len(items))
+	}
+	if items[0].Label != "显示主窗口" || items[1].Label != "启动 / 停止 Mock" {
+		t.Errorf("tray menu labels = %q, %q", items[0].Label, items[1].Label)
+	}
+	if items[3].Label != "退出" || items[3].Role != mygo.RoleQuit {
+		t.Errorf("quit item = label %q role %q, want 退出/%s", items[3].Label, items[3].Role, mygo.RoleQuit)
+	}
+
+	a.toggleMock()
+	t.Cleanup(func() {
+		if a.mockOn {
+			a.toggleMock()
+		}
+	})
+	if !a.mockOn || !a.prefs.MockEnabled {
+		t.Fatal("Mock did not start")
+	}
+	items[1].Click(items[1], nil)
+	if a.mockOn || a.prefs.MockEnabled {
+		t.Error("tray menu Mock item did not stop the service")
+	}
+}
+
 func TestRestoreWindowKeepsMaximizedState(t *testing.T) {
 	a := testApp()
 	a.trayMaximized = true

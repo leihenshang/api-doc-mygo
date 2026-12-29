@@ -953,7 +953,7 @@ var enText = map[string]string{
 	"已重命名为 ":            "Renamed to ",
 	"已重建索引：%d 条（%d ms）": "Rebuilt the index: %d entries (%d ms)",
 	"已重新生成令牌，请同步更新 AI 工具的配置": "Token regenerated; update the AI tool's configuration",
-	"已隐藏到托盘；双击托盘图标或从托盘菜单恢复": "Hidden to the tray; double-click the tray icon or restore it from the tray menu",
+	"已隐藏到托盘；双击托盘图标或从托盘菜单恢复":  "Hidden to the tray; double-click the tray icon or restore it from the tray menu",
 	"常用操作":         "Common actions",
 	"应用":           "Apply",
 	"应用批量编辑":       "Apply the batch edit",
@@ -1912,4 +1912,5 @@ var enText = map[string]string{
 	"Mermaid 饼图（%d 项）":            "Mermaid pie chart (%d slices)",
 	"Mermaid 时序图（%d 个参与者，%d 条消息）": "Mermaid sequence diagram (%d participants, %d messages)",
 	"Mermaid 渲染失败：":               "Mermaid render failed: ",
+	"退出":                          "Exit",
 }

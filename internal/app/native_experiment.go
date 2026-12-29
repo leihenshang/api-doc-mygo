@@ -124,12 +124,7 @@ func (a *app) toggleTray() {
 		ID:      channel.InstanceID(),
 		Icon:    icon,
 		ToolTip: appBrand + " " + appVersion,
-		Menu: mygo.NewMenu([]*mygo.MenuItem{
-			{Label: "显示主窗口", Click: func(*mygo.MenuItem, *mygo.Window) { a.restoreWindow() }},
-			{Label: "启动 / 停止 Mock", Click: func(*mygo.MenuItem, *mygo.Window) { a.toggleMock() }},
-			mygo.Separator(),
-			{Role: mygo.RoleQuit},
-		}),
+		Menu:    a.trayMenu(),
 	})
 	if err != nil {
 		a.setStatus(T("托盘图标创建失败：")+err.Error(), true)
@@ -142,6 +137,15 @@ func (a *app) toggleTray() {
 	tray.OnClick(func() { a.restoreWindow() })
 	a.tray = tray
 	a.setStatus(T("托盘图标已添加"), false)
+}
+
+func (a *app) trayMenu() *mygo.Menu {
+	return mygo.NewMenu([]*mygo.MenuItem{
+		{Label: "显示主窗口", Click: func(*mygo.MenuItem, *mygo.Window) { a.restoreWindow() }},
+		{Label: "启动 / 停止 Mock", Click: func(*mygo.MenuItem, *mygo.Window) { a.toggleMock() }},
+		mygo.Separator(),
+		{Label: T("退出"), Role: mygo.RoleQuit},
+	})
 }
 
 // restoreWindow brings the window back from the tray with the maximized state
@@ -169,8 +173,9 @@ func (a *app) startMaximized() bool { return !a.prefs.StartWindowed }
 
 // handleWindowClose implements 关闭到托盘. Without a tray there is nothing to
 // restore, so the close proceeds instead of trapping the user in a hidden app.
+// A quit must also close: preventing it cancels App.Quit altogether.
 func (a *app) handleWindowClose(e *mygo.CloseEvent) {
-	if e == nil || !a.prefs.CloseToTray {
+	if e == nil || e.Quitting || !a.prefs.CloseToTray {
 		return
 	}
 	if a.tray == nil {
