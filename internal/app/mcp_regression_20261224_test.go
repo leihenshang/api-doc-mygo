@@ -371,7 +371,10 @@ func TestMCPPanelRefreshesAfterEdits(t *testing.T) {
 	}
 
 	// 15：清空审计后列表刷新并显示空态。
-	mcpScrollToBottom(tt)
+	if err := tt.Click("MCP 标签：历史"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if !tt.HasText("list_requests") {
 		t.Error("审计列表没显示条目")
 	}

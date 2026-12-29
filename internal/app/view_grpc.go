@@ -42,9 +42,6 @@ func (a *app) grpcRequestPane(tab *tab) {
 		controlPrimaryButton(T("发送"), T("发送 gRPC")).Disabled(tab.Sending).OnClick(func() {
 			a.send()
 		})
-		controlButton(T("保存"), T("保存 gRPC 请求")).OnClick(func() {
-			a.saveActive()
-		})
 	})
 	ui.ScrollView().Style(s.Grow(1), s.Padding(6, 2)).Children(func() {
 		ui.Column().Style(s.Gap(8)).Children(func() {

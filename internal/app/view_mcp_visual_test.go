@@ -46,9 +46,13 @@ func collectMCPVisualDiffs(tt *ui.Tester) []string {
 	var diffs []string
 	add := func(format string, args ...any) { diffs = append(diffs, fmt.Sprintf(format, args...)) }
 
-	// 面板是单列长页，审计卡在最后一屏：先滚到底，再取帧、再采样。顺序不能
-	// 反——Image() 给的是当前帧，滚完不重新取帧就会采到滚动前的位置。
-	mcpScrollToBottom(tt)
+	// 审计表在「历史」页签：先切页签，再取帧、再采样。顺序不能反——Image()
+	// 给的是当前帧，切完不重新取帧就会采到切换前的位置。
+	if err := tt.Click("MCP 标签：历史"); err != nil {
+		add("[视觉] 无法切到历史页：%v", err)
+		return diffs
+	}
+	tt.Frame()
 	img := tt.Image()
 	if img == nil {
 		add("[视觉] 无图像帧，无法采样")

@@ -68,13 +68,13 @@ func collectMCPGeomDiffs(tt *ui.Tester, winW, winH int) []string {
 		}
 	}
 
-	// ①b 单列铁律：所有分组标题左缘必须一致。
+	// ①b 单列铁律：设置页的分组标题左缘必须一致。
 	// 两列布局会出现两个不同的 X（左列 / 右列），这里能直接抓出来。
 	// 配置页的阅读顺序是自上而下，不是左右对比——并排会让视线来回跳。
 	var titleXs []float32
 	for _, name := range []string{
 		"服务", "启用的工具组", "风险操作前要求确认",
-		"可访问的集合", "鉴权", "MCP 配置示例", "调用审计",
+		"可访问的集合", "鉴权", "MCP 配置示例",
 	} {
 		if r, ok := mcpTextRect(tt, name); ok {
 			titleXs = append(titleXs, r.X)
@@ -96,28 +96,36 @@ func collectMCPGeomDiffs(tt *ui.Tester, winW, winH int) []string {
 		}
 	}
 
-	// ② 审计表行高（表头出现时才判）。单列长页里审计卡在最后一屏，先滚到底。
-	mcpScrollToBottom(tt)
-	var rows []ui.Rect
-	for _, ai := range tt.AccessAll() {
-		if ai.Offscreen || ai.Bounds.H <= 0 || ai.Role != ui.RoleText {
-			continue
-		}
-		// 精确匹配表头文字：分组标题「风险操作前要求确认」也含有「风险」，
-		// 用 Contains 会把标题当成表头，两列 Y 自然对不上。
-		if ai.Name == "风险" || ai.Name == "结果" {
-			rows = append(rows, ai.Bounds)
-		}
-	}
-	if len(rows) >= 2 {
-		// 同一表头行的两列应等高对齐
-		if d := absF32(rows[0].Y - rows[1].Y); d > 2 {
-			add("[审计] 表头两列未对齐：Y %.1f vs %.1f", rows[0].Y, rows[1].Y)
-		}
+	// ② 审计页：切到「历史」页签，检查表头对齐。
+	if err := tt.Click("MCP 标签：历史"); err != nil {
+		add("[审计] 无法切到历史页：%v", err)
 	} else {
-		add("[审计] 滚到页底也没看到「风险」「结果」表头——审计表缺失或被裁掉")
+		tt.Frame()
+		var rows []ui.Rect
+		for _, ai := range tt.AccessAll() {
+			if ai.Offscreen || ai.Bounds.H <= 0 || ai.Role != ui.RoleText {
+				continue
+			}
+			// 精确匹配表头文字：分组标题「风险操作前要求确认」也含有「风险」，
+			// 用 Contains 会把标题当成表头，两列 Y 自然对不上。
+			if ai.Name == "风险" || ai.Name == "结果" {
+				rows = append(rows, ai.Bounds)
+			}
+		}
+		if len(rows) >= 2 {
+			// 同一表头行的两列应等高对齐
+			if d := absF32(rows[0].Y - rows[1].Y); d > 2 {
+				add("[审计] 表头两列未对齐：Y %.1f vs %.1f", rows[0].Y, rows[1].Y)
+			}
+		} else {
+			add("[审计] 历史页没看到「风险」「结果」表头——审计表缺失或被裁掉")
+		}
+		if err := tt.Click("MCP 标签：设置"); err != nil {
+			add("[套件] 无法切回设置页：%v", err)
+		} else {
+			tt.Frame()
+		}
 	}
-	mcpScrollToTop(tt)
 
 	// ③ 不溢出
 	for _, ai := range tt.AccessAll() {

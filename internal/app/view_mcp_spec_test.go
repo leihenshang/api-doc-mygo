@@ -155,20 +155,6 @@ func mcpReveal(tt *ui.Tester, name string) bool {
 	return false
 }
 
-// mcpCountTabs 统计子标签按钮（现状是「MCP 分区：xxx」前缀）。
-func mcpCountTabs(tt *ui.Tester) int {
-	n := 0
-	for _, ai := range tt.AccessAll() {
-		if ai.Offscreen || ai.Bounds.H <= 0 {
-			continue
-		}
-		if strings.HasPrefix(ai.Name, "MCP 分区：") {
-			n++
-		}
-	}
-	return n
-}
-
 // mcpCheckboxes 返回面板内所有复选框的 a11y 名。
 func mcpCheckboxes(tt *ui.Tester) []string {
 	var out []string
@@ -185,15 +171,17 @@ func collectMCPSpecDiffs(tt *ui.Tester) []string {
 	var diffs []string
 	add := func(format string, args ...any) { diffs = append(diffs, fmt.Sprintf(format, args...)) }
 
-	// ① 子标签应被取消
-	if n := mcpCountTabs(tt); n > 0 {
-		add("[结构] 仍有 %d 个子标签（MCP 分区：*）—— 目标改为单页 8 个分组卡片", n)
+	// ① 页面用「设置 / 历史」两个页签切换
+	for _, tab := range []string{"MCP 标签：设置", "MCP 标签：历史"} {
+		if !mcpHasClickable(tt, tab) {
+			add("[结构] 缺少页签「%s」", tab)
+		}
 	}
 
-	// ② 8 个分组标题
+	// ② 设置页的分组标题
 	for _, sec := range []string{
 		"服务", "启用的工具组", "风险操作前要求确认",
-		"可访问的集合", "鉴权", "MCP 配置示例", "调用审计",
+		"可访问的集合", "鉴权", "MCP 配置示例",
 	} {
 		if !mcpHasText(tt, sec) {
 			add("[分组] 缺少分组标题「%s」", sec)
@@ -244,10 +232,23 @@ func collectMCPSpecDiffs(tt *ui.Tester) []string {
 		add("[永久信任] 缺少「清空全部」")
 	}
 
-	// ⑦ 审计表要有表头列
-	for _, h := range []string{"时间", "工具", "风险", "结果"} {
-		if !mcpHasText(tt, h) {
-			add("[审计] 缺少表头「%s」（应改为表格）", h)
+	// ⑦ 历史页：审计表要有表头列
+	if err := tt.Click("MCP 标签：历史"); err != nil {
+		add("[结构] 无法切换到历史页：%v", err)
+	} else {
+		tt.Frame()
+		if !mcpHasText(tt, "调用审计") {
+			add("[分组] 历史页缺少「调用审计」")
+		}
+		for _, h := range []string{"时间", "工具", "风险", "结果"} {
+			if !mcpHasText(tt, h) {
+				add("[审计] 缺少表头「%s」（应改为表格）", h)
+			}
+		}
+		if err := tt.Click("MCP 标签：设置"); err != nil {
+			add("[结构] 无法切回设置页：%v", err)
+		} else {
+			tt.Frame()
 		}
 	}
 
