@@ -14,6 +14,7 @@ import (
 	"image"
 	"image/png"
 	"log"
+	"runtime"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -120,12 +121,18 @@ func (a *app) toggleTray() {
 		a.setStatus(T("托盘图标生成失败：")+err.Error(), true)
 		return
 	}
-	tray, err := mygo.NewTray(mygo.TrayOptions{
-		ID:      channel.InstanceID(),
-		Icon:    icon,
-		ToolTip: appBrand + " " + appVersion,
-		Menu:    a.trayMenu(),
-	})
+	opts := mygo.TrayOptions{
+		ID:   channel.InstanceID(),
+		Icon: icon,
+		Menu: a.trayMenu(),
+	}
+	// Linux panels draw the StatusNotifierItem tooltip as a bubble under the
+	// context menu, covering its last item and pushing the menu away from the
+	// icon; keep the hover tip on the other platforms only.
+	if runtime.GOOS != "linux" {
+		opts.ToolTip = appBrand + " " + appVersion
+	}
+	tray, err := mygo.NewTray(opts)
 	if err != nil {
 		a.setStatus(T("托盘图标创建失败：")+err.Error(), true)
 		return
