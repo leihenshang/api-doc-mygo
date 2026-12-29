@@ -561,6 +561,7 @@ func newApp(collections []*collection) *app {
 	// Startup shows roots closed: the first screen stays readable with many
 	// collections open, and the state is never persisted across launches.
 	a.collapseAtStartup()
+	a.statusViewSig = ui.NewSignal(a.statusViewNow())
 	return a
 }
 

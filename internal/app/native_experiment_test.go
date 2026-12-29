@@ -145,6 +145,9 @@ func TestTrayMenuQuitAndMockToggle(t *testing.T) {
 		t.Errorf("quit item = label %q role %q, want 退出/%s", items[3].Label, items[3].Role, mygo.RoleQuit)
 	}
 
+	// Bind an ephemeral port so this test never collides with other tests
+	// that use the default 2027 mock address.
+	a.prefs.MockAddr = "127.0.0.1:0"
 	a.toggleMock()
 	t.Cleanup(func() {
 		if a.mockOn {

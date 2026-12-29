@@ -38,12 +38,9 @@ func (a *app) statusViewNow() statusView {
 	return v
 }
 
-// statusViewSignal is the signal the bar rebuilds from, seeded from the state
-// as it stands when the bar is first built.
+// statusViewSignal is the signal the bar rebuilds from, seeded when the app is
+// built so the reactive key never creates a signal.
 func (a *app) statusViewSignal() *ui.Signal[statusView] {
-	if a.statusViewSig == nil {
-		a.statusViewSig = ui.NewSignal(a.statusViewNow())
-	}
 	return a.statusViewSig
 }
 
