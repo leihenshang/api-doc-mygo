@@ -194,3 +194,18 @@ func TestEnvManagerPickUpdatesTopbarAndURL(t *testing.T) {
 		t.Errorf("URL backgrounds did not follow the dialog pick: %+v", bgs)
 	}
 }
+
+// The environment chip marks its selection with the same accent dot as the
+// collection chip, without a check-box gutter.
+func TestEnvChipSelectionUsesDotNotCheckGutter(t *testing.T) {
+	_, tt, _, _ := envSwapCollection(t)
+	if err := tt.Click("环境设置"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := accessRole(tt, "dev10.0.0.29", ui.RoleMenuItemCheckBox); ok {
+		t.Error("selected environment should not reserve a check-box gutter")
+	}
+	if _, ok := accessRole(tt, "dev10.0.0.29", ui.RoleMenuItem); !ok {
+		t.Error("selected environment item missing")
+	}
+}

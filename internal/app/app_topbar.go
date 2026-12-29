@@ -218,14 +218,18 @@ func (a *app) collectionChip() {
 	})
 	b.PopoverMenuButton(func(m *ui.Menu) {
 		for i, col := range a.collections {
-			// Checked, not a "● " prefix: the prefix drew a heavy dot inside the
-			// label and became part of its accessible name. The framework's radio
-			// mark is a solid dot too; the 1.5 DIP check stroke is the light one.
-			m.Item(col.Name).Checked(i == a.activeCol).OnClick(func() {
+			// The active root takes an accent dot in the same icon column as the
+			// actions below. Checked() would add a 12 DIP mark gutter to every
+			// row, misaligning the "√" with the other icons and widening the
+			// blank space on the left.
+			it := m.Item(col.Name).OnClick(func() {
 				a.setActiveCollection(i)
 			})
+			if i == a.activeCol {
+				it.Icon(menuIcon(iconDot)).IconColor(style.Palette.Accent)
+			}
 		}
-		m.Separator()
+		var recent []string
 		for _, dir := range a.prefs.RecentCollections {
 			if len(a.collections) >= 8 {
 				break
@@ -237,23 +241,34 @@ func (a *app) collectionChip() {
 					break
 				}
 			}
-			if seen {
-				continue
+			if !seen {
+				recent = append(recent, dir)
 			}
+		}
+		m.Separator()
+		for _, dir := range recent {
 			m.Item(T("最近：") + filepath.Base(dir)).OnClick(func() {
 				a.addCollection(dir)
 			})
 		}
+		if len(recent) > 0 {
+			m.Separator()
+		}
 		// One entry, one action: the picker picks and opens in a single step.
 		// "新建集合…" used to open the same directory dialog as "打开集合…", so
 		// two menu items did the same thing.
-		m.Item(T("打开集合…")).OnClick(func() {
+		m.Item(T("打开集合…")).Icon(menuIcon(iconFolder)).OnClick(func() {
 			a.chooseCollectionDir()
 		})
-		m.Item(T("关闭当前集合")).Disabled(len(a.collections) <= 1).OnClick(func() {
+		m.Item(T("关闭当前集合")).Icon(menuIcon(iconClose)).Disabled(len(a.collections) <= 1).OnClick(func() {
 			if col := a.currentCollection(); col != nil {
 				a.askCloseCollection(col)
 			}
+		})
+		m.Item(T("清除最近打开")).Icon(menuIcon(iconTrash)).Disabled(len(recent) == 0).OnClick(func() {
+			a.prefs.RecentCollections = nil
+			a.saveSettings()
+			a.setStatus(T("已清除最近打开"), false)
 		})
 	})
 }
@@ -292,11 +307,16 @@ func (a *app) envChip() {
 			m.Item(T("没有环境")).Disabled(true)
 		}
 		for _, env := range col.EnvOrder {
-			m.Item(env).Checked(a.envNames[envKey(col)] == env).OnClick(func() {
+			// Same accent dot as the collection chip, and for the same reason:
+			// Checked() would add a separate mark gutter to every row.
+			it := m.Item(env).OnClick(func() {
 				a.setEnvSelected(col, env)
 				a.remember()
 				a.bumpWorkspace()
 			})
+			if a.envNames[envKey(col)] == env {
+				it.Icon(menuIcon(iconDot)).IconColor(style.Palette.Accent)
+			}
 		}
 		m.Separator()
 		m.Item(T("管理环境…")).OnClick(func() {

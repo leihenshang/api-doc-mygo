@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -324,5 +325,59 @@ func TestTopbarWindowButtonsToggleRestoreIcon(t *testing.T) {
 	tt.Frame()
 	if !has("最大化窗口") {
 		t.Fatal("restored window should show the maximize control again")
+	}
+}
+
+// The collection chip's menu separates the icon-bearing actions from the
+// open and recent collections, and 清除最近打开 clears the recent list.
+func TestCollectionChipMenuClearRecent(t *testing.T) {
+	a := testApp()
+	a.prefs.RecentCollections = []string{"/tmp/recent-one", "/tmp/recent-two"}
+	tt := ui.NewTester(a.view, 1120, 760)
+	t.Cleanup(tt.Close)
+
+	if err := tt.Click("切换集合"); err != nil {
+		t.Fatalf("open collection menu: %v", err)
+	}
+	// The active root uses a check icon in the icon column, not a check-box
+	// gutter that would misalign the icons and widen the menu.
+	if _, ok := accessRole(tt, "示例集合", ui.RoleMenuItemCheckBox); ok {
+		t.Error("active collection should not reserve a check-box gutter")
+	}
+	if _, ok := accessRole(tt, "示例集合", ui.RoleMenuItem); !ok {
+		t.Error("active collection item missing")
+	}
+	groups := menuGroups(menuLabels(tt))
+	want := [][]string{
+		{"示例集合"},
+		{"最近：recent-one", "最近：recent-two"},
+		{"打开集合…", "关闭当前集合", "清除最近打开"},
+	}
+	if len(groups) != len(want) {
+		t.Fatalf("menu groups = %v, want %v", groups, want)
+	}
+	for i := range want {
+		if strings.Join(groups[i], ",") != strings.Join(want[i], ",") {
+			t.Errorf("menu group %d = %v, want %v", i, groups[i], want[i])
+		}
+	}
+	if err := chooseMenuItem(tt, "清除最近打开"); err != nil {
+		t.Fatalf("choose clear recent: %v", err)
+	}
+	if len(a.prefs.RecentCollections) != 0 {
+		t.Errorf("recent collections = %v, want empty", a.prefs.RecentCollections)
+	}
+
+	if err := tt.Click("切换集合"); err != nil {
+		t.Fatalf("reopen collection menu: %v", err)
+	}
+	groups = menuGroups(menuLabels(tt))
+	if len(groups) != 2 || strings.Join(groups[1], ",") != "打开集合…,关闭当前集合,清除最近打开" {
+		t.Fatalf("menu after clearing = %v, want open collections and the three actions", groups)
+	}
+	for _, r := range menuRows(tt) {
+		if r.name == "清除最近打开" && !r.disabled {
+			t.Error("清除最近打开 should be disabled when there are no recent entries")
+		}
 	}
 }

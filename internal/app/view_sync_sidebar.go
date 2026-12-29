@@ -99,30 +99,30 @@ func (a *app) syncSidebarHeaderMenu() {
 func (a *app) syncMenuItems(m *ui.Menu, col *collection) {
 	paused := !a.syncRootEnabled(col)
 	canRun := col.Dir != "" && !a.syncIsRunning(col)
-	m.Item(T("拉取")).Icon(syncMenuIcon(iconPull)).Disabled(!canRun || paused).OnClick(func() {
+	m.Item(T("拉取")).Icon(menuIcon(iconPull)).Disabled(!canRun || paused).OnClick(func() {
 		a.startSync(col, true, false)
 	})
-	m.Item(T("推送")).Icon(syncMenuIcon(iconPush)).Disabled(!canRun || paused || col.Binding.IsReadOnly()).OnClick(func() {
+	m.Item(T("推送")).Icon(menuIcon(iconPush)).Disabled(!canRun || paused || col.Binding.IsReadOnly()).OnClick(func() {
 		a.pushOnly(col)
 	})
-	m.Item(T("双向同步")).Icon(syncMenuIcon(iconShuffle)).Disabled(!canRun || paused).OnClick(func() {
+	m.Item(T("双向同步")).Icon(menuIcon(iconShuffle)).Disabled(!canRun || paused).OnClick(func() {
 		a.startSync(col, true, !col.Binding.IsReadOnly())
 	})
 	m.Separator()
-	m.Item(T("同步设置…")).Icon(syncMenuIcon(iconGear)).OnClick(func() {
+	m.Item(T("同步设置…")).Icon(menuIcon(iconGear)).OnClick(func() {
 		a.openSyncDialog(col.Dir)
 	})
-	m.Item(T("解绑…")).Icon(syncMenuIcon(iconClose)).OnClick(func() {
+	m.Item(T("解绑…")).Icon(menuIcon(iconClose)).OnClick(func() {
 		a.openSyncDialog(col.Dir)
 	})
 }
 
-var syncMenuIconCache = map[*ui.SVG]ui.MenuIcon{}
+var menuIconCache = map[*ui.SVG]ui.MenuIcon{}
 
-// syncMenuIcon turns an existing UI SVG into a menu template icon once. Menus
+// menuIcon turns an existing UI SVG into a menu template icon once. Menus
 // draw icons through mygo.MenuIcon; creating it per frame would be wasteful.
-func syncMenuIcon(svg *ui.SVG) ui.MenuIcon {
-	if ic, ok := syncMenuIconCache[svg]; ok {
+func menuIcon(svg *ui.SVG) ui.MenuIcon {
+	if ic, ok := menuIconCache[svg]; ok {
 		return ic
 	}
 	ic, err := mygo.NewMenuIconSVG(svg, true)
@@ -132,7 +132,7 @@ func syncMenuIcon(svg *ui.SVG) ui.MenuIcon {
 	if ic == nil {
 		return nil
 	}
-	syncMenuIconCache[svg] = ic
+	menuIconCache[svg] = ic
 	return ic
 }
 
