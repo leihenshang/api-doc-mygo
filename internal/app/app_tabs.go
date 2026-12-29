@@ -406,3 +406,25 @@ func (a *app) retargetTabs(match func(*tab) bool, apply func(*tab)) {
 		}
 	}
 }
+
+// tabBelongsToRoot reports whether t belongs to collection col. A request tab
+// records its root on Req.Root; a document tab records it on colDir. Tabs
+// without either (built directly in tests) fall back to the active root.
+func (a *app) tabBelongsToRoot(t *tab, col *collection) bool {
+	if t == nil || col == nil {
+		return false
+	}
+	if t.Req != nil {
+		if t.Req.Root != "" {
+			return t.Req.Root == col.Dir
+		}
+		return col == a.currentCollection()
+	}
+	if t.Doc != nil {
+		if t.colDir != "" {
+			return t.colDir == col.Dir
+		}
+		return col == a.currentCollection()
+	}
+	return col == a.currentCollection()
+}
