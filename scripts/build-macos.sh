@@ -5,6 +5,7 @@
 #   bash scripts/build-macos.sh --arch universal # arm64 + amd64 in one app
 #   bash scripts/build-macos.sh --dev            # dev channel, coexists with release
 #   bash scripts/build-macos.sh --no-dmg         # skip the disk image on macOS
+#   bash scripts/build-macos.sh --exe            # also copy a standalone executable to build/dist/
 #
 # Runs on Linux/macOS/WSL. mygo's CLI writes the .app bundle; signing,
 # notarization, dmg and pkg need macOS (off a Mac they are skipped with a
@@ -17,6 +18,7 @@ ARCH=amd64
 VERSION=""
 DEV=0
 WANT_DMG=1
+WANT_EXE=0
 
 usage() {
   cat <<'EOF'
@@ -26,6 +28,7 @@ usage() {
   --version X.Y.Z                覆盖 mygo.json 的版本
   --dev                          构建开发通道：独立包名/标识/配置目录，可与正式版共存
   --no-dmg                       不生成 macOS 磁盘镜像（dmg）
+  --exe                          额外复制一份独立可执行文件到 build/dist/
   -h, --help                     显示本帮助
 
 产物：build/darwin-<arch>/api-doc-mygo.app（--dev 为 api-doc-mygo-dev.app）。
@@ -48,6 +51,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     --dev) DEV=1; shift ;;
     --no-dmg) WANT_DMG=0; shift ;;
+    --exe) WANT_EXE=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "未知参数：$1（-h 查看用法）" >&2; exit 2 ;;
   esac
@@ -129,6 +133,14 @@ fi
 VERSION=${VERSION:-0.0.0}
 DIST="build/dist"
 mkdir -p "$DIST"
+
+if [[ "$WANT_EXE" -eq 1 ]]; then
+  STANDALONE="$DIST/$APP_NAME-$VERSION-darwin-$ARCH"
+  cp -f "$BIN" "$STANDALONE"
+  chmod +x "$STANDALONE"
+  echo "==> $STANDALONE ($(du -h "$STANDALONE" | cut -f1))"
+  command -v file >/dev/null 2>&1 && file "$STANDALONE"
+fi
 
 # 在 macOS 上 mygo 会生成 dmg/pkg；复制到 build/dist 供发布使用，非 macOS 没有这些产物。
 shopt -s nullglob
