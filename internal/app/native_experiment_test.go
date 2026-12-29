@@ -8,6 +8,7 @@ import (
 	"api-doc-mygo/internal/channel"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
 func checkPNGIcon(t *testing.T, data []byte, want int) {
@@ -177,5 +178,33 @@ func TestRestoreWindowKeepsMaximizedState(t *testing.T) {
 	a.restoreWindowWith(func() { shown++ }, func() { maximized++ })
 	if shown != 2 || maximized != 1 {
 		t.Fatalf("windowed restore: shown=%d maximized=%d", shown, maximized)
+	}
+}
+
+// 窗口模式（有真实窗口且未最大化）时整窗描一圈边线，最大化后收起，且覆盖层
+// 不挡住界面点击。
+func TestWindowedFrameOutline(t *testing.T) {
+	a := testApp()
+	a.win = &mygo.Window{}
+	tt := ui.NewTester(a.view, 1000, 700)
+	tt.Frame()
+	frame, ok := tt.Find(T("窗口边框"))
+	if !ok {
+		t.Fatal("windowed mode should draw the frame outline")
+	}
+	if frame.W < 900 || frame.H < 600 {
+		t.Errorf("frame outline too small: %+v", frame)
+	}
+	if err := tt.Click("设置"); err != nil {
+		t.Fatalf("click through outline: %v", err)
+	}
+	tt.Frame()
+	if !a.settingsOpen.Get() {
+		t.Fatal("click through outline did not reach the toolbar")
+	}
+	a.winMaximized.Set(true)
+	tt.Frame()
+	if _, ok := tt.Find(T("窗口边框")); ok {
+		t.Error("maximized window should drop the frame outline")
 	}
 }

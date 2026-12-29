@@ -688,6 +688,20 @@ func (a *app) view() {
 		// still open behind it.
 		a.errToastStack()
 	})
+	// 窗口模式时在最上层描一圈 1px 边线：隐藏标题栏的窗口在 X11 上不被
+	// 窗口管理器装饰，浅色主题的白底窗口贴着别的白底窗口时分不清边界。
+	// 它是覆盖层，不参与布局，指针从它下面穿过；最大化后收起。
+	ui.DynamicOn(func() bool { return a.win != nil && !a.winMaximized.Get() }, func(framed bool) {
+		if !framed {
+			return
+		}
+		ui.Overlay(func() {
+			ui.Box().Label(T("窗口边框")).Style(
+				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+				style.BorderWidth(1), style.BorderColor(style.Palette.BorderStrong),
+			)
+		})
+	})
 	// The bridge that carries a write made straight into a plain field over to
 	// the signal its view follows; see uiBridge.
 	ui.AfterFrame(a.uiBridge)

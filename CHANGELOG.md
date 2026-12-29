@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 新增：窗口模式时为窗口绘制 1px 轮廓线，白色背景上边界清晰可辨
 - 新增：MCP 文档工具补齐移动、自动新增或更新、批量导入与导入预览、链接检查、批次记录与恢复（`move_doc`、`upsert_doc`、`import_docs`、`preview_doc_import`、`check_doc_links`、`list_doc_batches`、`restore_doc_batch`，工具数 41 → 48）
 - 新增：文档列表与详情返回更新时间、字数与内容版本号，`update_doc` / `upsert_doc` / `import_docs` 支持修改前版本检查，冲突时返回 CONFLICT
 - 新增：目录支持按完整路径逐级创建并补齐分组编号，文档创建、请求创建与移动、导入统一复用

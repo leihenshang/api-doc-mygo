@@ -1850,6 +1850,7 @@ var enText = map[string]string{
 	"最大化":              "Maximize",
 	"最大化窗口":            "Maximize window",
 	"还原窗口":             "Restore window",
+	"窗口边框":             "Window frame",
 	"部分敏感变量无法解密（本机密钥不可用），已保留原密文：": "Some secret variables could not be decrypted (this machine lacks the key); their ciphertext was kept: ",
 
 	// 编辑记录与清理
