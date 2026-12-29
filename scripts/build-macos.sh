@@ -6,6 +6,7 @@
 #   bash scripts/build-macos.sh --dev            # dev channel, coexists with release
 #   bash scripts/build-macos.sh --no-dmg         # skip the disk image on macOS
 #   bash scripts/build-macos.sh --exe            # also copy a standalone executable to build/dist/
+#   bash scripts/build-macos.sh --min-macos 12.0 # experimental: lower the minimum macOS version
 #
 # Runs on Linux/macOS/WSL. mygo's CLI writes the .app bundle; signing,
 # notarization, dmg and pkg need macOS (off a Mac they are skipped with a
@@ -19,6 +20,7 @@ VERSION=""
 DEV=0
 WANT_DMG=1
 WANT_EXE=0
+MIN_MACOS=""
 
 usage() {
   cat <<'EOF'
@@ -29,6 +31,7 @@ usage() {
   --dev                          构建开发通道：独立包名/标识/配置目录，可与正式版共存
   --no-dmg                       不生成 macOS 磁盘镜像（dmg）
   --exe                          额外复制一份独立可执行文件到 build/dist/
+  --min-macos X.Y                覆盖最低 macOS 版本（默认 13.0；低于 13 为非官方实验选项）
   -h, --help                     显示本帮助
 
 产物：build/darwin-<arch>/api-doc-mygo.app（--dev 为 api-doc-mygo-dev.app）。
@@ -52,6 +55,11 @@ while [[ $# -gt 0 ]]; do
     --dev) DEV=1; shift ;;
     --no-dmg) WANT_DMG=0; shift ;;
     --exe) WANT_EXE=1; shift ;;
+    --min-macos)
+      MIN_MACOS="${2:-}"
+      [[ -n "$MIN_MACOS" ]] || { echo "--min-macos 需要版本号，例如 12.0" >&2; exit 2; }
+      shift 2
+      ;;
     -h|--help) usage; exit 0 ;;
     *) echo "未知参数：$1（-h 查看用法）" >&2; exit 2 ;;
   esac
@@ -61,6 +69,20 @@ case "$ARCH" in
   amd64|arm64|universal) ;;
   *) echo "--arch 只支持 amd64 / arm64 / universal，收到：$ARCH" >&2; exit 2 ;;
 esac
+
+if [[ -n "$MIN_MACOS" ]]; then
+  [[ "$MIN_MACOS" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "--min-macos 需要形如 12.0 的版本号，收到：$MIN_MACOS" >&2; exit 2; }
+  if python3 - "$MIN_MACOS" <<'PY'
+import sys
+parts = [int(x) for x in sys.argv[1].split(".")]
+while len(parts) < 3:
+    parts.append(0)
+raise SystemExit(0 if tuple(parts) < (13, 0, 0) else 1)
+PY
+  then
+    echo "警告：Go 1.27 官方最低要求 macOS 13，--min-macos $MIN_MACOS 属非官方实验选项，可能无法在旧系统正常运行。"
+  fi
+fi
 
 if ! command -v go >/dev/null 2>&1; then
   echo "找不到 go。请把 Go 1.27+ 的 bin 目录加进 PATH 后重试。" >&2
@@ -112,6 +134,10 @@ if [[ "$WANT_DMG" -eq 0 ]]; then
   args+=(-skip-dmg)
 fi
 
+if [[ -n "$MIN_MACOS" ]]; then
+  export MYGO_LDFLAGS="-macos=$MIN_MACOS${MYGO_LDFLAGS:+ $MYGO_LDFLAGS}"
+fi
+
 echo "==> go tool mygo build ${args[*]} ."
 go tool mygo build "${args[@]}" .
 
@@ -119,6 +145,27 @@ APP="$OUT/$APP_NAME.app"
 if [[ ! -d "$APP" ]]; then
   echo "构建结束但没有找到 $APP" >&2
   exit 1
+fi
+
+if [[ -n "$MIN_MACOS" ]]; then
+  PLIST="$APP/Contents/Info.plist"
+  python3 - "$PLIST" "$MIN_MACOS" <<'PY'
+import re, sys
+path, ver = sys.argv[1], sys.argv[2]
+with open(path, encoding="utf-8") as f:
+    s = f.read()
+s, n = re.subn(
+    r"(<key>LSMinimumSystemVersion</key>\s*<string>)[^<]*(</string>)",
+    lambda m: m.group(1) + ver + m.group(2),
+    s,
+    count=1,
+)
+if n != 1:
+    raise SystemExit("Info.plist has no LSMinimumSystemVersion")
+with open(path, "w", encoding="utf-8") as f:
+    f.write(s)
+PY
+  echo "==> 最低 macOS 版本：$MIN_MACOS"
 fi
 
 BIN="$APP/Contents/MacOS/$APP_NAME"
