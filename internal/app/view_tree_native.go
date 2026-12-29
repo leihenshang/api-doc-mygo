@@ -20,6 +20,7 @@ const (
 // collection so two roots never collide.
 type treeNode struct {
 	kind     int
+	rev      int // sidebar revision; forces row content to rebuild in place
 	key      string
 	col      *collection
 	colIdx   int
@@ -55,7 +56,9 @@ func (a *app) tree() ui.Element {
 		bg = s.Palette.Background
 	}
 	return ui.Column().Style(s.Background(bg)).Children(func() {
-		a.treeToolbar()
+		// The toolbar reads plain state (selection count, sort mode), so it
+		// follows sidebar revisions; the search field and tree stay mounted.
+		ui.DynamicOn(a.sidebarKey, func([2]int) { a.treeToolbar() })
 		a.treeSearch()
 		if len(a.collections) == 0 {
 			ui.ScrollView().Style(s.Grow(1), s.Padding(4, 0, 10, 0)).Children(func() {
@@ -63,32 +66,52 @@ func (a *app) tree() ui.Element {
 			})
 			return
 		}
-		// The rows follow the filter's own signal: a keystroke in the search
-		// field rebuilds them, while the field itself stays mounted above.
-		ui.DynamicOn(func() string { return a.filterSignal().Get() }, func(string) {
+		// The roots are read reactively inside the tree itself, so filter keys,
+		// folds and selection highlights update the rows without recreating the
+		// TreeBase: its virtual scroll offset survives a row's click.
+		roots := func() []treeNode {
+			a.filterSignal().Get()
+			a.sidebarRevSignal().Get()
+			a.syncRevSignal().Get()
 			a.matchCache = map[*folder]bool{}
 			a.matchCacheQ = ""
-			roots := a.treeRoots()
-			tree := ui.TreeBase(roots,
-				func(n treeNode) string { return n.key },
-				func(n treeNode) []treeNode { return a.treeChildren(n) },
-				func(n treeNode, r ui.TreeRow) { a.treeNodeRow(n, r) })
-			tree.RowLabel(func(n treeNode) string { return n.label() })
-			tree.Label(T("请求树"))
-			// Selecting rows is what gives the tree a keyboard cursor: with one
-			// chosen, Left and Right open and close its branch. The choice lives
-			// on the app so that a rebuild (opening a row, typing a filter) keeps
-			// the keys where they were.
-			tree.Select(a.treeSelSignal())
-			// The set is the tree's own copy of the folds: the arrows and name
-			// clicks write treeOpen themselves, while the keys change only this
-			// set, so what they changed is written back (see watchTreeExpanded).
-			expanded := a.treeExpandedSet()
-			tree.Expanded(expanded)
-			a.watchTreeExpanded(expanded)
-			tree.Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(4, 0, 10, 0), s.Overflow(s.Scroll))
-		})
+			return a.treeRoots()
+		}
+		tree := ui.TreeBase(roots,
+			func(n treeNode) string { return n.key },
+			func(n treeNode) []treeNode { return a.treeChildren(n) },
+			func(n treeNode, r ui.TreeRow) { a.treeNodeRow(n, r) })
+		tree.RowLabel(func(n treeNode) string { return n.label() })
+		tree.Label(T("请求树"))
+		// Selecting rows is what gives the tree a keyboard cursor: with one
+		// chosen, Left and Right open and close its branch. The choice lives
+		// on the app so that a rebuild (opening a row, typing a filter) keeps
+		// the keys where they were.
+		tree.Select(a.treeSelSignal())
+		// The set is the tree's own copy of the folds: the arrows and name
+		// clicks write treeOpen themselves, while the keys change only this
+		// set, so what they changed is written back (see watchTreeExpanded).
+		// It persists with the tree across sidebar revisions, and is synced
+		// from treeOpen when they change instead of rebuilding the element.
+		expanded := ui.NewSet[string]()
+		tree.Expanded(expanded)
+		a.watchTreeExpanded(expanded)
+		ui.WatchFunc(func() []string {
+			a.filterSignal().Get()
+			a.sidebarRevSignal().Get()
+			return a.treeExpandedSet().Keys()
+		}, func(keys, _ []string) {
+			expanded.Replace(keys...)
+		}, nil)
+		tree.Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(4, 0, 10, 0), s.Overflow(s.Scroll))
 	})
+}
+
+// treeRevision changes whenever a visible part of the tree can change. It is
+// carried on each node so the virtual list's item comparison remounts rows in
+// place (picking up in-place edits and selection) while keeping its scroll.
+func (a *app) treeRevision() int {
+	return a.sidebarRevSignal().Peek() + a.syncRevSignal().Peek()
 }
 
 func (a *app) treeRoots() []treeNode {
@@ -98,7 +121,7 @@ func (a *app) treeRoots() []treeNode {
 			continue
 		}
 		out = append(out, treeNode{
-			kind: treeNodeCollection, key: collectionKey(col), col: col, colIdx: i,
+			kind: treeNodeCollection, rev: a.treeRevision(), key: collectionKey(col), col: col, colIdx: i,
 			last: i == len(a.collections)-1,
 		})
 	}
@@ -129,7 +152,7 @@ func (a *app) treeChildren(n treeNode) []treeNode {
 		entries := a.treeCollectionEntries(n.col)
 		out := make([]treeNode, 0, len(entries))
 		for i, e := range entries {
-			out = append(out, treeNodeFromEntry(n.col, e, n.depth+1, i == len(entries)-1, nil))
+			out = append(out, treeNodeFromEntry(a.treeRevision(), n.col, e, n.depth+1, i == len(entries)-1, nil))
 		}
 		return out
 	case treeNodeFolder:
@@ -139,15 +162,15 @@ func (a *app) treeChildren(n treeNode) []treeNode {
 		next = append(next, n.ancestry...)
 		next = append(next, !n.last)
 		for i, e := range entries {
-			out = append(out, treeNodeFromEntry(n.col, e, n.depth+1, i == len(entries)-1, next))
+			out = append(out, treeNodeFromEntry(a.treeRevision(), n.col, e, n.depth+1, i == len(entries)-1, next))
 		}
 		return out
 	}
 	return nil
 }
 
-func treeNodeFromEntry(col *collection, e treeEntry, depth int, last bool, ancestry []bool) treeNode {
-	n := treeNode{col: col, depth: depth, last: last, ancestry: ancestry}
+func treeNodeFromEntry(rev int, col *collection, e treeEntry, depth int, last bool, ancestry []bool) treeNode {
+	n := treeNode{rev: rev, col: col, depth: depth, last: last, ancestry: ancestry}
 	switch e.kind {
 	case entryFolder:
 		n.kind = treeNodeFolder

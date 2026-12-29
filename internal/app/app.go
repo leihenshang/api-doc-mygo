@@ -622,22 +622,22 @@ func (a *app) view() {
 			ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinHeight(0)).Children(func() {
 				a.activityBar().Style(style.Width(appActivityWidth), style.Height(style.Percent(100)), style.NoShrink(true))
 				ui.Split(a.sidebarWidthSignal(), func() {
-					// The sidebar is rebuilt whenever the app's revision or the sync
-					// surfaces' moves: the tree shows each root's sync badge, the sync
-					// sidebar its blocks — everything else here (which collection is
-					// active, which row is lit) lives in plain fields the once-run view
-					// cannot follow (see app.uiBump). DynamicOn, not Dynamic: the body
-					// is made again when the key moves, and what it reads while it
-					// makes its elements (a scroll position, a hover) does not make it
-					// again every frame.
+					// The tree stays mounted across sidebar revisions: its rows
+					// follow them through a reactive roots callback, so clicking a
+					// row refreshes the highlight without resetting the scroll to
+					// the top. Only switching the activity swaps the sidebar pane.
+					ui.Show(func() bool {
+						a.activitySignal().Get()
+						return a.activity != activityTools && a.activity != activitySync
+					}, func() {
+						a.tree().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
+					})
 					ui.DynamicOn(a.sidebarKey, func([2]int) {
 						switch a.activity {
 						case activityTools:
 							a.toolsSidebar().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
 						case activitySync:
 							a.syncSidebar().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
-						default:
-							a.tree().Style(style.Width(style.Fill), style.Height(style.Percent(100)), style.MinWidth(0))
 						}
 					})
 				}, func() {

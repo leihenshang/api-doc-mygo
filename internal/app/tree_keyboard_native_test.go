@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"runtime"
 	"testing"
 
@@ -110,5 +111,48 @@ func TestTreeKeyboardWithFilterDoesNotWriteTreeOpen(t *testing.T) {
 	tt.Frame()
 	if tt.HasText("删除用户") {
 		t.Errorf("clearing the filter left the tree expanded: %q", tt.Texts())
+	}
+}
+
+// Clicking a request near the bottom of a long tree must not reset the tree's
+// scroll to the top: the selected row has to stay where the user can see it.
+func TestTreeClickKeepsScrollPosition(t *testing.T) {
+	col := demoCollection()
+	users := col.Folders[0]
+	for i := 0; i < 40; i++ {
+		name := fmt.Sprintf("尾部请求 %02d", i)
+		users.Requests = append(users.Requests, &Request{
+			ID: users.Name + "/" + name + ".yml", Name: name,
+			Folder: users.Name, Method: "GET", URL: "http://example.test/x",
+		})
+	}
+	a := newApp([]*collection{col})
+	a.treeOpen = map[string]bool{
+		collectionKey(col):    true,
+		folderKey(col, users): true,
+	}
+	tt := ui.NewTester(a.view, 800, 520)
+	tt.Frame()
+
+	last := users.Requests[len(users.Requests)-1]
+	label := T("请求行 ") + last.Name
+	tree, ok := tt.Find(T("请求树"))
+	if !ok {
+		t.Fatal("request tree not found")
+	}
+	at := tree.Center()
+	for i := 0; i < 80; i++ {
+		tt.Wheel(at, 0, 120, false, 0)
+	}
+	tt.Frame()
+	if _, ok := tt.Find(label); !ok {
+		t.Fatal("bottom request is not visible after scrolling down")
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatalf("click bottom request: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find(label); !ok {
+		t.Error("tree scrolled back to the top after clicking the bottom request")
 	}
 }
