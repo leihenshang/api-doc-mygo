@@ -117,7 +117,7 @@ func TestSettingsWatchEffectsAndNoDoubleApply(t *testing.T) {
 	if a.mockOn {
 		t.Error("the settings switch should not start the Mock service")
 	}
-	if err := tt.Click("关闭设置"); err != nil {
+	if err := tt.Click("关闭设置窗口"); err != nil {
 		t.Fatalf("close settings: %v", err)
 	}
 	tt.Frame()

@@ -436,6 +436,7 @@ type app struct {
 	paneVerticalS *ui.Signal[float32] // request pane height in vertical split
 	splitVertical bool                // request above response instead of side by side
 	tray          *mygo.Tray          // native notification-area icon, toggled from the toolbar
+	trayMaximized bool                // window was maximized when hidden to the tray
 	treeOpen      map[string]bool     // tree branches the user collapsed (absent = open)
 	treeSel       *ui.Signal[string]  // the native tree's keyboard cursor (row key), see treeSelSignal
 	// treeMenuOpen is which rows have their "···" popover menu showing, keyed

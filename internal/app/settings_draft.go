@@ -8,14 +8,14 @@ import (
 
 // Settings used to be applied the moment a control moved: every widget in the
 // dialog writes an a.prefs field directly, and the send path reads a.prefs. So
-// "保存" saved what had already taken effect, and closing with 完成 left a
-// half-edited config in force for the rest of the session while the file still
-// held the old one — the two runs disagreed.
+// "保存" saved what had already taken effect, and closing with the cross left
+// a half-edited config in force for the rest of the session while the file
+// still held the old one — the two runs disagreed.
 //
 // The dialog keeps binding a.prefs (31 widgets across four panes; a draft copy
 // would mean threading it through all of them), but the values are snapshotted
-// when the dialog opens. 保存 clears the snapshot; closing without saving
-// restores it, so an abandoned edit leaves no trace.
+// when the dialog opens. 保存 and 保存并关闭 clear the snapshot; closing
+// otherwise restores it, so an abandoned edit leaves no trace.
 
 // settingsSnapshot is the prefs as they were when the dialog opened. Nil means
 // no edit is in progress.

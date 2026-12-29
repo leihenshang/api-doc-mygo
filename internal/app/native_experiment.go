@@ -125,7 +125,7 @@ func (a *app) toggleTray() {
 		Icon:    icon,
 		ToolTip: appBrand + " " + appVersion,
 		Menu: mygo.NewMenu([]*mygo.MenuItem{
-			{Label: "显示主窗口", Click: func(*mygo.MenuItem, *mygo.Window) { a.win.Show() }},
+			{Label: "显示主窗口", Click: func(*mygo.MenuItem, *mygo.Window) { a.restoreWindow() }},
 			{Label: "启动 / 停止 Mock", Click: func(*mygo.MenuItem, *mygo.Window) { a.toggleMock() }},
 			mygo.Separator(),
 			{Role: mygo.RoleQuit},
@@ -135,8 +135,32 @@ func (a *app) toggleTray() {
 		a.setStatus(T("托盘图标创建失败：")+err.Error(), true)
 		return
 	}
+	// A menu alone answers only right-clicks on Windows and suppresses
+	// activation on Linux. Listening for clicks makes the icon restore the
+	// window on double-click (or a single click on panels that use Activate)
+	// while the menu stays available on right-click.
+	tray.OnClick(func() { a.restoreWindow() })
 	a.tray = tray
 	a.setStatus(T("托盘图标已添加"), false)
+}
+
+// restoreWindow brings the window back from the tray with the maximized state
+// it had when it was hidden: GTK and Windows can unmaximize on Hide/Show.
+func (a *app) restoreWindow() {
+	if a.win == nil {
+		return
+	}
+	a.restoreWindowWith(a.win.Show, a.win.Maximize)
+}
+
+func (a *app) restoreWindowWith(show, maximize func()) {
+	maximized := a.trayMaximized
+	a.trayMaximized = false
+	show()
+	if maximized {
+		maximize()
+		a.winMaximized.Set(true)
+	}
 }
 
 // startMaximized follows the persisted StartWindowed preference: the desktop
@@ -157,9 +181,10 @@ func (a *app) handleWindowClose(e *mygo.CloseEvent) {
 	}
 	e.PreventDefault()
 	if a.win != nil {
+		a.trayMaximized = a.win.IsMaximized()
 		a.win.Hide()
 	}
-	a.setStatus(T("已隐藏到托盘；从托盘菜单恢复"), false)
+	a.setStatus(T("已隐藏到托盘；双击托盘图标或从托盘菜单恢复"), false)
 }
 
 func (a *app) shutdown() {

@@ -238,7 +238,7 @@ func TestEditHistoryUICleanupAndSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click("关闭设置"); err != nil {
+	if err := tt.Click("关闭设置窗口"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

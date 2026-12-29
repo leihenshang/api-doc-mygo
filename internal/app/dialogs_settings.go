@@ -45,7 +45,7 @@ var settingsNavIcons = []*ui.SVG{
 // Three bands: a title with the close cross (ui设计/01 §7.1: every dialog has
 // one), a body of a flat navigation column whose chosen item is the accent, a
 // hairline, and the scrolling section, then a footer of just the two actions.
-// The cross only closes; 完成 stays the primary exit.
+// The cross only closes; 保存并关闭 is the primary exit.
 // settingsSectionSignal is the section the dialog shows, as a signal so the
 // navigation chip, its label colour and the section body all follow a click:
 // the view runs once, so a plain int read there could never change again. The
@@ -173,25 +173,34 @@ func (a *app) settingsDialog() {
 		// 54 DIP footer: no rule, no status line, just the two actions.
 		ui.Row().Style(style.Height(frame(appSettingsFooter)), style.Align(style.Center), style.Justify(style.End), style.Padding(0, frame(14)), style.Gap(8)).Children(func() {
 			controlButton(T("保存"), T("保存设置")).OnClick(func() {
-				a.saveSettings()
-				if client, err := newHTTPClient(clientOptions(a.prefs)); err == nil {
-					a.client = client
-				}
-				// clientOptions carries PersistCookies, but the jar is built once
-				// at startup, so rebuilding only the client left the old mode in
-				// force until a restart. SetPersist switches it in place and keeps
-				// the cookies collected so far.
-				a.cookies.SetPersist(!a.prefs.NoCookiePersist, cookiesPath())
-				// Keep what was saved as the new baseline, so closing with 完成
-				// does not roll it back.
-				a.confirmSettingsSave()
-				a.setStatus(T("设置已保存"), false)
+				a.applySettingsSave()
 			})
-			controlPrimaryButton(T("完成"), T("关闭设置")).OnClick(func() {
+			controlPrimaryButton(T("保存并关闭"), T("保存并关闭")).OnClick(func() {
+				a.applySettingsSave()
 				a.closeSettings()
 			})
 		})
 	})
+}
+
+// applySettingsSave writes the settings and applies the live side effects
+// shared by 保存 and 保存并关闭.
+func (a *app) applySettingsSave() {
+	a.saveSettings()
+	if a.persist {
+		if client, err := newHTTPClient(clientOptions(a.prefs)); err == nil {
+			a.client = client
+		}
+		// clientOptions carries PersistCookies, but the jar is built once
+		// at startup, so rebuilding only the client left the old mode in
+		// force until a restart. SetPersist switches it in place and keeps
+		// the cookies collected so far.
+		a.cookies.SetPersist(!a.prefs.NoCookiePersist, cookiesPath())
+	}
+	// Keep what was saved as the new baseline, so closing afterwards does not
+	// roll it back.
+	a.confirmSettingsSave()
+	a.setStatus(T("设置已保存"), false)
 }
 
 // settingsStack is a section's column: the page head and its groups, spaced the

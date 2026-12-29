@@ -255,8 +255,8 @@ func collectSettingsGeometryDiffs(tt *ui.Tester, w, h int) []string {
 		}
 	}
 
-	// ③ 底栏：保存/完成靠右且在窗口内（无状态文字由 spec 的 forbidden 覆盖）。
-	for _, name := range []string{"保存设置", "关闭设置"} {
+	// ③ 底栏：保存/保存并关闭靠右且在窗口内（无状态文字由 spec 的 forbidden 覆盖）。
+	for _, name := range []string{"保存设置", "保存并关闭"} {
 		r, ok := accessRect(tt, ui.RoleButton, name)
 		if !ok {
 			add("[底栏] 未找到按钮 %q（RoleButton）", name)
@@ -517,7 +517,7 @@ func TestSettingsGeometrySmallScreen(t *testing.T) {
 			add("[%s] 弹窗高 %.1f DIP 过小（窗口 %dx%d）", tc.name, modal.H, tc.w, tc.h)
 		}
 
-		for _, name := range []string{"保存设置", "关闭设置"} {
+		for _, name := range []string{"保存设置", "保存并关闭"} {
 			r, ok := accessRect(tt, ui.RoleButton, name)
 			if !ok {
 				add("[%s] 缺少底栏按钮 %q", tc.name, name)

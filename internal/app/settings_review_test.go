@@ -9,6 +9,7 @@ import (
 	"api-doc-mygo/internal/settings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
 // quietSettings is an app that will not touch the window: the theme setter is
@@ -60,6 +61,29 @@ func TestSavingKeepsEditsOnClose(t *testing.T) {
 
 	if a.prefs.TimeoutSec != 42 {
 		t.Errorf("保存后的值被回滚了：%d", a.prefs.TimeoutSec)
+	}
+}
+
+// 保存并关闭 applies the edits and closes the dialog in one click.
+func TestSaveAndCloseSettingsKeepsEdits(t *testing.T) {
+	a := quietSettings(t)
+	tt := ui.NewTester(a.view, 1120, 760)
+	t.Cleanup(tt.Close)
+	if err := tt.Click("设置"); err != nil {
+		t.Fatalf("open settings: %v", err)
+	}
+	a.prefs.TimeoutSec = 42
+	if err := tt.Click("保存并关闭"); err != nil {
+		t.Fatalf("click 保存并关闭: %v", err)
+	}
+	if a.settingsOpen.Get() {
+		t.Error("保存并关闭 should close the settings dialog")
+	}
+	if a.prefs.TimeoutSec != 42 {
+		t.Errorf("保存并关闭 rolled back the edit: %d", a.prefs.TimeoutSec)
+	}
+	if a.settingsSnapshot != nil {
+		t.Error("保存并关闭 should clear the snapshot")
 	}
 }
 

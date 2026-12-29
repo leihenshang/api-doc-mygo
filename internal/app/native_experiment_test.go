@@ -121,3 +121,20 @@ func TestWindowStartAndClosePolicy(t *testing.T) {
 		t.Fatal("close without tray preference should proceed")
 	}
 }
+
+func TestRestoreWindowKeepsMaximizedState(t *testing.T) {
+	a := testApp()
+	a.trayMaximized = true
+	shown, maximized := 0, 0
+	a.restoreWindowWith(func() { shown++ }, func() { maximized++ })
+	if shown != 1 || maximized != 1 {
+		t.Fatalf("maximized restore: shown=%d maximized=%d", shown, maximized)
+	}
+	if a.trayMaximized {
+		t.Error("restore should clear the remembered state")
+	}
+	a.restoreWindowWith(func() { shown++ }, func() { maximized++ })
+	if shown != 2 || maximized != 1 {
+		t.Fatalf("windowed restore: shown=%d maximized=%d", shown, maximized)
+	}
+}

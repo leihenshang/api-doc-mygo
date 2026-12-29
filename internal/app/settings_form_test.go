@@ -215,7 +215,7 @@ func TestSettingsFormRollsBackOnClose(t *testing.T) {
 		t.Fatalf("edits did not apply: windowed=%v split=%v", a.prefs.StartWindowed, a.prefs.DocSplit)
 	}
 
-	if err := tt.Click("关闭设置"); err != nil {
+	if err := tt.Click("关闭设置窗口"); err != nil {
 		t.Fatalf("close settings: %v", err)
 	}
 	tt.Frame()
@@ -261,7 +261,7 @@ func TestSettingsFormSaveKeepsEdits(t *testing.T) {
 		t.Fatalf("save settings: %v", err)
 	}
 	tt.Frame()
-	if err := tt.Click("关闭设置"); err != nil {
+	if err := tt.Click("关闭设置窗口"); err != nil {
 		t.Fatalf("close settings: %v", err)
 	}
 	tt.Frame()
