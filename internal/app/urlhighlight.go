@@ -230,5 +230,24 @@ func (h *urlHighlight) showCompletions(a *app, tab *tab, r editor.CompletionRequ
 	if len(items) == 0 {
 		return
 	}
+	// Extend the replacement over a closing "}}" right after the caret: the
+	// completion inserts the braces itself, so leaving the typed ones behind
+	// duplicated them when completing inside an existing {{name}}.
+	rng := urlCompletionRange(src, open, r.Offset)
+	for i := range items {
+		r := *rng
+		items[i].Range = &r
+	}
 	h.state.ShowCompletions(open+2, items)
+}
+
+// urlCompletionRange is the byte range a variable completion replaces: from
+// the typed name to the caret, extended over the rest of an already closed
+// {{name}} when the caret sits inside it.
+func urlCompletionRange(src string, open, caret int) *editor.Range {
+	end := caret
+	if i := strings.Index(src[caret:], "}}"); i >= 0 && !strings.ContainsAny(src[caret:caret+i], " \t\r\n{") {
+		end = caret + i + 2
+	}
+	return &editor.Range{Start: open + 2, End: end}
 }
