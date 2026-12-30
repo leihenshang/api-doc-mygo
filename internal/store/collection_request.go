@@ -206,3 +206,41 @@ func MoveRequestFile(c *collection, r *Request, targetFolder string) (string, er
 	r.Folder = targetFolder
 	return newID, nil
 }
+
+// MoveRequestBetweenCollections moves a request file from one collection to
+// another, preserving its YAML and returning the destination-relative id.
+func MoveRequestBetweenCollections(srcCol *collection, r *Request, dstCol *collection, targetFolder string) (string, error) {
+	if srcCol == nil || dstCol == nil || srcCol.Dir == "" || dstCol.Dir == "" {
+		return "", errors.New(i18n.T("跨根移动需要两个磁盘集合"))
+	}
+	if r == nil || r.ID == "" {
+		return "", errors.New(i18n.T("临时请求不能移动，请先另存为"))
+	}
+	targetFolder = strings.Trim(filepath.ToSlash(targetFolder), "/")
+	if targetFolder != "" {
+		if _, err := EnsureFolderPath(dstCol, targetFolder); err != nil {
+			return "", err
+		}
+	}
+	name := filepath.Base(filepath.FromSlash(r.ID))
+	newID := name
+	if targetFolder != "" {
+		newID = targetFolder + "/" + name
+	}
+	oldPath := filepath.Join(srcCol.Dir, filepath.FromSlash(r.ID))
+	newPath := filepath.Join(dstCol.Dir, filepath.FromSlash(newID))
+	if _, err := os.Stat(newPath); err == nil {
+		return "", fmt.Errorf(i18n.T("目标分组已有同名文件 %q"), name)
+	}
+	if err := os.MkdirAll(filepath.Dir(newPath), 0o755); err != nil {
+		return "", err
+	}
+	if err := os.Rename(oldPath, newPath); err != nil {
+		return "", err
+	}
+	InvalidateRequest(oldPath)
+	InvalidateRequest(newPath)
+	r.ID = newID
+	r.Folder = targetFolder
+	return newID, nil
+}

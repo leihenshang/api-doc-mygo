@@ -549,3 +549,43 @@ func yamlScalar(s string) string {
 	}
 	return v
 }
+
+// MoveDocBetweenCollections moves a document file from one collection to
+// another, returning the destination-relative path.
+func MoveDocBetweenCollections(srcCol *collection, d *mdDoc, dstCol *collection, targetFolder string) (string, error) {
+	if srcCol == nil || dstCol == nil || srcCol.Dir == "" || dstCol.Dir == "" {
+		return "", errors.New(i18n.T("跨根移动需要两个磁盘集合"))
+	}
+	if d == nil {
+		return "", errors.New(i18n.T("文档不存在"))
+	}
+	targetFolder = strings.Trim(filepath.ToSlash(targetFolder), "/")
+	if targetFolder != "" {
+		if _, err := EnsureFolderPath(dstCol, targetFolder); err != nil {
+			return "", err
+		}
+	}
+	oldRel := DocRelPath(d)
+	if oldRel == "" {
+		return "", errors.New(i18n.T("找不到文档的磁盘路径"))
+	}
+	name := filepath.Base(filepath.FromSlash(oldRel))
+	newRel := name
+	if targetFolder != "" {
+		newRel = targetFolder + "/" + name
+	}
+	oldPath := filepath.Join(srcCol.Dir, filepath.FromSlash(oldRel))
+	newPath := filepath.Join(dstCol.Dir, filepath.FromSlash(newRel))
+	if _, err := os.Stat(newPath); err == nil {
+		return "", fmt.Errorf(i18n.T("目标分组已有同名文档 %q"), name)
+	}
+	if err := os.MkdirAll(filepath.Dir(newPath), 0o755); err != nil {
+		return "", err
+	}
+	if err := os.Rename(oldPath, newPath); err != nil {
+		return "", err
+	}
+	d.Path = newRel
+	d.Folder = targetFolder
+	return newRel, nil
+}

@@ -81,7 +81,12 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 	// appending blindly used to send ?page=2&page=2.
 	// Inherited params merge by name with request params; the request wins.
 	allParams := mergeParams(r.DefaultParams, r.Params)
-	if ps := ResolveKVsForRequest(allParams, r, env, reqVars); len(ps) > 0 {
+	// A row without a name is a draft line in the editor table, not a parameter:
+	// sending it puts a bare "=value" on the wire. The editor sync, the stream
+	// send and the multipart branch all skip these rows; the HTTP send must too.
+	ps := ResolveKVsForRequest(allParams, r, env, reqVars)
+	ps = filterNamedKVs(ps)
+	if len(ps) > 0 {
 		res.Params, res.ParamsTotal, res.ParamsTrunc = CapParams(ps)
 		u, err := url.Parse(rawURL)
 		if err != nil {
@@ -505,6 +510,17 @@ func CapParams(ps []KV) ([]KV, int, bool) {
 		out = append(out, p)
 	}
 	return out, total, total > len(out)
+}
+
+// filterNamedKVs drops rows that have no name (the editor's empty draft line).
+func filterNamedKVs(in []KV) []KV {
+	out := make([]KV, 0, len(in))
+	for _, k := range in {
+		if k.Name != "" {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // mergeParams layers request params over inherited ones. A request row with

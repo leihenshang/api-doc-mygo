@@ -2,7 +2,11 @@ package app
 
 // MCP 的请求写工具：新增、更新、批量导入、删除、移动与请求级变量。
 
-import "api-doc-mygo/internal/mcp"
+import (
+	"strings"
+
+	"api-doc-mygo/internal/mcp"
+)
 
 func (a *app) mcpRequestTools(deps mcpToolDeps) []mcp.Tool {
 	return []mcp.Tool{
@@ -119,11 +123,29 @@ func (a *app) mcpRequestTools(deps mcpToolDeps) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
+			oldFolder := strings.Trim(r.Folder, "/")
 			if err := applyRequestArgs(r, args); err != nil {
 				return "", err
 			}
+			// 传 folder 是移动文件，不只是改内存字段：先把 folder 参数还原成旧值，
+			// 写完其余字段再调用 moveRequestFile 落盘并更新 id。
+			targetFolder := strings.Trim(r.Folder, "/")
+			moved := targetFolder != oldFolder
+			if moved {
+				resolved, ferr := a.mcpEnsureFolderPath(c, targetFolder)
+				if ferr != nil {
+					return "", ferr
+				}
+				targetFolder = resolved
+				r.Folder = oldFolder
+			}
 			if err := saveRequest(c, r); err != nil {
 				return "", err
+			}
+			if moved {
+				if _, err := moveRequestFile(c, r, targetFolder); err != nil {
+					return "", err
+				}
 			}
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"id": r.ID, "updated": true})
@@ -185,6 +207,10 @@ func (a *app) mcpRequestTools(deps mcpToolDeps) []mcp.Tool {
 			r, err := a.mcpRequest(c, mcpArgString(args, "id"))
 			if err != nil {
 				return "", err
+			}
+			// schema 里 vars 是必填：漏传时不能当成「清空」静默执行。
+			if _, ok := args["vars"]; !ok {
+				return "", errMissingArg(T("缺少 vars"))
 			}
 			r.Vars = mcpKVs(args["vars"])
 			if err := saveRequest(c, r); err != nil {

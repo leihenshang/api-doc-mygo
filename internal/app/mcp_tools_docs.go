@@ -72,6 +72,11 @@ func (a *app) mcpDocTools(deps mcpToolDeps) []mcp.Tool {
 			}
 			d, err := createDoc(c, docFolder, mcpArgString(args, "name"))
 			if err != nil {
+				// store 的错误是普通错误（「文档 X 已存在」）：同名文档是状态冲突，
+				// 返回 CONFLICT 让客户端能区分「参数错」与「已存在」。
+				if strings.Contains(err.Error(), "已存在") {
+					return "", errConflict("%s", err.Error())
+				}
 				return "", err
 			}
 			d.Content = mcpArgString(args, "content")

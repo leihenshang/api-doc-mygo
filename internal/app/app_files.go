@@ -492,6 +492,9 @@ func (a *app) deleteFolderAt(c *collection, path string, cascade bool) {
 		return
 	}
 	a.dropTabs(func(t *tab) bool {
+		if !a.tabBelongsToRoot(t, c) {
+			return true
+		}
 		return !(t.Req != nil && strings.HasPrefix(t.Req.ID, path+"/")) &&
 			!(t.Doc != nil && strings.HasPrefix(t.Doc.Path, path+"/"))
 	})
@@ -649,7 +652,12 @@ func (a *app) deleteRequest(c *collection, id string) {
 		a.setStatus(err.Error(), true)
 		return
 	}
-	a.dropTabs(func(t *tab) bool { return t.Req == nil || t.Req.ID != id })
+	a.dropTabs(func(t *tab) bool {
+		if t.Req == nil || t.Req.ID != id {
+			return true
+		}
+		return !a.tabBelongsToRoot(t, c)
+	})
 	a.reloadCollection(c)
 	a.setStatus(T("已删除 ")+displayName(r), false)
 }
@@ -692,7 +700,12 @@ func (a *app) deleteDoc(c *collection, id string) {
 		a.setStatus(err.Error(), true)
 		return
 	}
-	a.dropTabs(func(t *tab) bool { return t.Doc == nil || t.Doc.ID != id })
+	a.dropTabs(func(t *tab) bool {
+		if t.Doc == nil || t.Doc.ID != id {
+			return true
+		}
+		return !a.tabBelongsToRoot(t, c)
+	})
 	a.reloadCollection(c)
 	a.setStatus(T("已删除文档 ")+name, false)
 }

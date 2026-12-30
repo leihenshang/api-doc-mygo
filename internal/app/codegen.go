@@ -26,6 +26,11 @@ func cURLCommand(r *Request) string {
 	fullURL := r.URL
 	existing := queryPairs(rawQueryOf(fullURL))
 	var added []string
+	// apikey-in-query 的凭据不在参数表里（编辑器把它挡在表外，避免写进集合文件），
+	// 导出时补回 URL，否则复制出的命令少了认证。
+	if key, value, ok := authQueryPair(r); ok && !queryContainsPair(existing, key, value) {
+		added = append(added, url.QueryEscape(key)+"="+url.QueryEscape(value))
+	}
 	for _, k := range enabledKVs(r.Params) {
 		if k.Name == "" || queryContainsPair(existing, k.Name, k.Value) {
 			continue

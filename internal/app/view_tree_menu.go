@@ -487,6 +487,9 @@ func (a *app) deleteSelected() {
 	a.dropTabs(func(t *tab) bool {
 		if t.Req != nil {
 			for col := range perRoot {
+				if !a.tabBelongsToRoot(t, col) {
+					continue
+				}
 				if a.selectedIDs[selectionKey(col, "req", t.Req.ID)] {
 					return false
 				}
@@ -495,6 +498,9 @@ func (a *app) deleteSelected() {
 		}
 		if t.Doc != nil {
 			for col := range perRoot {
+				if !a.tabBelongsToRoot(t, col) {
+					continue
+				}
 				if a.selectedIDs[selectionKey(col, "doc", t.Doc.Path)] {
 					return false
 				}
