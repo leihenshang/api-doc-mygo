@@ -701,7 +701,10 @@ func (a *app) view() {
 			return
 		}
 		ui.Overlay(func() {
-			ui.Box().Label(T("窗口边框")).Style(
+			// IgnoreInput: a plain box still takes deepHit (the wheel's hit
+			// test) even though it takes no clicks, so without it the outline
+			// swallowed every wheel event over the whole window.
+			ui.Box().Label(T("窗口边框")).IgnoreInput(true).Style(
 				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
 				style.BorderWidth(1), style.BorderColor(style.Palette.BorderStrong),
 			)

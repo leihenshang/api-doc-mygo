@@ -208,3 +208,45 @@ func TestWindowedFrameOutline(t *testing.T) {
 		t.Error("maximized window should drop the frame outline")
 	}
 }
+
+// 窗口边框覆盖层铺满整窗，滚轮也必须能落到它下面的滚动区（此前它截获了
+// 滚轮，导致 MD 预览、集合树和请求区整窗滚不动）。这条用例用真实窗口状态
+// 复现：长文档打开后，在预览区滚一格，滚动位置必须前进。
+func TestWindowedFrameOutlinePassesWheel(t *testing.T) {
+	c := testDiskCollection(t)
+	if _, err := createDoc(c, "", "长文档"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := allDocs(c)[0]
+	d.Content = longMDDoc()
+	if err := saveDoc(c, d); err != nil {
+		t.Fatal(err)
+	}
+	c, err = loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp([]*collection{c})
+	a.win = &mygo.Window{}
+	a.openDoc(allDocs(c)[0])
+	tt := ui.NewTester(a.view, 1280, 820)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.Find(T("窗口边框")); !ok {
+		t.Fatal("windowed mode should draw the frame outline")
+	}
+	tb := a.activeTab()
+	if tb.Md == nil || tb.Md.previewScroll.MaxY() <= 0 {
+		t.Fatal("preview has nothing to scroll")
+	}
+	tt.Wheel(ui.Point{X: 800, Y: 400}, 0, 120, false, 0)
+	tt.Frame()
+	tt.Frame()
+	if tb.Md.previewScroll.Y() <= 0 {
+		t.Fatal("wheel over the framed window did not scroll the preview")
+	}
+}
