@@ -34,8 +34,21 @@ func (a *app) applySyncEnv(col *collection, it syncing.Item, rep *syncReport, b 
 	for _, env := range col.Envs {
 		if env.UID == it.UID {
 			if env.Name != name {
+				// Rename on disk too: writing the old file under the new map
+				// key left both dev.yml and prod.yml on disk, so the next
+				// reload brought the old environment back alongside the new.
+				oldName := env.Name
 				env.Name = name
+				if err := renameEnvironment(col, oldName, name); err != nil {
+					env.Name = oldName
+					// A colliding name falls back to the in-memory map only; the
+					// file on disk stays where it was.
+					return err
+				}
 				a.envNames[envKey(col)] = name
+				// The renamed env keeps its secrets file; save re-seals rows.
+				env.UID = it.UID
+				return saveEnvironment(col, env)
 			}
 			return saveEnvironment(col, env)
 		}

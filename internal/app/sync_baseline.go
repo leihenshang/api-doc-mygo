@@ -94,6 +94,17 @@ func docBaselinePayload(d *mdDoc) syncing.Payload {
 	return syncing.Payload{Title: d.Name, Name: d.Name, Content: d.Content, DocSeq: d.Seq}
 }
 
+// docBaselinePayloadFor adds the folder uid the document sat under when the
+// baseline was recorded, so a move back to the collection root (payload has no
+// group_uid) can be told apart from a partial payload.
+func docBaselinePayloadFor(c *collection, d *mdDoc) syncing.Payload {
+	p := docBaselinePayload(d)
+	if c != nil && d != nil {
+		p.GroupUID = folderUIDForPath(c, d.Folder)
+	}
+	return p
+}
+
 // saveRequestBaseline records a request's synced content as its new baseline.
 // A write failure never interrupts sync: the merge falls back to comparing
 // only the two versions.
@@ -113,7 +124,7 @@ func (a *app) saveDocBaseline(col *collection, sourceID string, d *mdDoc) {
 	}
 	a.saveBaseline(col, sourceID, baselineSnapshot{
 		Kind: syncing.TypeDoc, UID: d.ID, Name: d.Name,
-		Payload: docBaselinePayload(d), SavedAt: time.Now(),
+		Payload: docBaselinePayloadFor(col, d), SavedAt: time.Now(),
 	})
 }
 

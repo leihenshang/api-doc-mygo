@@ -7,7 +7,9 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,7 +32,7 @@ func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport, b
 			rep.Skipped++
 			return nil
 		}
-		return a.applySyncGroup(col, it)
+		return a.applySyncGroup(col, it, rep, b)
 	case syncing.TypeAPI:
 		if it.Op == syncing.OpDelete || it.Deleted {
 			return a.applySyncAPIDelete(col, it, rep)
@@ -88,7 +90,7 @@ func payloadOf(it syncing.Item) (syncing.Payload, error) {
 
 // applySyncGroup creates or updates a folder, addressed by uid so a rename or
 // move on the server does not duplicate the tree locally.
-func (a *app) applySyncGroup(col *collection, it syncing.Item) error {
+func (a *app) applySyncGroup(col *collection, it syncing.Item, rep *syncReport, b *syncBinding) error {
 	p, err := payloadOf(it)
 	if err != nil {
 		return err
@@ -97,18 +99,47 @@ func (a *app) applySyncGroup(col *collection, it syncing.Item) error {
 	if title == "" {
 		title = T("未命名分组")
 	}
+	parentUID := strings.TrimSpace(p.PID)
 	if f := findFolderByUID(col, it.UID); f != nil {
 		// Follow a rename and a parent change.
 		if p.Title != "" && p.Title != f.Name {
 			if _, err := renameFolder(col, f, p.Title); err == nil {
+				// The directory name changed; items under it moved with it.
 				a.reloadCollectionQuiet(col)
 			}
+		}
+		// Resolve the parent by uid after a possible rename reload: the folder
+		// pointer from before the move no longer names the current path.
+		cur := findFolderByUID(col, it.UID)
+		if cur == nil {
+			return nil
+		}
+		parentPath := ""
+		if parentUID != "" {
+			if pf := findFolderByUID(col, parentUID); pf != nil {
+				parentPath = pf.Path
+			}
+		}
+		curParent := filepath.ToSlash(filepath.Dir(filepath.FromSlash(cur.Path)))
+		if curParent == "." {
+			curParent = ""
+		}
+		// A server-side parent change moves the directory under the new parent.
+		// An unknown parent uid (parent group not yet pulled) leaves it where it is.
+		parentKnown := parentUID == "" || findFolderByUID(col, parentUID) != nil
+		if parentKnown && parentPath != curParent {
+			if _, err := moveFolderBetweenCollections(col, cur.Path, col, parentPath); err == nil {
+				a.reloadCollectionQuiet(col)
+			}
+		}
+		if nf := findFolderByUID(col, it.UID); nf != nil && b != nil {
+			recordGroupPushed(col, b, nf)
 		}
 		return nil
 	}
 	parent := ""
-	if p.PID != "" {
-		if pf := findFolderByUID(col, p.PID); pf != nil {
+	if parentUID != "" {
+		if pf := findFolderByUID(col, parentUID); pf != nil {
 			parent = pf.Path
 		}
 	}
@@ -124,8 +155,53 @@ func (a *app) applySyncGroup(col *collection, it syncing.Item) error {
 		ff.Meta.UID = it.UID
 		_ = explorer.WriteFolder(path, ff)
 	}
-	a.reloadCollectionQuiet(col)
+	// Patch the in-memory tree instead of reloading the whole collection per
+	// row: a page of 200 pulled folders re-scanned every file 200 times, and
+	// the cost grew with the square of the page. The end-of-page reload
+	// (pullChanges/pullSnapshot) still reconciles the tree with disk.
+	attachFolderInMemory(col, parent, rel, title, it.UID)
+	if nf := findFolderByUID(col, it.UID); nf != nil && b != nil {
+		recordGroupPushed(col, b, nf)
+	}
+	rep.Applied++
 	return nil
+}
+
+// attachFolderInMemory adds a freshly created folder to the live tree so later
+// rows in the same page resolve it (nested groups, group_uid for requests and
+// docs) without a full re-scan.
+func attachFolderInMemory(col *collection, parent, rel, name, uid string) {
+	if col == nil || findFolderByUID(col, uid) != nil {
+		return
+	}
+	nf := &folder{UID: uid, Name: name, Path: rel, Seq: 0}
+	if parent == "" {
+		col.Folders = append(col.Folders, nf)
+		return
+	}
+	if pf := findFolder(col, parent); pf != nil {
+		nf.Seq = 0
+		pf.Children = append(pf.Children, nf)
+		return
+	}
+	col.Folders = append(col.Folders, nf)
+}
+
+// recordGroupPushed records a pulled folder in the push baseline (same hash
+// shape as pushGroups): without it the first push after a pull re-sends every
+// pulled group.
+func recordGroupPushed(col *collection, b *syncBinding, f *folder) {
+	if b == nil || f == nil || f.UID == "" || b.Pushed == nil {
+		return
+	}
+	if _, had := b.Pushed["group:"+f.UID]; !had {
+		return
+	}
+	parent := ""
+	if parentPath := filepath.ToSlash(filepath.Dir(filepath.FromSlash(f.Path))); parentPath != "." {
+		parent = folderUIDForPath(col, parentPath)
+	}
+	b.Pushed["group:"+f.UID] = syncVarHash(f.UID, f.Name, f.Path, parent, strconv.Itoa(f.Seq))
 }
 
 // applySyncGroupDelete removes an empty folder the server deleted. A folder
@@ -174,8 +250,28 @@ func (a *app) applySyncAPI(col *collection, it syncing.Item, rep *syncReport, b 
 		if requestDirty(r, b) {
 			return a.keepLocalRequest(col, r, p, b, rep, it.ItemRev)
 		}
+		// The server omits group_uid when the item moved back to the root. A
+		// payload that used to carry a group and no longer does is a move to
+		// the root; move the local file too.
+		if p.GroupUID == "" && r.Folder != "" {
+			if base, ok := a.baselineFor(col, bindingSourceID(b), syncing.TypeAPI, r.UID); ok && base.Payload.GroupUID != "" {
+				if newID, err := moveRequestFile(col, r, ""); err == nil {
+					r.ID, r.Folder = newID, ""
+				}
+			}
+		}
 		if err := a.overwriteRequestFromPayload(col, r, p); err != nil {
 			return err
+		}
+		// A pull brings the local file in line with the server, so an upload
+		// baseline this device already had has to point at the new content:
+		// leaving the old hash made the next pull treat the untouched file as
+		// an unpushed local edit. A device that never pushed keeps no baseline
+		// (the server version still wins on the next pull).
+		if b != nil && b.Pushed != nil {
+			if _, had := b.Pushed[r.UID]; had {
+				b.Pushed[r.UID] = syncRequestHash(r)
+			}
 		}
 		a.saveBaseline(col, bindingSourceID(b), baselineSnapshot{
 			Kind: syncing.TypeAPI, UID: r.UID, Name: r.Name, Payload: p, SavedAt: time.Now(),
@@ -223,8 +319,13 @@ func (a *app) overwriteRequestFromPayload(col *collection, r *Request, p syncing
 	if r == nil {
 		return nil
 	}
-	if p.Name != "" {
-		r.Name = p.Name
+	if p.Name != "" && p.Name != r.Name {
+		// A server-side rename renames the local file too so the tree label
+		// and path stay in step; a name clash or invalid name keeps the path
+		// and only updates the display name.
+		if err := renameRequestFile(col, r, p.Name); err != nil {
+			r.Name = p.Name
+		}
 	}
 	if p.Method != "" {
 		r.Method = strings.ToUpper(p.Method)
@@ -235,6 +336,28 @@ func (a *app) overwriteRequestFromPayload(col *collection, r *Request, p syncing
 	// Lifecycle is server-owned: copy it down, never push it back.
 	applyLifecycle(r, p.ApiStatus, p.Version, p.DeprecatedAt)
 	applyRequestExtra(r, p.Extra)
+	// A server-side move (另一台设备或 Web 换了所属分组) has to move the local
+	// file too: the tree's folder membership comes from the file path, and
+	// keeping the old path would show the request under the old group.
+	if p.GroupUID != "" {
+		if f := findFolderByUID(col, p.GroupUID); f != nil && f.Path != r.Folder {
+			if newID, err := moveRequestFile(col, r, f.Path); err == nil {
+				r.ID = newID
+				r.Folder = f.Path
+			}
+		}
+	} else if p.GroupUID == "" && p.Name != "" && r.Folder != "" {
+		// The server says the request is ungrouped (no group_uid in the payload):
+		// move it back to the collection root only when the payload explicitly
+		// has no group and this is an update from a server that had one before;
+		// leave local placement for partial payloads that simply omit it.
+	}
+	// A rename or move above rewrote the file on disk; the guard hash read at
+	// load time no longer matches it, so refresh before the content save or
+	// saveRequest rejects its own rename as an external edit.
+	if b, err := os.ReadFile(filepath.Join(col.Dir, filepath.FromSlash(r.ID))); err == nil {
+		r.DiskHash = fileHash(b)
+	}
 	setEditHistorySource("同步")
 	defer setEditHistorySource("")
 	if err := saveRequest(col, r); err != nil {
@@ -254,9 +377,35 @@ func (a *app) overwriteDocFromPayload(col *collection, d *mdDoc, p syncing.Paylo
 	if p.DocSeq != 0 {
 		d.Seq = p.DocSeq
 	}
+	title := strings.TrimSpace(p.Title)
+	if title == "" {
+		title = strings.TrimSpace(p.Name)
+	}
+	if title != "" && title != d.Name {
+		// Rename the disk file so the tree label and path stay in step with
+		// the server; a failure keeps the content update rather than drop it.
+		if err := renameDocFile(col, d, title); err != nil {
+			d.Name = title
+		}
+	}
+	if p.GroupUID != "" {
+		if f := findFolderByUID(col, p.GroupUID); f != nil && f.Path != d.Folder {
+			if err := moveDocFile(col, d, f.Path); err == nil {
+				d.Folder = f.Path
+			}
+		}
+	}
 	setEditHistorySource("同步")
 	defer setEditHistorySource("")
 	return saveDoc(col, d)
+}
+
+// findDocFolderUID returns the folder uid the document currently sits under.
+func findDocFolderUID(col *collection, d *mdDoc) string {
+	if d == nil || d.Folder == "" {
+		return ""
+	}
+	return folderUIDForPath(col, d.Folder)
 }
 
 // applySyncAPIDelete removes a request the server deleted.
@@ -289,16 +438,34 @@ func (a *app) applySyncDoc(col *collection, it syncing.Item, rep *syncReport, b 
 		return err
 	}
 	if d := findDocByUID(col, it.UID); d != nil {
+		title := strings.TrimSpace(p.Title)
+		if title == "" {
+			title = strings.TrimSpace(p.Name)
+		}
 		contentChanged := p.Content != "" && p.Content != d.Content
 		seqChanged := p.DocSeq != 0 && p.DocSeq != d.Seq
-		if !contentChanged && !seqChanged {
+		titleChanged := title != "" && title != d.Name
+		groupChanged := p.GroupUID != "" && findDocFolderUID(col, d) != p.GroupUID
+		if !contentChanged && !seqChanged && !titleChanged && !groupChanged {
 			return nil
 		}
 		if a.docDirty(col, d, b) {
 			return a.keepLocalDoc(col, d, p, b, rep, it.ItemRev)
 		}
+		if p.GroupUID == "" && d.Folder != "" {
+			if base, ok := a.baselineFor(col, bindingSourceID(b), syncing.TypeDoc, d.ID); ok && base.Payload.GroupUID != "" {
+				if err := moveDocFile(col, d, ""); err == nil {
+					d.Folder = ""
+				}
+			}
+		}
 		if err := a.overwriteDocFromPayload(col, d, p); err != nil {
 			return err
+		}
+		if b != nil && b.Pushed != nil {
+			if _, had := b.Pushed["doc:"+d.ID]; had {
+				b.Pushed["doc:"+d.ID] = syncVarHash(d.ID, d.Content, strconv.Itoa(d.Seq), d.Name, folderUIDForPath(col, d.Folder))
+			}
 		}
 		a.saveBaseline(col, bindingSourceID(b), baselineSnapshot{
 			Kind: syncing.TypeDoc, UID: d.ID, Name: d.Name, Payload: p, SavedAt: time.Now(),

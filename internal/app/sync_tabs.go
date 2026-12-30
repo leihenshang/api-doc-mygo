@@ -100,6 +100,15 @@ func (a *app) refreshRequestTab(col *collection, tb *tab) openTabState {
 		return tabUnchanged
 	}
 	fresh := findRequest(col, tb.Req.ID)
+	if fresh == nil && tb.Req.UID != "" {
+		// A server-side rename/move changes the file path (the request ID);
+		// the UID is the stable identity, so look it up before declaring the
+		// tab server-deleted.
+		if r := findRequestByUID(col, tb.Req.UID); r != nil {
+			tb.Req.ID = r.ID
+			fresh = r
+		}
+	}
 	if fresh == nil {
 		return tabServerDeleted
 	}

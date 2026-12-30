@@ -468,8 +468,13 @@ func (a *app) conflictLocalOp(col *collection, cf syncConflict) (syncing.Op, str
 			return syncing.Op{}, "", "", err
 		}
 		hash := syncRequestHash(r)
+		// The explicit override must not reuse the op id an earlier ordinary
+		// push already stored on the server: the server's idempotency cache
+		// replays the recorded "conflict" verdict instead of applying the
+		// overwrite, so "use mine" and merge-save could never succeed after
+		// the conflicting push.
 		return syncing.Op{
-			OpID: syncOpID("api", r.UID, hash), Op: syncing.OpUpsert, Type: syncing.TypeAPI, UID: r.UID,
+			OpID: syncOpID("api", r.UID, hash+"|override"), Op: syncing.OpUpsert, Type: syncing.TypeAPI, UID: r.UID,
 			BaseRev: 0, Payload: payload,
 		}, r.UID, hash, nil
 	case syncing.TypeDoc:
@@ -484,7 +489,7 @@ func (a *app) conflictLocalOp(col *collection, cf syncConflict) (syncing.Op, str
 		}
 		hash := syncVarHash(d.ID, d.Content, strconv.Itoa(d.Seq), d.Name, folderUID)
 		return syncing.Op{
-			OpID: syncOpID("doc", d.ID, hash), Op: syncing.OpUpsert, Type: syncing.TypeDoc, UID: d.ID,
+			OpID: syncOpID("doc", d.ID, hash+"|override"), Op: syncing.OpUpsert, Type: syncing.TypeDoc, UID: d.ID,
 			BaseRev: 0, Payload: p,
 		}, "doc:" + d.ID, hash, nil
 	}

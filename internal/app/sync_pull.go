@@ -22,13 +22,35 @@ func (a *app) pullChanges(col *collection, cl *syncing.Client, b *syncBinding, r
 	if err != nil {
 		return err
 	}
-	if state.Cursor <= b.Cursor {
-		return nil
-	}
 	if b.Cursor > state.Cursor {
 		// The server went back in time (project restored/rebuilt). A full pull
 		// is the only way to converge.
 		b.Cursor = 0
+		rep.Gap = true
+	} else if state.Cursor <= b.Cursor {
+		// No new change rows: still ask once for the server-attached items
+		// (project defaults are not a change_log row and ride along with every
+		// changes reply). Without this a web-side defaults edit only reached a
+		// client when some unrelated change happened.
+		if ch, err := cl.Changes(b.ProjectID, b.Cursor, 200); err == nil {
+			a.onMain(func() {
+				for _, it := range ch.Items {
+					if it.Type != syncing.TypeDefaults {
+						continue
+					}
+					rep.Pulled++
+					if err := a.applySyncItem(col, it, rep, b); err != nil {
+						rep.Errors = append(rep.Errors, err.Error())
+						rep.pullIncomplete = true
+					}
+				}
+			})
+			if len(rep.Errors) == 0 && rep.Pulled == 0 {
+				return nil
+			}
+			a.reloadCollectionQuiet(col)
+		}
+		return nil
 	}
 	if b.Revs == nil {
 		b.Revs = map[string]int64{}
