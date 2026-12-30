@@ -311,8 +311,10 @@ func mcpRow(label string, body func()) {
 	})
 }
 
+// mcpHint is the muted help line under a group's controls. The top padding
+// keeps it clear of the row above instead of touching its bottom edge.
 func mcpHint(s string) {
-	ui.Text(s).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.Padding(0, 2, 2, 0))
+	ui.Text(s).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.Padding(8, 2, 2, 0))
 }
 
 // mcpPill is a small coloured label, as the audit table uses for risk and
@@ -494,7 +496,6 @@ func (a *app) mcpAllowGroup() {
 			})
 		}
 	})
-	ui.Spacer().Style(style.Height(8))
 	mcpHint(T("只勾选需要的集合；未勾选的集合对 MCP 不可见。"))
 }
 
