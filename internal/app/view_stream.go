@@ -46,9 +46,6 @@ func (a *app) streamRequestPane(tab *tab) {
 				a.send()
 			})
 		}
-		controlButton(T("保存"), T("保存流请求")).OnClick(func() {
-			a.saveActive()
-		})
 		ui.Textf(T("事件 %d 条"), len(tab.StreamEvents)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 		controlButton(T("清空事件"), T("清空流事件")).OnClick(func() {
 			tab.StreamEvents = nil

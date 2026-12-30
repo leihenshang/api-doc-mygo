@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 func TestRequestTitleAndKVReorder(t *testing.T) {
@@ -155,6 +156,27 @@ func TestURLCompletions(t *testing.T) {
 	}
 	if got := a.urlCompletionItems(tab, "$u"); len(got) != 1 || got[0].Label != "$uuid" {
 		t.Fatalf("builtin items = %+v", got)
+	}
+}
+
+// Accepting a variable completion inside existing "{{name}}" must replace
+// the closing braces rather than leaving a duplicate "}}".
+func TestURLCompletionRangeIncludesClosingBraces(t *testing.T) {
+	cases := []struct {
+		src         string
+		open, caret int
+		want        editor.Range
+	}{
+		{"{{to", 0, 4, editor.Range{Start: 2, End: 4}},
+		{"{{to}}", 0, 4, editor.Range{Start: 2, End: 6}},
+		{"{{to}}/api", 0, 4, editor.Range{Start: 2, End: 6}},
+		{"{{to}}", 0, 3, editor.Range{Start: 2, End: 6}},
+	}
+	for _, tc := range cases {
+		got := urlCompletionRange(tc.src, tc.open, tc.caret)
+		if got == nil || *got != tc.want {
+			t.Errorf("range for %q caret %d = %+v, want %+v", tc.src, tc.caret, got, tc.want)
+		}
 	}
 }
 

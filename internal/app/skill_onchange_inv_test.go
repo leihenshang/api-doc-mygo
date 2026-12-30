@@ -321,6 +321,9 @@ func TestMCPOriginsFieldAppliesOnEdit(t *testing.T) {
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 
+	if !mcpReveal(tt, "浏览器来源") {
+		t.Fatal("找不到控件 \"浏览器来源\"（角色 9）")
+	}
 	clickInput(t, tt, "浏览器来源")
 	tt.Type("http://a.test, http://b.test")
 	tt.Frame()

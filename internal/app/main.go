@@ -96,6 +96,11 @@ func Main() {
 		}
 	})
 
+	// Judge this start before loading anything that can fail: an update whose
+	// first start dies here is rolled back on the next launch when the build
+	// carries an updater (no-op in dev builds and builds without one).
+	mygo.Updater.JudgeStart()
+
 	var collections []*collection
 	for _, dir := range strings.Split(*collectionsFlag, ",") {
 		dir = strings.TrimSpace(dir)

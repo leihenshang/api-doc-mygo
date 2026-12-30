@@ -3,6 +3,7 @@ package app
 import (
 	"api-doc-mygo/internal/channel"
 	"fmt"
+	"slices"
 	"strings"
 
 	"api-doc-mygo/internal/mcp"
@@ -59,15 +60,15 @@ func sliceWithout(list []string, drop string) []string {
 	return out
 }
 
-// mcpPanel is the MCP control surface: one page of group cards, so the whole
-// configuration is visible at once instead of behind five sub-tabs. Every
-// control writes through on the spot — the panel has no Save button — and the
-// audit sits as its own module under the settings, because it is a log that
-// grows, not a knob.
+// mcpPanel is the MCP control surface: a 设置 tab of group cards and a 历史 tab
+// with the call audit. Every control writes through on the spot — the panel
+// has no Save button — and the tab choice lives on the app so switching back
+// and forth keeps both views in place.
 func (a *app) mcpPanel() {
 	c := ui.Current()
 	mcpModal(a.panelOpen, func() {
 		ui.DynamicOn(a.mcpPanelRevSignal().Get, func(int) { a.mcpHeader() })
+		a.mcpTabs()
 		// The cap comes from the window, not from this context's own size: the
 		// content zoom has already divided the layout, so the size has to be
 		// multiplied back out. A percentage of the parent would be circular —
@@ -81,78 +82,116 @@ func (a *app) mcpPanel() {
 			// MaxHeight is a layout number, and mrgo draws it zoom times larger,
 			// so a cap left in window units makes the body 10% taller than the
 			// modal it sits in — the last card then paints over the status bar.
-			bodyH = max(320, (min(winH*0.92, 900)-70)/a.zoom)
+			bodyH = max(320, (min(winH*0.92, 900)-70-mcpTabsReserve)/a.zoom)
 			// A full-screen window has room for three audit rows under the
 			// cards; a laptop one does not, and a taller table there would be
 			// clipped by the panel's own scroll mid-row.
 			tall = winH >= 1000
 		}
-		// One column, eight cards, top to bottom — the order mcp-settings.html
-		// draws. Two columns read faster only if the eye stays inside a card;
-		// here the pairs (服务 / 可访问的集合, 工具组 / 鉴权) belong to the same
-		// task, and splitting them across columns made the reader jump.
-		ui.ScrollView().Style(style.MaxHeight(bodyH), style.Padding(12, 14)).Children(func() {
-			// The cards read plain model fields to decide what to show (a card
-			// that should not be there, a child box that only exists while
-			// writable, a count, a list). Rebuilding on the panel's revision is
-			// what makes those follow a click instead of needing a reopen.
-			ui.DynamicOn(a.mcpPanelRevSignal().Get, func(int) {
-				ui.Column().Style(style.Gap(10)).Children(func() {
-					mcpGroup(T("服务"), func() { a.mcpServiceGroup() })
-					mcpGroup(T("启用的工具组"), func() { a.mcpGroupsGroup() })
-					mcpGroup(T("风险操作前要求确认"), func() { a.mcpConsentGroup() })
-					// Permanent trust only means something while a confirmation is
-					// asked for; with it off the whole block would be a lie.
-					ui.Show(func() bool { return !a.prefs.MCPConsentDisabled }, func() {
-						mcpGroupWith(T("永久信任的工具组"), func() {
-							controlButton(T("清空全部"), T("清空全部")).
-								Disabled(func() bool { return len(a.prefs.MCPAlwaysGroups) == 0 }).
-								OnClick(func() {
-									a.prefs.MCPAlwaysGroups = nil
-									a.mcpSave()
-								})
-						}, func() { a.mcpAlwaysGroup() })
-					})
-					mcpGroupWith(T("可访问的集合"), func() {
-						allowed := 0
-						for _, col := range a.collections {
-							if a.mcpRootAllowed(col) {
-								allowed++
-							}
-						}
-						ui.Textf(T("已授权 %d 个"), allowed).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-						// The box binds the app's persistent form signal; a change
-						// writes mcpWritable (what mcpSave stores) and saves.
-						a.ensureForms().checkbox("mcp-writable", a.mcpWritable, T("允许写集合"), func(v bool) {
-							// The box is disabled while read-only, but a function
-							// driven Disabled can lag a frame behind a same-tick
-							// click; refuse here too rather than let the click
-							// switch writes on behind the read-only switch.
-							if a.prefs.MCPReadOnly {
-								a.ensureForms().bools.wrote("mcp-writable", false)
-								a.ensureForms().bools.sync("mcp-writable", false)
-								return
-							}
-							a.mcpWritable = v
-							a.mcpSave()
-							a.bumpMCPPanel()
-						}).Disabled(func() bool { return a.prefs.MCPReadOnly }).Label(T("允许写集合"))
-					}, func() { a.mcpAllowGroup() })
-					mcpGroup(T("鉴权"), func() { a.mcpAuthGroup() })
-					mcpGroupWith(T("MCP 配置示例"), func() {
-						ui.Button(T("一键复制")).Label(T("复制 MCP 客户端配置")).Style(style.Height(24)).OnClick(func() {
-							writeClipboard(a.mcpClientConfig())
-							a.setStatus(T("已复制 MCP 客户端配置"), false)
-						})
-					}, func() { a.mcpExampleGroup() })
-					// The log closes the page: it is the one card that grows, and a
-					// reader who came for a setting never has to pass it.
+		ui.DynamicOn(a.mcpTabSignal().Get, func(tab int) {
+			// Height, not MaxHeight: switching between 设置 and 历史 must not change
+			// the panel's height, or the dialog bounces when the tab or order flips.
+			ui.ScrollView().Style(style.Height(bodyH), style.Padding(12, 14)).Children(func() {
+				if tab == 1 {
 					mcpGroupWith(T("调用审计"), func() { a.mcpAuditActions() }, func() { a.mcpAuditGroup(tall) })
+					return
+				}
+				// One column, top to bottom — the order mcp-settings.html draws.
+				// Two columns read faster only if the eye stays inside a card;
+				// here the pairs (服务 / 可访问的集合, 工具组 / 鉴权) belong to the
+				// same task, and splitting them across columns made the reader jump.
+				// The cards read plain model fields to decide what to show (a
+				// card that should not be there, a child box that only exists
+				// while writable, a count, a list). Rebuilding on the panel's
+				// revision is what makes those follow a click instead of needing
+				// a reopen.
+				ui.DynamicOn(a.mcpPanelRevSignal().Get, func(int) {
+					ui.Column().Style(style.Gap(10)).Children(func() {
+						mcpGroup(T("服务"), func() { a.mcpServiceGroup() })
+						mcpGroup(T("启用的工具组"), func() { a.mcpGroupsGroup() })
+						mcpGroup(T("风险操作前要求确认"), func() { a.mcpConsentGroup() })
+						// Permanent trust only means something while a confirmation is
+						// asked for; with it off the whole block would be a lie.
+						ui.Show(func() bool { return !a.prefs.MCPConsentDisabled }, func() {
+							mcpGroupWith(T("永久信任的工具组"), func() {
+								controlButton(T("清空全部"), T("清空全部")).
+									Disabled(func() bool { return len(a.prefs.MCPAlwaysGroups) == 0 }).
+									OnClick(func() {
+										a.prefs.MCPAlwaysGroups = nil
+										a.mcpSave()
+									})
+							}, func() { a.mcpAlwaysGroup() })
+						})
+						mcpGroupWith(T("可访问的集合"), func() {
+							allowed := 0
+							for _, col := range a.collections {
+								if a.mcpRootAllowed(col) {
+									allowed++
+								}
+							}
+							ui.Textf(T("已授权 %d 个"), allowed).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+							// The box binds the app's persistent form signal; a change
+							// writes mcpWritable (what mcpSave stores) and saves.
+							a.ensureForms().checkbox("mcp-writable", a.mcpWritable, T("允许写集合"), func(v bool) {
+								// The box is disabled while read-only, but a function
+								// driven Disabled can lag a frame behind a same-tick
+								// click; refuse here too rather than let the click
+								// switch writes on behind the read-only switch.
+								if a.prefs.MCPReadOnly {
+									a.ensureForms().bools.wrote("mcp-writable", false)
+									a.ensureForms().bools.sync("mcp-writable", false)
+									return
+								}
+								a.mcpWritable = v
+								a.mcpSave()
+								a.bumpMCPPanel()
+							}).Disabled(func() bool { return a.prefs.MCPReadOnly }).Label(T("允许写集合"))
+						}, func() { a.mcpAllowGroup() })
+						mcpGroup(T("鉴权"), func() { a.mcpAuthGroup() })
+						mcpGroupWith(T("MCP 配置示例"), func() {
+							ui.Button(T("一键复制")).Label(T("复制 MCP 客户端配置")).Style(style.Height(24)).OnClick(func() {
+								writeClipboard(a.mcpClientConfig())
+								a.setStatus(T("已复制 MCP 客户端配置"), false)
+							})
+						}, func() { a.mcpExampleGroup() })
+					})
 				})
 			})
 		})
 	})
 	a.mcpConfirmDialog()
+}
+
+// mcpTabHeight is the tab row's height and mcpTabsReserve is what it plus the
+// modal's column gap take from the body cap above.
+const (
+	mcpTabHeight   float32 = 34
+	mcpTabsReserve float32 = 44
+)
+
+// mcpTabs is the 设置 / 历史 switch above the panel body.
+func (a *app) mcpTabs() {
+	tab := a.mcpTabSignal()
+	ui.Row().Style(style.Gap(2), style.Padding(0, 12), style.Height(mcpTabHeight), style.Align(style.Center),
+		style.BorderColor(style.Palette.Border), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+		for i, label := range []string{T("设置"), T("历史")} {
+			i, label := i, label
+			sectionTab(sectionTabOpts{
+				label:    label,
+				a11y:     T("MCP 标签：") + label,
+				selected: func() bool { return tab.Get() == i },
+				onPick:   func() { tab.Set(i) },
+			})
+		}
+	})
+}
+
+// mcpTabSignal is the chosen tab: 0 设置 (default), 1 历史.
+func (a *app) mcpTabSignal() *ui.Signal[int] {
+	if a.mcpTabSig == nil {
+		a.mcpTabSig = ui.NewSignal(0)
+	}
+	return a.mcpTabSig
 }
 
 // mcpPanelRevSignal is the panel's rebuild counter. Everything the panel shows
@@ -191,6 +230,15 @@ func (a *app) bumpMCPAudit() {
 		return
 	}
 	sig.Set(sig.Peek() + 1)
+}
+
+// mcpAuditOrderSignal is the audit list's sort direction: 0 倒序 (newest first,
+// default), 1 正序. The icon button in the audit toolbar flips it.
+func (a *app) mcpAuditOrderSignal() *ui.Signal[int] {
+	if a.mcpAuditOrderSig == nil {
+		a.mcpAuditOrderSig = ui.NewSignal(0)
+	}
+	return a.mcpAuditOrderSig
 }
 
 // mcpHeader is the title band: name, running badge, status and the close
@@ -419,33 +467,36 @@ func (a *app) mcpAllowGroup() {
 		ui.Text(T("还没有打开的集合。")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.Padding(10, 8))
 		return
 	}
-	ui.Column().Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(7)).Children(func() {
+	// 无外框的字段列表：复选框、集合名、只读开关与请求数各占固定列，行间不画
+	// 线也能对齐；底部留出间隔再放说明文案。
+	ui.Column().Style(style.Gap(2)).Children(func() {
 		for i, col := range a.collections {
 			col := col
 			on := a.mcpRootAllowed(col)
-			last := i == len(a.collections)-1
-			row := ui.Row().Style(style.Height(32), style.Padding(0, 10), style.Gap(8), style.Align(style.Center), style.Hover(style.Background(style.Palette.Surface)))
-			if !last {
-				row = row.Style(style.BorderWidth(0, 0, 1, 0)).Style(style.BorderColor(style.Palette.Border))
-			}
+			row := ui.Row().Style(style.Height(32), style.Padding(0, 2), style.Gap(8), style.Align(style.Center), style.Hover(style.Background(style.Palette.Surface)))
 			row.Children(func() {
 				a.ensureForms().checkbox("mcp-root-allow:"+collectionKey(col), on, "", func(v bool) {
 					a.mcpSetRootAllowed(col, v)
 					a.bumpMCPPanel()
 				}).Label(T("MCP 可见集合 ") + col.Name)
-				ui.Textf("%d. %s", i+1, col.Name).Style(style.FontSize(12), style.Grow(1), style.SingleLine(true)).Tooltip(redact.Path(col.Dir))
-				// 只读开关只在「可以写」的前提下有意义：全局写入关掉时整列都不可写，
-				// 再给每行一个开关只会让人以为还有别的路。
-				if on && a.mcpWritable {
-					ro := a.mcpCollectionReadOnly(col)
-					a.ensureForms().checkbox("mcp-root-readonly:"+collectionKey(col), ro, T("只读"), func(v bool) {
-						a.mcpSetRootReadOnly(col, v)
-					}).Label(T("只读集合 ") + col.Name)
-				}
-				ui.Textf(T("%d 请求"), len(allRequests(col))).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+				ui.Textf("%d. %s", i+1, col.Name).Style(style.FontSize(12), style.Grow(1), style.MinWidth(0), style.SingleLine(true)).Tooltip(redact.Path(col.Dir))
+				// 固定列宽：只读开关只在「可以写」的前提下有意义，未显示时也留出
+				// 空槽，右侧请求数列才能逐行对齐。
+				ui.Row().Style(style.Width(84), style.NoShrink(true), style.Align(style.Center)).Children(func() {
+					if on && a.mcpWritable {
+						ro := a.mcpCollectionReadOnly(col)
+						a.ensureForms().checkbox("mcp-root-readonly:"+collectionKey(col), ro, T("只读"), func(v bool) {
+							a.mcpSetRootReadOnly(col, v)
+						}).Label(T("只读集合 ") + col.Name)
+					}
+				})
+				ui.Row().Style(style.Width(56), style.NoShrink(true), style.Justify(style.End)).Children(func() {
+					ui.Textf(T("%d 请求"), len(allRequests(col))).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.NoShrink(true), style.SingleLine(true))
+				})
 			})
 		}
 	})
+	ui.Spacer().Style(style.Height(8))
 	mcpHint(T("只勾选需要的集合；未勾选的集合对 MCP 不可见。"))
 }
 
@@ -670,6 +721,7 @@ func (a *app) mcpAuditGroup(tall bool) {
 			f.strs.sync("mcp-audit-limit", v)
 			a.bumpMCPAudit()
 		}).Style(style.Width(160), style.Height(appControlHeight)).Label(T("审计条数"))
+		orderToggleButton(a.mcpAuditOrderSignal(), T("切换历史排序"), a.bumpMCPAudit)
 	})
 	ui.Spacer().Style(style.Height(7))
 	// The count, the empty state and the rows all come from the log, which is
@@ -695,6 +747,9 @@ func (a *app) mcpAuditList(tall bool) {
 		if len(entries) >= a.mcpAuditLimit {
 			break
 		}
+	}
+	if a.mcpAuditOrderSignal().Peek() == 1 {
+		slices.Reverse(entries)
 	}
 	ui.Textf(T("显示 %d 条（参数中的 token/password/secret 已打码；文件超过 2 MB 自动轮转）"), len(entries)).
 		Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))

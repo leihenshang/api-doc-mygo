@@ -9,6 +9,7 @@ package app
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -72,6 +73,14 @@ func historyBodyHeight(winH float32) float32 {
 // would otherwise switch to another request.
 func (a *app) historyRows() []*result {
 	rows := a.historyMatches(a.historyFilter)
+	// 默认倒序（最新在前）；切换正序时按时间升序，同时间的记录保持原有相对顺序。
+	asc := a.historyOrderSignal().Peek() == 1
+	sort.SliceStable(rows, func(i, j int) bool {
+		if asc {
+			return rows[i].At.Before(rows[j].At)
+		}
+		return rows[i].At.After(rows[j].At)
+	})
 	if key := a.historySelectedKey; key != "" {
 		for i, r := range rows {
 			if historyRowKey(r) == key {
@@ -152,10 +161,20 @@ func (a *app) historyHeader(t *ui.Theme, n int) {
 	})
 }
 
-// historyFilters is the 54-high filter row: text search plus the collection
-// scope dropdown. It replaces the old checkbox ("显示全部根"), which could only
-// answer "all or current" and forced the common question — "what did I send from
-// the other collection?" — into a toggle.
+// historyOrderSignal is the sort order the icon button toggles: 0 倒序 (newest
+// first, default), 1 正序. Selection stays on the same record through
+// historySelectedKey.
+func (a *app) historyOrderSignal() *ui.Signal[int] {
+	if a.historyOrderSig == nil {
+		a.historyOrderSig = ui.NewSignal(0)
+	}
+	return a.historyOrderSig
+}
+
+// historyFilters is the 54-high filter row: text search, collection scope and
+// the order toggle. The scope dropdown replaces the old checkbox ("显示全部根"),
+// which could only answer "all or current" and forced the common question —
+// "what did I send from the other collection?" — into a toggle.
 func (a *app) historyFilters(t *ui.Theme) {
 	scopes := a.historyScopes()
 	labels := historyScopeLabels(scopes)
@@ -191,6 +210,7 @@ func (a *app) historyFilters(t *ui.Theme) {
 			a.historySelectedKey = ""
 			a.touchHistory()
 		}).Style(s.Width(164), s.Height(appControlHeight)).Label(T("集合范围"))
+		orderToggleButton(a.historyOrderSignal(), T("切换历史排序"), a.touchHistory)
 	})
 }
 

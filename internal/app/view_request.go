@@ -56,7 +56,7 @@ func (a *app) requestTitle(tab *tab) {
 	// 标题的渲染字号 14.625、取消加粗，属于纯样式调整）。最宽不超过可用宽度 1/3；
 	// 概述字号不变、用弱色压暗，占满剩余空间，间距约为标题宽度的 10%。
 	nameW := c.ShapeText(tab.Req.Name, s.Of(s.FontSize(16.25), s.FontWeight(700)), 0).Width
-	avail := rowW - savedAtWidth - appControlHeight - 16
+	avail := rowW - savedAtWidth - 2*appControlHeight - 16
 	nameW = min(nameW+16, max(avail/3, 24)) // 16 = 输入框左右 padding；至少 24，至多可用宽度 1/3
 	gap := min(max(nameW*0.10, 6), 24)
 	ui.Row().Style(s.Gap(gap), s.Padding(0, 2), s.Align(s.Center)).Children(func() {
@@ -79,6 +79,32 @@ func (a *app) requestTitle(tab *tab) {
 		ui.Text(saved).Style(s.FontSize(11), s.Font("monospace"), s.TextColor(s.Palette.TextMuted), s.Width(savedAtWidth), s.NoShrink(true), s.SingleLine(true)).Tooltip(saved)
 		editHistoryIconButton(T("历史记录"), T("查看编辑记录"), func() {
 			a.openEditHistoryFor(tab.Req.ID)
+		})
+		a.saveRequestButton(tab)
+	})
+}
+
+// saveRequestButton is the request page's save control: an icon in the title row
+// to the right of the edit-history clock. It turns accent-filled while the
+// request has unsaved edits, and returns to the plain look after saving.
+func (a *app) saveRequestButton(tab *tab) {
+	ui.DynamicOn(tab.dirtySignal().Get, func(dirty bool) {
+		fg, bg, border := s.Palette.TextMuted, s.Palette.Surface, s.Palette.Border
+		hover := s.Palette.SurfaceHover
+		if dirty {
+			fg, bg, border = s.Palette.AccentText, s.Palette.Accent, s.Palette.Accent
+			hover = s.Palette.AccentHover
+		}
+		b := ui.ButtonBase().Label(T("保存")).Tooltip(T("保存")).Style(
+			s.Width(appControlHeight), s.Height(appControlHeight), s.Padding(0), s.Radius(appControlRadius),
+			s.BorderWidth(1), s.NoShrink(true), s.Justify(s.Center), s.Align(s.Center),
+			s.Background(bg), s.BorderColor(border), s.Hover(s.Background(hover)),
+		)
+		b.Children(func() {
+			ui.Icon(iconSaveDisk).Style(s.FontSize(15), s.TextColor(fg))
+		})
+		b.OnClick(func() {
+			a.saveActive()
 		})
 	})
 }
@@ -343,8 +369,6 @@ func (a *app) requestPane(tab *tab) {
 // chips and section tabs. The request/response split starts below it, so the
 // URL and tabs stay readable across the whole workspace in both layouts.
 func (a *app) httpRequestHead(tab *tab) {
-	c := ui.Current()
-	t := ui.Untrack(c.Theme)
 	a.syncURLAndParams(tab)
 	if tab.serverDeleted {
 		a.serverDeletedBanner(tab)
@@ -362,23 +386,8 @@ func (a *app) httpRequestHead(tab *tab) {
 			tab.touchEditor()
 		}).Style(s.Height(appControlHeight), s.Width(88)).Label(T("请求方法"))
 		a.urlInput(tab)
-		// 保存 → ⋯ → 发送, as the design orders them: the disk is an icon so
-		// the row keeps its width for the URL.
-		dirty := tab.Dirty
-		saveColor, saveBg, saveBorder := s.Palette.TextMuted, s.Palette.Surface, s.Palette.Border
-		if dirty {
-			saveColor, saveBg, saveBorder = s.Palette.AccentText, s.Palette.Accent, s.Palette.Accent
-		}
-		save := ui.ButtonBase().Label(T("保存")).Tooltip(T("保存")).Style(s.Width(appControlHeight), s.Height(appControlHeight), s.Padding(0), s.Radius(t.Radius), s.Background(saveBg), s.BorderWidth(1), s.BorderColor(saveBorder), s.NoShrink(true))
-		if !dirty {
-			save.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
-		}
-		save.Children(func() {
-			ui.Icon(iconSaveDisk).Style(s.FontSize(15), s.TextColor(saveColor))
-		})
-		save.OnClick(func() {
-			a.saveActive()
-		})
+		// ⋯ → 发送, as the design orders them; 保存 sits in the title row to the
+		// right of the edit-history clock.
 		more := ui.ButtonBase().Label(T("请求更多")).Style(s.Width(appControlHeight), s.Height(appControlHeight), s.Radius(appControlRadius), s.Justify(s.Center), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Palette.
 			Border), s.NoShrink(true))
 		more.Children(func() {

@@ -95,6 +95,62 @@ func TestSaveRequestNameUpdatesTree(t *testing.T) {
 	}
 }
 
+// 请求标题行的保存图标位于历史时钟右侧；编辑请求后高亮，保存后恢复。
+func TestRequestSaveButtonInTitleAndHighlightsDirty(t *testing.T) {
+	c := testDiskCollection(t)
+	if _, err := createRequest(c, "", "高亮测试"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadCollection(c.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp([]*collection{c})
+	a.treeOpen = map[string]bool{collectionKey(c): true}
+	a.openRequest(c.Requests[0])
+	tt := ui.NewTester(a.view, 1120, 760)
+	tt.Frame()
+
+	hist := mustAccess(t, tt, "历史记录")
+	save := mustAccess(t, tt, "保存")
+	if save.Bounds.X <= hist.Bounds.X {
+		t.Fatalf("save not to the right of history: save=%+v history=%+v", save.Bounds, hist.Bounds)
+	}
+	if absF32(save.Bounds.Y-hist.Bounds.Y) > 1 {
+		t.Errorf("save/history not aligned: save=%+v history=%+v", save.Bounds, hist.Bounds)
+	}
+	bg := func() (uint8, uint8, uint8) {
+		return visColorAt(tt.Image(), save.Bounds.X+4, save.Bounds.Y+save.Bounds.H/2)
+	}
+	if r, g, b := bg(); r < 200 || g < 200 || b < 200 {
+		t.Fatalf("clean save button background = (%d,%d,%d), want light surface", r, g, b)
+	}
+
+	if err := tt.Click("请求名称"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("改了名字")
+	tt.Frame()
+	if !a.activeTab().Dirty {
+		t.Fatal("editing title should mark the tab dirty")
+	}
+	if r, g, b := bg(); !(b > 150 && r < 120) {
+		t.Fatalf("dirty save button background = (%d,%d,%d), want accent blue", r, g, b)
+	}
+
+	if err := tt.Click("保存"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.activeTab().Dirty {
+		t.Fatal("save did not clear dirty")
+	}
+	if r, g, b := bg(); r < 200 || g < 200 || b < 200 {
+		t.Errorf("save button background after save = (%d,%d,%d), want light surface", r, g, b)
+	}
+}
+
 // A scratch tab has no path; Ctrl/Cmd+S opens Save As instead of failing.
 func TestScratchSaveShortcutOpensSaveAs(t *testing.T) {
 	a := testApp()

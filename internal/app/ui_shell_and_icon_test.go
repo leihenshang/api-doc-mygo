@@ -191,7 +191,9 @@ func openHistoryWithActions() *app {
 	a.history = goldenHistory()
 	a.history[0].ReqID = "req-1"
 	a.historyOpen.Set(true)
-	a.historySelected = 0
+	// Keep the batch row (the one with 定位原请求) selected regardless of the
+	// default newest-first order.
+	a.historySelectedKey = historyRowKey(a.history[0])
 	return a
 }
 

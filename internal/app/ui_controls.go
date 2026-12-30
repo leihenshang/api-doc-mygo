@@ -199,3 +199,31 @@ func sectionTab(o sectionTabOpts) {
 		}
 	})
 }
+
+// orderToggleButton is the single sort-direction icon shared by the request
+// history dialog and the MCP audit tab: the glyph points down for 倒序 (newest
+// first) and flips for 正序. Height matches appControlHeight so it lines up
+// with the dropdown beside it.
+func orderToggleButton(order *ui.Signal[int], label string, onToggle func()) ui.Element {
+	b := ui.ButtonBase().Label(label).Style(
+		s.Width(appControlHeight), s.Height(appControlHeight),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(appControlRadius),
+		s.Justify(s.Center), s.Align(s.Center), s.NoShrink(true),
+	).Tooltip(label)
+	b.Style(s.Pressed(s.Background(s.Palette.SurfacePressed)), s.Hover(s.Background(s.Palette.SurfaceHover)))
+	b.Children(func() {
+		ui.Icon(iconSort).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.Rotate(func() float32 {
+			if order.Get() == 1 {
+				return 180
+			}
+			return 0
+		}))
+	})
+	b.OnClick(func() {
+		order.Set(1 - order.Peek())
+		if onToggle != nil {
+			onToggle()
+		}
+	})
+	return b
+}

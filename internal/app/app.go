@@ -148,7 +148,8 @@ type app struct {
 	// historySelectedKey is the identity of the selected row, so filtering can
 	// keep the highlight on the same record instead of the same index.
 	historySelectedKey string
-	historyRootFilter  string // "" shows every collection; otherwise a collection root
+	historyRootFilter  string          // "" shows every collection; otherwise a collection root
+	historyOrderSig    *ui.Signal[int] // 0 倒序 (default), 1 正序
 	// historyWriteDone is the completion channel of the last queued history
 	// write, chained so the lines land in the order they were added.
 	historyWriteDone chan struct{}
@@ -291,13 +292,17 @@ type app struct {
 	// fields to build its cards, so a switch that changed the model used to
 	// leave the screen showing the old state until the panel was reopened.
 	mcpPanelRev *ui.Signal[int]
+	// mcpTabSig is the chosen tab of the MCP panel: 0 设置, 1 历史.
+	mcpTabSig *ui.Signal[int]
 	// mcpAuditRev rebuilds the audit list alone: the filter box and the row
 	// limit live in the model, not in a signal, so typing in the filter used
 	// to change nothing on screen.
-	mcpAuditRev    *ui.Signal[int]
-	mcpConfirmTool string
-	mcpConfirmArgs string
-	mcpConfirmCh   chan bool
+	mcpAuditRev *ui.Signal[int]
+	// mcpAuditOrderSig is the audit list order: 0 倒序 (newest first), 1 正序.
+	mcpAuditOrderSig *ui.Signal[int]
+	mcpConfirmTool   string
+	mcpConfirmArgs   string
+	mcpConfirmCh     chan bool
 	// mcpConfirmMu serializes consent dialogs. The server handles requests
 	// concurrently, and the dialog state below holds one request at a time.
 	mcpConfirmMu       sync.Mutex

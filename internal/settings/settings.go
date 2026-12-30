@@ -131,7 +131,7 @@ type Settings struct {
 // DefaultCopyPromptTemplate is what 复制提示信息 writes before the user edits
 // the setting. It names the tool the agent has to call, because a bare id tells
 // it nothing about which of mygo's tools takes one.
-const DefaultCopyPromptTemplate = "使用 mygo 获取集合「{collection}」中 id 为 {id} 的{kind}「{name}」，接着按需读取或修改。"
+const DefaultCopyPromptTemplate = "使用 mygo 获取集合「{collection}」中 id 为 {id} 的{kind}「{name}」"
 
 // CopyPrompt renders the template for one resource. An empty template falls
 // back to the default so callers never have to check. Placeholders are plain

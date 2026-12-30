@@ -104,20 +104,28 @@ func collectReqGeomDiffs(tt *ui.Tester, winW, winH int) []string {
 		}
 	}
 
-	// ③ URL 行按钮顺序：保存 → ⋯ → 发送（保存必须在 ⋯ 左侧）
+	// ③ 标题行：保存图标在历史（时钟）图标右侧且对齐；URL 行：⋯ → 发送
+	hist, okHist := reqClickableRect(tt, "历史记录")
 	save, okSave := reqClickableRect(tt, "保存")
 	more, okMore := reqClickableRect(tt, "请求更多")
 	send, okSend := reqClickableRect(tt, "发送")
 	switch {
-	case !okSave || !okMore || !okSend:
-		add("[URL 行] 缺少 保存/更多/发送 之一，无法校验顺序")
+	case !okHist || !okSave:
+		add("[标题行] 缺少 历史记录/保存 之一，无法校验位置")
 	default:
-		if !(save.X < more.X && more.X < send.X) {
-			add("[URL 行] 顺序不对：保存 X=%.1f、更多 X=%.1f、发送 X=%.1f —— 应为 保存 → ⋯ → 发送",
-				save.X, more.X, send.X)
+		if save.X <= hist.X {
+			add("[标题行] 保存应在历史记录图标右侧：保存 X=%.1f、历史 X=%.1f", save.X, hist.X)
 		}
-		if d := absF32(more.X - save.X); d < 4 {
-			add("[URL 行] 保存与 ⋯ 之间无间距（%.1f DIP）", d)
+		if d := absF32(save.Y - hist.Y); d > 1 {
+			add("[标题行] 保存与历史记录图标未对齐：Y %.1f vs %.1f", save.Y, hist.Y)
+		}
+	}
+	switch {
+	case !okMore || !okSend:
+		add("[URL 行] 缺少 更多/发送 之一，无法校验顺序")
+	default:
+		if more.X >= send.X {
+			add("[URL 行] 顺序不对：更多 X=%.1f、发送 X=%.1f —— 应为 ⋯ → 发送", more.X, send.X)
 		}
 	}
 
