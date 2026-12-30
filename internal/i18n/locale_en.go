@@ -1933,6 +1933,7 @@ var enText = map[string]string{
 	"缺少 batch":                    "Missing batch",
 	"缺少 content":                  "Missing content",
 	"缺少 docs：至少要有一条":              "Missing docs: at least one is required",
+	"缺少 vars":                     "Missing vars",
 	"越出集合目录":                      "Outside the collection folder",
 	"路径被文件占用：%s":                  "A file already occupies that path: %s",
 	"集合没有目录，无法保存批次记录":             "The collection has no directory; the batch record cannot be saved",

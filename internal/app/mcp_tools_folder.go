@@ -24,7 +24,7 @@ func (a *app) mcpFolderTools(deps mcpToolDeps) []mcp.Tool {
 					return "", err
 				}
 				a.mcpReload(c)
-				return mcpJSON(folderResult(c, rawPath))
+				return mcpJSON(folderResult(a.collectionByDir(c.Dir), rawPath))
 			}
 			name := strings.TrimSpace(mcpArgString(args, "name"))
 			if name == "" {
@@ -39,7 +39,7 @@ func (a *app) mcpFolderTools(deps mcpToolDeps) []mcp.Tool {
 				return "", err
 			}
 			a.mcpReload(c)
-			return mcpJSON(folderResult(c, rel))
+			return mcpJSON(folderResult(a.collectionByDir(c.Dir), rel))
 		}),
 		deps.write("rename_folder", "重命名分组（path 接受分组 uid、路径或名称）。返回 {path, uid, name, parent}", "write", mcpSchema(map[string]any{"collection": deps.collection, "path": mcpProp("string", "分组 uid / 路径 / 名称"), "name": mcpProp("string", "新名称")}, "path", "name"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
@@ -58,7 +58,7 @@ func (a *app) mcpFolderTools(deps mcpToolDeps) []mcp.Tool {
 				return "", err
 			}
 			a.mcpReload(c)
-			return mcpJSON(folderResult(c, rel))
+			return mcpJSON(folderResult(a.collectionByDir(c.Dir), rel))
 		}),
 		deps.write("delete_folder", "把分组移入回收站（path 接受分组 uid、路径或名称）。非空分组默认只删本地（不传播到服务器）；delete_remote=true 时把子树里接口/文档/子分组一起加入待删。返回 {trashed, path, propagated}", "write", mcpSchema(map[string]any{"collection": deps.collection, "path": mcpProp("string", "分组 uid / 路径 / 名称"), "delete_remote": mcpProp("boolean", "同时删除服务器上的接口/文档/子分组，默认 false 仅删本地")}, "path"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {

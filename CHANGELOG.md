@@ -2,6 +2,15 @@
 
 ## 未发布
 
+- 修复：MCP `create_folder` / `rename_folder` 返回的分组编号（`uid`）为空
+- 修复：MCP `update_request` 传入 `folder` 时只改内存字段、不移动磁盘文件
+- 修复：MCP `set_request_vars` 漏传 `vars` 时静默清空变量，改为报 `MISSING_ARG`
+- 修复：MCP `create_doc` 同名冲突返回 `CONFLICT` 而非普通失败
+- 修复：HTTP 发送把空名参数行发成 `=value`
+- 修复：JSON 断言不支持带引号的括号键（`response.json["a.b"]`）
+- 修复：cURL 导出丢失 apikey-in-query 认证参数
+- 新增：MCP 端到端组合测试（27 个用例）与测试报告
+- 新增：请求与各项参数端到端组合测试（23 个用例）与测试报告
 - 修复：集合树删除某个集合根下的分组/请求/文档时，不再误关其他根里同路径的标签
 - 修复：名称排序（A→Z / Z→A）下禁用拖拽排序，不再改写磁盘中的条目顺序
 - 修复：跨根拖拽请求或文档可以真正移动到目标集合

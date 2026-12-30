@@ -208,11 +208,23 @@ func splitJSONPath(path string) []string {
 }
 
 // jsonStep walks one path segment: "[n]" indexes a slice, anything else names a
-// map key. A mismatch reports the same "not found" the caller already prints,
-// which is honest — the path does not resolve either way.
+// map key. A bracket segment with a quoted key ("[\"a.b\"]") addresses a map
+// entry whose name contains dots, which splitJSONPath keeps as one segment.
+// A mismatch reports the same "not found" the caller already prints, which is
+// honest — the path does not resolve either way.
 func jsonStep(cur any, seg string) (any, bool) {
 	if strings.HasPrefix(seg, "[") && strings.HasSuffix(seg, "]") {
-		idx, err := strconv.Atoi(strings.TrimSpace(seg[1 : len(seg)-1]))
+		inner := strings.TrimSpace(seg[1 : len(seg)-1])
+		if len(inner) >= 2 && (inner[0] == '"' || inner[0] == '\'') && inner[len(inner)-1] == inner[0] {
+			key := inner[1 : len(inner)-1]
+			m, ok := cur.(map[string]any)
+			if !ok {
+				return nil, false
+			}
+			v, ok := m[key]
+			return v, ok
+		}
+		idx, err := strconv.Atoi(inner)
 		if err != nil {
 			return nil, false
 		}

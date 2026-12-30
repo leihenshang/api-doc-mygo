@@ -68,6 +68,9 @@ func folderResult(c *collection, path string) map[string]any {
 	if i := strings.LastIndex(path, "/"); i >= 0 {
 		out["parent"] = path[:i]
 	}
+	if c == nil {
+		return out
+	}
 	if f := findFolder(c, path); f != nil {
 		out["uid"] = f.UID
 		out["name"] = f.Name
