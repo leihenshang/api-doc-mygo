@@ -195,6 +195,7 @@ AI 自己的工作守则（去操作手册）。
 | `mygo托盘菜单间距-上游issue草案.md` | 提交给上游 mygo 的 issue 草案（托盘右键菜单与图标的间距） |
 | `mygo全窗覆盖层拦截滚轮-上游issue草案.md` | 提交给上游 mygo 的 issue 草案（全窗装饰覆盖层拦截滚轮） |
 | `mygo界面控件变通-上游issue草案.md` | 项目内变通实现盘点与 6 个 mygo 上游 issue 草案（控件统一高度、Tabs 分区条、Toast 错误卡片、FindBar 查找选项、命令面板分组、横向滚轮） |
+| `mygo性能与安全改进-上游issue草案.md` | 分析中发现的 6 个 mygo 性能与安全问题草案（Link/OpenURL 协议校验、FileImages 路径越界、图片解码像素上限、markdown 图片并发与缓存、For 的 DeepEqual 回退、netimage 的 SSRF 防护） |
 | `代码审核/` | 按日期（`YYYYMMDD/`）归档的模块代码审查报告，见其 `README.md` |
 | `可行性分析/` | 已实施的界面交互可行性分析（页签条滚动、树行按钮悬停），见其 `README.md` |
 | `mygo-1.0-beta15能力对比与优化.md` | mygo 1.0 beta.15 优化任务清单：升级收口、状态样式、表单与表格信号化、原生列表与树、分栏滚动、异步与定时等已完成项和待办项 |
