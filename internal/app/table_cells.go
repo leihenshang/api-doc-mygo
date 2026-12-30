@@ -211,6 +211,20 @@ func newEnvVarRowCells(gen int, row KV) *envVarRowCells {
 	}
 }
 
+// newEnvVarRowCellsFor builds the cells of variable row i of env: a secret
+// row loaded from disk keeps its plaintext in env.Secrets (its inline Value
+// is empty), so the "show secrets" switch must seed the field from there.
+// mValue still mirrors the model row so matches keeps returning true.
+func newEnvVarRowCellsFor(gen int, env *environment, i int, row KV) *envVarRowCells {
+	c := newEnvVarRowCells(gen, row)
+	if env != nil {
+		if shown := env.DisplayValue(i); shown != c.mValue {
+			c.value = ui.NewSignal(shown)
+		}
+	}
+	return c
+}
+
 func (c *envVarRowCells) matches(row KV) bool {
 	return c.mName == row.Name && c.mValue == row.Value && c.mEnabled == row.Enabled && c.mSecret == row.Secret
 }
@@ -229,7 +243,8 @@ type envVarItem struct {
 // elsewhere (a reorder renumbering a place keyed row, an external write, a
 // new variable) starts over from the model with a fresh generation, and the
 // cells of variables that are gone are dropped.
-func (c *envVarCells) items(vars []KV) []envVarItem {
+func (c *envVarCells) items(env *environment) []envVarItem {
+	vars := env.Vars
 	if c.rows == nil {
 		c.rows = map[string]*envVarRowCells{}
 	}
@@ -238,8 +253,8 @@ func (c *envVarCells) items(vars []KV) []envVarItem {
 	for i := range vars {
 		k := envVarKey(vars, used, i)
 		cell := c.rows[k]
-		if cell == nil || !cell.matches(vars[i]) {
-			cell = newEnvVarRowCells(c.nextGen, vars[i])
+		if cell == nil || !cell.matches(vars[i]) || (cell.mValue == "" && env.DisplayValue(i) != "") {
+			cell = newEnvVarRowCellsFor(c.nextGen, env, i, vars[i])
 			c.nextGen++
 			c.rows[k] = cell
 		}

@@ -488,7 +488,7 @@ func (a *app) envVarTable(env *environment, cols envColumns) {
 		// follow env.Vars row by row (by UID when the variable has one, by its
 		// place otherwise), so a rebuild keeps the cells of the variables that
 		// stayed and starts over only for a row the model changed underneath.
-		ui.For(cells.items(env.Vars), func(it envVarItem) string { return it.key }, func(it envVarItem) {
+		ui.For(cells.items(env), func(it envVarItem) string { return it.key }, func(it envVarItem) {
 			cell := cells.rows[it.key]
 			if cell == nil {
 				return

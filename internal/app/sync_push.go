@@ -477,13 +477,12 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 				continue
 			}
 			value := v.Value
-			plain := v.Value
+			plain := env.DisplayValue(i)
 			if v.Secret {
 				if vault == nil {
 					skippedSecret = true
 					continue
 				}
-				plain = env.Secrets[v.Name]
 				sealed, err := vault.Encrypt(plain)
 				if err != nil {
 					rep.Errors = append(rep.Errors, "加密变量 "+v.Name+" 失败："+err.Error())

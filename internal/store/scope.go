@@ -80,7 +80,7 @@ func scopeVarsFromModel(in []KV) ([]scopeVarFile, error) {
 	out := make([]scopeVarFile, 0, len(in))
 	for _, k := range in {
 		value := k.Value
-		if k.Secret && value != "" && !secretbox.IsSealed(value) {
+		if k.Secret && sealSecrets && value != "" && !secretbox.IsSealed(value) {
 			sealed, err := secretbox.Seal(value)
 			if err != nil {
 				return nil, err

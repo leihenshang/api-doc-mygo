@@ -117,3 +117,61 @@ func TestSaveEnvironmentDropsDeletedSecrets(t *testing.T) {
 		t.Errorf("仍在用的 b 被写丢：%q ok=%v", v, ok)
 	}
 }
+
+// 变量名校验：占位符语法不认识的名字（空格、数字开头、中文）保存时拒绝，
+// 否则界面显示「已解析」、发送却原样发出 {{name}}。
+func TestSaveEnvironmentRejectsUnresolvableVarName(t *testing.T) {
+	c := newEnvCollection(t)
+	for _, name := range []string{"bad name", "1abc", "中文", "$dollar", "a:b"} {
+		env := &environment{Name: "dev", Secrets: map[string]string{}}
+		env.Vars = []KV{{Name: name, Value: "x", Enabled: true}}
+		if err := SaveEnvironment(c, env); err == nil {
+			t.Errorf("变量名 %q 应被拒绝", name)
+		}
+	}
+	// 合法名字（字母/下划线开头，后缀可含点与连字符）。
+	for _, name := range []string{"host", "_x", "a.b", "a-b", "A1"} {
+		if err := ValidVarName(name); err != nil {
+			t.Errorf("%q 应被接受：%v", name, err)
+		}
+	}
+	// 空白草稿行不报错（界面允许空行占位）。
+	if err := ValidVarName(""); err != nil {
+		t.Errorf("空草稿行不应报错：%v", err)
+	}
+}
+
+// 「不加密敏感值」策略开启时，保存写明文到主文件、删除密文文件；关闭恢复加密。
+func TestSaveEnvironmentHonorsSealPolicy(t *testing.T) {
+	c := newEnvCollection(t)
+	env := &environment{Name: "dev", Secrets: map[string]string{}}
+	env.Vars = []KV{{Name: "tok", Value: "s3cret", Secret: true, Enabled: true}}
+	SetSealSecrets(false)
+	defer SetSealSecrets(true)
+	if err := SaveEnvironment(c, env); err != nil {
+		t.Fatal(err)
+	}
+	main, _ := os.ReadFile(filepath.Join(c.Dir, "environments", "dev.yml"))
+	if !strings.Contains(string(main), "s3cret") {
+		t.Errorf("不加密时明文未写入主文件：%s", main)
+	}
+	if _, err := os.Stat(filepath.Join(c.Dir, "environments", "dev.secrets.yml")); !os.IsNotExist(err) {
+		t.Errorf("不加密时不应有密文文件：%v", err)
+	}
+	if err := SaveEnvironment(c, env); err != nil {
+		t.Fatal(err)
+	}
+	SetSealSecrets(true)
+	env.Vars[0].Value = "s3cret"
+	if err := SaveEnvironment(c, env); err != nil {
+		t.Fatal(err)
+	}
+	main, _ = os.ReadFile(filepath.Join(c.Dir, "environments", "dev.yml"))
+	if strings.Contains(string(main), "s3cret") {
+		t.Errorf("恢复加密后主文件仍有明文：%s", main)
+	}
+	sec, err := os.ReadFile(filepath.Join(c.Dir, "environments", "dev.secrets.yml"))
+	if err != nil || !strings.Contains(string(sec), "seal:v1:") {
+		t.Errorf("恢复加密后密文文件 = %q err=%v", sec, err)
+	}
+}

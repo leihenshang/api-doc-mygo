@@ -135,7 +135,16 @@ func (a *app) mcpReadTools(deps mcpToolDeps) []mcp.Tool {
 			if env == nil {
 				return "", errNotFound(T("环境不存在"))
 			}
-			return mcpJSON(map[string]any{"name": env.Name, "vars": env.Vars})
+			// A secret row loaded from disk keeps its plaintext in env.Secrets
+			// (its inline Value is empty), so read through DisplayValue: the
+			// tool promises plaintext, and returning "" made an agent unable to
+			// substitute a secret it could legally read.
+			vars := make([]KV, len(env.Vars))
+			copy(vars, env.Vars)
+			for i := range vars {
+				vars[i].Value = env.DisplayValue(i)
+			}
+			return mcpJSON(map[string]any{"name": env.Name, "vars": vars})
 		}),
 		deps.read("list_mock_routes", "列出集合内已配置 Mock 的请求。返回 [{id, name, status, delayMs, body}]", "read", mcpSchema(map[string]any{"collection": deps.collection}), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))

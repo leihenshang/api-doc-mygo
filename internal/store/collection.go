@@ -180,19 +180,35 @@ func LoadCollection(dir string) (*collection, error) {
 				for k, v := range sf.Secrets {
 					plain, err := secretbox.Unseal(v)
 					if err != nil {
+						// Keep the ciphertext so a save on this machine (which
+						// cannot read it) writes it back unchanged instead of
+						// deleting the secret the real key holder can read.
 						env.SecretsErr = err.Error()
+						if env.UnreadableSecrets == nil {
+							env.UnreadableSecrets = map[string]string{}
+						}
+						env.UnreadableSecrets[k] = v
 						plain = ""
 					}
 					env.Secrets[k] = plain
+					// Mirror the plaintext into the row's Value when it was
+					// unsealed. The editor writes env.Vars, so a row whose Value
+					// stays empty loses its secret the moment the user renames
+					// it or unticks 敏感 (the save then looks up Secrets[newName]
+					// and finds nothing). SaveEnvironment still writes "" to the
+					// main file for secret rows and re-seals the value.
 					found := false
-					for _, existing := range env.Vars {
-						if existing.Name == k {
+					for i := range env.Vars {
+						if env.Vars[i].Name == k {
+							if plain != "" && env.Vars[i].Secret && env.Vars[i].Value == "" {
+								env.Vars[i].Value = plain
+							}
 							found = true
 							break
 						}
 					}
 					if !found {
-						env.Vars = append(env.Vars, KV{Name: k, Enabled: true, Secret: true})
+						env.Vars = append(env.Vars, KV{Name: k, Value: plain, Enabled: true, Secret: true})
 					}
 				}
 			}

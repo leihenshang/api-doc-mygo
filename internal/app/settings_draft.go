@@ -57,6 +57,9 @@ func (a *app) confirmSettingsSave() {
 	if a.mockOn != a.prefs.MockEnabled {
 		a.toggleMock()
 	}
+	// 「不加密敏感值」: apply the sealing policy now so the next environment
+	// save writes plaintext where the switch says it will.
+	setSealSecrets(!a.prefs.NoSealSecrets)
 	// 编辑记录的清理策略是全局设置：保存后立即推给存储层并按新期限清理一次。
 	a.applyEditHistoryPolicy()
 }
@@ -72,6 +75,7 @@ func (a *app) restoreSettings(snap settings.Settings) {
 	}
 	a.themeSource = themeSourceFor(a.prefs.Theme)
 	setThemeSource(a.themeSource)
+	setSealSecrets(!a.prefs.NoSealSecrets)
 	// The client and the jar are rebuilt only for a live app: newHTTPClient
 	// reads files and cookiesPath resolves the config dir, neither of which a
 	// headless test wants to trigger when it only checks that prefs rolled back.

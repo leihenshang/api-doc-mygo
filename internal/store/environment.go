@@ -5,12 +5,24 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"api-doc-mygo/internal/explorer"
 	"api-doc-mygo/internal/i18n"
 	"api-doc-mygo/internal/secretbox"
 )
+
+// sealSecrets controls whether SaveEnvironment seals secret values. The
+// settings dialog's 「不加密敏感值」 (NoSealSecrets) sets it through
+// SetSealSecrets, so the checkbox changes what lands on disk instead of only
+// saving a preference. Sealing stays the default; an explicit opt-out writes
+// the secret value in the main file (still flagged secret, so the editor still
+// masks it) and removes the .secrets.yml.
+var sealSecrets = true
+
+// SetSealSecrets flips the sealing policy for SaveEnvironment.
+func SetSealSecrets(on bool) { sealSecrets = on }
 
 func ValidEnvName(name string) error {
 	name = strings.TrimSpace(name)
@@ -37,6 +49,24 @@ func EnvPaths(c *collection, name string) (mainPath, secretPath string) {
 	return filepath.Join(dir, name+".yml"), filepath.Join(dir, name+".secrets.yml")
 }
 
+// ValidVarName enforces the name grammar the shared placeholder resolver
+// understands: a leading letter or underscore followed by letters, digits,
+// underscore, dot or dash. A name outside this grammar can be stored, shown
+// resolved by the editor, and then never substituted at send time, because the
+// resolver leaves a placeholder it cannot parse as literal text. Empty names
+// are left to the caller (a blank draft row in the variable table).
+var varNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.\-]*$`)
+
+func ValidVarName(name string) error {
+	if name == "" {
+		return nil
+	}
+	if !varNameRe.MatchString(name) {
+		return fmt.Errorf(i18n.T("变量名 %q 不合法：需以字母或下划线开头，仅含字母、数字、下划线、点和连字符"), name)
+	}
+	return nil
+}
+
 // SaveEnvironment writes the main file plus .secrets.yml. Secret values are
 // never written into the main file; unknown top-level fields are preserved.
 func SaveEnvironment(c *collection, env *environment) error {
@@ -48,6 +78,11 @@ func SaveEnvironment(c *collection, env *environment) error {
 	env.Name = strings.TrimSpace(env.Name)
 	if err := ValidEnvName(env.Name); err != nil {
 		return err
+	}
+	for _, v := range env.Vars {
+		if err := ValidVarName(strings.TrimSpace(v.Name)); err != nil {
+			return err
+		}
 	}
 	mainPath, secretPath := EnvPaths(c, env.Name)
 	if err := os.MkdirAll(filepath.Dir(mainPath), 0o755); err != nil {
@@ -68,12 +103,24 @@ func SaveEnvironment(c *collection, env *environment) error {
 			if plain == "" {
 				plain = env.Secrets[v.Name]
 			}
-			if plain != "" {
-				sealed, err := secretbox.Seal(plain)
-				if err != nil {
-					return err
+			if sealSecrets {
+				if plain != "" {
+					sealed, err := secretbox.Seal(plain)
+					if err != nil {
+						return err
+					}
+					secrets[v.Name] = sealed
+				} else if raw, ok := env.UnreadableSecrets[v.Name]; ok {
+					// Ciphertext this machine could not open: write it back as-is,
+					// so saving other edits never deletes another machine's secret.
+					secrets[v.Name] = raw
 				}
-				secrets[v.Name] = sealed
+			} else {
+				// NoSealSecrets: the secret value goes to the main file as-is
+				// (flagged secret), and any stale .secrets.yml entry is dropped
+				// so the old ciphertext cannot override it on the next load.
+				vars = append(vars, explorer.EnvVar{UID: v.UID, Name: v.Name, Value: plain, Enabled: v.Enabled, Secret: true})
+				continue
 			}
 		}
 		vars = append(vars, explorer.EnvVar{UID: v.UID, Name: v.Name, Value: map[bool]string{true: "", false: v.Value}[v.Secret], Enabled: v.Enabled, Secret: v.Secret})

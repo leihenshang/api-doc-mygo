@@ -573,24 +573,24 @@ func (a *app) urlCompletionItems(tab *tab, prefix string) []editor.Completion {
 	if tab != nil && tab.Req != nil {
 		for _, v := range tab.Req.Vars {
 			if v.Enabled {
-				add(v.Name, "请求变量 = "+v.Value)
+				add(v.Name, "请求变量 = "+kvDisplayValue(v))
 			}
 		}
 		for _, v := range tab.Req.FolderVars {
 			if v.Enabled {
-				add(v.Name, "分组变量 = "+v.Value)
+				add(v.Name, "分组变量 = "+kvDisplayValue(v))
 			}
 		}
 		for _, v := range tab.Req.CollectionVars {
 			if v.Enabled {
-				add(v.Name, "集合变量 = "+v.Value)
+				add(v.Name, "集合变量 = "+kvDisplayValue(v))
 			}
 		}
 	}
 	if env := a.currentEnv(); env != nil {
-		for _, v := range env.Vars {
+		for i, v := range env.Vars {
 			if v.Enabled {
-				add(v.Name, "环境 "+env.Name+" = "+v.Value)
+				add(v.Name, "环境 "+env.Name+" = "+kvDisplayValue(KV{Secret: v.Secret, Value: env.DisplayValue(i)}))
 			}
 		}
 	}
@@ -598,6 +598,16 @@ func (a *app) urlCompletionItems(tab *tab, prefix string) []editor.Completion {
 		add(name, "内置变量")
 	}
 	return out
+}
+
+// kvDisplayValue masks a secret row's value for display lists (completion
+// details). It keeps the masked marker for a non-empty value and an empty
+// value stays empty.
+func kvDisplayValue(v KV) string {
+	if v.Secret {
+		return envMaskedValue(v.Value)
+	}
+	return v.Value
 }
 
 // varSignature changes when any scope a URL variable can resolve in changes;
@@ -633,7 +643,26 @@ func (a *app) varSignature(tab *tab) string {
 	return b.String()
 }
 
+// varValueWithSource resolves the plain value shown in the hover card and
+// completion list. Built-ins and `{{name:default}}` fallbacks resolve here the
+// same way they do at send time, so a reference that the sender accepts is
+// never shown as unmatched.
 func (a *app) varValueWithSource(tab *tab, name string) (string, bool, string) {
+	// `{{name:default}}` arrives with the whole expression trimmed by the
+	// callers, but accept the colon form here too so the display matches the
+	// resolver for every caller.
+	if base, fallback, hasFallback := parseVarExpression(name); hasFallback {
+		if value, ok, source := a.varValueWithSource(tab, base); ok {
+			return value, true, source
+		}
+		return fallback, true, T("默认值")
+	}
+	if strings.HasPrefix(name, "$") {
+		if v, ok := builtinVar(name); ok {
+			return v, true, T("内置变量")
+		}
+		return "", false, T("未定义")
+	}
 	if tab != nil && tab.Req != nil {
 		if value, ok := requestVar(tab.Req.Vars, name); ok {
 			return value, true, T("请求变量")
@@ -647,10 +676,28 @@ func (a *app) varValueWithSource(tab *tab, name string) (string, bool, string) {
 	}
 	if env := a.currentEnv(); env != nil {
 		if value, ok := env.Value(name); ok {
+			if env.IsSecret(name) {
+				return envMaskedValue(value), true, T("环境 ") + env.Name
+			}
 			return value, true, T("环境 ") + env.Name
 		}
 	}
+	// Non-$ aliases of the built-ins are honoured only when no normal scope
+	// defines the name (the resolver's order).
+	if v, ok := builtinVar(name); ok {
+		return v, true, T("内置变量")
+	}
 	return "", false, T("未定义")
+}
+
+// envMaskedValue hides a secret's text in display-only contexts (hover,
+// completion). It keeps the masked marker for a non-empty value and an empty
+// value stays empty, matching varx.MaskedValueOf.
+func envMaskedValue(value string) string {
+	if value == "" {
+		return ""
+	}
+	return "••••••"
 }
 
 func (a *app) varValue(tab *tab, name string) (string, bool) {

@@ -23,6 +23,11 @@ func (a *app) mcpExtraTools(collection, id map[string]any, kvList func(string) m
 			}
 			env.Vars = mcpKVs(args["vars"])
 			if err := saveEnvironment(c, env); err != nil {
+				// A rejected save (invalid variable name, write failure) must not
+				// leave the empty environment it just created behind: delete its
+				// file and drop the in-memory entry before reporting the error.
+				_ = deleteEnvironment(c, env.Name)
+				a.mcpReload(c)
 				return "", err
 			}
 			a.mcpReload(c)

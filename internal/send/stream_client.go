@@ -24,9 +24,13 @@ type StreamEvent struct {
 }
 
 func BuildStreamRequest(ctx context.Context, r *Request, env *environment) (*http.Request, error) {
+	// Resolve every text the stream will carry — URL, query params, body,
+	// default and own headers, auth — so a placeholder in a stream request
+	// behaves exactly as it does for plain HTTP.
 	rawURL, missing := ResolveForRequest(r.URL, r, env, r.Vars)
+	missing = append(missing, missingFromRequestTexts(r, env, r.Vars)...)
 	if len(missing) > 0 {
-		return nil, fmt.Errorf(i18n.T("缺少变量：%s"), strings.Join(missing, ", "))
+		return nil, fmt.Errorf(i18n.T("缺少变量：%s"), strings.Join(dedupeNames(missing), ", "))
 	}
 	if strings.TrimSpace(rawURL) == "" {
 		return nil, errors.New(i18n.T("地址不能为空"))
@@ -50,7 +54,8 @@ func BuildStreamRequest(ctx context.Context, r *Request, env *environment) (*htt
 	}
 	var body io.Reader
 	if r.BodyRaw != "" {
-		body = strings.NewReader(r.BodyRaw)
+		resolved, _ := ResolveForRequest(r.BodyRaw, r, env, r.Vars)
+		body = strings.NewReader(resolved)
 	}
 	method := strings.ToUpper(strings.TrimSpace(r.Method))
 	if method == "" {
@@ -59,6 +64,11 @@ func BuildStreamRequest(ctx context.Context, r *Request, env *environment) (*htt
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), body)
 	if err != nil {
 		return nil, err
+	}
+	for _, h := range ResolveKVsForRequest(r.DefaultHeaders, r, env, r.Vars) {
+		if h.Name != "" {
+			req.Header.Set(h.Name, h.Value)
+		}
 	}
 	for _, h := range ResolveKVsForRequest(r.Headers, r, env, r.Vars) {
 		if h.Enabled && h.Name != "" {
@@ -224,14 +234,31 @@ func ParseSSE(ctx context.Context, body io.Reader, onEvent func(StreamEvent)) er
 func SendWebSocket(ctx context.Context, r *Request, env *environment, onEvent func(StreamEvent)) *result {
 	res := &result{URL: r.URL, Method: "WS", At: time.Now()}
 	rawURL, missing := ResolveForRequest(r.URL, r, env, r.Vars)
+	missing = append(missing, missingFromRequestTexts(r, env, r.Vars)...)
+	if r.BodyRaw != "" {
+		if _, miss := ResolveForRequest(r.BodyRaw, r, env, r.Vars); len(miss) > 0 {
+			missing = append(missing, miss...)
+		}
+	}
 	if len(missing) > 0 {
-		res.Err = fmt.Errorf(i18n.T("缺少变量：%s"), strings.Join(missing, ", "))
+		res.Err = fmt.Errorf(i18n.T("缺少变量：%s"), strings.Join(dedupeNames(missing), ", "))
 		return res
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		res.Err = err
 		return res
+	}
+	// Same query-parameter appending as BuildStreamRequest so the URL and the
+	// parameter table agree on the wire for websocket connections too.
+	existing := queryPairsOf(u.RawQuery)
+	for _, p := range ResolveKVsForRequest(mergeParams(r.DefaultParams, r.Params), r, env, r.Vars) {
+		if p.Enabled && p.Name != "" && !hasQueryPair(existing, p.Name, p.Value) {
+			q := u.Query()
+			q.Add(p.Name, p.Value)
+			u.RawQuery = q.Encode()
+			existing = append(existing, [2]string{p.Name, p.Value})
+		}
 	}
 	switch u.Scheme {
 	case "http":
@@ -250,9 +277,37 @@ func SendWebSocket(ctx context.Context, r *Request, env *environment, onEvent fu
 	if u.Scheme == "wss" && r.InsecureSSL != nil && *r.InsecureSSL {
 		cfg.TlsConfig = &tls.Config{InsecureSkipVerify: true} // #nosec G402 -- explicit user opt-in
 	}
+	for _, h := range ResolveKVsForRequest(r.DefaultHeaders, r, env, r.Vars) {
+		if h.Name != "" {
+			cfg.Header.Set(h.Name, h.Value)
+		}
+	}
 	for _, h := range ResolveKVsForRequest(r.Headers, r, env, r.Vars) {
 		if h.Enabled && h.Name != "" {
 			cfg.Header.Set(h.Name, h.Value)
+		}
+	}
+	// Auth uses the same resolver path as SSE/HTTP: ApplyAuth works on an
+	// http.Request, so build a stub for the handshake URL and copy the headers
+	// (and any apikey-in-query the auth adds) onto the websocket request.
+	authReq, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		res.Err = err
+		return res
+	}
+	if _, err := ApplyAuth(authReq, r, env, r.Vars); err != nil {
+		res.Err = err
+		return res
+	}
+	for name := range authReq.Header {
+		cfg.Header.Set(name, authReq.Header.Get(name))
+	}
+	if authReq.URL.RawQuery != u.RawQuery {
+		u.RawQuery = authReq.URL.RawQuery
+		cfg.Location, err = url.Parse(u.String())
+		if err != nil {
+			res.Err = err
+			return res
 		}
 	}
 	start := time.Now()
@@ -270,11 +325,12 @@ func SendWebSocket(ctx context.Context, r *Request, env *environment, onEvent fu
 	res.StatusText = "Switching Protocols"
 	res.Code = "WS"
 	if msg := strings.TrimSpace(r.BodyRaw); msg != "" {
-		if _, err := conn.Write([]byte(msg)); err != nil {
+		resolved, _ := ResolveForRequest(msg, r, env, r.Vars)
+		if _, err := conn.Write([]byte(resolved)); err != nil {
 			res.Err = err
 			return res
 		}
-		ev := StreamEvent{At: time.Now(), Name: "sent", Data: msg}
+		ev := StreamEvent{At: time.Now(), Name: "sent", Data: resolved}
 		if onEvent != nil {
 			onEvent(ev)
 		}

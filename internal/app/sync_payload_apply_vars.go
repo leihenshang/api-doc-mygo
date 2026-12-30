@@ -148,8 +148,9 @@ func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncRepor
 		rep.Skipped++
 		return nil
 	}
-	// A secret's plaintext lives in env.Secrets (the .secrets.yml side), never
-	// in the visible value column; saveEnvironment seals it on the way out.
+	// A secret's plaintext lives in env.Secrets (the .secrets.yml side) and is
+	// mirrored into the row's Value so the editor and push see the same value;
+	// saveEnvironment re-seals it and writes "" to the main file.
 	if p.Secret {
 		if env.Secrets == nil {
 			env.Secrets = map[string]string{}
@@ -159,9 +160,7 @@ func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncRepor
 	enabled := p.Enabled == nil || *p.Enabled
 	for i := range env.Vars {
 		if env.Vars[i].Name == p.Name {
-			if !p.Secret {
-				env.Vars[i].Value = value
-			}
+			env.Vars[i].Value = value
 			env.Vars[i].Enabled = enabled
 			env.Vars[i].Description = p.Description
 			env.Vars[i].Secret = p.Secret
@@ -176,10 +175,7 @@ func (a *app) applySyncVariable(col *collection, it syncing.Item, rep *syncRepor
 			return nil
 		}
 	}
-	row := KV{UID: it.UID, Name: p.Name, Description: p.Description, Enabled: enabled, Secret: p.Secret}
-	if !p.Secret {
-		row.Value = value
-	}
+	row := KV{UID: it.UID, Name: p.Name, Value: value, Description: p.Description, Enabled: enabled, Secret: p.Secret}
 	env.Vars = append(env.Vars, row)
 	rep.Applied++
 	if err := saveEnvironment(col, env); err != nil {

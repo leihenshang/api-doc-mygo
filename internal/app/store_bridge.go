@@ -100,6 +100,7 @@ var (
 	validateDocFormat             = store.ValidateDocFormat
 	validateRequestFormat         = store.ValidateRequestFormat
 	saveEnvironment               = store.SaveEnvironment
+	setSealSecrets                = store.SetSealSecrets
 	saveRequest                   = store.SaveRequest
 	saveResponseExample           = store.SaveResponseExample
 	seedRequestDefaults           = store.SeedRequestDefaults

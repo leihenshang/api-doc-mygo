@@ -8,7 +8,7 @@ import (
 
 // varTooltipText builds the hover hint for an input field: every {{name}}
 // reference in its text, resolved to the value and the scope that actually
-// won (request > folder > collection > environment > global > built-in).
+// won (request > folder > collection > environment > built-in > default).
 // Empty text or text without references returns "" so no tooltip is attached.
 func (a *app) varTooltipText(tab *tab, text string) string {
 	if text == "" {
@@ -22,16 +22,24 @@ func (a *app) varTooltipText(tab *tab, text string) string {
 			continue
 		}
 		seen[name] = true
-		parts = append(parts, a.varTooltipLine(tab, name))
+		parts = append(parts, a.varTooltipLine(tab, m[1]))
 	}
 	return strings.Join(parts, "\n")
 }
 
-// varTooltipLine renders one variable reference. Built-ins are named rather
-// than valued because each send draws a fresh value; undefined references are
-// called out instead of silently showing the placeholder text.
-func (a *app) varTooltipLine(tab *tab, name string) string {
-	if strings.HasPrefix(name, "$") || name == "timestamp" || name == "isoTimestamp" || name == "randomInt" || name == "uuid" {
+// varTooltipLine renders one variable reference from its raw expression
+// (allowing `name:default`). Built-ins are named rather than valued because
+// each send draws a fresh value; undefined references are called out instead
+// of silently showing the placeholder text.
+func (a *app) varTooltipLine(tab *tab, expr string) string {
+	name, fallback, hasFallback := parseVarExpression(expr)
+	if hasFallback {
+		if base, ok, source := a.varValueWithSource(tab, name); ok {
+			return Tf("%s 来自 %s：%s", name, source, base)
+		}
+		return Tf("%s 来自 %s：%s", name, T("默认值"), fallback)
+	}
+	if name != "" && (strings.HasPrefix(name, "$") || name == "timestamp" || name == "isoTimestamp" || name == "randomInt" || name == "uuid") {
 		return Tf("%s：内置变量", name)
 	}
 	value, ok, source := a.varValueWithSource(tab, name)

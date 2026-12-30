@@ -67,8 +67,9 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 		reqVars = KvsFromMap(updated)
 	}
 	rawURL, missing := ResolveForRequest(r.URL, r, env, reqVars)
+	missing = append(missing, missingFromRequestTexts(r, env, reqVars)...)
 	if len(missing) > 0 {
-		res.Err = fmt.Errorf(i18n.T("缺少变量：%s"), strings.Join(missing, ", "))
+		res.Err = fmt.Errorf(i18n.T("缺少变量：%s"), strings.Join(dedupeNames(missing), ", "))
 		return res
 	}
 	if strings.TrimSpace(rawURL) == "" {

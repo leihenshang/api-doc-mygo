@@ -148,6 +148,7 @@ func Main() {
 	a.history = loadHistoryFile()
 	a.prefs = prefs
 	a.applyEditHistoryPolicy()
+	setSealSecrets(!a.prefs.NoSealSecrets)
 	a.loadMCPConfig()
 	if strings.TrimSpace(prefs.MockAddr) != "" {
 		// prefs.MockAddr is the only address; nothing is copied out of it now.

@@ -42,9 +42,9 @@ func (a *app) urlVarLanguageFor(tab *tab) *editor.Language {
 				if m[0] > pos {
 					tokens = append(tokens, editor.Token{End: m[0], Kind: editor.TokenText})
 				}
-				name, _, _ := parseVarExpression(strings.TrimSpace(line[m[2]:m[3]]))
+				expr := strings.TrimSpace(line[m[2]:m[3]])
 				kind := editor.TokenVariable
-				if _, ok := a.varValue(tab, name); !ok {
+				if _, ok := a.varValue(tab, expr); !ok {
 					kind = editor.TokenInvalid
 				}
 				tokens = append(tokens, editor.Token{End: m[1], Kind: kind})
@@ -164,8 +164,8 @@ func urlVarBackgrounds(a *app, tab *tab, src string) []editor.TextBackground {
 	t := ui.Untrack(c.Theme)
 	var out []editor.TextBackground
 	for _, m := range varPattern.FindAllStringSubmatchIndex(src, -1) {
-		name, _, _ := parseVarExpression(strings.TrimSpace(src[m[2]:m[3]]))
-		_, ok := a.varValue(tab, name)
+		expr := strings.TrimSpace(src[m[2]:m[3]])
+		_, ok := a.varValue(tab, expr)
 		color := t.Danger.Alpha(0.18)
 		if ok {
 			color = t.Accent.Alpha(0.18)
@@ -183,9 +183,10 @@ func (a *app) urlVarAt(tab *tab, src string, offset int) (urlVarInfo, bool) {
 		if offset < m[0] || offset >= m[1] {
 			continue
 		}
-		name, _, _ := parseVarExpression(strings.TrimSpace(src[m[2]:m[3]]))
+		expr := strings.TrimSpace(src[m[2]:m[3]])
+		name, _, _ := parseVarExpression(expr)
 		info := urlVarInfo{Start: m[0], End: m[1], Name: name}
-		value, ok, source := a.varValueWithSource(tab, name)
+		value, ok, source := a.varValueWithSource(tab, expr)
 		info.Value, info.OK, info.Source = value, ok, source
 		return info, true
 	}

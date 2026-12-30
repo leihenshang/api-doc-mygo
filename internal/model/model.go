@@ -137,12 +137,46 @@ func (d *MDDoc) DisplayName() string { return d.Name }
 
 // Environment is one named set of {{variables}}.
 type Environment struct {
-	Name       string
-	UID        string
-	Vars       []KV
-	Secrets    map[string]string
-	SecretsErr string
-	Extra      map[string]any
+	Name    string
+	UID     string
+	Vars    []KV
+	Secrets map[string]string
+	// UnreadableSecrets keeps the original ciphertext of secret rows that
+	// could not be unsealed on this machine (missing or wrong key). A save
+	// writes them back unchanged, so editing the environment on a machine
+	// without the key never destroys a secret another machine can read.
+	UnreadableSecrets map[string]string
+	SecretsErr        string
+	Extra             map[string]any
+}
+
+// DisplayValue returns the value row i shows in the editor: a secret row
+// loaded from disk keeps its plaintext in Secrets and an empty inline Value.
+func (e *Environment) DisplayValue(i int) string {
+	if e == nil || i < 0 || i >= len(e.Vars) {
+		return ""
+	}
+	v := e.Vars[i]
+	if v.Secret && v.Value == "" {
+		if plain, ok := e.Secrets[v.Name]; ok {
+			return plain
+		}
+	}
+	return v.Value
+}
+
+// IsSecret reports whether the enabled row that wins for name is a secret.
+func (e *Environment) IsSecret(name string) bool {
+	if e == nil {
+		return false
+	}
+	for i := len(e.Vars) - 1; i >= 0; i-- {
+		v := e.Vars[i]
+		if v.Enabled && v.Name == name {
+			return v.Secret
+		}
+	}
+	return false
 }
 
 // Value resolves one variable, preferring sealed secret values.
@@ -181,9 +215,8 @@ func (e *Environment) Set(name, value string) {
 					e.Secrets = map[string]string{}
 				}
 				e.Secrets[name] = value
-			} else {
-				e.Vars[i].Value = value
 			}
+			e.Vars[i].Value = value
 			e.Vars[i].Enabled = true
 			return
 		}

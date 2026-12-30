@@ -178,6 +178,103 @@ func ResolveKVsForRequest(in []KV, r *Request, env *environment, reqVars []KV) [
 	return ResolveKVsWithScopes(in, env, reqVars, r.FolderVars, r.CollectionVars)
 }
 
+// dedupeNames returns names in first-seen order without duplicates.
+func dedupeNames(names []string) []string {
+	seen := make(map[string]bool, len(names))
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		if n == "" || seen[n] {
+			continue
+		}
+		seen[n] = true
+		out = append(out, n)
+	}
+	return out
+}
+
+// effectiveHeaderValues mirrors the send path's http.Header.Set order: the
+// default headers are applied first, then the request's own, and a later
+// enabled row with the same name replaces the earlier one. A placeholder in an
+// overridden row never reaches the wire, so it must not be reported missing.
+func effectiveHeaderValues(r *Request) []string {
+	if r == nil {
+		return nil
+	}
+	last := map[string]string{}
+	order := make([]string, 0)
+	for _, rows := range [][]KV{r.DefaultHeaders, r.Headers} {
+		for _, row := range rows {
+			if !row.Enabled || row.Name == "" {
+				continue
+			}
+			if _, seen := last[row.Name]; !seen {
+				order = append(order, row.Name)
+			}
+			last[row.Name] = row.Value
+		}
+	}
+	out := make([]string, 0, len(order))
+	for _, name := range order {
+		out = append(out, name, last[name])
+	}
+	return out
+}
+
+// effectiveAuthTexts mirrors ApplyAuth: a request whose AuthType is set and is
+// not "inherit" uses its own fields; otherwise the inherited DefaultAuth is
+// used (when present).
+func effectiveAuthTexts(r *Request) []string {
+	if r == nil {
+		return nil
+	}
+	if r.AuthType != "" && r.AuthType != "inherit" {
+		return []string{r.AuthUser, r.AuthPass, r.AuthToken, r.AuthKey, r.AuthValue}
+	}
+	if d := r.DefaultAuth; d != nil {
+		return []string{d.User, d.Pass, d.Token, d.Key, d.Value}
+	}
+	return nil
+}
+
+// missingFromRequestTexts collects undefined variable names referenced by the
+// request's own non-URL texts: params, headers, body, form rows and auth.
+// The URL is checked separately (its resolution needs to return the address);
+// without this a placeholder in a header or body was silently sent as
+// literal text while the UI had already marked it missing. Values that are
+// overridden before reaching the wire (a same-name later header, an auth block
+// the request does not use) are not reported.
+func missingFromRequestTexts(r *Request, env *environment, reqVars []KV) []string {
+	if r == nil {
+		return nil
+	}
+	var texts []string
+	// Params: mergeParams keeps every own row and every inherited row not
+	// replaced by name; all of them reach the wire.
+	for _, rows := range [][]KV{mergeParams(r.DefaultParams, r.Params), r.BodyForm} {
+		for _, row := range rows {
+			if !row.Enabled {
+				continue
+			}
+			texts = append(texts, row.Name, row.Value)
+		}
+	}
+	texts = append(texts, effectiveHeaderValues(r)...)
+	if r.BodyType == "json" || r.BodyType == "text" || r.BodyType == "raw" {
+		texts = append(texts, r.BodyRaw)
+	}
+	texts = append(texts, effectiveAuthTexts(r)...)
+	var missing []string
+	for _, text := range texts {
+		if text == "" || !strings.Contains(text, "{{") {
+			continue
+		}
+		if _, miss := ResolveForRequest(text, r, env, reqVars); len(miss) > 0 {
+			missing = append(missing, miss...)
+		}
+	}
+	return dedupeNames(missing)
+}
+
 func BuiltinVar(name string) (string, bool) {
 	switch name {
 	case "$uuid", "uuid":
