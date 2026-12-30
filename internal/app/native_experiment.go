@@ -110,6 +110,7 @@ func pngEncode(img image.Image) ([]byte, error) {
 
 // toggleTray creates or removes the notification-area icon at runtime.
 func (a *app) toggleTray() {
+	defer a.bumpSettingsAction()
 	if a.tray != nil {
 		a.tray.Destroy()
 		a.tray = nil

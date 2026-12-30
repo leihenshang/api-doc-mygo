@@ -65,7 +65,11 @@ func (a *app) settingsAppearance() {
 					a.numberStepperSignal("settings-docsplit", &f.docSplit, 10, 90, 1, func() {
 						v := float32(f.docSplit.Get())
 						a.prefs.DocSplit = v
-						if tb := a.activeTab(); tb != nil && tb.isDoc() {
+						// The setting is the default for new documents and also moves
+						// the document on screen: live preview while the dialog is
+						// open, rolled back with the snapshot if the dialog is closed
+						// without saving.
+						if tb := a.activeTab(); tb != nil && tb.isDoc() && tb.Doc != nil {
 							a.docSplits[tb.Doc.ID] = v
 							if tb.Md != nil {
 								tb.Md.setSplitPercent(v)
@@ -254,25 +258,31 @@ func (a *app) settingsLocal() {
 				})
 			})
 			ui.Row().Style(s.Gap(8)).Children(func() {
-				mock := T("启动 Mock")
-				if a.mockOn {
-					mock = T("停止 Mock")
-				}
-				controlButton(mock, mock).OnClick(func() {
-					a.toggleMock()
-				})
-				tray := T("托盘：关")
-				if a.tray != nil {
-					tray = T("托盘：开")
-				}
-				controlButton(tray, T("切换托盘")).OnClick(func() {
-					a.toggleTray()
-				})
-				controlButton(T("快捷键"), T("快捷键")).OnClick(func() {
-					// Leaving for another dialog counts as closing without saving:
-					// unsaved edits must not survive as the running config.
-					a.closeSettings()
-					a.shortcutsOpen.Set(true)
+				// 运行中的 Mock 状态和托盘状态都挂在 a.settingsActionSig 上：从按钮
+				// 或状态栏把 Mock 开了/关了之后，这里的分区不必重建，按钮文案也跟着变。
+				ui.DynamicOn(a.settingsActionSignal().Get, func(int) {
+					mock := T("启动 Mock")
+					if a.mockOn {
+						mock = T("停止 Mock")
+					}
+					controlButton(mock, mock).OnClick(func() {
+						a.toggleMock()
+						a.settingsActionSignal().Set(a.settingsActionSignal().Peek() + 1)
+					})
+					tray := T("托盘：关")
+					if a.tray != nil {
+						tray = T("托盘：开")
+					}
+					controlButton(tray, T("切换托盘")).OnClick(func() {
+						a.toggleTray()
+						a.settingsActionSignal().Set(a.settingsActionSignal().Peek() + 1)
+					})
+					controlButton(T("快捷键"), T("快捷键")).OnClick(func() {
+						// Leaving for another dialog counts as closing without saving:
+						// unsaved edits must not survive as the running config.
+						a.closeSettings()
+						a.shortcutsOpen.Set(true)
+					})
 				})
 			})
 			ui.Textf(T("最近集合：%d 个 · 环境覆盖：%d 个 · Mock 目录：%d 个"),
@@ -341,9 +351,9 @@ func (a *app) settingsAbout() {
 					a.checkUpdates()
 				})
 			})
-			if a.aboutStatus != "" {
-				ui.Text(a.aboutStatus).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-			}
+			ui.Show(func() bool { return a.aboutStatusSignal().Get() != "" }, func() {
+				ui.Text(a.aboutStatusSignal().Get).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			})
 		})
 	})
 }

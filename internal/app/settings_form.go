@@ -132,6 +132,35 @@ func (a *app) seedSettingsForm() {
 	}
 }
 
+// settingsActionSignal rebuilds the local pane's runtime-status row (the
+// Mock start/stop button and the tray button): both read plain fields/objects
+// that are changed outside this dialog.
+func (a *app) settingsActionSignal() *ui.Signal[int] {
+	if a.settingsActionSig == nil {
+		a.settingsActionSig = ui.NewSignal(0)
+	}
+	return a.settingsActionSig
+}
+
+// bumpSettingsAction redraws the local pane's runtime-status row after a
+// start/stop of Mock or the tray icon. The labels are built once, so a plain
+// read would leave "启动 Mock" on screen after the service started elsewhere.
+func (a *app) bumpSettingsAction() {
+	if sig := a.settingsActionSig; sig != nil {
+		sig.Set(sig.Peek() + 1)
+	}
+}
+
+// aboutStatusSignal is the about pane's update-status line: checkUpdates runs
+// in a handler and updates this signal so the line drawn for the pane shows
+// the result without rebuilding the whole dialog.
+func (a *app) aboutStatusSignal() *ui.Signal[string] {
+	if a.aboutStatusSig == nil {
+		a.aboutStatusSig = ui.NewSignal(a.aboutStatus)
+	}
+	return a.aboutStatusSig
+}
+
 // syncSettingsForm mirrors a change made outside the settings controls into
 // them while the dialog is open: the Mock service toggled from its button or
 // the status panel (a.prefs.MockEnabled and MockAddr), a theme or zoom set
@@ -207,6 +236,9 @@ func (a *app) watchSettingsForm(c *ui.Context) {
 		a.zoom = zoomValue(v)
 		a.remember()
 		if c != nil {
+			// Kept so a cancelled edit can restore the window zoom without
+			// calling ui.Current() outside a frame.
+			a.zoomCtx = c
 			c.SetZoom(a.zoom)
 		}
 	})

@@ -526,17 +526,32 @@ func ExportOpenAPIScope(c *collection, reqs []*Request) ([]byte, error) {
 				u = rest[j:]
 			}
 		}
+		// A variable host ("{{host}}/api/users") has no "://": the scheme strip
+		// above leaves the whole URL as the path key, which OpenAPI rejects
+		// (paths must start with "/"). Drop the leading variable segment so the
+		// path key is the real path; a purely relative URL still starts with /.
+		if !strings.HasPrefix(u, "/") {
+			if i := strings.Index(u, "/"); i >= 0 {
+				u = u[i:]
+			} else if strings.HasPrefix(u, "{{") {
+				// "{{base}}" alone has no path: skip rather than emit an
+				// invalid key that is not a path.
+				continue
+			}
+		}
 		if u == "" {
 			continue
 		}
 		op := map[string]any{"summary": r.Name, "responses": map[string]any{"200": map[string]any{"description": "OK"}}}
-		if len(r.Params) > 0 {
-			var ps []any
-			for _, p := range r.Params {
-				if p.Name != "" {
-					ps = append(ps, map[string]any{"name": p.Name, "in": "query", "schema": map[string]any{"type": "string"}})
-				}
+		// Disabled draft rows are skipped the same way the Markdown export
+		// skips them: live query parameters are the ones that actually send.
+		var ps []any
+		for _, p := range r.Params {
+			if p.Enabled && p.Name != "" {
+				ps = append(ps, map[string]any{"name": p.Name, "in": "query", "schema": map[string]any{"type": "string"}})
 			}
+		}
+		if len(ps) > 0 {
 			op["parameters"] = ps
 		}
 		m := strings.ToLower(r.Method)

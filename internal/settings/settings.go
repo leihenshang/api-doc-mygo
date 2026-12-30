@@ -91,6 +91,10 @@ type Settings struct {
 	// request body or the response data editor. Stored negative so old files
 	// keep detecting.
 	NoAutoDetectType bool `json:"noAutoDetectType,omitempty"`
+	// LineNumbers shows line numbers in the request/response source editors.
+	// A settings-dialog switch that used to live only in memory: it vanished on
+	// restart and an abandoned edit survived closing the dialog.
+	LineNumbers bool `json:"lineNumbers,omitempty"`
 	// PDFFont is a TrueType font used for PDF export. Empty means the platform
 	// candidates are tried; fpdf cannot read .ttc or CFF outlines, so a user
 	// whose only CJK font is one of those has to point this at a .ttf.

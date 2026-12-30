@@ -175,3 +175,21 @@ func TestExportRawDirGuards(t *testing.T) {
 		}
 	}
 }
+
+// A collection without a directory (the built-in demo) cannot be exported raw:
+// it must return an error instead of dereferencing a nil pointer.
+func TestExportRawRejectsCollectionWithoutDir(t *testing.T) {
+	var buf bytes.Buffer
+	if err := ExportRawZip(nil, &buf); err == nil {
+		t.Error("nil collection should fail")
+	}
+	if err := ExportRawZip(&collection{Name: "demo"}, &buf); err == nil {
+		t.Error("collection without a directory should fail")
+	}
+	if _, err := ExportRawDir(nil, t.TempDir()); err == nil {
+		t.Error("ExportRawDir(nil) should fail")
+	}
+	if _, err := ExportRawDir(&collection{Name: "demo"}, t.TempDir()); err == nil {
+		t.Error("ExportRawDir without a directory should fail")
+	}
+}

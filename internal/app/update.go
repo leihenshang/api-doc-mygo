@@ -141,6 +141,7 @@ func (a *app) checkUpdates() {
 			return
 		}
 		a.aboutStatus = T("更新仓库不可用：") + err.Error() + T("；在设置里填 owner/repo 后可检查。")
+		a.aboutStatusSignal().Set(a.aboutStatus)
 		a.setStatus(a.aboutStatus, false)
 		return
 	}
@@ -149,21 +150,25 @@ func (a *app) checkUpdates() {
 	tag, page, err := latestRelease(ctx, slug)
 	if err != nil {
 		a.aboutStatus = T("检查更新失败：") + err.Error()
+		a.aboutStatusSignal().Set(a.aboutStatus)
 		a.setStatus(a.aboutStatus, true)
 		return
 	}
 	if tag == "" {
 		a.aboutStatus = T("仓库还没有发布版本。")
+		a.aboutStatusSignal().Set(a.aboutStatus)
 		a.setStatus(a.aboutStatus, false)
 		return
 	}
 	if compareVersions(appVersion, tag) >= 0 {
 		a.aboutStatus = T("已是最新版本（") + appVersion + "）。"
+		a.aboutStatusSignal().Set(a.aboutStatus)
 		a.setStatus(a.aboutStatus, false)
 		return
 	}
 	a.updateURL = page
 	a.aboutStatus = T("发现新版本 ") + tag + T("（当前 ") + appVersion + T("），可打开发布页。")
+	a.aboutStatusSignal().Set(a.aboutStatus)
 	a.setStatus(a.aboutStatus, false)
 }
 
@@ -175,13 +180,16 @@ func (a *app) checkUpdatesViaUpdater() {
 	update, err := mygo.Updater.Check(ctx)
 	if err != nil {
 		a.aboutStatus = T("检查更新失败：") + err.Error()
+		a.aboutStatusSignal().Set(a.aboutStatus)
 		a.setStatus(a.aboutStatus, true)
 		return
 	}
 	if update == nil {
 		a.aboutStatus = T("已是最新版本。")
+		a.aboutStatusSignal().Set(a.aboutStatus)
 	} else {
 		a.aboutStatus = T("发现新版本：") + update.Version
+		a.aboutStatusSignal().Set(a.aboutStatus)
 		// prefs.UpdateRepo is "owner/repo"; putting it in updateURL made
 		// "打开发布页" hand a non-URL to the browser. Build the release URL from
 		// the slug instead.

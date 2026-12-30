@@ -252,6 +252,9 @@ func (a *app) exportScopeTree(col *collection) {
 		state := exportCheckState(len(reqs)+len(docs), total)
 		a.ensureForms().checkboxState("export-all:"+collectionKey(col), state, T("全选"), func(v ui.CheckState) {
 			a.setAllExportSelected(col, v == ui.CheckOn)
+			// The tree, group states and 已选 count are plain model reads: the
+			// dialog body is built once, so redraw it after the model change.
+			a.transferTouch()
 		}).Label(T("导出全选勾选")).Style(s.FontSize(11.5))
 		ui.Textf(T("已选 %d/%d 个请求 · %d/%d 个文档"), len(reqs), allReq, len(docs), allDoc).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 	})
@@ -297,6 +300,7 @@ func (a *app) exportScopeTree(col *collection) {
 				}
 				a.ensureForms().checkboxState("export-group:"+collectionKey(col)+":"+group, state, label, func(v ui.CheckState) {
 					a.setExportGroupSelected(col, group, v == ui.CheckOn)
+					a.transferTouch()
 				}).Label(T("导出分组 ") + group).Style(s.FontSize(11.5)).Style(s.FontWeight(s.Bold))
 				ui.Textf("%d/%d", selectedInGroup, totalInGroup).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 			})
@@ -313,6 +317,7 @@ func (a *app) exportScopeTree(col *collection) {
 					a.exportGuides(depth+1, false, false, 24)
 					a.ensureForms().checkbox("export-req:"+collectionKey(col)+":"+key, on, "", func(v bool) {
 						a.exportSelected[key] = v
+						a.transferTouch()
 					}).Label(T("导出请求 ") + r.Name)
 					ui.Textf("%s %s", r.Method, r.Name).Style(s.FontSize(11), s.Grow(1), s.SingleLine(true))
 				})
@@ -327,6 +332,7 @@ func (a *app) exportScopeTree(col *collection) {
 					a.exportGuides(depth+1, false, false, 24)
 					a.ensureForms().checkbox("export-doc:"+collectionKey(col)+":"+key, on, "", func(v bool) {
 						a.exportSelected[key] = v
+						a.transferTouch()
 					}).Label(T("导出文档 ") + d.Name)
 					ui.Text(T("文档 ")+d.Name).Style(s.FontSize(11), s.Grow(1), s.SingleLine(true))
 				})

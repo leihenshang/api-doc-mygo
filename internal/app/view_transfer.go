@@ -116,8 +116,11 @@ var exportFormats = []exportFormat{
 		id: fmtExportPDF, label: "PDF", suffix: ".pdf",
 		detail: pdfExportDetail,
 		write: func(j *exportJob) (string, int, error) {
-			markdown := exportMarkdownScope(j.col, j.reqs, j.docs)
-			pages, err := exportPDF(markdown, j.path, j.font)
+			// Inline the documents' local images before laying out: the PDF is
+			// written wherever the user picks, and relative collection paths
+			// would otherwise not resolve from that folder.
+			markdown := exportPDFScopeMarkdown(j.col, j.reqs, j.docs)
+			pages, err := exportPDFFor(j.col, markdown, j.path, j.font)
 			return j.path, pages, err
 		},
 		done: func(target string, pages int) string {
@@ -396,9 +399,15 @@ func (a *app) transferDialog() {
 							}).Style(s.Height(appControlHeight), s.Width(s.Fill)).Label(T("导入格式"))
 						})
 					} else {
-						ui.Text(T("勾选导出范围；Markdown 按集合目录结构打成 ZIP；HTML/PDF 含请求、字段、文档；OpenAPI 为 3.0 JSON。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-						a.ensureExportSelection(col)
-						a.exportScopeTree(col)
+						// Raw exports take the whole collection and ignore the scope
+						// checkboxes (exportRawHint says so): hide the tree for them
+						// instead of offering checkboxes that do nothing.
+						rawFormat := a.transferFormat == fmtExportRawDir || a.transferFormat == fmtExportRawZip
+						if !rawFormat {
+							ui.Text(T("勾选导出范围；Markdown 按集合目录结构打成 ZIP；HTML/PDF 含请求、字段、文档；OpenAPI 为 3.0 JSON。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+							a.ensureExportSelection(a.currentCollection())
+							a.exportScopeTree(a.currentCollection())
+						}
 						dialogField(T("导出格式"), func() {
 							shown := exportFormatLabel(exportFormat)
 							a.ensureForms().selectStr("export-format", shown, exportFormatLabels(), func(v string) {
@@ -608,6 +617,13 @@ func (a *app) importCollectionPackageAt(src string) {
 // windowDir is where an imported collection directory is created: beside the
 // active collection when it is on disk, otherwise under the config directory.
 func (a *app) windowDir() string {
+	// 设置里的「默认集合根」是新导入集合的落点：配置了且目录存在时优先。
+	// 空值或目录不存在时回落到旧行为（活跃集合旁边 / 配置目录 / 临时目录）。
+	if root := strings.TrimSpace(a.prefs.CollectionRoot); root != "" {
+		if st, err := os.Stat(root); err == nil && st.IsDir() {
+			return root
+		}
+	}
 	if col := a.currentCollection(); col != nil && col.Dir != "" {
 		return filepath.Dir(col.Dir)
 	}

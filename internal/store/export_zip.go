@@ -9,11 +9,15 @@ import (
 	"archive/zip"
 	"fmt"
 	"io"
+	"os"
 	"path"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
 	"api-doc-mygo/internal/i18n"
+	"api-doc-mygo/internal/redact"
 )
 
 // ExportMarkdownZip writes the selected requests and documents as a folder
@@ -25,6 +29,13 @@ func ExportMarkdownZip(c *collection, reqs []*Request, docs []*mdDoc, w io.Write
 	}
 	root := zipDirName(c.Name)
 	entries := markdownEntries(reqs, docs)
+	// Picture references the selected documents/requests carry: copy those
+	// files into the archive under assets/ so a reader who unpacks it still
+	// sees the figures (the single-file HTML/PDF exports inline them instead).
+	assets, err := collectMarkdownZipAssets(c, entries)
+	if err != nil {
+		return err
+	}
 
 	zw := zip.NewWriter(w)
 	for _, e := range entries {
@@ -33,6 +44,18 @@ func ExportMarkdownZip(c *collection, reqs []*Request, docs []*mdDoc, w io.Write
 			return err
 		}
 		if _, err := io.WriteString(f, e.body); err != nil {
+			return err
+		}
+	}
+	for _, a := range assets {
+		// The archive mirrors the collection tree under root/: an asset lives
+		// below root like any other collection file, so it is path.Join(root,
+		// a.rel) (a.rel is collection-relative, e.g. "assets/x.png").
+		f, err := zw.Create(path.Join(root, a.rel))
+		if err != nil {
+			return err
+		}
+		if _, err := f.Write(a.data); err != nil {
 			return err
 		}
 	}
@@ -45,6 +68,241 @@ func ExportMarkdownZip(c *collection, reqs []*Request, docs []*mdDoc, w io.Write
 		return err
 	}
 	return zw.Close()
+}
+
+// zipAsset is one referenced image placed in the archive at rel (slash path).
+type zipAsset struct {
+	rel  string
+	data []byte
+}
+
+// mdZipImageRE matches an inline Markdown image, including the balanced-paren
+// form used for paths with parentheses.
+var mdZipImageRE = regexp.MustCompile(`!\[([^\]]*)\]\((<[^>]*>|(?:[^()\s]|\([^()]*\))+)(?:\s+"[^"]*")?\)`)
+
+// mdZipDocAssetRE matches the app's content-addressed references.
+var mdZipDocAssetRE = regexp.MustCompile(`^/doc-assets/([0-9a-f]{64})(\.[a-z0-9]+)?$`)
+
+// collectMarkdownZipAssets finds the local images referenced by the selected
+// entries and returns them (deduplicated by archive path) plus rewrites the
+// entry bodies so `/doc-assets/<hash>` and relative references resolve against
+// the archive layout: both become a path relative to the entry's folder.
+func collectMarkdownZipAssets(c *collection, entries []markdownEntry) ([]zipAsset, error) {
+	if c == nil || c.Dir == "" {
+		return nil, nil
+	}
+	seen := map[string]bool{}
+	var out []zipAsset
+	for i := range entries {
+		body, changed := rewriteZipImages(c, entries[i].dir, entries[i].body, seen, &out)
+		if changed {
+			entries[i].body = body
+		}
+	}
+	return out, nil
+}
+
+func rewriteZipImages(c *collection, entryDir, body string, seen map[string]bool, out *[]zipAsset) (string, bool) {
+	changed := false
+	var b strings.Builder
+	last := 0
+	// Code blocks and inline code spans are blanked before matching, so literal
+	// image syntax inside them is never treated as a reference; offsets are
+	// unchanged and map straight back to body.
+	masked := maskMDCodeForImages(body)
+	for _, loc := range mdZipImageRE.FindAllStringSubmatchIndex(masked, -1) {
+		if len(loc) < 6 || len(masked) != len(body) {
+			continue
+		}
+		src := body[loc[4]:loc[5]]
+		src = strings.TrimPrefix(src, "<")
+		src = strings.TrimSuffix(src, ">")
+		resolved, rel, ok := resolveZipImage(c, entryDir, src)
+		if !ok {
+			continue
+		}
+		if seen[rel] == false {
+			seen[rel] = true
+			data, err := os.ReadFile(resolved)
+			if err != nil {
+				continue
+			}
+			*out = append(*out, zipAsset{rel: rel, data: data})
+		}
+		// The written reference is kept when it already resolves to the same
+		// asset from the entry's folder (the archive mirrors the collection
+		// tree). Only the app's /doc-assets form (and an absolute-looking one
+		// that could not) is rewritten to a path relative to the entry folder.
+		targetRel := relFromEntry(entryDir, rel)
+		if src == targetRel {
+			continue
+		}
+		if strings.HasPrefix(src, "/doc-assets/") || strings.HasPrefix(src, "<") {
+			b.WriteString(body[last:loc[4]])
+			b.WriteString(targetRel)
+			last = loc[5]
+			changed = true
+		}
+	}
+	if !changed {
+		return body, false
+	}
+	b.WriteString(body[last:])
+	return b.String(), true
+}
+
+// maskMDCodeForImages blanks fenced code blocks and inline code spans with
+// spaces while keeping every byte offset and newline, so regex matches on the
+// result map back to the original and code contents are never rewritten.
+func maskMDCodeForImages(content string) string {
+	b := []byte(content)
+	blank := func(s, e int) {
+		for i := s; i < e && i < len(b); i++ {
+			if b[i] != '\n' && b[i] != '\r' {
+				b[i] = ' '
+			}
+		}
+	}
+	lineStart, inFence := 0, false
+	var fence byte
+	fenceLen := 0
+	for i := 0; i <= len(content); i++ {
+		if i < len(content) && content[i] != '\n' {
+			continue
+		}
+		line := content[lineStart:i]
+		trimmed := strings.TrimLeft(line, " \t")
+		if inFence {
+			blank(lineStart, i)
+			if len(trimmed) >= fenceLen && strings.Trim(trimmed, string(fence)) == "" && len(trimmed) > 0 {
+				inFence = false
+			}
+		} else if len(trimmed) >= 3 && (trimmed[0] == '`' || trimmed[0] == '~') {
+			ch := trimmed[0]
+			n := 0
+			for n < len(trimmed) && trimmed[n] == ch {
+				n++
+			}
+			if n >= 3 {
+				inFence, fence, fenceLen = true, ch, n
+				blank(lineStart, i)
+			}
+		}
+		lineStart = i + 1
+		if i == len(content) {
+			break
+		}
+	}
+	for i := 0; i < len(b); {
+		if b[i] != '`' {
+			i++
+			continue
+		}
+		n := 0
+		for i+n < len(b) && b[i+n] == '`' {
+			n++
+		}
+		j := i + n
+		found := -1
+		for j < len(b) {
+			if b[j] != '`' {
+				j++
+				continue
+			}
+			m := 0
+			for j+m < len(b) && b[j+m] == '`' {
+				m++
+			}
+			if m == n {
+				found = j
+				break
+			}
+			j += m
+		}
+		if found < 0 {
+			i += n
+			continue
+		}
+		blank(i, found+n)
+		i = found + n
+	}
+	return string(b)
+}
+
+// relFromEntry computes the slash path from the entry's folder to a
+// collection-relative path, e.g. entryDir "docs" + rel "assets/a.png" ->
+// "../assets/a.png". Both inputs are cleaned before comparing.
+func relFromEntry(entryDir, rel string) string {
+	from := path.Clean(entryDir)
+	if from == "." || from == "/" {
+		from = ""
+	}
+	to := path.Clean(rel)
+	if to == "." || to == ".." {
+		return rel
+	}
+	if from == "" {
+		return to
+	}
+	fseg := strings.Split(from, "/")
+	tseg := strings.Split(to, "/")
+	i := 0
+	for i < len(fseg) && i < len(tseg) && fseg[i] == tseg[i] {
+		i++
+	}
+	up := len(fseg) - i
+	parts := make([]string, 0, up+len(tseg)-i)
+	for j := 0; j < up; j++ {
+		parts = append(parts, "..")
+	}
+	parts = append(parts, tseg[i:]...)
+	if len(parts) == 0 {
+		return rel
+	}
+	return path.Join(parts...)
+}
+
+// resolveZipImage maps an image reference of an entry in entryDir to the
+// collection file it names and the archive path it should live at (relative
+// to the entry's folder, or assets/<name> from the collection root).
+func resolveZipImage(c *collection, entryDir, src string) (filePath, archiveRel string, ok bool) {
+	if src == "" || strings.Contains(src, "://") || strings.HasPrefix(src, "data:") {
+		return "", "", false
+	}
+	if m := mdZipDocAssetRE.FindStringSubmatch(src); m != nil {
+		hash, ext := m[1], m[2]
+		// The app stores assets/<hash><ext>; a bare hash may exist too.
+		for _, e := range []string{ext, ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ""} {
+			p := filepath.Join(c.Dir, "assets", hash+e)
+			if st, err := os.Stat(p); err == nil && !st.IsDir() {
+				return p, "assets/" + hash + e, true
+			}
+		}
+		return "", "", false
+	}
+	if strings.HasPrefix(src, "/") || strings.HasPrefix(src, "\\") {
+		return "", "", false
+	}
+	// Relative to the entry's folder inside the collection.
+	base := c.Dir
+	if entryDir != "" {
+		base = filepath.Join(c.Dir, filepath.FromSlash(entryDir))
+	}
+	clean := filepath.Clean(filepath.Join(base, filepath.FromSlash(src)))
+	root := filepath.Clean(c.Dir)
+	if !redact.Under(clean, root) {
+		return "", "", false
+	}
+	if st, err := os.Stat(clean); err != nil || st.IsDir() {
+		return "", "", false
+	}
+	// Archive path is relative to the collection root so the asset sits inside
+	// the exported collection folder.
+	rel, err := filepath.Rel(root, clean)
+	if err != nil {
+		return "", "", false
+	}
+	return clean, filepath.ToSlash(rel), true
 }
 
 // markdownEntry is one file: the folder it sits in, its file name, and its
@@ -113,9 +371,33 @@ func requestFileMarkdown(r *Request) string {
 	b.WriteString("# " + r.Method + " " + r.Name + "\n\n")
 	b.WriteString(requestBodyMarkdown(r))
 	if docs := strings.TrimSpace(r.Docs); docs != "" {
-		b.WriteString("```markdown\n" + docs + "\n```\n\n")
+		// The docs may themselves contain triple-backtick fences (code blocks),
+		// which would close a three-backtick fence early and spill the rest
+		// into the page. Use a fence longer than any backtick run in the docs.
+		fence := strings.Repeat("`", markdownFenceLen(docs))
+		b.WriteString(fence + "markdown\n" + docs + "\n" + fence + "\n\n")
 	}
 	return b.String()
+}
+
+// markdownFenceLen returns a backtick fence length longer than any backtick run
+// inside text, at least three.
+func markdownFenceLen(text string) int {
+	longest, cur := 0, 0
+	for _, r := range text {
+		if r == '`' {
+			cur++
+			if cur > longest {
+				longest = cur
+			}
+		} else {
+			cur = 0
+		}
+	}
+	if longest < 3 {
+		longest = 3
+	}
+	return longest + 1
 }
 
 // markdownIndex is the README: one linked line per file, grouped by folder so

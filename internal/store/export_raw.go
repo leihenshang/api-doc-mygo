@@ -62,6 +62,9 @@ func rawExportSkipped(rel string, isDir bool) bool {
 // Snapshot before creating the destination so a directory export cannot walk
 // into the copy it is writing.
 func rawExportEntries(c *collection) ([]rawExportEntry, error) {
+	if c == nil || c.Dir == "" {
+		return nil, fmt.Errorf("%s", i18n.T("集合没有可导出的目录"))
+	}
 	var entries []rawExportEntry
 	err := filepath.WalkDir(c.Dir, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -107,6 +110,9 @@ func rawExportEntries(c *collection) ([]rawExportEntry, error) {
 // ExportRawZip writes the collection into w. Every entry starts with the
 // collection name, so unpacking produces one directly usable collection.
 func ExportRawZip(c *collection, w io.Writer) error {
+	if c == nil || c.Dir == "" {
+		return fmt.Errorf("%s", i18n.T("集合没有可导出的目录"))
+	}
 	entries, err := rawExportEntries(c)
 	if err != nil {
 		return err
@@ -144,6 +150,9 @@ func ExportRawZip(c *collection, w io.Writer) error {
 // ExportRawDir copies the collection into parent/<collection name> and returns
 // that directory. An existing target is never overwritten.
 func ExportRawDir(c *collection, parent string) (string, error) {
+	if c == nil || c.Dir == "" {
+		return "", fmt.Errorf("%s", i18n.T("集合没有可导出的目录"))
+	}
 	parent, err := filepath.Abs(parent)
 	if err != nil {
 		return "", err

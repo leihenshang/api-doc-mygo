@@ -104,6 +104,12 @@ func (a *app) remember() {
 	if !a.persist {
 		return
 	}
+	// While the settings dialog holds unsaved edits, a remember triggered by a
+	// control (zoom, theme) must not land on disk: closing without saving would
+	// roll the screen back but the file would keep the abandoned value.
+	if a.settingsSnapshot != nil {
+		return
+	}
 	st := sessionState{Version: sessionVersion, Zoom: a.zoom, DocModes: a.docModes, DocSplits: a.docSplits, DocModeV2: true}
 	for i, col := range a.collections {
 		if col.Dir == "" {

@@ -179,6 +179,7 @@ func (a *app) toggleMock() {
 	// stopped, failed) must bump it — otherwise the button and badge stay stale
 	// after a click and a second click silently does the opposite.
 	defer a.mockTouch()
+	defer a.bumpSettingsAction()
 	if a.mockOn {
 		if a.mock != nil {
 			_ = a.mock.Close()

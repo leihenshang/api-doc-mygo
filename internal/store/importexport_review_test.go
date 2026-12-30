@@ -212,3 +212,32 @@ func findRequestByNameIn(c *collection, name string) *Request {
 	}
 	return nil
 }
+
+// OpenAPI export skips disabled draft parameters, like the Markdown export,
+// and a variable-host URL becomes a valid path key starting with "/".
+func TestOpenAPIExportSkipsDisabledParamsAndNormalizesHost(t *testing.T) {
+	c := importTestCollection(t)
+	r := &Request{Name: "列表", Method: "GET", URL: "{{host}}/api/users",
+		Params: []KV{{Name: "page", Value: "1", Enabled: true}, {Name: "off", Value: "x", Enabled: false}}}
+	data, err := ExportOpenAPIScope(c, []*Request{r})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	paths, _ := doc["paths"].(map[string]any)
+	if len(paths) != 1 {
+		t.Fatalf("paths = %v", paths)
+	}
+	op, ok := paths["/api/users"].(map[string]any)
+	if !ok {
+		t.Fatalf("variable-host URL did not normalize to /api/users: %v", paths)
+	}
+	get := op["get"].(map[string]any)
+	params := get["parameters"].([]any)
+	if len(params) != 1 || params[0].(map[string]any)["name"] != "page" {
+		t.Errorf("parameters = %v, want only the enabled page", params)
+	}
+}

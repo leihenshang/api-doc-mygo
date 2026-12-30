@@ -755,6 +755,9 @@ func (a *app) adoptCollection(c *collection) {
 		}
 	}
 	a.saveRootUI()
+	// A collection opened from now on starts with the default sort mode from
+	// the settings dialog; the tree's own toggle changes it per collection.
+	c.SortMode = normSortMode(a.prefs.SortMode)
 	a.collections = append(a.collections, c)
 	a.activeCol = len(a.collections) - 1
 	// Startup folds every root; a root opened later must behave the same, or

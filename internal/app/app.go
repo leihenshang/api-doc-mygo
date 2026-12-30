@@ -184,28 +184,30 @@ type app struct {
 	runnerRecords ui.Store[[]runnerRecord]
 	// runnerRun is whether a run is in flight, how far it got and whether it
 	// stopped on a failure: a signal so the dialog's toolbar follows it.
-	runnerRun        ui.Signal[runnerRun]
-	runnerCancel     context.CancelFunc
-	newColName       string
-	saveAsOpen       *ui.Signal[bool]
-	saveAsName       string
-	saveAsCol        string // 目标集合的目录；空表示按当前集合推断
-	saveAsFolder     string // 目标分组；空是集合根
-	saveAsErr        string
-	saveAsTab        *tab // Save As target tab; nil means the active one
-	saveAsCloseSeq   int  // 另存为成功后要关闭的页签 Seq；0 表示不关闭
-	exampleOpen      *ui.Signal[bool]
-	exampleUID       string // empty = save new, non-empty = rename
-	exampleNameDraft string
-	exampleNoteDraft string
-	exampleErr       string
-	newDocOpen       *ui.Signal[bool]
-	newDocName       string
-	newDocFolder     string
-	newDocLoc        string // dialog's selected location label (maps back to folder)
-	aboutOpen        *ui.Signal[bool]
-	aboutStatus      string
-	shortcutsOpen    *ui.Signal[bool]
+	runnerRun         ui.Signal[runnerRun]
+	runnerCancel      context.CancelFunc
+	newColName        string
+	saveAsOpen        *ui.Signal[bool]
+	saveAsName        string
+	saveAsCol         string // 目标集合的目录；空表示按当前集合推断
+	saveAsFolder      string // 目标分组；空是集合根
+	saveAsErr         string
+	saveAsTab         *tab // Save As target tab; nil means the active one
+	saveAsCloseSeq    int  // 另存为成功后要关闭的页签 Seq；0 表示不关闭
+	exampleOpen       *ui.Signal[bool]
+	exampleUID        string // empty = save new, non-empty = rename
+	exampleNameDraft  string
+	exampleNoteDraft  string
+	exampleErr        string
+	newDocOpen        *ui.Signal[bool]
+	newDocName        string
+	newDocFolder      string
+	newDocLoc         string // dialog's selected location label (maps back to folder)
+	aboutOpen         *ui.Signal[bool]
+	aboutStatus       string
+	aboutStatusSig    *ui.Signal[string]
+	settingsActionSig *ui.Signal[int]
+	shortcutsOpen     *ui.Signal[bool]
 
 	newFolderOpen   *ui.Signal[bool]
 	newFolderName   string
@@ -246,6 +248,16 @@ type app struct {
 	// settingsSnapshot is the prefs from when the dialog opened; nil after a
 	// save. Closing without saving restores it.
 	settingsSnapshot *settings.Settings
+	// settingsDocSplits is a copy of the per-document split positions at the
+	// same moment, so cancelling the dialog undoes a 文档分屏比例 edit.
+	settingsDocSplits map[string]float32
+	// settingsLangBefore is the interface language when the dialog opened, so a
+	// cancelled language switch restores the screen rather than prefs.Language
+	// (which a -lang flag may disagree with).
+	settingsLangBefore string
+	// zoomCtx is the window context whose SetZoom the zoom picker calls; kept
+	// so a rollback can restore the live zoom.
+	zoomCtx *ui.Context
 	// form is the settings dialog's editable state: a signal per control, seeded
 	// from the app when the dialog opens and kept in step with a.prefs while it
 	// is up (see settings_form.go).

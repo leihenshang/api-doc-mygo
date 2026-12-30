@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -341,5 +343,76 @@ func TestExportMarkdownZipOmitsEmptyRespDoc(t *testing.T) {
 	body := zipFiles(t, buf.Bytes())["无响应/a.md"]
 	if strings.Contains(body, "### 响应") || strings.Contains(body, "响应字段") {
 		t.Errorf("empty respdoc produced a response section:\n%s", body)
+	}
+}
+
+// Referenced local images travel with the Markdown ZIP under the collection
+// root, and the app's /doc-assets/<hash> form is rewritten to a path relative
+// to the document so a reader who unpacks the archive sees the figures.
+func TestExportMarkdownZipIncludesReferencedImages(t *testing.T) {
+	dir := t.TempDir()
+	hash := strings.Repeat("a", 64)
+	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "assets", hash+".png"), []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "docs", "pic.png"), []byte("png2"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := &collection{Name: "img", Dir: dir}
+	docs := []*mdDoc{
+		{Name: "指南", Folder: "docs", Content: "# 指南\n\n![a](/doc-assets/" + hash + ")\n\n![b](./pic.png)\n"},
+		{Name: "根", Content: "# 根\n\n![c](./assets/" + hash + ".png)\n"},
+	}
+	var buf bytes.Buffer
+	if err := ExportMarkdownZip(c, nil, docs, &buf); err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	files := zipFiles(t, buf.Bytes())
+	if _, ok := files["img/assets/"+hash+".png"]; !ok {
+		t.Errorf("使用 /doc-assets 的图片没进 zip：%v", zipNames(files))
+	}
+	if _, ok := files["img/docs/pic.png"]; !ok {
+		t.Errorf("相对图片没进 zip：%v", zipNames(files))
+	}
+	// 文档里引用被改写到解压后可达的相对位置。
+	if !strings.Contains(files["img/docs/指南.md"], "![a](../assets/"+hash+".png)") {
+		t.Errorf("/doc-assets 引用未改写到文档相对位置：%q", files["img/docs/指南.md"])
+	}
+	if !strings.Contains(files["img/docs/指南.md"], "![b](./pic.png)") {
+		t.Errorf("相对引用不应被改动：%q", files["img/docs/指南.md"])
+	}
+	// 代码围栏内的字面图片语法不改写，也不收文件。
+	codeDoc := &mdDoc{Name: "围栏", Content: "# 围栏\n\n```md\n![x](/doc-assets/" + hash + ")\n```\n"}
+	var buf2 bytes.Buffer
+	if err := ExportMarkdownZip(c, nil, []*mdDoc{codeDoc}, &buf2); err != nil {
+		t.Fatal(err)
+	}
+	f2 := zipFiles(t, buf2.Bytes())
+	if !strings.Contains(f2["img/围栏.md"], "/doc-assets/"+hash) {
+		t.Errorf("代码围栏里的引用被改写：%q", f2["img/围栏.md"])
+	}
+	if _, ok := f2["img/assets/"+hash+".png"]; ok {
+		t.Errorf("代码围栏里的引用被当成图片收进了 zip")
+	}
+}
+
+// A request's docs containing a triple-backtick fence must not close the
+// outer fenced block early.
+func TestExportMarkdownZipFenceOutlivesInnerFence(t *testing.T) {
+	c := &collection{Name: "fence"}
+	r := &Request{Name: "r", Method: "GET", URL: "http://x", Docs: "前\n```json\n{\"a\":1}\n```\n后"}
+	var buf bytes.Buffer
+	if err := ExportMarkdownZip(c, []*Request{r}, nil, &buf); err != nil {
+		t.Fatal(err)
+	}
+	body := zipFiles(t, buf.Bytes())["fence/r.md"]
+	if !strings.Contains(body, "````markdown\n前\n```json\n{\"a\":1}\n```\n后\n````") {
+		t.Errorf("外层围栏未按内部围栏加长：\n%s", body)
 	}
 }

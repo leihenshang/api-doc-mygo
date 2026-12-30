@@ -58,11 +58,18 @@ func sessionFromSettings(s settings.Settings) sessionState {
 // stay untouched, so a future settings page can fill them in without losing
 // what is already on disk.
 func (a *app) saveSettings() {
+	// 设置对话框打开且尚未保存时，编辑中的值不得落盘：外观/缩放/语言等控件
+	// 会在点击时立刻调用 remember/saveSettings；取消设置要把这些改动一起丢掉，
+	// 否则界面回了内存而磁盘留着编辑值，重启后又变回来。保存时先清快照再写。
+	if a.persist && a.settingsSnapshot != nil {
+		return
+	}
 	if !a.persist {
 		return
 	}
 	a.prefs.UIScale = int(math.Round(float64(a.zoom) * 100))
 	a.prefs.Theme = themeName(a.themeSource)
+	a.prefs.LineNumbers = a.lineNumbers.Peek()
 	a.prefs.LastCollections = make([]settings.Collection, 0, len(a.collections))
 	a.prefs.RecentCollections = append([]string(nil), a.prefs.RecentCollections...)
 	seen := map[string]bool{}
@@ -124,6 +131,26 @@ func (a *app) setLanguage(tag string) {
 	a.prefs.Language = i18n.Current()
 	a.saveSettings()
 	a.setStatus(T("语言已切换"), false)
+}
+
+// applySettingsGlobals pushes the loaded preferences into the package globals
+// and collections that read them once at startup: the response cap, the
+// default Markdown view, the editor line-number switch, secret sealing, the
+// edit-history cleanup policy and the default tree sort. NewApp can only seed
+// them from settings.Default(); Main loads the file afterwards, so without
+// this call a saved non-default response cap, MD mode or sort mode had no
+// effect until the user touched the corresponding control again.
+func (a *app) applySettingsGlobals() {
+	setMaxResponseMiB(a.prefs.MaxResponseMB())
+	mdDefaultMode = mdModeFromName(a.prefs.MdEditorMode)
+	a.lineNumbers.Set(a.prefs.LineNumbers)
+	setSealSecrets(!a.prefs.NoSealSecrets)
+	for _, c := range a.collections {
+		if c != nil {
+			c.SortMode = normSortMode(a.prefs.SortMode)
+		}
+	}
+	a.applyEditHistoryPolicy()
 }
 
 func themeName(s mygo.ThemeSource) string {

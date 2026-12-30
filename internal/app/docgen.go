@@ -288,6 +288,19 @@ func (a *app) saveDocGen() {
 	if path == "" {
 		return
 	}
+	// Never overwrite an existing file: a generated interface document shares
+	// its name with the request, so saving it twice (or onto a document the
+	// user wrote) would silently replace their content. Pick the first free
+	// name instead.
+	if c := a.currentCollection(); c != nil && c.Dir != "" {
+		base := strings.TrimSuffix(path, ".md")
+		for i := 2; ; i++ {
+			if _, err := os.Stat(path); os.IsNotExist(err) {
+				break
+			}
+			path = fmt.Sprintf("%s (%d).md", base, i)
+		}
+	}
 	if err := os.WriteFile(path, []byte(a.docGenText), 0o644); err != nil {
 		a.setStatus(T("保存失败：")+redact.Error(err), true)
 		return

@@ -91,6 +91,16 @@ func (a *app) settingsDialog() {
 	if panelH < 0 {
 		panelH = 0
 	}
+	// Escape or a click outside closes the dialog without calling
+	// closeSettings: watch the open signal and roll back an unsaved snapshot
+	// whenever the dialog goes from open to closed. closeSettings() clears the
+	// snapshot itself first, so this is a no-op on the explicit close paths.
+	ui.Watch(a.settingsOpen.Get, func(open, _ bool) {
+		if !open && a.settingsSnapshot != nil {
+			a.restoreSettings(*a.settingsSnapshot)
+			a.settingsSnapshot = nil
+		}
+	})
 	ui.Dialog(a.settingsOpen, func(panel ui.Element) {
 		// MinWidth 仍显式给出：对话框默认最小 280，窗口更窄时要能继续收。
 		panel.Style(style.Width(panelW), style.MinWidth(min(frame(280), panelW)), style.Height(panelH), style.Padding(0, 20), style.Gap(0))
@@ -186,11 +196,27 @@ func (a *app) settingsDialog() {
 // applySettingsSave writes the settings and applies the live side effects
 // shared by 保存 and 保存并关闭.
 func (a *app) applySettingsSave() {
+	// Validate the network settings before anything is committed: a bad proxy
+	// URL or a certificate without its key makes newHTTPClient fail, and the
+	// old code wrote the invalid prefs anyway and still said "设置已保存", so
+	// the next launch failed with the same error and the other edits looked
+	// applied while the old client stayed in force. Keep the draft open and
+	// report the reason instead.
+	var client = a.client
+	if a.persist {
+		c, err := newHTTPClient(clientOptions(a.prefs))
+		if err != nil {
+			a.setStatus(T("保存失败：")+err.Error(), true)
+			return
+		}
+		client = c
+	}
+	// Clear the snapshot first: saveSettings skips the write while an unsaved
+	// dialog snapshot is held, and this click is the moment the edits are kept.
+	a.settingsSnapshot = nil
 	a.saveSettings()
 	if a.persist {
-		if client, err := newHTTPClient(clientOptions(a.prefs)); err == nil {
-			a.client = client
-		}
+		a.client = client
 		// clientOptions carries PersistCookies, but the jar is built once
 		// at startup, so rebuilding only the client left the old mode in
 		// force until a restart. SetPersist switches it in place and keeps
