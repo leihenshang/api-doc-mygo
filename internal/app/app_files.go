@@ -95,7 +95,7 @@ func (a *app) saveTab(t *tab) (string, error) {
 			return "", err
 		}
 		if t.Md != nil {
-			t.Md.dirty = false
+			t.Md.setDirty(false)
 			t.Md.status = T("已保存")
 		}
 		t.setDirty(false)
@@ -572,9 +572,18 @@ func (a *app) applyRename() {
 			a.setStatus(T("文档已不存在"), true)
 			return
 		}
+		oldPath := d.Path
 		if err := renameDocFile(c, d, name); err != nil {
 			a.setStatus(err.Error(), true)
 			return
+		}
+		// Other documents' relative links that pointed at this one follow the
+		// rename; a document's own links are unaffected by its own rename.
+		if oldPath != "" && oldPath != d.Path {
+			if _, err := rewriteDocLinksOnDisk(c.Dir, map[string]string{oldPath: d.Path}); err != nil {
+				a.setStatus(err.Error(), true)
+				return
+			}
 		}
 		a.retargetTabs(func(t *tab) bool { return t.Doc != nil && t.Doc.ID == a.renameID },
 			func(t *tab) { t.Doc.ID, t.Doc.Path = d.ID, d.Path })
@@ -590,6 +599,11 @@ func (a *app) applyRename() {
 			return
 		}
 		old := a.renameID
+		// Relative links inside or pointing into the renamed folder follow it.
+		if _, err := rewriteDocLinksOnDisk(c.Dir, docsMovedUnderFolder(c, old, newRel)); err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
 		for _, t := range a.tabs {
 			if t.Req != nil && strings.HasPrefix(t.Req.ID, old+"/") {
 				t.Req.ID = newRel + strings.TrimPrefix(t.Req.ID, old)

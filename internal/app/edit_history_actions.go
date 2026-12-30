@@ -151,11 +151,11 @@ func (a *app) doRestoreEditHistory(col *collection, it editHistoryItem, ver stri
 		} else if t.Doc != nil && t.Doc.Path == it.Rel {
 			for _, d := range allDocs(a.currentCollection()) {
 				if d.Path == it.Rel {
-					t.Doc.Content = d.Content
-					if t.Md != nil {
-						t.Md.reload(d.Content)
-					}
-					t.setDirty(false)
+					// applyDocToTab swaps in the fresh document (new DiskHash
+					// included) and reloads the editor while keeping its mode;
+					// copying only Content left the old DiskHash on the tab, so
+					// the next save was rejected as an external modification.
+					a.applyDocToTab(col, t, d)
 					break
 				}
 			}

@@ -37,7 +37,14 @@ func collectionHTMLExport(title, baseDir string, reqs []*Request, docs []*mdDoc)
 			continue
 		}
 		markdown := stripDocTitleIfRepeated(d.Content, d.Name)
-		markdown, _ = inlineLocalImages(markdown, pageDir(baseDir, d.Path))
+		// Resolve `/doc-assets/<hash>` (the form the app stores) as well as
+		// relative links: inlineLocalImages alone drops the former.
+		col := collectionAtDir(baseDir, docs)
+		if col != nil {
+			markdown, _ = inlineDocImages(markdown, col, d.Path)
+		} else {
+			markdown, _ = inlineLocalImages(markdown, pageDir(baseDir, d.Path))
+		}
 		pages = append(pages, &htmlPage{
 			ID:     fmt.Sprintf("d%d", i+1),
 			Name:   d.Name,
@@ -76,6 +83,17 @@ func stripDocTitleIfRepeated(markdown, name string) string {
 		break
 	}
 	return markdown
+}
+
+// collectionAtDir builds a synthetic collection for image resolution when the
+// caller only passed the base directory (collectionHTMLExport takes a dir, not
+// a *collection). Relative links still resolve against docs[0] when no asset
+// reference is present.
+func collectionAtDir(baseDir string, docs []*mdDoc) *collection {
+	if baseDir == "" {
+		return nil
+	}
+	return &collection{Dir: baseDir}
 }
 
 type htmlPage struct {

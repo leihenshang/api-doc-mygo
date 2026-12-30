@@ -338,21 +338,36 @@ func (a *app) mcpReload(c *collection) {
 	a.refreshTabsAfterMCP(c.Dir)
 }
 
-// refreshTabsAfterMCP puts freshly loaded request files back into clean tabs.
-// Dirty drafts are left alone so an external write never discards local edits.
+// refreshTabsAfterMCP puts freshly loaded request and document files back
+// into clean tabs. Dirty drafts are left alone so an external write never
+// discards local edits.
 func (a *app) refreshTabsAfterMCP(dir string) {
 	for _, col := range a.collections {
 		if col.Dir != dir {
 			continue
 		}
 		for _, tb := range a.tabs {
-			if tb == nil || tb.Req == nil || tb.Dirty || tb.Req.ID == "" {
+			if tb == nil {
 				continue
 			}
-			for _, r := range allRequests(col) {
-				if r.ID == tb.Req.ID {
-					tb.Req = r
-					break
+			if tb.Req != nil && !tb.Dirty && !tb.isDoc() && tb.Req.ID != "" {
+				for _, r := range allRequests(col) {
+					if r.ID == tb.Req.ID {
+						tb.Req = r
+						break
+					}
+				}
+			}
+			if tb.isDoc() && tb.Doc != nil && !a.tabDirty(tb) {
+				for _, d := range allDocs(col) {
+					if d.ID == tb.Doc.ID {
+						// applyDocToTab reloads the editor and keeps its mode;
+						// a plain pointer swap would leave the old text showing.
+						if tb.Md != nil && tb.Md.currentSource() != d.Content {
+							a.applyDocToTab(col, tb, d)
+						}
+						break
+					}
 				}
 			}
 		}

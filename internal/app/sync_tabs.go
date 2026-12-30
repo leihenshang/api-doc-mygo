@@ -171,6 +171,10 @@ func (a *app) applyRequestToTab(tb *tab, fresh *Request) {
 			tb.RespSampleHL.state.Buffer.Reset(r.RespDoc.Sample)
 		}
 	}
+	// Sync the bound form fields too: undo/redo and a sync refresh replace the
+	// whole request, and the request docs textarea sits on a persistent signal
+	// that would otherwise keep showing the old Markdown.
+	tb.syncTabForms()
 	tb.bodyTree.reset()
 	tb.syncSeeded = false
 }
@@ -192,6 +196,12 @@ func (a *app) applyDocToTab(col *collection, tb *tab, fresh *mdDoc) {
 	split := tb.Md.splitPercent
 	tb.Md.reload(fresh.Content)
 	tb.Md.mode, tb.Md.lastMode = mode, lastMode
+	// reload bumps its own reload signal, which rebuilds the view under the
+	// mode above; push the restored mode into the selector so it agrees.
+	if mode >= 0 && mode < len(modeLabels()) {
+		tb.Md.setMode(mode)
+		tb.Md.lastMode = mode
+	}
 	tb.Md.setSplitPercent(split)
 	if col != nil {
 		tb.Md.setImageLoader(docImageLoader(col, fresh.Path))
@@ -240,7 +250,7 @@ func (a *app) overwriteDirtyTabs(seqs []int) {
 			}
 			tb.setDirty(false)
 			if tb.Md != nil {
-				tb.Md.dirty = false
+				tb.Md.setDirty(false)
 			}
 			a.applyDocToTab(col, tb, fresh)
 			changed = true
@@ -391,7 +401,7 @@ func (a *app) saveDeletedDocTab(tb *tab) {
 	tb.setDirty(false)
 	tb.serverDeleted = false
 	if tb.Md != nil {
-		tb.Md.dirty = false
+		tb.Md.setDirty(false)
 	}
 	a.setStatus(T("已另存为文档 ")+newDoc.Name, false)
 }

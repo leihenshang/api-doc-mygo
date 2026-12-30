@@ -53,8 +53,12 @@ func (a *app) mcpFolderTools(deps mcpToolDeps) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
+			old := f.Path
 			rel, err := renameFolder(c, f, mcpArgString(args, "name"))
 			if err != nil {
+				return "", err
+			}
+			if _, err := rewriteDocLinksOnDisk(c.Dir, docsMovedUnderFolder(c, old, rel)); err != nil {
 				return "", err
 			}
 			a.mcpReload(c)

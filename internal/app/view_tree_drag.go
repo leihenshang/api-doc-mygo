@@ -157,6 +157,15 @@ func (a *app) moveTreeEntryTo(from treeDrag, targetCol *collection, target strin
 			a.setStatus(err.Error(), true)
 			return
 		}
+		// A moved folder carries its documents' relative links with it: fix
+		// them in the destination collection (and the source for same-root).
+		// Rewrite relative links of every document the folder move carried (and
+		// of documents in the destination that pointed into it). The moved files
+		// are in the destination collection either way.
+		if _, err := rewriteDocLinksOnDisk(targetCol.Dir, docsMovedUnderFolder(srcCol, from.id, destRel)); err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
 		for _, tb := range a.tabs {
 			if tb.Req != nil && strings.HasPrefix(tb.Req.ID, from.id+"/") {
 				tb.Req.ID = destRel + strings.TrimPrefix(tb.Req.ID, from.id)
@@ -249,6 +258,12 @@ func (a *app) moveTreeEntryTo(from treeDrag, targetCol *collection, target strin
 			for _, tb := range a.tabs {
 				if tb.Doc != nil && (tb.Doc.ID == from.id || tb.Doc.Path == from.id) {
 					tb.Doc.Path, tb.Doc.Folder = d.Path, target
+					// The move rewrote the document's relative links on disk; a
+					// clean open tab must follow, or it would render and save
+					// the stale pre-move content over the fixed file.
+					if tb.Md != nil && !a.tabDirty(tb) && tb.Md.currentSource() != d.Content {
+						a.applyDocToTab(srcCol, tb, d)
+					}
 				}
 			}
 		}

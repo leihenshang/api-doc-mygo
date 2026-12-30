@@ -9,6 +9,7 @@ package app
 
 import (
 	"api-doc-mygo/internal/channel"
+	"fmt"
 	"log"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
@@ -90,7 +92,10 @@ type mdEditor struct {
 	// hintsSig mirrors showHints for the 显示提示 box and the heading line.
 	hintsSig  *ui.Signal[bool]
 	source    string
-	code      *editor.State // 源码视图编辑的 buffer
+	sourceSig *ui.Signal[string] // preview/status bar follow reloads & edits
+	reloadGen int
+	reloadSig *ui.Signal[int] // bumps on reload so the current mode re-binds its view
+	code      *editor.State   // 源码视图编辑的 buffer
 	mdOpts    markdown.Options
 	status    string
 	showHints bool
@@ -98,7 +103,11 @@ type mdEditor struct {
 	onExport  func() // 文档导出回调
 	onHistory func() // 文档页签的历史记录回调；nil 表示实验窗口
 	onEdit    func() // 文档内容变化回调
-	dirty     bool   // 自上次保存以来有改动
+	// onImage stores a pasted bitmap and returns its Markdown link; nil means
+	// the editor has no collection to write assets into.
+	onImage  func(data []byte) (string, error)
+	dirty    bool // 自上次保存以来有改动
+	dirtySig *ui.Signal[bool]
 	// syncedVersion is the buffer version e.source was last copied from. The
 	// comparison has to span frames: the editor applies keystrokes while the
 	// previous frame's view is being built, so a version read at the top of
@@ -198,6 +207,9 @@ func newMDEditor(src string) *mdEditor {
 	}
 	e.reload(src)
 	e.mode, e.lastMode = mdDefaultMode, mdDefaultMode
+	if e.modeSig != nil {
+		e.modeSig.Set(mdDefaultMode)
+	}
 	return e
 }
 
@@ -263,14 +275,58 @@ func (e *mdEditor) setImageLoader(fn func(string) (ui.ImageSource, error)) {
 	e.mdOpts.LoadImage = fn
 }
 
+// sourceSignal is the reactive form of source: the preview and the footer follow
+// it, so a reload or an edit made elsewhere reaches the screen.
+func (e *mdEditor) sourceSignal() *ui.Signal[string] {
+	if e.sourceSig == nil {
+		e.sourceSig = ui.NewSignal(e.source)
+	}
+	return e.sourceSig
+}
+
+// setSource updates the plain field and the signal the preview and status bar
+// follow; writing only the field leaves the rendered view stuck on old text.
+func (e *mdEditor) setSource(src string) {
+	e.source = src
+	if e.sourceSig != nil && e.sourceSig.Peek() != src {
+		e.sourceSig.Set(src)
+	}
+}
+
+func (e *mdEditor) dirtySignal() *ui.Signal[bool] {
+	if e.dirtySig == nil {
+		e.dirtySig = ui.NewSignal(e.dirty)
+	}
+	return e.dirtySig
+}
+
+func (e *mdEditor) setDirty(v bool) {
+	e.dirty = v
+	if e.dirtySig != nil && e.dirtySig.Peek() != v {
+		e.dirtySig.Set(v)
+	}
+}
+
 // reload 用一份新的 Markdown 源码重建视图，不保留历史。
 func (e *mdEditor) reload(src string) {
-	e.source = src
+	e.setSource(src)
 	buf := editor.NewBuffer(src)
 	buf.SetLanguage(editor.LanguageFor("doc.md"))
 	e.code = &editor.State{Buffer: buf, SoftWrap: true}
-	e.dirty = false
-	e.mode, e.lastMode = mdDefaultMode, mdDefaultMode
+	// Adopt the new buffer's version at once: a reload must not read as an
+	// edit on the next frame (syncFromBuffer compares versions across frames).
+	e.syncedVersion = buf.Version()
+	e.bindCodeInput()
+	e.setDirty(false)
+	// Rebuild the current mode's view: source/split panes keep a handle to the
+	// old editor.State, and the preview binds the old source, so without a
+	// rekey the reloaded text would never show until a mode switch. The view
+	// mode is the editor's own (newMDEditor seeds it from mdDefaultMode), so
+	// reloading a document in a tab keeps the mode the user picked.
+	e.reloadGen++
+	if e.reloadSig != nil {
+		e.reloadSig.Set(e.reloadGen)
+	}
 	// A new document starts at its top: a fresh scroll state makes Y read 0 at
 	// once (ScrollTo would only land on the next layout), and the next split
 	// frame aligns the two again. Callers that keep the editor on screen
@@ -284,17 +340,30 @@ func (e *mdEditor) reload(src string) {
 }
 
 // currentSource 返回当前视图里的 Markdown 真相源：源码与分屏都从 buffer 取，
-// 预览模式没有编辑，返回 source。
+// 预览模式没有编辑，返回 source。buffer 保留原始行尾：用 WriteTo 取回文本，
+// 否则编辑器把 CRLF 规范化成 LF，保存会改写原文件行尾。
 func (e *mdEditor) currentSource() string {
 	if e.mode == modeSource || e.mode == modeSplit {
-		return e.code.Buffer.String()
+		return e.bufferSource()
 	}
 	return e.source
 }
 
+// bufferSource is the buffer's text with its own line endings preserved.
+func (e *mdEditor) bufferSource() string {
+	if e.code == nil || e.code.Buffer == nil {
+		return e.source
+	}
+	var b strings.Builder
+	if _, err := e.code.Buffer.WriteTo(&b); err != nil {
+		return e.code.Buffer.String()
+	}
+	return b.String()
+}
+
 // markEdited 记录一次编辑（用于页签脏标记）。
 func (e *mdEditor) markEdited() {
-	e.dirty = true
+	e.setDirty(true)
 	if e.onEdit != nil {
 		e.onEdit()
 	}
@@ -336,9 +405,11 @@ func (e *mdEditor) body(standalone bool) {
 			e.onSync(e.syncScroll)
 		}
 	})
-	// The editor is rebuilt when another view mode is picked: source, preview
-	// and split are different elements, and the view is made once.
-	ui.DynamicOn(modeSig.Get, func(int) {
+	// The editor is rebuilt when another view mode is picked (source, preview
+	// and split are different elements, and the view is made once) and when a
+	// reload rebuilds the buffer under the same mode.
+	reloadSig := e.reloadSignal()
+	ui.DynamicOn(func() [2]int { return [2]int{modeSig.Get(), reloadSig.Get()} }, func([2]int) {
 		e.bodyNow(standalone)
 	})
 }
@@ -356,6 +427,44 @@ func (e *mdEditor) modeSignal() *ui.Signal[int] {
 func (e *mdEditor) setMode(v int) {
 	e.mode = v
 	e.modeSignal().Set(v)
+}
+
+func (e *mdEditor) reloadSignal() *ui.Signal[int] {
+	if e.reloadSig == nil {
+		e.reloadSig = ui.NewSignal(e.reloadGen)
+	}
+	return e.reloadSig
+}
+
+// bindCodeInput hooks the source buffer's paste gesture so a pasted bitmap
+// becomes an asset plus a Markdown image link. Text pastes fall through to
+// the editor's own paste.
+func (e *mdEditor) bindCodeInput() {
+	if e.code == nil {
+		return
+	}
+	e.code.OnInput = func(ev editor.InputEvent) bool {
+		if !isPasteInput(ev) || e.onImage == nil {
+			return false
+		}
+		data := ui.Current().Clipboard().Data(transfer.PNG)
+		if len(data.Items()) == 0 {
+			return false
+		}
+		png, err := data.Read(transfer.PNG)
+		if err != nil || len(png) == 0 {
+			return false
+		}
+		link, err := e.onImage(png)
+		if err != nil {
+			e.status = T("插入图片失败：") + err.Error()
+			return true
+		}
+		start, end := e.sourceSelection()
+		e.replaceSource(start, end, link)
+		e.status = T("已插入图片")
+		return true
+	}
 }
 
 // bodyNow draws the editor at its current mode.
@@ -438,7 +547,7 @@ func (e *mdEditor) showHintsSignal() *ui.Signal[bool] {
 // switchMode 把源码视图的编辑结果收进 source；预览与分屏读的都是它。
 func (e *mdEditor) switchMode(from, to int) {
 	if from == modeSource || from == modeSplit {
-		e.source = e.code.Buffer.String()
+		e.setSource(e.bufferSource())
 	}
 	if to == modeSource {
 		e.code.Buffer.Reset(e.source)
@@ -447,6 +556,7 @@ func (e *mdEditor) switchMode(from, to int) {
 		// the tab dirty the moment a document is opened in source view.
 		e.syncedVersion = e.code.Buffer.Version()
 	}
+	e.bindCodeInput()
 	if to == modeSplit {
 		// Align the preview as soon as the split shows, even when the source
 		// scroll has not moved since the last split was left.
@@ -488,13 +598,23 @@ func (e *mdEditor) splitView() {
 		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius), s.Background(s.Palette.Background)).
 			TrackScroll(e.previewScroll).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10, 14)).Children(func() {
-				markdown.View(e.code.Buffer.String(), &e.mdOpts)
+				// Reading State.Version registers the binding on the editor's
+				// edits, so each keystroke re-parses the preview in the same
+				// frame (a plain string here would freeze it at the initially
+				// rendered text).
+				markdown.View(func() string {
+					e.code.Version()
+					return e.code.Buffer.String()
+				}, &e.mdOpts)
 			})
 		})
 	}
 	sig := e.splitPercentSignal()
 	ui.SplitPercent(sig, left, right).
 		Limits(ui.SplitLimits{FirstMin: 120, SecondMin: 120}).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0))
+	// Split view has a source pane too: edits made there must reach source and
+	// mark the tab dirty like the source-only view does.
+	ui.AfterFrame(e.syncFromBuffer)
 	ui.Watch(func() float32 { return sig.Get() }, func(v, _ float32) {
 		if v != e.splitPercent {
 			e.splitPercent = v
@@ -513,7 +633,7 @@ func (e *mdEditor) previewView() {
 	ui.ScrollView().Style(s.Grow(1), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius), s.Background(s.Palette.Background)).
 		TrackScroll(e.previewScroll).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12, 16)).Children(func() {
-			markdown.View(e.source, &e.mdOpts)
+			markdown.View(e.sourceSignal(), &e.mdOpts)
 		})
 	})
 }
@@ -542,16 +662,24 @@ func (e *mdEditor) statusBar() {
 // button wired to the tab's save callback.
 func (e *mdEditor) docStatusBar() {
 	c := ui.Current()
-	plain := richtext.ParseMarkdown(e.currentSource()).PlainText()
-	words := len(strings.FieldsFunc(plain, unicode.IsSpace))
-
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		mark := ""
-		if e.dirty {
-			mark = T(" · 未保存")
-		}
-		lines := len(strings.Split(e.currentSource(), "\n"))
-		ui.Textf(T("%d 行 · %d 字%s · %s"), lines, words, mark, modeLabels()[e.mode]).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
+		ui.Text(func() string {
+			e.code.Version() // track source/split edits
+			var src string
+			if e.mode == modeSource || e.mode == modeSplit {
+				src = e.code.Buffer.String()
+			} else {
+				src = e.sourceSignal().Get()
+			}
+			plain := richtext.ParseMarkdown(src).PlainText()
+			nw := len(strings.FieldsFunc(plain, unicode.IsSpace))
+			mark := ""
+			if e.dirtySignal().Get() {
+				mark = T(" · 未保存")
+			}
+			lines := len(strings.Split(src, "\n"))
+			return fmt.Sprintf(T("%d 行 · %d 字%s · %s"), lines, nw, mark, modeLabels()[e.mode])
+		}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 		// Only the split view has two panes to sync; the others show nothing
 		// this switch could do.
 		ui.Checkbox(e.syncSig, T("同步滚动")).Label(T("同步滚动"))
@@ -573,8 +701,11 @@ func (e *mdEditor) docStatusBar() {
 }
 
 func (e *mdEditor) reset() {
-	e.source = mdDemoSource
+	e.setSource(mdDemoSource)
 	e.code.Buffer.Reset(e.source)
+	// Reset bumps the buffer version without the user editing anything; adopt
+	// it now so the next frame's syncFromBuffer does not mark the document dirty.
+	e.syncedVersion = e.code.Buffer.Version()
 	// The source may still be scrolled where it was; the next split frame
 	// realigns the preview to it rather than leaving a stale offset.
 	e.synced = false

@@ -89,7 +89,7 @@ func (e *mdEditor) replaceSource(start, end int, text string) {
 		e.code.Buffer.Edit(editor.Edit{Start: start, End: end, Text: text})
 	})
 	e.code.SetSelections(editor.Selection{Anchor: start + len(text), Head: start + len(text)})
-	e.source = e.code.Buffer.String()
+	e.setSource(e.bufferSource())
 	e.markEdited()
 	e.status = T("源码已编辑")
 }
@@ -109,7 +109,7 @@ func (e *mdEditor) syncFromBuffer() {
 		return
 	}
 	e.syncedVersion = v
-	e.source = e.code.Buffer.String()
+	e.setSource(e.bufferSource())
 	e.markEdited()
 }
 

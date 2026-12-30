@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 )
 
 func shareSectionLabels() []string {
@@ -258,7 +259,7 @@ func (a *app) shareBody(r *Request) {
 			ui.Text(T("这个接口没有说明文档。")).Style(style.TextColor(style.Palette.TextMuted))
 			return
 		}
-		ui.Text(text).Style(style.FontSize(12)).Selectable()
+		markdown.View(r.Docs, appMermaidOptions)
 	default:
 		if s := strings.TrimSpace(r.Summary); s != "" {
 			ui.Text(s).Style(style.FontSize(13))
@@ -462,7 +463,9 @@ func (a *app) shareDocPane(sess *shareSession) {
 		})
 		ui.Text(doc.Name).Style(style.FontWeight(style.Bold), style.FontSize(14))
 		ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Surface), style.Radius(8), style.Padding(10)).Children(func() {
-			ui.Text(doc.Content).Style(style.FontSize(12)).Selectable()
+			ui.Column().Style(style.Width(style.Fill), style.Padding(10, 12)).Children(func() {
+				markdown.View(doc.Content, appMermaidOptions)
+			})
 		})
 	})
 }

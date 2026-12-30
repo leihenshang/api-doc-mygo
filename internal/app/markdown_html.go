@@ -15,8 +15,10 @@ import (
 
 // mdImageRE matches a Markdown image. Only the simple inline form is supported:
 // the export exists to make a document readable offline, not to be a full
-// CommonMark implementation.
-var mdImageRE = regexp.MustCompile(`!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)`)
+// CommonMark implementation. The destination may contain balanced
+// parentheses (a URL with "(" or a dropped javascript: expression), so it
+// consumes one level of nested parens rather than stopping at the first ")".
+var mdImageRE = regexp.MustCompile(`!\[([^\]]*)\]\(((?:[^()\s]|\([^()]*\))+)(?:\s+"[^"]*")?\)`)
 
 // inlineLocalImages replaces local image links with data URIs, so the exported
 // HTML is one self-contained file. A link that cannot be read is left alone
@@ -35,6 +37,48 @@ func inlineLocalImages(markdown, docDir string) (string, int) {
 		// collection into the exported HTML: the export is a file people send
 		// to others, and the image would carry whatever the path pointed at.
 		if !redact.Under(filepath.Clean(path), filepath.Clean(docDir)) {
+			return "**[" + alt + "]**"
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return "**[" + alt + "]**"
+		}
+		mt := mime.TypeByExtension(filepath.Ext(path))
+		if mt == "" {
+			mt = "application/octet-stream"
+		}
+		inlined++
+		return fmt.Sprintf("![%s](data:%s;base64,%s)", alt, mt, base64.StdEncoding.EncodeToString(b))
+	})
+	return out, inlined
+}
+
+// inlineDocImages replaces the local images of a document with data URIs for
+// offline export, resolving both relative links (against the document's
+// folder) and the app's `/doc-assets/<hash>` references (against the
+// collection's assets/ directory). Anything it cannot resolve stays literal
+// and degrades to alt text in the rendered HTML.
+func inlineDocImages(markdown string, col *collection, docPath string) (string, int) {
+	if col == nil || col.Dir == "" {
+		return markdown, 0
+	}
+	inlined := 0
+	out := mdImageRE.ReplaceAllStringFunc(markdown, func(m string) string {
+		sub := mdImageRE.FindStringSubmatch(m)
+		alt, src := sub[1], sub[2]
+		if strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") || strings.HasPrefix(src, "data:") {
+			return m
+		}
+		var path string
+		if strings.HasPrefix(src, docAssetURLPrefix) {
+			path = docAssetPath(col, docPath, src)
+		} else if strings.HasPrefix(src, "/") {
+			// Root-relative paths other than /doc-assets/ are not ours.
+			return m
+		} else {
+			path = docAssetPath(col, docPath, src)
+		}
+		if path == "" {
 			return "**[" + alt + "]**"
 		}
 		b, err := os.ReadFile(path)
@@ -136,7 +180,16 @@ func markdownToHTML(markdown string) string {
 				b.WriteString("<ul>\n")
 				listTag = "ul"
 			}
-			b.WriteString("<li>" + mdInline(strings.TrimSpace(trimmed[2:])) + "</li>\n")
+			item := strings.TrimSpace(trimmed[2:])
+			// GFM task list item: "- [x] done" / "- [ ] todo".
+			switch {
+			case strings.HasPrefix(item, "[x] ") || strings.HasPrefix(item, "[X] "):
+				b.WriteString("<li><input type=\"checkbox\" checked disabled> " + mdInline(strings.TrimSpace(item[4:])) + "</li>\n")
+			case strings.HasPrefix(item, "[ ] "):
+				b.WriteString("<li><input type=\"checkbox\" disabled> " + mdInline(strings.TrimSpace(item[4:])) + "</li>\n")
+			default:
+				b.WriteString("<li>" + mdInline(item) + "</li>\n")
+			}
 			continue
 		}
 		if marker, rest := splitOrdered(trimmed); marker != "" {
@@ -267,9 +320,14 @@ func splitTableCells(line string) []string {
 }
 
 var (
-	mdBoldRE = regexp.MustCompile(`\*\*([^*]+)\*\*`)
-	mdCodeRE = regexp.MustCompile("`([^`]+)`")
-	mdLinkRE = regexp.MustCompile(`\[([^\]]+)\]\(([^)]+)\)`)
+	mdBoldRE   = regexp.MustCompile(`\*\*([^*]+)\*\*`)
+	mdItalicRE = regexp.MustCompile(`(^|[^*\w])\*([^*\s][^*]*?)\*([^*\w]|$)`)
+	mdStrikeRE = regexp.MustCompile(`~~([^~]+)~~`)
+	mdCodeRE   = regexp.MustCompile("`([^`]+)`")
+	// mdLinkRE matches a link destination with one level of balanced parens,
+	// so "[x](javascript:alert(1))" keeps its whole destination (and is then
+	// dropped by safeURL) instead of leaving a stray ")" in the output.
+	mdLinkRE = regexp.MustCompile(`\[([^\]]+)\]\(((?:[^()\s]|\([^()]*\))+)\)`)
 )
 
 // mdInline escapes first, then adds the inline markup, so a value containing
@@ -278,8 +336,17 @@ var (
 // a javascript: launcher.
 func mdInline(s string) string {
 	s = html.EscapeString(s)
+	// Inline code is taken out first: emphasis markers inside a code span are
+	// literal text, and replacing bold before code turned `**x**` into
+	// <code><strong>x</strong></code>.
+	var codes []string
+	s = mdCodeRE.ReplaceAllStringFunc(s, func(m string) string {
+		codes = append(codes, "<code>"+m[1:len(m)-1]+"</code>")
+		return "\x00CODE" + itoa(len(codes)-1) + "\x00"
+	})
+	s = mdStrikeRE.ReplaceAllString(s, "<del>$1</del>")
 	s = mdBoldRE.ReplaceAllString(s, "<strong>$1</strong>")
-	s = mdCodeRE.ReplaceAllString(s, "<code>$1</code>")
+	s = mdItalicRE.ReplaceAllString(s, "$1<em>$2</em>$3")
 	s = mdImageRE.ReplaceAllStringFunc(s, func(m string) string {
 		sub := mdImageRE.FindStringSubmatch(m)
 		if len(sub) < 3 || !safeImageURL(sub[2]) {
@@ -299,6 +366,9 @@ func mdInline(s string) string {
 		// an exploitable injection — safeURL already rejects javascript:.
 		return `<a href="` + escapeAttr(sub[2]) + `">` + sub[1] + `</a>`
 	})
+	for i, c := range codes {
+		s = strings.ReplaceAll(s, "\x00CODE"+itoa(i)+"\x00", c)
+	}
 	return s
 }
 

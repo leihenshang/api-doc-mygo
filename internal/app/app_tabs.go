@@ -26,6 +26,13 @@ func (a *app) docEditor(src string) *mdEditor {
 		a.prefs.NoSyncScroll = !on
 		a.remember()
 	}
+	ed.onImage = func(data []byte) (string, error) {
+		tb := a.activeTab()
+		if tb == nil || !tb.isDoc() {
+			return "", nil
+		}
+		return a.attachPastedImage(tb, data)
+	}
 	ed.onSave = a.saveActiveDoc
 	ed.onExport = a.exportDoc
 	ed.onHistory = func() {
@@ -160,6 +167,12 @@ func (a *app) openDoc(d *mdDoc) {
 	a.followRoot(nil, d)
 	for i, t := range a.tabs {
 		if t.isDoc() && t.Doc.ID == d.ID {
+			// The tree's copy may be newer than the tab (an MCP write, a reload
+			// after an external edit, a link-rewriting move): a clean tab takes
+			// it, keeping its mode and split; a dirty tab keeps the local edit.
+			if !a.tabDirty(t) && (t.Md == nil || t.Md.currentSource() != d.Content || !sameDocData(t.Doc, d)) {
+				a.applyDocToTab(a.currentCollection(), t, d)
+			}
 			a.activateTab(i)
 			// Same as requests: refocusing an open document is navigation, so the
 			// tree highlight moves with it.

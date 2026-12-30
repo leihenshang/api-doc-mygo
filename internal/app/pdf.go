@@ -423,9 +423,16 @@ func (r *pdfRenderer) image(line string) {
 		r.paragraph("[" + T("图片") + "] " + alt + " — " + src)
 		return
 	}
+	if _, err := os.Stat(path); err != nil {
+		r.paragraph("[" + T("图片") + "] " + alt)
+		return
+	}
 	opt := fpdf.ImageOptions{ImageType: "", ReadDpi: true}
+	// fpdf records a load error on the document and fails OutputFileAndClose
+	// for the whole PDF; a missing or unreadable image must degrade to alt text
+	// instead of losing every page.
 	info := r.pdf.RegisterImageOptions(path, opt)
-	if info == nil {
+	if info == nil || r.pdf.Error() != nil {
 		r.paragraph("[" + T("图片") + "] " + alt)
 		return
 	}

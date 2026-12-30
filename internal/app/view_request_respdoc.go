@@ -415,15 +415,48 @@ func (a *app) requestDocsBody(tab *tab) {
 
 			return
 		}
-		if strings.TrimSpace(tab.Req.Docs) == "" {
-			ui.Text(T("还没有文档内容。点右上「编辑」写 Markdown。")).
-				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Margin(s.AutoMargin))
-			return
-		}
-		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-			markdown.View(tab.Req.Docs, appMermaidOptions)
+		// Both modes read the same bound signal: an undo, a sync refresh or a
+		// request swap writes the model and the signal together, so the
+		// rendered preview follows the same way the editor's textarea does.
+		// The empty placeholder is inside the Dynamic too: a request whose docs
+		// were empty when the pane was built and got content from a sync must
+		// leave the placeholder without switching segments.
+		docsSig := tab.ensureForms().strs.get("req-docs", tab.Req.Docs)
+		ui.Dynamic(func() {
+			if strings.TrimSpace(docsSig.Get()) == "" {
+				ui.Text(T("还没有文档内容。点右上「编辑」写 Markdown。")).
+					Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Margin(s.AutoMargin))
+				return
+			}
+			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+				// Images in a request's docs resolve against the collection, the
+				// same way a document tab's preview does. A fresh Options keeps
+				// the shared appMermaidOptions' sync.Map uncopied.
+				markdown.View(docsSig, a.requestDocsOptions(tab))
+			})
 		})
 	})
+}
+
+// requestDocsOptions is the Markdown options for the request docs preview:
+// the shared Mermaid options plus an image loader rooted at the request's
+// collection when it can be resolved.
+func (a *app) requestDocsOptions(tab *tab) *markdown.Options {
+	opts := mermaidOptionsForDocs()
+	col := a.currentCollection()
+	if tab != nil && tab.Req != nil && tab.Req.Root != "" {
+		if c := a.collectionByDir(tab.Req.Root); c != nil {
+			col = c
+		}
+	}
+	if col != nil && col.Dir != "" {
+		docPath := ""
+		if tab != nil && tab.Req != nil {
+			docPath = tab.Req.ID
+		}
+		opts.LoadImage = docImageLoader(col, docPath)
+	}
+	return opts
 }
 
 // downloadRequestDocs saves the request's Markdown beside wherever the user

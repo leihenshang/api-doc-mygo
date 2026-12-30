@@ -155,6 +155,9 @@ func (a *app) applyWatchedReload(dir string) {
 		return
 	}
 	a.reloadCollectionQuiet(cur)
+	// Open tabs hold the tree's old objects; refresh them so a document edited
+	// in another app shows the new text (dirty tabs get the overwrite prompt).
+	a.refreshAfterSync(cur)
 	a.setStatus(T("检测到外部改动，已重新加载集合"), false)
 }
 

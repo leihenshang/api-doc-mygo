@@ -311,6 +311,85 @@ func rewriteIncomingDocLinks(content, srcRel string, moved map[string]string) (s
 	})
 }
 
+// docsMovedUnderFolder maps every document under oldFolderPrefix to its path
+// under newFolderPrefix, for rewriting links after a folder is renamed or
+// moved. It only reports documents the collection holds right now.
+func docsMovedUnderFolder(c *collection, oldFolderPrefix, newFolderPrefix string) map[string]string {
+	oldPrefix := strings.Trim(filepath.ToSlash(oldFolderPrefix), "/") + "/"
+	newPrefix := strings.Trim(filepath.ToSlash(newFolderPrefix), "/")
+	if newPrefix == "" || oldPrefix == "/" {
+		return nil
+	}
+	newPrefix += "/"
+	moved := map[string]string{}
+	for _, d := range allDocs(c) {
+		if d == nil || d.Path == "" || !strings.HasPrefix(d.Path, oldPrefix) {
+			continue
+		}
+		moved[d.Path] = newPrefix + strings.TrimPrefix(d.Path, oldPrefix)
+	}
+	return moved
+}
+
+// rewriteDocLinksAfterMove rewrites relative links after files were moved on
+// disk: a moved document's own links follow its new folder, and other
+// documents' links that pointed at a moved document follow too. c must be
+// loaded fresh after the files moved, so every document has its new path and
+// its on-disk content. It saves each changed document and reports how many
+// documents changed.
+func rewriteDocLinksAfterMove(c *collection, moved map[string]string) (int, error) {
+	if c == nil || len(moved) == 0 {
+		return 0, nil
+	}
+	oldByNew := make(map[string]string, len(moved))
+	for old, next := range moved {
+		oldByNew[next] = old
+	}
+	changed := 0
+	for _, d := range allDocs(c) {
+		if d == nil || d.Path == "" {
+			continue
+		}
+		if old, ok := oldByNew[d.Path]; ok {
+			next, ch := rewriteMovedDocLinks(c, d.Content, old, d.Path, moved)
+			if !ch {
+				continue
+			}
+			d.Content = next
+			if err := saveDoc(c, d); err != nil {
+				return changed, err
+			}
+			changed++
+			continue
+		}
+		next, ch := rewriteIncomingDocLinks(d.Content, d.Path, moved)
+		if !ch {
+			continue
+		}
+		d.Content = next
+		if err := saveDoc(c, d); err != nil {
+			return changed, err
+		}
+		changed++
+	}
+	return changed, nil
+}
+
+// rewriteDocLinksOnDisk loads c fresh from disk (the files were just renamed or
+// moved), rewrites the relative links those moves invalidated and reports how
+// many documents changed.
+func rewriteDocLinksOnDisk(dir string, moved map[string]string) (int, error) {
+	if dir == "" || len(moved) == 0 {
+		return 0, nil
+	}
+	dropCollectionCache(dir)
+	fresh, err := loadCollection(dir)
+	if err != nil {
+		return 0, err
+	}
+	return rewriteDocLinksAfterMove(fresh, moved)
+}
+
 // docLinkIssue is one broken relative link or image found in a document.
 type docLinkIssue struct {
 	Source string `json:"source"`

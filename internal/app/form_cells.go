@@ -341,6 +341,7 @@ func (t *tab) syncTabForms() {
 	f.strs.sync("req-method", t.Req.Method)
 	f.strs.sync("req-url", t.Req.URL)
 	f.strs.sync("body-type", t.Req.BodyType)
+	f.strs.sync("req-docs", t.Req.Docs)
 	f.strs.sync("auth-type", t.Req.AuthType)
 	f.strs.sync("auth-user", t.Req.AuthUser)
 	f.strs.sync("auth-pass", t.Req.AuthPass)
