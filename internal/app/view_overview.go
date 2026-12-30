@@ -133,9 +133,7 @@ func (a *app) overviewPane() {
 // overviewTag draws the small rounded label the page uses for a level (集合概览)
 // and for state (同步正常): a tint of the color behind text in that color.
 func overviewTag(label string, col style.Color, alpha float32) {
-	ui.Row().Style(style.Padding(1, 6), style.Radius(10), style.Background(col.Alpha(alpha)), style.NoShrink(true)).Children(func() {
-		ui.Text(label).Style(style.FontSize(10), style.TextColor(col))
-	})
+	ui.Badge(label).Style(style.Padding(1, 6), style.Radius(10), style.Background(col.Alpha(alpha)), style.TextColor(col), style.FontSize(12))
 }
 
 // overviewPathLine is the short path with a copy button. The tilde form keeps

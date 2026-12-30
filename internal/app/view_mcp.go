@@ -318,9 +318,7 @@ func mcpHint(s string) {
 // mcpPill is a small coloured label, as the audit table uses for risk and
 // result.
 func mcpPill(label string, col style.Color) {
-	ui.Row().Style(style.NoShrink(true), style.Padding(1, 7), style.Radius(9), style.Background(col.Alpha(0.12))).Children(func() {
-		ui.Text(label).Style(style.FontSize(10), style.TextColor(col))
-	})
+	ui.Badge(label).Style(style.Padding(1, 7), style.Radius(9), style.Background(col.Alpha(0.12)), style.TextColor(col), style.FontSize(12))
 }
 
 func (a *app) mcpServiceGroup() {

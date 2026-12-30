@@ -176,7 +176,7 @@ func mdModeFromName(name string) int {
 }
 
 func newMDEditor(src string) *mdEditor {
-	e := &mdEditor{source: src, lastMode: mdDefaultMode, status: T("就绪"), showHints: true, splitPercent: 50, splitPercentS: ui.NewSignal(float32(50)), syncScroll: true, syncSig: ui.NewSignal(true), previewScroll: ui.NewScrollState(), anchorSig: ui.NewSignal("")}
+	e := &mdEditor{source: src, sourceSig: ui.NewSignal(src), dirtySig: ui.NewSignal(false), lastMode: mdDefaultMode, status: T("就绪"), showHints: true, splitPercent: 50, splitPercentS: ui.NewSignal(float32(50)), syncScroll: true, syncSig: ui.NewSignal(true), previewScroll: ui.NewScrollState(), anchorSig: ui.NewSignal("")}
 	// Mermaid fences render with native mygo painting; unsupported syntax
 	// falls back to the highlighted code block with an explanation. The same
 	// options serve the request-docs preview in view_request.go.
@@ -276,11 +276,10 @@ func (e *mdEditor) setImageLoader(fn func(string) (ui.ImageSource, error)) {
 }
 
 // sourceSignal is the reactive form of source: the preview and the footer follow
-// it, so a reload or an edit made elsewhere reaches the screen.
+// it, so a reload or an edit made elsewhere reaches the screen. The signal is
+// made with the editor, not lazily in a view binding, where it would be new on
+// every build.
 func (e *mdEditor) sourceSignal() *ui.Signal[string] {
-	if e.sourceSig == nil {
-		e.sourceSig = ui.NewSignal(e.source)
-	}
 	return e.sourceSig
 }
 
@@ -294,9 +293,6 @@ func (e *mdEditor) setSource(src string) {
 }
 
 func (e *mdEditor) dirtySignal() *ui.Signal[bool] {
-	if e.dirtySig == nil {
-		e.dirtySig = ui.NewSignal(e.dirty)
-	}
 	return e.dirtySig
 }
 

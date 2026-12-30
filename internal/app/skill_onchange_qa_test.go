@@ -126,7 +126,7 @@ func TestTreeFilterEditWritesField(t *testing.T) {
 	if a.filterSignal().Peek() != "用户" {
 		t.Errorf("filter signal = %q", a.filterSignal().Peek())
 	}
-	if err := tt.Click("清空过滤"); err != nil {
+	if err := tt.Click("Clear"); err != nil {
 		t.Fatalf("clear filter: %v", err)
 	}
 	tt.Frame()

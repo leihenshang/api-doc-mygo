@@ -49,7 +49,7 @@ func lifecycleBadge(r *Request) {
 	case "published":
 		color = s.Palette.Success
 	}
-	ui.Text(label).Style(s.FontSize(9.5), s.Padding(1, 5), s.Radius(4), s.Background(color.Alpha(0.12)), s.TextColor(color), s.NoShrink(true)).
+	ui.Badge(label).Style(s.FontSize(11.5), s.Padding(1, 5), s.Radius(4), s.Background(color.Alpha(0.12)), s.TextColor(color)).
 		Tooltip(lifecycleTooltip(r))
 }
 

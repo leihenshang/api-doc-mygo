@@ -337,25 +337,20 @@ func (a *app) searchChip() {
 	b.Children(func() {
 		ui.Icon(iconSearch).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 		ui.Text(T("搜索已打开集合的请求、文档与命令")).Style(style.FontSize(12.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
-		kbdChip(modKey())
-		kbdChip("K")
+		ui.Text(ui.ShortcutText(primaryMod(), ui.KeyK)).Style(style.FontSize(10), style.Font("monospace"), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 	})
 	b.OnClick(func() {
 		a.openPalette()
 	})
 }
 
-func modKey() string {
+// primaryMod is the platform's primary shortcut modifier: Command on macOS,
+// Control elsewhere, matching what ShortcutText draws.
+func primaryMod() ui.Modifiers {
 	if runtime.GOOS == "darwin" {
-		return "Cmd"
+		return ui.Super
 	}
-	return "Ctrl"
-}
-
-func kbdChip(s string) {
-	ui.Text(s).Style(style.FontSize(10), style.Font("monospace"), style.TextColor(style.Palette.TextMuted), style.Padding(0, 4), style.BorderWidth(1), style.BorderColor(style.Palette.
-		Border), style.Radius(4), style.Background(style.Palette.
-		Background), style.NoShrink(true))
+	return ui.Ctrl
 }
 
 func (a *app) topbarIcon(icon *ui.SVG, label, tip string) ui.Element {

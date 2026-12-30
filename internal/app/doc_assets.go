@@ -68,10 +68,11 @@ func docAssetPath(col *collection, docPath, ref string) string {
 		return ""
 	}
 	// A root-relative reference other than /doc-assets/ is not a collection
-	// path. On POSIX filepath would read "/etc/passwd" as absolute, but on
-	// Windows "\etc\passwd" has no volume and would silently be joined under
-	// the collection — reject it on both platforms instead.
-	if strings.HasPrefix(ref, "/") || strings.HasPrefix(ref, "\\") {
+	// path. On Windows "/assets/x.png" or "\etc\passwd" has no volume and would
+	// silently be joined under the collection, so reject both there. POSIX
+	// keeps root paths absolute; redact.Under below rejects anything outside the
+	// collection, so an in-collection absolute path still resolves.
+	if strings.HasPrefix(ref, "\\") || (filepath.Separator != '/' && strings.HasPrefix(ref, "/")) {
 		return ""
 	}
 	ref = strings.SplitN(ref, "?", 2)[0]

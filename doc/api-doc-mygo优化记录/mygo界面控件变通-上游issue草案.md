@@ -34,6 +34,20 @@
 
 > 说明：上表只列已核实能替换或明确「暂无原生」的；未列入的 `Split`、`Table`、`List`、`TreeBase`、`Tree`、`Dialog`、`Popover` 等均已在用原生能力。
 
+### 内部迁移结果（2026-12-30）
+
+- **已改用原生能力**：
+  - `settingsGrid` 改为 CSS 网格 `s.Columns(s.Repeat(2, s.Fr(1)))`，调用方拆成按行传入的单元格。
+  - 集合树搜索框改用 `ui.SearchField`（原生放大镜、清空按钮与 Escape 清空，`Label`/`Placeholder` 保持原中文提示）。
+  - 顶栏快捷键提示改用 `ui.ShortcutText(primaryMod(), ui.KeyK)`，移除自绘 `kbdChip`。
+  - 历史响应对比改用 `editor.DiffView`（统一差异视图、经典 +/- 指示、全部行展开、外层滚动区自适应高度），统计改用 `DiffState.Stats()`；删除只给该弹窗用的 `diffRows`/`diffStats`，`diff.go` 保留给同步对比与基线使用。
+  - 自绘文本胶囊改用 `ui.Badge`：`statusPill`、`overviewTag`、`lifecycleBadge`、`mcpPill`、`syncBadgeChip`，按原设计尺寸/圆角/配色覆盖样式。
+- **暂保留自绘**：
+  - 命令面板：原生 `ui/command.Palette` 仍没有分组标题与每组限额（Issue 5），迁移会丢掉现有的命令/请求/文档分组与配额，待上游支持后再迁。
+  - `mcpBadge`：胶囊内是「状态圆点 + 文案」两段，单文本 `ui.Badge` 无法保留圆点，暂保留。
+  - `dialogCloseButton`/`dialogCloseButtonSized`/`errToastIconButton`：上游暂无原生图标按钮控件。
+- **测试与基线**：`internal/app` 全量测试（除既有缺夹具的 `TestSyncE2EDualDeviceScaffold`）通过；`internal/i18n`、`store`、`send`、`model` 通过；`static`、`go vet`、`go tool mygo vet .` 通过；新增历史对比原生 DiffView 测试；重建并人工查看受影响的 92 张黄金截图基线。
+
 ## 三、需要上游改的 6 个 issue 草案
 
 ---

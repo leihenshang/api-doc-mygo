@@ -8,6 +8,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 // historyPrevious finds the newest earlier record of the same URL: the pair a
@@ -47,7 +48,6 @@ func (a *app) openHistoryDiff(h *result) {
 		return
 	}
 	a.diffFrom, a.diffTo = prev, h
-	a.diffRows = lineDiff(diffBody(prev), diffBody(h))
 	a.diffOpen.Set(true)
 }
 
@@ -68,7 +68,17 @@ func (a *app) historyDiffDialog() {
 			})
 			return
 		}
-		added, removed := diffStats(a.diffRows)
+		diff := &editor.DiffState{
+			Old:             editor.NewBuffer(diffBody(from)),
+			New:             editor.NewBuffer(diffBody(to)),
+			Layout:          editor.DiffUnified,
+			Indicators:      editor.DiffClassic,
+			ContextLines:    -1,
+			ExpandUnchanged: true,
+			FitContent:      true,
+			Wrap:            true,
+		}
+		added, removed := diff.Stats()
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Textf("%s %s", to.Method, to.URL).Style(s.FontSize(11), s.Font("monospace"), s.TextColor(s.Palette.
 				TextMuted), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
@@ -88,25 +98,10 @@ func (a *app) historyDiffDialog() {
 			})
 			return
 		}
-		// Hug short diffs: a five-line comparison used to sit in a 240 DIP box.
+		// Hug short diffs: the native viewer sizes to its lines inside an outer
+		// scroll area, which caps tall comparisons without a fixed 240 DIP box.
 		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(96), s.MaxHeight(420), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(appControlRadius), s.Padding(8)).Children(func() {
-			spans := make([]ui.Span, 0, len(a.diffRows))
-			for _, row := range a.diffRows {
-				sp := ui.Span{Style: s.Of(s.Font("monospace"), s.FontSize(11))}
-				switch row.Kind {
-				case diffDel:
-					sp.Text = "− " + row.Text + "\n"
-					sp.Style = s.Of(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.Danger), s.Background(s.Palette.Danger.Alpha(0.08)))
-				case diffAdd:
-					sp.Text = "+ " + row.Text + "\n"
-					sp.Style = s.Of(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.Success), s.Background(s.Palette.Success.Alpha(0.08)))
-				default:
-					sp.Text = "  " + row.Text + "\n"
-					sp.Style = s.Of(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-				}
-				spans = append(spans, sp)
-			}
-			ui.Spans(spans).Style(s.Font("monospace"), s.FontSize(11)).Selectable()
+			editor.DiffView(diff).Style(s.Width(s.Fill), s.Font("monospace"), s.FontSize(11))
 		})
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			controlButton(T("关闭"), T("关闭对比")).OnClick(func() {

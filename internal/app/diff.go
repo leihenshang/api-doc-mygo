@@ -109,16 +109,3 @@ func lcsDiff(a, b []string) []diffLine {
 	}
 	return out
 }
-
-// diffStats counts the changed lines, for the dialog's summary line.
-func diffStats(lines []diffLine) (added, removed int) {
-	for _, l := range lines {
-		switch l.Kind {
-		case diffAdd:
-			added++
-		case diffDel:
-			removed++
-		}
-	}
-	return added, removed
-}

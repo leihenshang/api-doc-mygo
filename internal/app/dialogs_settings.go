@@ -247,12 +247,13 @@ func settingsGroup(title string, body func()) {
 	})
 }
 
-// settingsGrid lays two field columns side by side: mygo has no CSS grid, so two
-// growing columns with MinWidth(0) stand in for it.
-func settingsGrid(left, right func()) {
-	ui.Row().Style(style.Gap(18), style.Align(style.Start)).Children(func() {
-		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(10)).Children(left)
-		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(10)).Children(right)
+// settingsGrid lays cells in two equal columns with CSS grid, row by row, using
+// the design's 18 DIP column gap and 10 DIP row gap.
+func settingsGrid(cells ...func()) {
+	ui.Box().Style(style.Columns(style.Repeat(2, style.Fr(1))), style.GapX(18), style.GapY(10), style.Align(style.Start)).Children(func() {
+		for _, cell := range cells {
+			ui.Column().Style(style.MinWidth(0)).Children(cell)
+		}
 	})
 }
 

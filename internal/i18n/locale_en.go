@@ -1482,7 +1482,6 @@ var enText = map[string]string{
 	"集合开关、端口、路由":       "Collection switches, port, routes",
 	"集合排序模式":           "Collection sort mode",
 	"排序：":              "Sort: ",
-	"清空过滤":             "Clear filter",
 	"集合未授权：%s":         "Collection not authorized: %s",
 	"集合未配置公共认证，inherit 等同于 none。": "The collection has no shared auth; inherit means none.",
 	"集合根":     "Collection root",

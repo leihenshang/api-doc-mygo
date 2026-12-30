@@ -87,20 +87,13 @@ func (a *app) treeSearch() {
 	ui.Row().Style(s.Padding(0, 10, 6, 10), s.Gap(4), s.Align(s.Center)).Children(func() {
 		// Typing drives the filter's own signal, which the tree rows follow; the
 		// field itself is not rebuilt, so the caret and the focus stay put.
-		in := ui.TextInput(a.filterSignal())
+		in := ui.SearchField(a.filterSignal())
 		in.Placeholder(T("搜索请求…")).Label(T("过滤请求"))
 		// The field writes its signal, which the rows follow; the watch keeps
 		// the filter field and the rest of the app in step (a synced filter
 		// matches the model and is skipped).
 		watchAfterChange(a.filterSignal().Get, func() string { return a.filter }, a.setFilter)
 		in.Style(s.Grow(1), s.FontSize(12.5))
-		// The clear button is shown while the filter is set, so it follows the
-		// signal rather than the once-read field.
-		ui.Show(func() bool { return a.filterSignal().Get() != "" }, func() {
-			treeIconButton(iconClose, T("清空过滤")).OnClick(func() {
-				a.setFilter("")
-			})
-		})
 	})
 }
 
@@ -122,9 +115,7 @@ func syncBadgeChip(label string, readOnly bool) {
 	if readOnly {
 		fg = s.Palette.TextMuted
 	}
-	ui.Row().Style(s.NoShrink(true), s.Padding(0, 5), s.Background(fg.Alpha(0.12)), s.Radius(3)).Children(func() {
-		ui.Text(label).Style(s.FontSize(9.5), s.TextColor(fg), s.SingleLine(true))
-	})
+	ui.Badge(label).Style(s.FontSize(11.5), s.Padding(0, 5), s.Background(fg.Alpha(0.12)), s.Radius(3), s.TextColor(fg))
 }
 
 func collectionKey(col *collection) string {

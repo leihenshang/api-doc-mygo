@@ -461,12 +461,10 @@ type app struct {
 	client       *http.Client      // shared cookie jar, proxy and mTLS settings
 	cookies      *cookieJar
 	cookieOpen   *ui.Signal[bool]
-	// 历史响应对比：两条记录与算好的行级差异。差异在打开时算一次，
-	// 不在每帧重算 —— 大响应体上的 LCS 不适合放进渲染循环。
+	// 历史响应对比：要对比的两条记录；对话框打开时交给原生 editor.DiffView。
 	diffOpen *ui.Signal[bool]
 	diffFrom *result
 	diffTo   *result
-	diffRows []diffLine
 	jobs     *jobs.Queue // background send/import/runner work
 	// syncJobs keeps collection syncs off the shared jobs queue so several
 	// collections can sync at once without waiting behind send/import work.

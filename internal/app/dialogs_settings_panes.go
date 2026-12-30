@@ -99,6 +99,11 @@ func (a *app) settingsAppearance() {
 				settingsField(T("Markdown 默认模式"), func() {
 					ui.Select(&f.mdMode, []string{"source", "preview", "split"}).Style(s.Height(appControlHeight), s.FontSize(12), s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("Markdown 默认模式"))
 				})
+			}, func() {
+				settingsField(T("PDF 导出字体（.ttf）"), func() {
+					singleLineInputSignal(&f.pdfFont).Placeholder(T("留空自动查找系统中文字体")).Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("PDF 导出字体（.ttf）"))
+				})
+			}, func() {
 				settingsField(T("响应读取上限"), func() {
 					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 						a.numberStepperSignal("settings-maxresponse", &f.maxMiB, 1, 200, 1, func() {
@@ -109,9 +114,6 @@ func (a *app) settingsAppearance() {
 					})
 				})
 			}, func() {
-				settingsField(T("PDF 导出字体（.ttf）"), func() {
-					singleLineInputSignal(&f.pdfFont).Placeholder(T("留空自动查找系统中文字体")).Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("PDF 导出字体（.ttf）"))
-				})
 				// The line under the field names the font the export would use
 				// (or why there is none); it follows the field's signal.
 				ui.Text(func() string { return f.pdfStatus.Get().Text }).Style(s.FontSize(11),
@@ -171,9 +173,11 @@ func (a *app) settingsNetwork() {
 			})
 			settingsGrid(func() {
 				ui.Checkbox(&f.noFollowRedirects, T("不跟随重定向"))
-				ui.Checkbox(&f.noCookiePersist, T("不持久化 Cookie"))
 			}, func() {
 				ui.Checkbox(&f.insecureSSL, T("忽略证书校验"))
+			}, func() {
+				ui.Checkbox(&f.noCookiePersist, T("不持久化 Cookie"))
+			}, func() {
 				ui.Checkbox(&f.noSealSecrets, T("不加密敏感值"))
 			})
 			settingsNote(T("修改后点「保存」，新的发送任务会使用新的客户端。"))
@@ -210,9 +214,6 @@ func (a *app) settingsLocal() {
 						ui.Text(T("关闭自动保存")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 					})
 				})
-				settingsField(T("默认集合根"), func() {
-					singleLineInputSignal(&f.collectionRoot).Placeholder(T("新建集合默认根目录")).Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("默认集合根"))
-				})
 			}, func() {
 				settingsField(T("自动保存间隔"), func() {
 					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
@@ -222,6 +223,11 @@ func (a *app) settingsLocal() {
 						settingsUnits(T("秒"))
 					})
 				})
+			}, func() {
+				settingsField(T("默认集合根"), func() {
+					singleLineInputSignal(&f.collectionRoot).Placeholder(T("新建集合默认根目录")).Style(s.Background(s.Palette.Background), s.Width(s.Fill)).Label(T("默认集合根"))
+				})
+			}, func() {
 				settingsField(T("集合排序模式"), func() {
 					// The default for collections opened from now on. Each tree
 					// also has its own toggle on the toolbar, which is the one

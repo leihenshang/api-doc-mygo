@@ -235,7 +235,7 @@ func TestTreeSearchUI(t *testing.T) {
 	}
 
 	// 清空过滤后全部回来
-	if err := tt.Click("清空过滤"); err != nil {
+	if err := tt.Click("Clear"); err != nil {
 		t.Fatalf("点清空过滤：%v", err)
 	}
 	tt.Frame()
@@ -451,7 +451,7 @@ func TestTreeSearchExpandsFoldedBranches(t *testing.T) {
 	if a.branchOpen(collectionKey(col)) || a.branchOpen(key) {
 		t.Error("搜索不该改写用户的折叠状态")
 	}
-	if err := tt.Click("清空过滤"); err != nil {
+	if err := tt.Click("Clear"); err != nil {
 		t.Fatalf("清空过滤：%v", err)
 	}
 	tt.Frame()

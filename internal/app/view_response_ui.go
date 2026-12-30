@@ -110,9 +110,8 @@ func iconbuttonGhost(icon *ui.SVG, label, tip string) ui.Element {
 // statusPill is the tinted capsule next to "响应": the colour of the outcome,
 // the number in monospace so status codes line up as you switch tabs.
 func statusPill(t *ui.Theme, text string, color s.Color) {
-	ui.Row().Style(s.Height(20), s.Padding(0, 8), s.Radius(100), s.Background(color.Alpha(0.12)), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-		ui.Text(text).Style(s.Font("monospace"), s.FontSize(10.5), s.FontWeight(s.Bold), s.TextColor(color))
-	})
+	ui.Badge(text).Style(s.Height(20), s.Padding(0, 8), s.Radius(100), s.Background(color.Alpha(0.12)),
+		s.Align(s.Center), s.Justify(s.Center), s.Font("monospace"), s.FontSize(12.5), s.FontWeight(s.Bold), s.TextColor(color))
 }
 
 // responseToolRow keeps the body controls: 原文 and the fold level. Example
