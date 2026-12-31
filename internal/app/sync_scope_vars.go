@@ -378,6 +378,10 @@ func (a *app) pushCollectionVars(col *collection, cl *syncing.Client, b *syncBin
 		if b.Pushed[key] == hashes[key] {
 			continue
 		}
+		if rep.skipConflict(syncing.TypeVariable, uid) {
+			rep.Skipped++
+			continue
+		}
 		if rep.skipVersionlessPull(b, uid) {
 			rep.Skipped++
 			continue
@@ -441,7 +445,9 @@ func (a *app) pushCollectionVars(col *collection, cl *syncing.Client, b *syncBin
 			case syncing.StatusConflict:
 				rep.Conflicts++
 				rep.Errors = append(rep.Errors, "变量冲突："+info.key+" "+res.Reason)
-				cf := syncConflict{Kind: syncing.TypeVariable, UID: info.uid, Name: info.name, Reason: res.Reason}
+				cf := syncConflict{Kind: syncing.TypeVariable, UID: info.uid, Name: info.name, Reason: res.Reason, ServerRev: res.ItemRev}
+				_ = json.Unmarshal(res.Server, &cf.Payload)
+				cf.Server = prettyJSON(res.Server)
 				a.persistConflictRecord(col, &cf, b.ID)
 				recordConflict(rep, cf)
 			case syncing.StatusRejected:
@@ -668,6 +674,10 @@ func (a *app) pushRequestVars(col *collection, cl *syncing.Client, b *syncBindin
 			if b.Pushed[key] == hashes[key] {
 				continue
 			}
+			if rep.skipConflict(syncing.TypeVariable, uid) {
+				rep.Skipped++
+				continue
+			}
 			if rep.skipVersionlessPull(b, uid) {
 				rep.Skipped++
 				continue
@@ -743,7 +753,9 @@ func (a *app) pushRequestVars(col *collection, cl *syncing.Client, b *syncBindin
 			case syncing.StatusConflict:
 				rep.Conflicts++
 				rep.Errors = append(rep.Errors, "变量冲突："+info.key+" "+res.Reason)
-				cf := syncConflict{Kind: syncing.TypeVariable, UID: info.uid, Name: info.name, Reason: res.Reason}
+				cf := syncConflict{Kind: syncing.TypeVariable, UID: info.uid, Name: info.name, Reason: res.Reason, ServerRev: res.ItemRev}
+				_ = json.Unmarshal(res.Server, &cf.Payload)
+				cf.Server = prettyJSON(res.Server)
 				a.persistConflictRecord(col, &cf, b.ID)
 				recordConflict(rep, cf)
 			case syncing.StatusRejected:

@@ -189,6 +189,13 @@ func (a *app) syncLiveConflictRow(col *collection, i int, cf syncConflict, t *ui
 						a.useServerConflict(col, i)
 					})
 				}
+			} else if conflictResolvable(cf) {
+				controlButton(T("用我的"), Tf("%s 用我的", cf.Name)).OnClick(func() {
+					a.useLocalConflict(col, i)
+				})
+				controlButton(T("用服务端"), Tf("%s 用服务端", cf.Name)).OnClick(func() {
+					a.useServerConflict(col, i)
+				})
 			} else {
 				ui.Text(T("在对应面板核对后重新同步")).Style(s.FontSize(10.5), s.TextColor(t.TextMuted), s.NoShrink(true))
 			}
@@ -229,7 +236,13 @@ func (a *app) syncConflictDiff(cf syncConflict, t *ui.Theme) {
 }
 
 // conflictKey identifies the open memory row across frames.
-func conflictKey(cf syncConflict) string { return cf.Kind + ":" + cf.UID }
+func conflictKey(cf syncConflict) string {
+	key := cf.Kind + ":" + cf.UID
+	if cf.ServerDeleted {
+		key += ":server-deleted"
+	}
+	return key
+}
 
 // conflictKeyFor scopes the open-row key by collection so two collections
 // cannot open each other's conflict diff.
@@ -260,6 +273,9 @@ func syncConflictKind(kind string) string {
 // syncConflictSide says which copy is now where: a pull kept the local file, a
 // push had the local one refused.
 func syncConflictSide(cf syncConflict) string {
+	if cf.ServerDeleted {
+		return T("服务器已删除")
+	}
 	if cf.FromPull {
 		return T("保留本地")
 	}
@@ -332,7 +348,7 @@ func (a *app) useLocalConflictLive(col *collection, i int, cf syncConflict) {
 	} else {
 		defer release()
 	}
-	op, key, hash, err := a.conflictLocalOp(col, cf)
+	op, key, hash, err := a.conflictLocalOpFor(col, cf)
 	if err != nil {
 		a.setStatus(T("无法推送本地版本：")+err.Error(), true)
 		return
@@ -399,7 +415,19 @@ func (a *app) useServerConflictLive(col *collection, i int, cf syncConflict) {
 	} else {
 		defer release()
 	}
-	if cf.Kind != syncing.TypeAPI && cf.Kind != syncing.TypeDoc {
+	if !isFileConflictKind(cf.Kind) {
+		if conflictResolvable(cf) {
+			a.applyServerValueForExtras(col, conflictRecord{
+				Kind: cf.Kind, UID: cf.UID, Name: cf.Name, ServerRev: cf.ServerRev,
+				Payload: cf.Payload, Reason: cf.Reason,
+			})
+			a.markConflictResolvedByRecord(col, cf, "server")
+			if j := a.indexOfConflict(col, cf.UID); j >= 0 {
+				a.dropConflict(col, j)
+			}
+			a.setStatus(T("已采用服务端版本"), false)
+			return
+		}
 		a.setStatus(T("该类型请在对应面板核对后重新同步"), true)
 		return
 	}

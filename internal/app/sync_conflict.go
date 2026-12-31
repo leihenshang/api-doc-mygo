@@ -44,6 +44,10 @@ type syncConflict struct {
 	// Delete marks a conflict on a pending local deletion (the item file is
 	// already gone; resolution is force-delete or revoke/restore).
 	Delete bool
+	// ServerDeleted marks a pull that found the item deleted on the server
+	// while this device still has unpushed edits: resolution is "use mine"
+	// (re-create on the server) or "use server" (accept the deletion locally).
+	ServerDeleted bool
 	// RecordID and SourceID identify the persisted conflict record, when the
 	// conflict was written to .conflicts/<source>/.
 	RecordID string

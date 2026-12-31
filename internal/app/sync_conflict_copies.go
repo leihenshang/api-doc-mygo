@@ -124,7 +124,7 @@ func (a *app) syncConflictCopyRow(col *collection, rec conflictRecord, t *ui.The
 		})
 	})
 	row.OnClick(func() {
-		if rec.Delete || (rec.Kind != syncing.TypeAPI && rec.Kind != syncing.TypeDoc) {
+		if rec.Delete || rec.ServerDeleted || (rec.Kind != syncing.TypeAPI && rec.Kind != syncing.TypeDoc) {
 			// Delete and non-file conflicts have no diff tab; open the sync
 			// settings where their reason and actions live.
 			a.openSyncDialog(col.Dir)
@@ -150,6 +150,26 @@ func (a *app) syncConflictCopyDetail(col *collection, rec conflictRecord, t *ui.
 	cf := rec.toSyncConflict()
 	canWrite := col.Binding.IsBound() && !col.Binding.IsReadOnly() && !a.syncIsRunning(col)
 	ui.Column().Style(s.Gap(4), s.Padding(4, 6), s.Background(t.Surface), s.Radius(t.Radius)).Children(func() {
+		if rec.ServerDeleted {
+			if rec.Reason != "" {
+				ui.Text(rec.Reason).Style(s.FontSize(10), s.TextColor(t.TextMuted), s.SingleLine(true)).Tooltip(rec.Reason)
+			}
+			ui.Text(T("服务器已删除该条目，但本地仍有未推送的修改：用我的把它推回服务器，用服务端接受删除（本地文件移入回收站）。")).
+				Style(s.FontSize(10), s.TextColor(t.Warning))
+			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+				controlButton(T("用我的"), Tf("%s 用我的", rec.Name)).Disabled(!canWrite).OnClick(func() {
+					if canWrite {
+						a.useLocalConflictRecord(col, rec)
+					}
+				})
+				controlButton(T("用服务端"), Tf("%s 用服务端", rec.Name)).Disabled(!canWrite).OnClick(func() {
+					if canWrite {
+						a.useServerConflictRecord(col, rec)
+					}
+				})
+			})
+			return
+		}
 		if rec.Delete {
 			if rec.Reason != "" {
 				ui.Text(rec.Reason).Style(s.FontSize(10), s.TextColor(t.TextMuted), s.SingleLine(true)).Tooltip(rec.Reason)
@@ -179,8 +199,28 @@ func (a *app) syncConflictCopyDetail(col *collection, rec conflictRecord, t *ui.
 			if rec.Reason != "" {
 				ui.Text(rec.Reason).Style(s.FontSize(10), s.TextColor(t.TextMuted), s.SingleLine(true)).Tooltip(rec.Reason)
 			}
-			ui.Text(T("该类型冲突不能逐条写回，请在对应面板核对后重新同步。")).
-				Style(s.FontSize(10), s.TextColor(t.TextMuted))
+			if conflictResolvable(cf) {
+				if cf.Local != "" || cf.Server != "" {
+					a.syncConflictDiff(cf, t)
+				}
+				ui.Text(T("服务端拒绝时回传了当前版本：用服务端直接采用它，用我的用本机版本覆盖。")).
+					Style(s.FontSize(10), s.TextColor(t.TextMuted))
+				ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+					controlButton(T("用我的"), Tf("%s 用我的", rec.Name)).Disabled(!canWrite).OnClick(func() {
+						if canWrite {
+							a.useLocalConflictRecord(col, rec)
+						}
+					})
+					controlButton(T("用服务端"), Tf("%s 用服务端", rec.Name)).Disabled(!canWrite).OnClick(func() {
+						if canWrite {
+							a.useServerConflictRecord(col, rec)
+						}
+					})
+				})
+			} else {
+				ui.Text(T("该类型冲突不能逐条写回，请在对应面板核对后重新同步。")).
+					Style(s.FontSize(10), s.TextColor(t.TextMuted))
+			}
 		} else {
 			a.syncConflictDiff(cf, t)
 			if rec.Reason != "" {
@@ -268,6 +308,14 @@ func (a *app) useLocalConflictRecord(col *collection, rec conflictRecord) {
 		defer release()
 	}
 	cf := rec.toSyncConflict()
+	if rec.ServerDeleted {
+		a.recreateServerDeleted(col, rec, &cf)
+		return
+	}
+	if !isFileConflictKind(cf.Kind) {
+		a.useLocalConflictExtras(col, rec, cf)
+		return
+	}
 	op, key, hash, err := a.conflictLocalOp(col, cf)
 	if err != nil {
 		a.setStatus(T("无法推送本地版本：")+err.Error(), true)
@@ -361,9 +409,8 @@ func (a *app) pushConflictLocal(col *collection, cf syncConflict, baseRev int64)
 		}
 		switch res.Status {
 		case syncing.StatusOK:
-			if resp.Cursor > col.Binding.Cursor {
-				col.Binding.Cursor = resp.Cursor
-			}
+			// Only a pull advances the pull cursor: the push reply also counts
+			// concurrent changes this device never pulled.
 			a.noteOverwrite(col, cf, prev, res.ItemRev, cf.Payload)
 			return res.ItemRev, key, hash, nil
 		case syncing.StatusConflict:
@@ -385,6 +432,14 @@ func (a *app) useServerConflictRecord(col *collection, rec conflictRecord) {
 		defer release()
 	}
 	cf := rec.toSyncConflict()
+	if rec.ServerDeleted {
+		a.acceptServerDeleted(col, rec)
+		return
+	}
+	if !isFileConflictKind(cf.Kind) {
+		a.useServerConflictExtras(col, rec, cf)
+		return
+	}
 	if err := a.backupLocalBeforeOverwrite(col, cf, bindingSourceID(&col.Binding)); err != nil {
 		a.setStatus(T("备份本机版本失败，未覆盖：")+err.Error(), true)
 		return
@@ -445,4 +500,95 @@ func (a *app) useServerConflictRecord(col *collection, rec conflictRecord) {
 	}
 	a.closeConflictTabs(col.Dir, rec.UID, rec.ID)
 	a.setStatus(T("已采用服务端版本"), false)
+}
+
+// recreateServerDeleted pushes the kept local version of an item the server
+// deleted (base_rev 0 recreates/revives it) and marks the conflict resolved.
+func (a *app) recreateServerDeleted(col *collection, rec conflictRecord, cf *syncConflict) {
+	op, key, hash, err := a.conflictLocalOp(col, *cf)
+	if err != nil {
+		a.setStatus(T("无法推送本地版本：")+err.Error(), true)
+		return
+	}
+	cl, err := a.syncClientFor(col)
+	if err != nil {
+		a.setStatus(T("无法推送本地版本：")+err.Error(), true)
+		return
+	}
+	b := col.Binding
+	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: []syncing.Op{op}})
+	if err != nil {
+		a.setStatus(T("无法推送本地版本：")+err.Error(), true)
+		return
+	}
+	for _, res := range resp.Results {
+		if res.OpID != op.OpID {
+			continue
+		}
+		if res.Status != syncing.StatusOK {
+			a.setStatus(T("推送被拒绝：")+res.Reason, true)
+			return
+		}
+		if b.Pushed == nil {
+			b.Pushed = map[string]string{}
+		}
+		if b.Revs == nil {
+			b.Revs = map[string]int64{}
+		}
+		b.Pushed[key] = hash
+		if res.ItemRev > 0 {
+			b.Revs[cf.UID] = res.ItemRev
+		}
+		if err := a.setSyncBinding(col, b); err != nil {
+			a.setStatus(T("保存绑定失败：")+err.Error(), true)
+			return
+		}
+		if dir := conflictRecordDir(col, rec); dir != "" {
+			_ = markConflictResolved(dir, rec.ID, "local", rec.UID)
+		}
+		if i, ok := a.conflictCopyMatch(col, rec); ok {
+			a.dropConflict(col, i)
+		}
+		a.closeConflictTabs(col.Dir, rec.UID, rec.ID)
+		a.setStatus(T("已把本地版本推回服务器"), false)
+		return
+	}
+}
+
+// acceptServerDeleted applies a server deletion over a kept local edit: the
+// local file moves to the trash and the conflict is marked resolved.
+func (a *app) acceptServerDeleted(col *collection, rec conflictRecord) {
+	cf := rec.toSyncConflict()
+	if cf.Kind == syncing.TypeAPI {
+		r := findRequestByUID(col, cf.UID)
+		if r != nil {
+			for _, ex := range loadResponseExamples(col, r) {
+				_ = deleteResponseExample(col, r, ex.UID)
+			}
+			_ = deleteRequestFile(col, r)
+		}
+	} else if cf.Kind == syncing.TypeDoc {
+		if d := findDocByUID(col, cf.UID); d != nil {
+			_ = deleteDocFile(col, d)
+		}
+	}
+	b := col.Binding
+	if b.Pushed != nil {
+		delete(b.Pushed, cf.UID)
+		delete(b.Pushed, "doc:"+cf.UID)
+	}
+	if b.Revs != nil {
+		delete(b.Revs, cf.UID)
+	}
+	_ = a.setSyncBinding(col, b)
+	if dir := conflictRecordDir(col, rec); dir != "" {
+		_ = markConflictResolved(dir, rec.ID, "server-deleted", rec.UID)
+	}
+	if i, ok := a.conflictCopyMatch(col, rec); ok {
+		a.dropConflict(col, i)
+	}
+	a.closeConflictTabs(col.Dir, rec.UID, rec.ID)
+	a.reloadCollectionQuiet(col)
+	a.refreshAfterSync(col)
+	a.setStatus(T("已接受服务器的删除，本地条目已移入回收站"), false)
 }

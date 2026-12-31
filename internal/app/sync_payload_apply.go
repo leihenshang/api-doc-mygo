@@ -35,7 +35,7 @@ func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport, b
 		return a.applySyncGroup(col, it, rep, b)
 	case syncing.TypeAPI:
 		if it.Op == syncing.OpDelete || it.Deleted {
-			return a.applySyncAPIDelete(col, it, rep)
+			return a.applySyncAPIDelete(col, it, rep, b)
 		}
 		if _, pending := a.pendingDeleteOf(col, it.UID); pending {
 			// Deleted here and not yet confirmed: bringing it back would undo
@@ -46,7 +46,7 @@ func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport, b
 		return a.applySyncAPI(col, it, rep, b)
 	case syncing.TypeDoc:
 		if it.Op == syncing.OpDelete || it.Deleted {
-			return a.applySyncDocDelete(col, it, rep)
+			return a.applySyncDocDelete(col, it, rep, b)
 		}
 		if _, pending := a.pendingDeleteOf(col, it.UID); pending {
 			rep.Skipped++
@@ -71,7 +71,7 @@ func (a *app) applySyncItem(col *collection, it syncing.Item, rep *syncReport, b
 		if it.Op == syncing.OpDelete || it.Deleted {
 			return a.applySyncExampleDelete(col, it, rep, b)
 		}
-		return a.applySyncExample(col, it, rep)
+		return a.applySyncExample(col, it, rep, b)
 	default:
 		// doc assets are outside this build's sync scope.
 		rep.Skipped++
@@ -159,7 +159,11 @@ func (a *app) applySyncGroup(col *collection, it syncing.Item, rep *syncReport, 
 	// row: a page of 200 pulled folders re-scanned every file 200 times, and
 	// the cost grew with the square of the page. The end-of-page reload
 	// (pullChanges/pullSnapshot) still reconciles the tree with disk.
-	attachFolderInMemory(col, parent, rel, title, it.UID)
+	seq := 0
+	if ff != nil {
+		seq = ff.Info.Seq
+	}
+	attachFolderInMemory(col, parent, rel, title, it.UID, seq)
 	if nf := findFolderByUID(col, it.UID); nf != nil && b != nil {
 		recordGroupPushed(col, b, nf)
 	}
@@ -170,17 +174,16 @@ func (a *app) applySyncGroup(col *collection, it syncing.Item, rep *syncReport, 
 // attachFolderInMemory adds a freshly created folder to the live tree so later
 // rows in the same page resolve it (nested groups, group_uid for requests and
 // docs) without a full re-scan.
-func attachFolderInMemory(col *collection, parent, rel, name, uid string) {
+func attachFolderInMemory(col *collection, parent, rel, name, uid string, seq int) {
 	if col == nil || findFolderByUID(col, uid) != nil {
 		return
 	}
-	nf := &folder{UID: uid, Name: name, Path: rel, Seq: 0}
+	nf := &folder{UID: uid, Name: name, Path: rel, Seq: seq}
 	if parent == "" {
 		col.Folders = append(col.Folders, nf)
 		return
 	}
 	if pf := findFolder(col, parent); pf != nil {
-		nf.Seq = 0
 		pf.Children = append(pf.Children, nf)
 		return
 	}
@@ -189,13 +192,14 @@ func attachFolderInMemory(col *collection, parent, rel, name, uid string) {
 
 // recordGroupPushed records a pulled folder in the push baseline (same hash
 // shape as pushGroups): without it the first push after a pull re-sends every
-// pulled group.
+// pulled group, and a device that only ever pulled cannot tell an untouched
+// file from a local edit.
 func recordGroupPushed(col *collection, b *syncBinding, f *folder) {
-	if b == nil || f == nil || f.UID == "" || b.Pushed == nil {
+	if b == nil || f == nil || f.UID == "" {
 		return
 	}
-	if _, had := b.Pushed["group:"+f.UID]; !had {
-		return
+	if b.Pushed == nil {
+		b.Pushed = map[string]string{}
 	}
 	parent := ""
 	if parentPath := filepath.ToSlash(filepath.Dir(filepath.FromSlash(f.Path))); parentPath != "." {
@@ -263,15 +267,16 @@ func (a *app) applySyncAPI(col *collection, it syncing.Item, rep *syncReport, b 
 		if err := a.overwriteRequestFromPayload(col, r, p); err != nil {
 			return err
 		}
-		// A pull brings the local file in line with the server, so an upload
-		// baseline this device already had has to point at the new content:
-		// leaving the old hash made the next pull treat the untouched file as
-		// an unpushed local edit. A device that never pushed keeps no baseline
-		// (the server version still wins on the next pull).
-		if b != nil && b.Pushed != nil {
-			if _, had := b.Pushed[r.UID]; had {
-				b.Pushed[r.UID] = syncRequestHash(r)
+		// A pull brings the local file in line with the server, so the push
+		// baseline must point at the new content: leaving no baseline made a
+		// device that only ever pulled treat later local edits as untouched and
+		// let the server overwrite them silently, and its next push re-sent
+		// everything it had just pulled.
+		if b != nil {
+			if b.Pushed == nil {
+				b.Pushed = map[string]string{}
 			}
+			b.Pushed[r.UID] = syncRequestHash(r)
 		}
 		a.saveBaseline(col, bindingSourceID(b), baselineSnapshot{
 			Kind: syncing.TypeAPI, UID: r.UID, Name: r.Name, Payload: p, SavedAt: time.Now(),
@@ -303,6 +308,12 @@ func (a *app) applySyncAPI(col *collection, it syncing.Item, rep *syncReport, b 
 	applyRequestExtra(r, p.Extra)
 	if err := saveRequest(col, r); err != nil {
 		return err
+	}
+	if b != nil {
+		if b.Pushed == nil {
+			b.Pushed = map[string]string{}
+		}
+		b.Pushed[r.UID] = syncRequestHash(r)
 	}
 	a.saveBaseline(col, bindingSourceID(b), baselineSnapshot{
 		Kind: syncing.TypeAPI, UID: r.UID, Name: r.Name, Payload: p, SavedAt: time.Now(),
@@ -409,13 +420,20 @@ func findDocFolderUID(col *collection, d *mdDoc) string {
 }
 
 // applySyncAPIDelete removes a request the server deleted.
-func (a *app) applySyncAPIDelete(col *collection, it syncing.Item, rep *syncReport) error {
+func (a *app) applySyncAPIDelete(col *collection, it syncing.Item, rep *syncReport, b *syncBinding) error {
 	r := findRequestByUID(col, it.UID)
 	if r == nil {
 		// Both sides deleted it: nothing left to send, so drop the intent.
 		_ = a.dropPendingDelete(col, it.UID)
 		rep.Skipped++
 		return nil
+	}
+	// A teammate deleted the item while this device has unpushed edits: a pull
+	// must not silently destroy the edit. Keep the local file, record a delete
+	// conflict so the user can choose to restore it (use mine) or drop it
+	// (use server).
+	if requestDirty(r, b) {
+		return a.keepLocalOnServerDelete(col, r, nil, b, rep, syncing.TypeAPI)
 	}
 	for _, ex := range loadResponseExamples(col, r) {
 		_ = deleteResponseExample(col, r, ex.UID)
@@ -426,6 +444,26 @@ func (a *app) applySyncAPIDelete(col *collection, it syncing.Item, rep *syncRepo
 	_ = a.dropPendingDelete(col, it.UID)
 	rep.Deleted++
 	a.reloadCollectionQuiet(col)
+	return nil
+}
+
+// keepLocalOnServerDelete keeps a locally edited item the server deleted and
+// records a conflict row so the choice is explicit (restore / accept delete).
+func (a *app) keepLocalOnServerDelete(col *collection, r *Request, d *mdDoc, b *syncBinding, rep *syncReport, kind string) error {
+	rep.Kept++
+	cf := syncConflict{Kind: kind, Reason: T("服务器已删除，但本地有未推送的修改"), FromPull: true, ServerDeleted: true}
+	if kind == syncing.TypeAPI {
+		cf.UID, cf.Name = r.UID, conflictName(r.Name, r.UID)
+		if payload, err := syncPayloadFor(col, r); err == nil {
+			cf.Local = prettyJSON(payload)
+		}
+	} else {
+		cf.UID, cf.Name = d.ID, conflictName(d.Name, d.ID)
+		cf.Local = d.Content
+	}
+	a.persistConflictRecord(col, &cf, bindingSourceID(b))
+	rep.Errors = append(rep.Errors, Tf("服务器已删除 %s，但本地有未推送的修改，已保留本地并等待你选择", cf.Name))
+	recordConflict(rep, cf)
 	return nil
 }
 
@@ -462,10 +500,11 @@ func (a *app) applySyncDoc(col *collection, it syncing.Item, rep *syncReport, b 
 		if err := a.overwriteDocFromPayload(col, d, p); err != nil {
 			return err
 		}
-		if b != nil && b.Pushed != nil {
-			if _, had := b.Pushed["doc:"+d.ID]; had {
-				b.Pushed["doc:"+d.ID] = syncVarHash(d.ID, d.Content, strconv.Itoa(d.Seq), d.Name, folderUIDForPath(col, d.Folder))
+		if b != nil {
+			if b.Pushed == nil {
+				b.Pushed = map[string]string{}
 			}
+			b.Pushed["doc:"+d.ID] = syncVarHash(d.ID, d.Content, strconv.Itoa(d.Seq), d.Name, folderUIDForPath(col, d.Folder))
 		}
 		a.saveBaseline(col, bindingSourceID(b), baselineSnapshot{
 			Kind: syncing.TypeDoc, UID: d.ID, Name: d.Name, Payload: p, SavedAt: time.Now(),
@@ -496,6 +535,12 @@ func (a *app) applySyncDoc(col *collection, it syncing.Item, rep *syncReport, b 
 	if err := saveDoc(col, d); err != nil {
 		return err
 	}
+	if b != nil {
+		if b.Pushed == nil {
+			b.Pushed = map[string]string{}
+		}
+		b.Pushed["doc:"+d.ID] = syncVarHash(d.ID, d.Content, strconv.Itoa(d.Seq), d.Name, folderUIDForPath(col, d.Folder))
+	}
 	a.saveBaseline(col, bindingSourceID(b), baselineSnapshot{
 		Kind: syncing.TypeDoc, UID: d.ID, Name: d.Name, Payload: p, SavedAt: time.Now(),
 	})
@@ -504,12 +549,15 @@ func (a *app) applySyncDoc(col *collection, it syncing.Item, rep *syncReport, b 
 	return nil
 }
 
-func (a *app) applySyncDocDelete(col *collection, it syncing.Item, rep *syncReport) error {
+func (a *app) applySyncDocDelete(col *collection, it syncing.Item, rep *syncReport, b *syncBinding) error {
 	d := findDocByUID(col, it.UID)
 	if d == nil {
 		_ = a.dropPendingDelete(col, it.UID)
 		rep.Skipped++
 		return nil
+	}
+	if a.docDirty(col, d, b) {
+		return a.keepLocalOnServerDelete(col, nil, d, b, rep, syncing.TypeDoc)
 	}
 	if err := deleteDocFile(col, d); err != nil {
 		return err
