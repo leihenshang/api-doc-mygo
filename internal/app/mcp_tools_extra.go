@@ -45,8 +45,14 @@ func (a *app) mcpExtraTools(collection, id map[string]any, kvList func(string) m
 			if env == nil {
 				return "", errNotFound(T("环境不存在"))
 			}
-			env.Vars = mcpKVsInherit(args["vars"], env.Vars)
+			// Build the new var list first, then swap it in only after the
+			// save succeeds: a rejected write (bad var name, disk error) must
+			// not leave the shared environment object holding unsaved rows.
+			vars := mcpKVsInherit(args["vars"], env.Vars)
+			oldVars := env.Vars
+			env.Vars = vars
 			if err := saveEnvironment(c, env); err != nil {
+				env.Vars = oldVars
 				return "", err
 			}
 			a.mcpReload(c)
@@ -71,7 +77,7 @@ func (a *app) mcpExtraTools(collection, id map[string]any, kvList func(string) m
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"deleted": true})
 		}),
-		write("set_mock_route", "为请求设置 Mock 规则，整体替换当前规则（已有响应头不保留）。status 100–599 省略为 200；delayMs 0–60000。返回 {id, status}", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "status": mcpProp("number", "HTTP 状态码 100–599，省略为 200"), "body": mcpProp("string", "响应体"), "delayMs": mcpProp("number", "延迟毫秒，0–60000")}, "id"), func(args map[string]any) (string, error) {
+		write("set_mock_route", "为请求设置 Mock 规则：传 headers 时替换响应头，不传则保留原有响应头；status 100–599 省略为 200；delayMs 0–60000。返回 {id, status, headers}", "write", mcpSchema(map[string]any{"collection": collection, "id": id, "status": mcpProp("number", "HTTP 状态码 100–599，省略为 200"), "body": mcpProp("string", "响应体"), "delayMs": mcpProp("number", "延迟毫秒，0–60000"), "headers": kvList("Mock 响应头；传数组即整体替换，不传则保留原响应头")}, "id"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
 			}
@@ -81,6 +87,9 @@ func (a *app) mcpExtraTools(collection, id map[string]any, kvList func(string) m
 			}
 			r, err := a.mcpRequest(c, mcpArgString(args, "id"))
 			if err != nil {
+				return "", err
+			}
+			if err := requireWritableRequest(r); err != nil {
 				return "", err
 			}
 			status := mcpArgInt(args, "status")
@@ -100,12 +109,25 @@ func (a *app) mcpExtraTools(collection, id map[string]any, kvList func(string) m
 			if delay < 0 || delay > mockMaxDelayMs {
 				return "", errInvalidArg(T("延迟必须在 0–%d 毫秒之间：%d"), mockMaxDelayMs, delay)
 			}
-			r.Mock = &mockRule{Status: status, Body: mcpArgString(args, "body"), DelayMs: delay}
+			// Keep the existing response headers unless the caller passed new
+			// ones: overwriting the whole rule silently dropped Content-Type and
+			// Set-Cookie that the user configured in the UI.
+			oldMock := r.Mock
+			var headers []KV
+			if r.Mock != nil {
+				headers = r.Mock.Headers
+			}
+			if v, ok := mcpLookup(args, "headers"); ok {
+				headers = mcpKVs(v)
+			}
+			body, _ := mcpRawString(args, "body")
+			r.Mock = &mockRule{Status: status, Body: body, DelayMs: delay, Headers: headers}
 			if err := saveRequest(c, r); err != nil {
-				return "", err
+				r.Mock = oldMock
+				return "", mapSaveErr(err)
 			}
 			a.mcpReload(c)
-			return mcpJSON(map[string]any{"id": r.ID, "status": status})
+			return mcpJSON(map[string]any{"id": r.ID, "status": status, "headers": headers})
 		}),
 		write("delete_mock_route", "移除请求上的 Mock 规则。返回 {id, deleted: true}", "write", mcpSchema(map[string]any{"collection": collection, "id": id}, "id"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
@@ -119,9 +141,14 @@ func (a *app) mcpExtraTools(collection, id map[string]any, kvList func(string) m
 			if err != nil {
 				return "", err
 			}
+			if err := requireWritableRequest(r); err != nil {
+				return "", err
+			}
+			oldMock := r.Mock
 			r.Mock = nil
 			if err := saveRequest(c, r); err != nil {
-				return "", err
+				r.Mock = oldMock
+				return "", mapSaveErr(err)
 			}
 			a.mcpReload(c)
 			return mcpJSON(map[string]any{"id": r.ID, "deleted": true})

@@ -10,15 +10,21 @@ import (
 
 func (a *app) mcpHistoryTools(deps mcpToolDeps) []mcp.Tool {
 	return []mcp.Tool{
-		deps.read("list_history", "列出最近的请求历史（只含已授权集合，旧→新）。limit 省略或 ≤0 返回全部；返回 [{method, url, status, at, actor, channel, action, digest, passed, failed, batch}]", "read", mcpSchema(map[string]any{"limit": mcpProp("number", "条数；省略或 ≤0 返回全部")}), func(args map[string]any) (string, error) {
+		deps.read("list_history", "列出最近的请求历史（只含已授权集合，旧→新）。limit 省略或 ≤0 返回全部；返回 [{index, method, url, status, at, actor, channel, action, digest, passed, failed, batch}]；index 可直接传给 get_history", "read", mcpSchema(map[string]any{"limit": mcpProp("number", "条数；省略或 ≤0 返回全部")}), func(args map[string]any) (string, error) {
 			rows := a.mcpHistoryRows()
 			n := mcpArgInt(args, "limit")
 			if n <= 0 || n > len(rows) {
 				n = len(rows)
 			}
+			// index is the item's position in the filtered history (old→new),
+			// the same array get_history indexes; without it a client that got
+			// a tail slice had no way to ask for a specific row.
+			start := len(rows) - n
 			out := make([]map[string]any, 0, n)
-			for _, h := range rows[len(rows)-n:] {
+			for i := start; i < len(rows); i++ {
+				h := rows[i]
 				out = append(out, map[string]any{
+					"index":  i,
 					"method": h.Method, "url": h.URL, "status": h.Status, "at": h.At,
 					"actor": h.Actor, "channel": h.Channel, "action": h.Action,
 					"digest": h.Digest, "passed": h.Passed, "failed": h.Failed,
@@ -27,7 +33,7 @@ func (a *app) mcpHistoryTools(deps mcpToolDeps) []mcp.Tool {
 			}
 			return mcpJSON(out)
 		}),
-		deps.read("get_history", "读取一条历史详情（只含已授权集合，body 为明文响应）。index 是完整历史（旧→新）的下标，不是 list_history 结果里的下标", "read", mcpSchema(map[string]any{"index": mcpProp("number", "从 0 开始")}, "index"), func(args map[string]any) (string, error) {
+		deps.read("get_history", "读取一条历史详情（只含已授权集合，旧→新，body 为明文响应）。index 取 list_history 返回项里的 index 字段（按白名单过滤后的历史下标，从 0 开始）", "read", mcpSchema(map[string]any{"index": mcpProp("number", "list_history 返回项的 index 字段，从 0 开始")}, "index"), func(args map[string]any) (string, error) {
 			rows := a.mcpHistoryRows()
 			i := mcpArgInt(args, "index")
 			if i < 0 || i >= len(rows) {

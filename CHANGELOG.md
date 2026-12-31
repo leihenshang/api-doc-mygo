@@ -10,6 +10,22 @@
 - 修复：变量、环境、分组、响应示例冲突只提示核对、没有解决入口且每轮重复冲突；现冲突记录带服务端版本，面板提供「用我的 / 用服务端」并跳过未解决项的推送
 - 修复：拉取新建分组的推送基线 `seq` 写成 0（磁盘为真实序号），导致每次推送重推全部分组并与他人的分组修改冲突；现按 `folder.yml` 的真实序号记基线
 - 新增：多用户 × 多集合同步冲突真实服务端组合矩阵（`sync_multiuser_e2e_test.go` 18 个用例：5 用户×2 集合并发/冲突/权限/删除竞态/多集合并行/撤销覆盖等）与单元回归（`sync_multiuser_unit_test.go` 5 个用例），报告见 `doc/api-doc-mygo测试记录/多用户多集合同步冲突端到端组合测试报告.md`
+- 修复：MCP 协议层按 2025-06-18 规范输出 `structuredContent`（列表包成对象、旧协议不输出该字段），未知协议版本回退到最新支持的 2025-06-18
+- 修复：MCP 写确认被拒/超时返回 `isError` 与 `CONSENT_DENIED`/`CONSENT_TIMEOUT`（此前返回“成功”文本），确认等待从 60 秒降到 30 秒
+- 修复：MCP 断言示例误写 `res.status`（引擎只绑定 `response`），按示例配置的断言每次发送必失败；写入时拒绝 `res.` 别名并提示改用 `response.`
+- 修复：MCP 入参不做 schema 校验，拼错的键（如 `body`）静默忽略却报成功、数组参数传字符串被清空；现按工具 schema 校验并拒绝未知键、类型不符
+- 修复：MCP 写盘失败不回滚内存（请求/文档/环境/Mock），失败后回读到未落盘内容；改为克隆修改，成功才回写
+- 修复：MCP 请求体超限被吞成 `parse error`；HTTP 上限提到 12 MB 并返回 413 与体积说明
+- 修复：MCP `upsert_request` 未声明 `collection`；外部改盘冲突返回 `CONFLICT` 并带当前版本；只读分享的集合/请求/文档不可被 MCP 写入
+- 修复：MCP 只读模式隐藏的写工具返回 `READ_ONLY` 而非 `-32602`；新增只读 `preview_request_import`
+- 修复：MCP `update_doc`/`create_doc` 裁剪文档首尾空白且写入路径不统一；`update_doc` 返回新 `version`/`path`，`get_doc` 行窗口越界返回 `outOfRange`
+- 修复：MCP `list_history` 返回 `index` 与 `get_history` 下标对齐；`get_environment` 默认只回 secret 掩码（`revealSecrets` 才回明文）
+- 修复：MCP `set_mock_route` 整体替换丢原响应头、读不到响应头；现保留原响应头、支持 `headers`、`list_mock_routes` 返回 `headers`
+- 修复：独立 stdio `mcpserver` 工具缺 `readOnlyHint`、启动后不再重扫磁盘、同名请求静默取第一个；现补只读标注、每次调用实时扫描、同名返回 `AMBIGUOUS`
+- 修复：MCP `get_request`/`update_request` 不支持脚本与提取规则、鉴权状态读取不全；补充 `scriptPre`/`scriptPost`/`extract` 与 `authSummary`
+- 修复：MCP `send_request` 默认返回最多 1 MB 正文、批量执行塞入全部正文；默认截断到 16384 字符（`maxBodyChars` 可调），`run_collection` 默认只回摘要
+- 修复：MCP 审计记录保留完整正文/base64；超长参数截断为预览（base64 只记字节数）
+- 文档：新增 `doc/api-doc-mygo优化记录/代码审核/20261231/MCP模块代码审查.md` 及核实修复记录
 - 变更：MCP 设置各分组说明文字与上方控件增加间距，布局更清晰
 - 修复：拉取覆盖服务端版本后上传基线（`Pushed`）仍指向旧内容，下一次拉取把未改动的本地文件当成未推送修改而产生虚假冲突；现刷新已有上传基线（无基线的新设备仍以服务端为准）
 - 修复：服务端改环境名后本地按名称找不到旧环境而新建同名环境，磁盘同时留下 `dev.yml` 与 `prod.yml` 两个文件、重载后出现重复环境；现按环境编号重命名本地文件与状态

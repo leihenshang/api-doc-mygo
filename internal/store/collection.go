@@ -613,7 +613,7 @@ func SaveRequest(c *collection, r *Request) error {
 	path := filepath.Join(c.Dir, filepath.FromSlash(r.ID))
 	if r.DiskHash != "" {
 		if old, err := os.ReadFile(path); err == nil && FileHash(old) != r.DiskHash {
-			return fmt.Errorf(i18n.T("文件已被其他程序修改，已拒绝覆盖：%s"), r.ID)
+			return &ExternalModifiedError{Path: r.ID, CurrentVersion: docContentVersion(old)}
 		}
 	}
 	kind := r.Kind

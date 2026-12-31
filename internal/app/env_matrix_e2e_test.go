@@ -835,7 +835,8 @@ func TestEnvMatrix_UseMCP(t *testing.T) {
 	a.mcpWritable = true
 	tools := a.mcpTools(mcp.NewServer())
 
-	// get_environment：secret 行带明文（Agent 需要取值），且与 Value 一致。
+	// get_environment：secret 行默认只回掩码（发送请求时服务端自动替换变量，
+	// 模型无需明文）；传 revealSecrets=true 才返回明文，且与 Value 一致。
 	out := mustInvoke(t, tools, "get_environment", map[string]any{"name": "dev"})
 	envObj := decodeMCPMap(t, out)
 	vars, _ := envObj["vars"].([]any)
@@ -849,8 +850,24 @@ func TestEnvMatrix_UseMCP(t *testing.T) {
 			gotHost, _ = row["value"].(string)
 		}
 	}
-	if gotSecret != "s3cret" || gotHost != "http://dev.test" {
+	if gotSecret == "s3cret" || !strings.Contains(gotSecret, "•") {
+		t.Errorf("secret 默认应为掩码：%+v", envObj)
+	}
+	if gotHost != "http://dev.test" {
 		t.Errorf("get_environment = %+v", envObj)
+	}
+	out = mustInvoke(t, tools, "get_environment", map[string]any{"name": "dev", "revealSecrets": true})
+	envObj = decodeMCPMap(t, out)
+	vars, _ = envObj["vars"].([]any)
+	gotSecret = ""
+	for _, it := range vars {
+		row, _ := it.(map[string]any)
+		if row["name"] == "secret" {
+			gotSecret, _ = row["value"].(string)
+		}
+	}
+	if gotSecret != "s3cret" {
+		t.Errorf("revealSecrets=true 应返回明文：%+v", envObj)
 	}
 
 	// 环境选择为空时，MCP 发送回落到第一个环境，而不是判所有变量缺失。

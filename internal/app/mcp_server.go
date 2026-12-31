@@ -80,6 +80,7 @@ func (a *app) startMCP() error {
 	srv.Origins = append([]string(nil), a.prefs.MCPAllowOrigins...)
 	srv.Audit = mcp.NewAuditLog(a.mcpAuditPath())
 	srv.Confirm = a.confirmMCP
+	srv.ConfirmErr = a.confirmMCPErr
 	srv.Guard = a.mcpWriteGuard
 	srv.SetTools(a.mcpTools(srv))
 	ln, httpSrv, err := mcp.Listen(addr, srv.Handler())
@@ -179,7 +180,7 @@ const mcpGrantTTL = 15 * time.Minute
 
 // mcpConfirmTimeout is how long a pending write confirmation waits before it is
 // refused. The dialog quotes this number in its sentence, so the two agree.
-const mcpConfirmTimeout = 60 * time.Second
+const mcpConfirmTimeout = 30 * time.Second
 
 // mcpConfirmTimeoutSeconds is mcpConfirmTimeout in whole seconds, for the text.
 const mcpConfirmTimeoutSeconds = int(mcpConfirmTimeout / time.Second)
@@ -231,14 +232,21 @@ func (a *app) mcpWriteGuard(tool string, args map[string]any) error {
 }
 
 func (a *app) confirmMCP(tool string, args map[string]any) bool {
+	ok, _ := a.confirmMCPResult(tool, args)
+	return ok
+}
+
+// confirmMCPResult is confirmMCP that also reports whether the wait timed out,
+// so the MCP layer can answer CONSENT_TIMEOUT instead of a plain refusal.
+func (a *app) confirmMCPResult(tool string, args map[string]any) (bool, bool) {
 	if a.prefs.MCPConsentDisabled {
-		return true
+		return true, false
 	}
 	if a.mcpGroupTrusted(a.mcpToolGroup(tool)) {
-		return true
+		return true, false
 	}
 	if a.win == nil {
-		return false
+		return false, false
 	}
 	// One dialog at a time. The HTTP server runs a goroutine per request, so two
 	// writes could reach here together and the later one overwrote the earlier
@@ -250,7 +258,7 @@ func (a *app) confirmMCP(tool string, args map[string]any) bool {
 	a.mcpConfirmMu.Lock()
 	defer a.mcpConfirmMu.Unlock()
 	if !time.Now().Before(deadline) {
-		return false
+		return false, true
 	}
 	raw, _ := json.MarshalIndent(args, "", "  ")
 	ch := make(chan bool, 1)
@@ -264,18 +272,34 @@ func (a *app) confirmMCP(tool string, args map[string]any) bool {
 	})
 	left := time.Until(deadline)
 	if left <= 0 {
-		return false
+		return false, true
 	}
 	select {
 	case ok := <-ch:
-		return ok
+		return ok, false
 	case <-time.After(left):
 		a.win.Update(func() {
 			a.mcpConfirmOpen.Set(false)
 			a.mcpConfirmCh = nil
 		})
-		return false
+		return false, true
 	}
+}
+
+// confirmMCPErr is the ConfirmErr callback for the MCP server: refusal is
+// CONSENT_DENIED, a dialog that timed out is CONSENT_TIMEOUT. Both are
+// isError results, so a model stops thinking the write succeeded.
+func (a *app) confirmMCPErr(tool string, args map[string]any) error {
+	ok, timedOut := a.confirmMCPResult(tool, args)
+	if ok {
+		return nil
+	}
+	if timedOut {
+		return &mcp.ToolError{Code: mcp.CodeConsentTimeout,
+			Message: T("确认超时，未执行写操作：") + tool + T("（本次未修改任何文件）")}
+	}
+	return &mcp.ToolError{Code: mcp.CodeConsentDenied,
+		Message: T("已拒绝写操作：") + tool + T("（本次未修改任何文件）")}
 }
 
 func (a *app) answerMCPConfirm(ok bool) {

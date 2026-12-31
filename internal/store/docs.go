@@ -306,7 +306,7 @@ func SaveDoc(c *collection, d *mdDoc) error {
 	path := filepath.Join(c.Dir, filepath.FromSlash(rel))
 	if d.DiskHash != "" {
 		if old, err := os.ReadFile(path); err == nil && FileHash(old) != d.DiskHash {
-			return fmt.Errorf(i18n.T("文档已被其他程序修改，已拒绝覆盖：%s"), rel)
+			return &ExternalModifiedError{Path: rel, CurrentVersion: docContentVersion(old)}
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

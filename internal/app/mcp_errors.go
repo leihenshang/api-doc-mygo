@@ -7,9 +7,11 @@ package app
 // 「分组不存在」，换个措辞就失效。这里把码固定下来，文案继续走 i18n。
 
 import (
+	"errors"
 	"fmt"
 
 	"api-doc-mygo/internal/mcp"
+	"api-doc-mygo/internal/store"
 )
 
 // errNotFound reports an object the caller named but which does not exist.
@@ -42,4 +44,15 @@ func errReadOnly(format string, args ...any) error {
 // from invalid-arg: the arguments were fine, the collection was not.
 func errConflict(format string, args ...any) error {
 	return &mcp.ToolError{Code: mcp.CodeConflict, Message: fmt.Sprintf(format, args...)}
+}
+
+// mapSaveErr turns the store's "another program modified the file" error into a
+// CONFLICT tool error carrying the current version, so a client can re-read and
+// retry without parsing Chinese text. Every other error passes through.
+func mapSaveErr(err error) error {
+	var ext *store.ExternalModifiedError
+	if errors.As(err, &ext) {
+		return errConflict(T("文件已被其他程序修改：当前版本 %s，请重新读取后再改"), ext.CurrentVersion)
+	}
+	return err
 }

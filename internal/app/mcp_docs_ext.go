@@ -159,7 +159,7 @@ func (a *app) saveDocContent(c *collection, d *mdDoc, content string) error {
 	d.Content = content
 	if err := saveDoc(c, d); err != nil {
 		d.Content = old
-		return err
+		return mapSaveErr(err)
 	}
 	return nil
 }

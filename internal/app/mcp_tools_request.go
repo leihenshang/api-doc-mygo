@@ -111,6 +111,46 @@ func (a *app) mcpRequestTools(deps mcpToolDeps) []mcp.Tool {
 					"unchanged": unchanged, "failed": failed, "items": items,
 				})
 			}),
+		deps.read("preview_request_import", "只读预览批量请求导入（参数同 import_requests，不写入任何文件、不弹确认框）：逐条列出将要执行的动作与错误。返回 {dryRun: true, created, updated, unchanged, failed, items}", "read",
+			mcpSchema(map[string]any{
+				"collection": deps.collection,
+				"requests": map[string]any{"type": "array", "description": "请求对象数组；每项字段同 upsert_request，url 必填，最多 200 条",
+					"items": deps.importItemSchema},
+			}, "requests"), func(args map[string]any) (string, error) {
+				c, err := a.mcpCollection(mcpArgString(args, "collection"))
+				if err != nil {
+					return "", err
+				}
+				rows := mcpRows(args["requests"])
+				if len(rows) == 0 {
+					return "", errMissingArg(T("缺少 requests：至少要有一条"))
+				}
+				if len(rows) > mcpImportLimit {
+					return "", errInvalidArg(T("一次最多导入 %d 条，本次 %d 条"), mcpImportLimit, len(rows))
+				}
+				items := make([]map[string]any, 0, len(rows))
+				created, updated, unchanged, failed := 0, 0, 0, 0
+				for i, row := range rows {
+					res, uerr := a.mcpUpsertOne(c, row, true)
+					item := map[string]any{"index": i, "action": res.Action, "id": res.ID}
+					switch {
+					case uerr != nil:
+						item["error"] = uerr.Error()
+						failed++
+					case res.Action == "created":
+						created++
+					case res.Action == "updated":
+						updated++
+					default:
+						unchanged++
+					}
+					items = append(items, item)
+				}
+				return mcpJSON(map[string]any{
+					"dryRun": true, "created": created, "updated": updated,
+					"unchanged": unchanged, "failed": failed, "items": items,
+				})
+			}),
 		deps.write("update_request", "按 id 修改已有请求：只覆盖传入的字段，数组字段传了就整体替换；传 folder 会移动文件；id/uid 不可改。返回 {id, updated}", "write", deps.reqUpdateSchema, func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
 				return "", err
@@ -123,13 +163,20 @@ func (a *app) mcpRequestTools(deps mcpToolDeps) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
+			if err := requireWritableRequest(r); err != nil {
+				return "", err
+			}
 			oldFolder := strings.Trim(r.Folder, "/")
-			if err := applyRequestArgs(r, args); err != nil {
+			// Work on a clone: a failed saveRequest (another program changed the
+			// file) or a validation error halfway through applyRequestArgs must
+			// not leave the shared in-memory request half-modified.
+			draft := r.Clone()
+			if err := applyRequestArgs(draft, args); err != nil {
 				return "", err
 			}
 			// 传 folder 是移动文件，不只是改内存字段：先把 folder 参数还原成旧值，
 			// 写完其余字段再调用 moveRequestFile 落盘并更新 id。
-			targetFolder := strings.Trim(r.Folder, "/")
+			targetFolder := strings.Trim(draft.Folder, "/")
 			moved := targetFolder != oldFolder
 			if moved {
 				resolved, ferr := a.mcpEnsureFolderPath(c, targetFolder)
@@ -137,18 +184,21 @@ func (a *app) mcpRequestTools(deps mcpToolDeps) []mcp.Tool {
 					return "", ferr
 				}
 				targetFolder = resolved
-				r.Folder = oldFolder
+				draft.Folder = oldFolder
 			}
-			if err := saveRequest(c, r); err != nil {
-				return "", err
+			if err := saveRequest(c, draft); err != nil {
+				return "", mapSaveErr(err)
 			}
 			if moved {
-				if _, err := moveRequestFile(c, r, targetFolder); err != nil {
+				if _, err := moveRequestFile(c, draft, targetFolder); err != nil {
+					// 字段已落盘但移动失败：返回明确错误，磁盘上的字段变更已生效，
+					// 调用方可重试移动；内存对象仍以磁盘为准（mcpReload 会重读）。
+					a.mcpReload(c)
 					return "", err
 				}
 			}
 			a.mcpReload(c)
-			return mcpJSON(map[string]any{"id": r.ID, "updated": true})
+			return mcpJSON(map[string]any{"id": draft.ID, "updated": true})
 		}),
 		deps.write("delete_request", "把请求移入回收站并加入待删清单，下次同步会从服务器删除该接口（可先用 list_trash 查看，restore_trash 恢复）。返回 {trashed: 原路径}", "write", mcpSchema(map[string]any{"collection": deps.collection, "id": deps.reqID}, "id"), func(args map[string]any) (string, error) {
 			if err := a.requireWritable(); err != nil {
@@ -160,6 +210,9 @@ func (a *app) mcpRequestTools(deps mcpToolDeps) []mcp.Tool {
 			}
 			r, err := a.mcpRequest(c, mcpArgString(args, "id"))
 			if err != nil {
+				return "", err
+			}
+			if err := requireWritableRequest(r); err != nil {
 				return "", err
 			}
 			if err := a.recordPendingDelete(c, "api", r.UID, r.Name); err != nil {
@@ -185,6 +238,9 @@ func (a *app) mcpRequestTools(deps mcpToolDeps) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
+			if err := requireWritableRequest(r); err != nil {
+				return "", err
+			}
 			folder, err := a.mcpEnsureFolderPath(c, mcpArgString(args, "folder"))
 			if err != nil {
 				return "", err
@@ -208,16 +264,20 @@ func (a *app) mcpRequestTools(deps mcpToolDeps) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
+			if err := requireWritableRequest(r); err != nil {
+				return "", err
+			}
 			// schema 里 vars 是必填：漏传时不能当成「清空」静默执行。
 			if _, ok := args["vars"]; !ok {
 				return "", errMissingArg(T("缺少 vars"))
 			}
-			r.Vars = mcpKVs(args["vars"])
-			if err := saveRequest(c, r); err != nil {
-				return "", err
+			draft := r.Clone()
+			draft.Vars = mcpKVs(args["vars"])
+			if err := saveRequest(c, draft); err != nil {
+				return "", mapSaveErr(err)
 			}
 			a.mcpReload(c)
-			return mcpJSON(map[string]any{"count": len(r.Vars)})
+			return mcpJSON(map[string]any{"count": len(draft.Vars)})
 		}),
 	}
 }

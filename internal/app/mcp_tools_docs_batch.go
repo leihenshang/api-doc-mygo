@@ -60,6 +60,9 @@ func (a *app) mcpDocToolsBatch(deps mcpToolDeps) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
+			if err := requireWritableDoc(d); err != nil {
+				return "", err
+			}
 			target, err := a.mcpEnsureFolderPath(c, mcpArgString(args, "folder"))
 			if err != nil {
 				return "", err
