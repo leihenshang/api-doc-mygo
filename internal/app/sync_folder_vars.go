@@ -143,6 +143,10 @@ func (a *app) pushFolderVars(col *collection, cl *syncing.Client, b *syncBinding
 			if b.Pushed[key] == hash {
 				continue
 			}
+			if rep.skipConflict(syncing.TypeVariable, uid) {
+				rep.Skipped++
+				continue
+			}
 			if rep.skipVersionlessPull(b, uid) {
 				rep.Skipped++
 				continue
@@ -202,7 +206,9 @@ func (a *app) pushFolderVars(col *collection, cl *syncing.Client, b *syncBinding
 			case syncing.StatusConflict:
 				rep.Conflicts++
 				rep.Errors = append(rep.Errors, "变量冲突："+info.key+" "+res.Reason)
-				cf := syncConflict{Kind: syncing.TypeVariable, UID: info.uid, Name: info.name, Reason: res.Reason}
+				cf := syncConflict{Kind: syncing.TypeVariable, UID: info.uid, Name: info.name, Reason: res.Reason, ServerRev: res.ItemRev}
+				_ = json.Unmarshal(res.Server, &cf.Payload)
+				cf.Server = prettyJSON(res.Server)
 				a.persistConflictRecord(col, &cf, b.ID)
 				recordConflict(rep, cf)
 			case syncing.StatusRejected:

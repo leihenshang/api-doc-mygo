@@ -98,9 +98,9 @@ func (a *app) pushDeletes(col *collection, cl *syncing.Client, b *syncBinding, r
 				rep.Errors = append(rep.Errors, Tf("删除被拒绝：%s %s", conflictName(p.Name, p.UID), res.Reason))
 			}
 		}
-		if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
-			b.Cursor = resp.Cursor
-		}
+		// The push reply's cursor also covers concurrent changes from other
+		// devices that this client never pulled. Advancing the pull cursor
+		// here would skip them on the next pull, so only a pull moves it.
 	})
 }
 
@@ -212,14 +212,30 @@ func (a *app) pushGroups(col *collection, cl *syncing.Client, b *syncBinding, re
 			case syncing.StatusConflict:
 				rep.Conflicts++
 				rep.Errors = append(rep.Errors, T("分组冲突：")+uid+" "+(res.Reason))
+				f := findFolderByUID(col, uid)
+				cf := syncConflict{Kind: syncing.TypeGroup, UID: uid, Reason: res.Reason, ServerRev: res.ItemRev}
+				if f != nil {
+					cf.Name = conflictName(f.Name, uid)
+					parent := filepath.ToSlash(filepath.Dir(filepath.FromSlash(f.Path)))
+					if parent == "." {
+						parent = ""
+					}
+					if lb, lerr := json.Marshal(syncing.Payload{Title: f.Name, PID: folderUIDForPath(col, parent), Priority: f.Seq}); lerr == nil {
+						cf.Local = prettyJSON(lb)
+					}
+				}
+				_ = json.Unmarshal(res.Server, &cf.Payload)
+				cf.Server = prettyJSON(res.Server)
+				a.persistConflictRecord(col, &cf, b.ID)
+				recordConflict(rep, cf)
 			case syncing.StatusRejected:
 				rep.Rejected++
 				rep.Errors = append(rep.Errors, T("分组被拒绝：")+uid+" "+(res.Reason))
 			}
 		}
-		if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
-			b.Cursor = resp.Cursor
-		}
+		// The push reply's cursor also covers concurrent changes from other
+		// devices that this client never pulled. Advancing the pull cursor
+		// here would skip them on the next pull, so only a pull moves it.
 	})
 }
 
@@ -335,9 +351,9 @@ func (a *app) pushLocal(col *collection, cl *syncing.Client, b *syncBinding, rep
 		// A conflict means the server version was not applied locally. Moving the
 		// cursor past it would make the next pull skip that change and leave the
 		// stale local file in place, so the conflict keeps the cursor where it was.
-		if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
-			b.Cursor = resp.Cursor
-		}
+		// The push reply's cursor also covers concurrent changes from other
+		// devices that this client never pulled. Advancing the pull cursor
+		// here would skip them on the next pull, so only a pull moves it.
 	})
 }
 
@@ -411,7 +427,10 @@ func (a *app) pushExamples(col *collection, cl *syncing.Client, b *syncBinding, 
 			case syncing.StatusConflict:
 				rep.Conflicts++
 				rep.Errors = append(rep.Errors, T("响应示例冲突：")+key+" "+res.Reason)
-				cf := syncConflict{Kind: syncing.TypeExample, UID: key, Name: strings.TrimPrefix(key, "example:"), Reason: res.Reason}
+				uid := strings.TrimPrefix(key, "example:")
+				cf := syncConflict{Kind: syncing.TypeExample, UID: uid, Name: uid, Reason: res.Reason, ServerRev: res.ItemRev}
+				_ = json.Unmarshal(res.Server, &cf.Payload)
+				cf.Server = prettyJSON(res.Server)
 				a.persistConflictRecord(col, &cf, b.ID)
 				recordConflict(rep, cf)
 			case syncing.StatusRejected:
@@ -419,9 +438,9 @@ func (a *app) pushExamples(col *collection, cl *syncing.Client, b *syncBinding, 
 				rep.Errors = append(rep.Errors, "响应示例被拒绝："+key+" "+res.Reason)
 			}
 		}
-		if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
-			b.Cursor = resp.Cursor
-		}
+		// The push reply's cursor also covers concurrent changes from other
+		// devices that this client never pulled. Advancing the pull cursor
+		// here would skip them on the next pull, so only a pull moves it.
 	})
 }
 
@@ -569,7 +588,22 @@ func (a *app) pushVariables(col *collection, cl *syncing.Client, b *syncBinding,
 			case syncing.StatusConflict:
 				rep.Conflicts++
 				rep.Errors = append(rep.Errors, T("变量冲突：")+key+" "+res.Reason)
-				cf := syncConflict{Kind: syncing.TypeVariable, UID: key, Name: strings.TrimPrefix(strings.TrimPrefix(key, "var:"), "env:"), Reason: res.Reason}
+				cf := syncConflict{UID: key, Name: strings.TrimPrefix(strings.TrimPrefix(key, "var:"), "env:"), Reason: res.Reason, ServerRev: res.ItemRev}
+				if info, ok := varOps[res.OpID]; ok {
+					cf.Kind, cf.UID, cf.Name = syncing.TypeVariable, info.uid, info.varName
+				} else if strings.HasPrefix(key, "env:") {
+					cf.Kind, cf.UID = syncing.TypeVarEnv, strings.TrimPrefix(key, "env:")
+					if env := environmentByUID(col, cf.UID); env != nil {
+						cf.Name, cf.Local = env.Name, env.Name
+					}
+				} else {
+					cf.Kind = syncing.TypeVariable
+					if rest := strings.TrimPrefix(key, "var:"); rest != key {
+						cf.UID = rest
+					}
+				}
+				_ = json.Unmarshal(res.Server, &cf.Payload)
+				cf.Server = prettyJSON(res.Server)
 				a.persistConflictRecord(col, &cf, b.ID)
 				recordConflict(rep, cf)
 			case syncing.StatusRejected:
@@ -695,9 +729,9 @@ func (a *app) pushDocs(col *collection, cl *syncing.Client, b *syncBinding, rep 
 				rep.Errors = append(rep.Errors, "文档被拒绝："+uid+" "+(res.Reason))
 			}
 		}
-		if resp.Cursor > b.Cursor && rep.Conflicts == 0 {
-			b.Cursor = resp.Cursor
-		}
+		// The push reply's cursor also covers concurrent changes from other
+		// devices that this client never pulled. Advancing the pull cursor
+		// here would skip them on the next pull, so only a pull moves it.
 	})
 }
 

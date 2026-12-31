@@ -246,7 +246,10 @@ func (a *app) confirmPendingDelete(col *collection, cf syncConflict) {
 		return
 	}
 	b := col.Binding
-	id := syncOpID(cf.Kind+"-del", cf.UID, syncing.OpDelete)
+	// The forced delete must not reuse the op id the earlier ordinary delete
+	// was sent with: the server keeps the "conflict" verdict under that id and
+	// would replay it forever, so "use mine" could never remove the item.
+	id := syncOpID(cf.Kind+"-del", cf.UID, syncing.OpDelete+"|force")
 	resp, err := cl.Push(&syncing.PushReq{ProjectID: b.ProjectID, Ops: []syncing.Op{{
 		OpID: id, Op: syncing.OpDelete, Type: cf.Kind, UID: cf.UID, BaseRev: 0,
 	}}})

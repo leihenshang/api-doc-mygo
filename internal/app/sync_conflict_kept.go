@@ -39,6 +39,9 @@ func (a *app) keptLocalConflictCount(col *collection) int {
 // say so explicitly instead of reading like an ordinary push conflict whose
 // choice was already made.
 func conflictSubtitle(rec conflictRecord) string {
+	if rec.ServerDeleted {
+		return syncConflictKind(rec.Kind) + " · " + T("服务器已删除 · 本地有修改")
+	}
 	if rec.Delete {
 		return syncConflictKind(rec.Kind) + " · " + T("删除冲突 · 等待选边")
 	}

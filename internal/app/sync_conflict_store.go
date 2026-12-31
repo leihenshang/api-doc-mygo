@@ -29,21 +29,22 @@ const (
 // for the diff; the payload keeps the server's structured version so "use the
 // server" can write it back without another request.
 type conflictRecord struct {
-	ID         string          `json:"id"`
-	Kind       string          `json:"kind"`
-	UID        string          `json:"uid"`
-	Name       string          `json:"name"`
-	Reason     string          `json:"reason,omitempty"`
-	FromPull   bool            `json:"fromPull,omitempty"`
-	Delete     bool            `json:"delete,omitempty"`
-	SourceID   string          `json:"sourceId,omitempty"`
-	CreatedAt  time.Time       `json:"createdAt"`
-	Local      string          `json:"local,omitempty"`
-	Server     string          `json:"server,omitempty"`
-	LocalFile  string          `json:"localFile,omitempty"`
-	ServerFile string          `json:"serverFile,omitempty"`
-	Payload    syncing.Payload `json:"payload,omitempty"`
-	ServerRev  int64           `json:"serverRev,omitempty"`
+	ID            string          `json:"id"`
+	Kind          string          `json:"kind"`
+	UID           string          `json:"uid"`
+	Name          string          `json:"name"`
+	Reason        string          `json:"reason,omitempty"`
+	FromPull      bool            `json:"fromPull,omitempty"`
+	Delete        bool            `json:"delete,omitempty"`
+	ServerDeleted bool            `json:"serverDeleted,omitempty"`
+	SourceID      string          `json:"sourceId,omitempty"`
+	CreatedAt     time.Time       `json:"createdAt"`
+	Local         string          `json:"local,omitempty"`
+	Server        string          `json:"server,omitempty"`
+	LocalFile     string          `json:"localFile,omitempty"`
+	ServerFile    string          `json:"serverFile,omitempty"`
+	Payload       syncing.Payload `json:"payload,omitempty"`
+	ServerRev     int64           `json:"serverRev,omitempty"`
 
 	// dir is the record's own directory, so resolving knows where to write
 	// .resolved.json without guessing the source's short id again.
@@ -60,18 +61,19 @@ type resolvedConflict struct {
 
 func (r conflictRecord) toSyncConflict() syncConflict {
 	return syncConflict{
-		Kind:      r.Kind,
-		UID:       r.UID,
-		Name:      r.Name,
-		Reason:    r.Reason,
-		Copy:      r.LocalFile,
-		Local:     r.Local,
-		Server:    r.Server,
-		Payload:   r.Payload,
-		FromPull:  r.FromPull,
-		Delete:    r.Delete,
-		RecordID:  r.ID,
-		ServerRev: r.ServerRev,
+		Kind:          r.Kind,
+		UID:           r.UID,
+		Name:          r.Name,
+		Reason:        r.Reason,
+		Copy:          r.LocalFile,
+		Local:         r.Local,
+		Server:        r.Server,
+		Payload:       r.Payload,
+		FromPull:      r.FromPull,
+		Delete:        r.Delete,
+		ServerDeleted: r.ServerDeleted,
+		RecordID:      r.ID,
+		ServerRev:     r.ServerRev,
 	}
 }
 
@@ -278,16 +280,34 @@ func loadConflictRecords(col *collection) ([]conflictRecord, error) {
 // record. All types persist a record so the row survives a restart; only
 // api/doc carry diffable text and writable payloads. Existing copy files stay
 // where they are; the record only points at them. A repeated conflict for the
-// same kind/uid/delete is not duplicated while an unresolved record exists.
+// same kind/uid/delete replaces the unresolved record in place: the server may
+// have moved to a newer revision since the last run, and keeping the old
+// record made "save merged result" push against a stale base_rev and fail.
 func (a *app) persistConflictRecord(col *collection, cf *syncConflict, sourceID string) {
 	if col == nil || col.Dir == "" || cf == nil || cf.UID == "" {
 		return
 	}
+	var replaced conflictRecord
 	if recs, err := loadConflictRecords(col); err == nil {
 		for _, r := range recs {
-			if r.Kind == cf.Kind && r.UID == cf.UID && r.Delete == cf.Delete {
-				return
+			if r.Kind == cf.Kind && r.UID == cf.UID && r.Delete == cf.Delete && r.ServerDeleted == cf.ServerDeleted {
+				replaced = r
+				break
 			}
+		}
+	}
+	if replaced.ID != "" {
+		// The new event replaces the old row in the same order/generation. A
+		// record with a fresh revision, payload or server copy supersedes it;
+		// otherwise keep the existing one untouched.
+		if replaced.ServerRev == cf.ServerRev && replaced.Server == cf.Server &&
+			replaced.Local == cf.Local && payloadText(replaced.Payload) == payloadText(cf.Payload) {
+			cf.RecordID = replaced.ID
+			cf.SourceID = replaced.SourceID
+			return
+		}
+		if dir := conflictRecordDir(col, replaced); dir != "" {
+			_ = markConflictResolved(dir, replaced.ID, "superseded", replaced.UID)
 		}
 	}
 	localFile, serverFile := "", ""
@@ -318,21 +338,22 @@ func (a *app) persistConflictRecord(col *collection, cf *syncConflict, sourceID 
 		}
 	}
 	rec := conflictRecord{
-		ID:         conflictRecordID(*cf),
-		Kind:       cf.Kind,
-		UID:        cf.UID,
-		Name:       cf.Name,
-		Reason:     cf.Reason,
-		FromPull:   cf.FromPull,
-		Delete:     cf.Delete,
-		SourceID:   sourceID,
-		CreatedAt:  time.Now(),
-		Local:      cf.Local,
-		Server:     cf.Server,
-		LocalFile:  localFile,
-		ServerFile: serverFile,
-		Payload:    cf.Payload,
-		ServerRev:  cf.ServerRev,
+		ID:            conflictRecordID(*cf),
+		Kind:          cf.Kind,
+		UID:           cf.UID,
+		Name:          cf.Name,
+		Reason:        cf.Reason,
+		FromPull:      cf.FromPull,
+		Delete:        cf.Delete,
+		ServerDeleted: cf.ServerDeleted,
+		SourceID:      sourceID,
+		CreatedAt:     time.Now(),
+		Local:         cf.Local,
+		Server:        cf.Server,
+		LocalFile:     localFile,
+		ServerFile:    serverFile,
+		Payload:       cf.Payload,
+		ServerRev:     cf.ServerRev,
 	}
 	if _, err := saveConflictRecord(col, rec); err != nil {
 		return

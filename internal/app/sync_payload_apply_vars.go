@@ -48,9 +48,17 @@ func (a *app) applySyncEnv(col *collection, it syncing.Item, rep *syncReport, b 
 				a.envNames[envKey(col)] = name
 				// The renamed env keeps its secrets file; save re-seals rows.
 				env.UID = it.UID
-				return saveEnvironment(col, env)
+				if err := saveEnvironment(col, env); err != nil {
+					return err
+				}
+				recordEnvPushed(b, it.UID, name)
+				return nil
 			}
-			return saveEnvironment(col, env)
+			if err := saveEnvironment(col, env); err != nil {
+				return err
+			}
+			recordEnvPushed(b, it.UID, name)
+			return nil
 		}
 	}
 	env := &environment{Name: name, UID: it.UID, Secrets: map[string]string{}}
@@ -60,7 +68,23 @@ func (a *app) applySyncEnv(col *collection, it syncing.Item, rep *syncReport, b 
 		a.envNames = map[string]string{}
 	}
 	a.envNames[envKey(col)] = name
-	return saveEnvironment(col, env)
+	if err := saveEnvironment(col, env); err != nil {
+		return err
+	}
+	recordEnvPushed(b, it.UID, name)
+	return nil
+}
+
+// recordEnvPushed records a pulled environment in the push baseline so the
+// next push does not re-send it and a local rename is detected as dirty.
+func recordEnvPushed(b *syncBinding, uid, name string) {
+	if b == nil || uid == "" {
+		return
+	}
+	if b.Pushed == nil {
+		b.Pushed = map[string]string{}
+	}
+	b.Pushed["env:"+uid] = syncVarHash(name)
 }
 
 // applySyncEnvDelete deletes an environment the server deleted, clearing the

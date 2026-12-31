@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strconv"
 	"time"
 
 	"api-doc-mygo/internal/syncing"
@@ -9,7 +10,7 @@ import (
 // applySyncExample writes a response sample pulled from the server under the
 // request its api_uid names. Headers and the local note are not in the sync
 // payload; an existing file keeps them.
-func (a *app) applySyncExample(col *collection, it syncing.Item, rep *syncReport) error {
+func (a *app) applySyncExample(col *collection, it syncing.Item, rep *syncReport, b *syncBinding) error {
 	p, err := payloadOf(it)
 	if err != nil {
 		return err
@@ -28,6 +29,13 @@ func (a *app) applySyncExample(col *collection, it syncing.Item, rep *syncReport
 	}
 	if err := writeResponseExample(col, r, ex); err != nil {
 		return err
+	}
+	if b != nil {
+		if b.Pushed == nil {
+			b.Pushed = map[string]string{}
+		}
+		b.Pushed["example:"+it.UID] = syncVarHash(it.UID, ex.Name, ex.Body,
+			strconv.Itoa(ex.Status), ex.ContentType, strconv.Itoa(ex.Seq))
 	}
 	a.refreshOpenExamples(r)
 	rep.Applied++

@@ -204,10 +204,12 @@ func TestSyncPullKeepsUnpushedLocalDoc(t *testing.T) {
 	}
 }
 
-// A dirty local file is still overwritten when there is no push baseline: a
-// fresh clone has no way to tell "edited here" from "only ever pulled", so the
-// server keeps winning there, as it did before this check existed.
-func TestSyncPullOverwritesWithoutBaseline(t *testing.T) {
+// A pull records the push baseline for what it lands, so a device that has
+// only ever pulled still detects its later local edit as unpushed: the next
+// pull keeps it and saves the server copy instead of silently overwriting it.
+// (Before this baseline, "never pushed" meant "never edited" and dropped the
+// edit with no conflict record.)
+func TestSyncPullKeepsEditAfterOnlyPull(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	srv := &syncServer{t: t}
 	ts := httptest.NewServer(srv.handler())
@@ -227,7 +229,10 @@ func TestSyncPullOverwritesWithoutBaseline(t *testing.T) {
 		t.Fatalf("first pull: %v", rep.Errors)
 	}
 	c = reloadRoot(t, a, c)
-	// No push: the binding has no hash for this item.
+	if _, ok := c.Binding.Pushed["api-1"]; !ok {
+		t.Fatalf("a pull must record the push baseline: %+v", c.Binding.Pushed)
+	}
+	// No push: edit locally right after the pull.
 	r := findRequestByUID(c, "api-1")
 	r.URL = "https://api.example.com/local"
 	if err := saveRequest(c, r); err != nil {
@@ -238,12 +243,19 @@ func TestSyncPullOverwritesWithoutBaseline(t *testing.T) {
 	srv.items[0].Payload = payloadJSON(t, syncing.Payload{Name: "用户列表", Method: "GET", URL: "https://api.example.com/server"})
 	srv.cursor = 3
 
-	if rep := a.runSync(c, true, false); rep.Kept != 0 {
-		t.Errorf("Kept = %d, want 0 without a baseline", rep.Kept)
+	if rep := a.runSync(c, true, false); rep.Kept != 1 {
+		t.Errorf("Kept = %d, want 1 (the local edit after a pull must not vanish)", rep.Kept)
 	}
 	c = reloadRoot(t, a, c)
-	if r = findRequestByUID(c, "api-1"); r == nil || r.URL != "https://api.example.com/server" {
-		t.Errorf("server version did not win without a baseline: %+v", r)
+	if r = findRequestByUID(c, "api-1"); r == nil || r.URL != "https://api.example.com/local" {
+		t.Errorf("local edit was lost: %+v", r)
+	}
+	copies, _ := filepath.Glob(filepath.Join(c.Dir, ".conflicts", "*", "*.server.*.json"))
+	if len(copies) != 1 {
+		t.Fatalf("want the server copy saved, got %v", copies)
+	}
+	if rec, ok := muConflict(t, c, syncing.TypeAPI, "api-1"); !ok || !rec.FromPull {
+		t.Errorf("kept edit should have a from-pull conflict record: %+v", rec)
 	}
 }
 
