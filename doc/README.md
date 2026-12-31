@@ -80,7 +80,7 @@ Mermaid 支持的语法子集、界面速览与快捷键。
 | `MCP文档工具优化可行性分析.md` | MCP 文档工具的 9 条增强建议：价值、可行性、规则边界与实施顺序 |
 | `单接口压力测试设计.md` | 对一个接口反复发并发请求：入口与界面、压测请求规则、并发与停止、成功率和延迟口径、本地测试历史、JSON/TXT 导出、代码落点与验收（尚未实施） |
 | `竞品调研-Bruno-Postman替代性评估.md` | 竞品对比与替代性评估 |
-| `mygo-1.0升级迁移方案.md` | `api-doc-mygo` 单仓升到 1.0.0-beta.10 的迁移演练数据、858 条 TODO 分类、分阶段步骤与改法速查（当前实际落地版本为 beta.19，见 `api-doc-mygo优化记录/mygo-1.0-beta15能力对比与优化.md` 与 `mygo-1.0-beta16/17/19升级调整.md`） |
+| `mygo-1.0升级迁移方案.md` | `api-doc-mygo` 单仓升到 1.0.0-beta.10 的迁移演练数据、858 条 TODO 分类、分阶段步骤与改法速查（当前实际落地版本为 beta.20，见 `api-doc-mygo优化记录/mygo-1.0-beta15能力对比与优化.md` 与 `mygo-1.0-beta16/17/19/20升级调整.md`） |
 
 不放什么：执行进度（去任务清单）、一次性的调查过程（去操作手册）。
 
@@ -192,17 +192,19 @@ AI 自己的工作守则（去操作手册）。
 | 文件 | 内容 |
 |---|---|
 | `内存占用分析与优化.md` | 应用侧的内存取舍、已做的规避与实测数据 |
-| `mygo长文档内存-issue草案.md` | 提交给上游 mygo 的 issue 草案（长文档内存放大） |
-| `mygo托盘菜单间距-上游issue草案.md` | 提交给上游 mygo 的 issue 草案（托盘右键菜单与图标的间距） |
-| `mygo全窗覆盖层拦截滚轮-上游issue草案.md` | 提交给上游 mygo 的 issue 草案（全窗装饰覆盖层拦截滚轮） |
-| `mygo界面控件变通-上游issue草案.md` | 项目内变通实现盘点与 6 个 mygo 上游 issue 草案（控件统一高度、Tabs 分区条、Toast 错误卡片、FindBar 查找选项、命令面板分组、横向滚轮） |
-| `mygo性能与安全改进-上游issue草案.md` | 分析中发现的 6 个 mygo 性能与安全问题草案（Link/OpenURL 协议校验、FileImages 路径越界、图片解码像素上限、markdown 图片并发与缓存、For 的 DeepEqual 回退、netimage 的 SSRF 防护） |
+| `mygo发行记录/` | mygo 各版本的官方发行记录抄录（`mygo-1.0-beta20.md`：v1.0.0-beta.20 的 Breaking/Features/Fixes/Performance 原文与「与本项目有关」速查表） |
+| `issue的历史/` | 已被 mygo 上游修复的 issue 归档（原 issue 正文 + 已解决块：版本/PR/日期/解决方式/项目侧处理），见其 `README.md` 的归档规则与索引 |
+| `mygo长文档内存-issue草案.md` | 提交给上游 mygo 的 issue 草案（长文档内存放大，beta.20 未涉及，仍在跟踪） |
+| `mygo托盘菜单间距-上游issue草案.md` | 提交给上游 mygo 的 issue 草案（托盘右键菜单与图标的间距，beta.20 未涉及，仍在跟踪） |
+| `mygo界面控件变通-上游issue草案.md` | 项目内变通实现盘点与仍在跟踪的 4 个 mygo 上游 issue 草案（Toast 错误卡片、FindBar 查找选项、命令面板分组、横向滚轮）；原控件统一高度（#4962）与 Tabs 分区条（#4963）已在 beta.20 归档 |
+| `mygo性能与安全改进-上游issue草案.md` | 仍跟踪的 1 个 mygo 性能草案（`For` 的 `reflect.DeepEqual` 回退）；其余 5 条（Link/OpenURL 协议校验、FileImages 路径越界、图片解码像素上限、markdown 图片并发与缓存、netimage 的 SSRF 防护）已在 beta.20 归档 |
 | `代码审核/` | 按日期（`YYYYMMDD/`）归档的模块代码审查报告，见其 `README.md` |
 | `可行性分析/` | 已实施的界面交互可行性分析（页签条滚动、树行按钮悬停），见其 `README.md` |
 | `mygo-1.0-beta15能力对比与优化.md` | mygo 1.0 beta.15 优化任务清单：升级收口、状态样式、表单与表格信号化、原生列表与树、分栏滚动、异步与定时等已完成项和待办项 |
 | `mygo-1.0-beta16升级调整.md` | mygo 1.0 beta.16 升级清单：破坏性变更、已修复的上游 issue、清理掉的绕行写法与仍可继续的优化项 |
 | `mygo-1.0-beta17升级调整.md` | mygo 1.0 beta.17 升级清单：破坏性变更核对、上游修复与新增能力、项目适配结论与验证 |
 | `mygo-1.0-beta19升级调整.md` | mygo 1.0 beta.19 升级清单：破坏性变更核对、新增能力采用（`Completion.Range`、`Updater.JudgeStart`）与验证 |
+| `mygo-1.0-beta20升级调整.md` | mygo 1.0 beta.20 升级清单：破坏性变更（`LoadImage`/`FileImages` 带 `context.Context`）、新能力采用（`ClearImages`、图片并发/缓存、Tester 绘制菜单接口）、issue 核查归档与验证 |
 | `按mygo技能自查-待处理清单.md` | 按 `mygo skills get maintenance` 逐条自查出的待处理项：状态栏不刷新、环境变量行按钮点不到、静默重载不重绘，以及若干写法问题与处理顺序 |
 
 放什么：性能分析与优化、上游 issue 的草案与往来、依赖库的能力缺口、按日期归档的模块代码审查、
@@ -240,6 +242,9 @@ AI 自己的工作守则（去操作手册）。
 | 查 mygo 1.0 beta.16 的升级调整与后续项 | `api-doc-mygo优化记录/mygo-1.0-beta16升级调整.md` |
 | 查 mygo 1.0 beta.17 的升级调整与适配结论 | `api-doc-mygo优化记录/mygo-1.0-beta17升级调整.md` |
 | 查 mygo 1.0 beta.19 的升级调整与适配结论 | `api-doc-mygo优化记录/mygo-1.0-beta19升级调整.md` |
+| 查 mygo 1.0 beta.20 的升级调整与适配结论 | `api-doc-mygo优化记录/mygo-1.0-beta20升级调整.md` |
+| 查 mygo 某个版本的官方发行说明 | `api-doc-mygo优化记录/mygo发行记录/` |
+| 查某个上游 issue 是不是修了、哪个版本修的 | `api-doc-mygo优化记录/issue的历史/README.md`（索引）与同级草案 |
 | 看按上游技能自查出哪些界面问题、先修哪个 | `api-doc-mygo优化记录/按mygo技能自查-待处理清单.md` |
 | 看某个界面改动评估过但没做、为什么 | `api-doc-mygo优化记录/可行性分析/`（标注是否实施） |
 | 查集合树审出过哪些问题、先修哪个 | `api-doc-mygo优化记录/代码审核/20261214/集合树代码审查.md` |

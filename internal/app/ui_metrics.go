@@ -38,21 +38,20 @@ const (
 	appCardRadius         float32 = 10
 	appControlRadius      float32 = 6
 
-	// One row of controls must sit on one line, but MyGo has no "control height"
-	// token: TextInput, Select and Button each derive their height differently.
+	// One row of controls must sit on one line. mygo 1.0-beta.20 gives its
+	// inline controls one default height and makes an explicit Height set the
+	// outer box while centring the line vertically (#4962/#4970), so Button,
+	// Select and TextInput all take Height(appControlHeight) and land on the
+	// same frame with no padding needed to reach it.
 	//
-	//	TextInput  Padding(space 1.5) → 6 + 6 top/bottom, no Height
-	//	Select     styled as a Button (padding 1.5) + chevron
-	//	Button     Height() is treated as CONTENT height, frame grows around it
+	// appControlFrame is that frame as the window draws it at the default zoom
+	// (Height(28) comes out 30.8); the geometry assertions compare against it.
 	//
-	// So Button and Select take Height(appControlHeight) and land on
-	// appControlFrame, while TextInput has to be padded symmetrically to reach
-	// the same frame. Setting Height() on a TextInput does not centre the glyph:
-	// text starts at padding-top, so the leftover space all falls below it.
-	//
-	// These three constants derive that padding, so tuning appControlHeight moves
-	// every single-line field with it instead of each call site re-guessing.
-	appControlFrame   float32 = 30.8 // measured frame of Height(appControlHeight)
+	// appControlPadY is what remains of the old padding trick: the request URL
+	// row wraps a ui/editor view, not a TextInput, so Height() there still puts
+	// the text at the top (measured -5.6 DIP) and its box keeps symmetric
+	// padding derived from the measured line box.
+	appControlFrame   float32 = 30.8
 	appTextLineHeight float32 = 18.7 // measured line box of FontSize(12), HarmonyOS Sans SC
 	appControlBorder  float32 = 1    // one side
 	appControlPadX    float32 = 8

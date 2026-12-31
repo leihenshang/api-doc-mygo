@@ -717,10 +717,10 @@ func (a *app) view() {
 			return
 		}
 		ui.Overlay(func() {
-			// IgnoreInput: a plain box still takes deepHit (the wheel's hit
-			// test) even though it takes no clicks, so without it the outline
-			// swallowed every wheel event over the whole window.
-			ui.Box().Label(T("窗口边框")).IgnoreInput(true).Style(
+			// A decoration sitting over everything: mygo 1.0 no longer lets a
+			// plain box without a scroll handler swallow the wheel (#4957),
+			// so no IgnoreInput is needed here.
+			ui.Box().Label(T("窗口边框")).Style(
 				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
 				style.BorderWidth(1), style.BorderColor(style.Palette.BorderStrong),
 			)

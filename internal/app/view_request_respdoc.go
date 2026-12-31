@@ -435,7 +435,7 @@ func (a *app) requestDocsBody(tab *tab) {
 			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 				// Images in a request's docs resolve against the collection, the
 				// same way a document tab's preview does. A fresh Options keeps
-				// the shared appMermaidOptions' sync.Map uncopied.
+				// the shared appMermaidOptions' image cache uncopied.
 				markdown.View(docsSig, a.requestDocsOptions(tab))
 			})
 		})

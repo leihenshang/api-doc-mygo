@@ -5,6 +5,13 @@
 > 定稿截图：`settings-page.html`（浏览器打开即为最终视觉基准）+ 本文附录的设计 token。
 > 生成日期：2026-12-04。MyGo 版本：`github.com/egoist/mygo v0.11.1`。
 
+> **现状修订（2026-12-31，mygo 1.0-beta.20）**：单行文本输入的写法已变——**写
+> `Height(appControlHeight)` + `Padding(0, appControlPadX)`**，靠 TextInput 自己的竖直居中（#4962/#4970），
+> 旧的「对称 padding 撑高、不要写 Height」口径在 beta.20 已作废（`inputStyle` 去掉了 `MinHeight(28)`，
+> 旧写法实测只有 26.16 DIP）。本文中凡写「靠对称 padding / 不要写 Height」的地方按此读；
+> 仍靠对称 padding 的只有请求 URL 行内嵌的自绘 editor。口径真源见 README §4.1 与
+> `api-doc-mygo操作手册/硬规则.md` 第 10 条。
+>
 > **现状修订（2026-12-06）**：设置窗现在只有 **四个分区**——外观 / 网络 / 本地 / 关于。
 > MCP 已迁到状态栏独立面板（改动即时生效，不随本窗「保存」）；同步不再有全局页，
 > 属于每个集合（底栏总览 + 集合概览「同步设置」）。本文 §1 的文件位置已随结构重构迁移到
@@ -252,7 +259,7 @@ ui.Column(c).Gap(4).Children(func() {
 | 分段控件 `.seg` | `ui.Segmented(c, &idx, labels...).Height(appControlHeight).FontSize(12)` | **不加 Background**：保留灰轨道 + 白选中块，否则选中态消失（见上 1） |
 | 下拉 `.sel` | `ui.Select(c, &val, options).Width(w).Background(t.Background)` | 界面缩放/Markdown 模式，加后白底 |
 | 数字步进 `.step` | `a.numberStepper(c, key, &v, lo, hi, step, onChange)`（`ui_stepper.go`） | 内部用 `ui.NumberInput`，并通过 `Input()` / `Decrease()` / `Increase()` 给三个子部件分别设样式；实测三者全 30.8、文字居中 |
-| 文本输入 `.inp` | `singleLineInput(c, &s).Placeholder(...).FillWidth().Background(t.Background)` | 统一高度靠对称 padding，**不要写 `Height()`**——Height 会让文字贴顶（见 README §4.1「跨模块约定：单行控件高度」） |
+| 文本输入 `.inp` | `singleLineInputSignal(&s).Placeholder(...).FillWidth().Background(t.Background)` | 统一高度用 `Height(appControlHeight) + Padding(0, appControlPadX)`（beta.20 起；旧写法「对称 padding、不要写 Height」已作废，见顶部现状修订与 README §4.1） |
 | 复选框 `.check` | `ui.Checkbox(c, &b, label)` | 网络 4 项、MCP 2 项 |
 | 开关 `.sw` | `ui.Switch(c, &on)` | 自动保存/Mock/启用 MCP |
 | 状态条 `.status` | `ui.Row(c).Gap(8).Children(func(){ ui.Text(...).TextColor(t.Success) ... })` | 绿点用 `t.Success` 小方块 |
@@ -576,7 +583,7 @@ func (a *app) settingsAppearance(c *ui.Context) {
       当时定稿采用 §3.6 方案 A：数字框独占一行、不与其它录入控件并排，消除"矮一截的参照物"。
       **后续已改用方案 B 并落地**：`ui_stepper.go` 的 `numberStepper` 用 `ui.NumberInput`，并通过
       `Input()` / `Decrease()` / `Increase()` 给三个子部件分别设样式，三者实测全 30.8、中心线完全一致
-      （输入框高度靠 `appControlPadY` 对称 padding，见 README §4.1）。
+      （当时输入框高度靠 `appControlPadY` 对称 padding；beta.20 起改为 `Height(appControlHeight)`，见 README §4.1）。
       **方案 A 只是绕开问题、会让页面变高，新页面不要再照它做。**
 14. 第七轮设计方要求：**顶栏「设置」标题缩小 25%（18 → 13.5 DIP）、上下栏各增高 15%（46 → 52.9、54 → 62.1 DIP）**。
    目的是让标题退为"标签"、两条栏读起来更像独立的栏而非贴着内容。三个值已抽到 `ui_metrics.go`

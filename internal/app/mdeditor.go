@@ -9,13 +9,12 @@ package app
 
 import (
 	"api-doc-mygo/internal/channel"
+	"context"
 	"fmt"
 	"log"
 	"strconv"
 	"strings"
 	"unicode"
-
-	"api-doc-mygo/internal/mermaid"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -96,7 +95,7 @@ type mdEditor struct {
 	reloadGen int
 	reloadSig *ui.Signal[int] // bumps on reload so the current mode re-binds its view
 	code      *editor.State   // 源码视图编辑的 buffer
-	mdOpts    markdown.Options
+	mdOpts    *markdown.Options
 	status    string
 	showHints bool
 	onSave    func() // 文档页签的保存回调；nil 表示实验窗口
@@ -151,8 +150,10 @@ type mdEditor struct {
 	synced      bool
 	// loadImage resolves a Markdown image reference to bytes for the preview.
 	// Documents keep `/doc-assets/<hash>` and relative `./assets/…` references;
-	// both must read from the collection so a preview works offline.
-	loadImage func(string) (ui.ImageSource, error)
+	// both must read from the collection so a preview works offline. The
+	// context is canceled when the view unmounts, the document changes or a
+	// replaced image makes the load unnecessary.
+	loadImage func(context.Context, string) (ui.ImageSource, error)
 }
 
 // mdDefaultMode is the view a document opens in. It follows settings.json
@@ -179,8 +180,10 @@ func newMDEditor(src string) *mdEditor {
 	e := &mdEditor{source: src, sourceSig: ui.NewSignal(src), dirtySig: ui.NewSignal(false), lastMode: mdDefaultMode, status: T("就绪"), showHints: true, splitPercent: 50, splitPercentS: ui.NewSignal(float32(50)), syncScroll: true, syncSig: ui.NewSignal(true), previewScroll: ui.NewScrollState(), anchorSig: ui.NewSignal("")}
 	// Mermaid fences render with native mygo painting; unsupported syntax
 	// falls back to the highlighted code block with an explanation. The same
-	// options serve the request-docs preview in view_request.go.
-	e.mdOpts = *mermaid.Options()
+	// options serve the request-docs preview in view_request.go. A fresh
+	// Options per editor: it carries the image cache, which must not be
+	// shared between documents.
+	e.mdOpts = mermaidOptionsForDocs()
 	e.mdOpts.LoadImage = e.loadImage
 	// AnchorBlock resolves "#L<line>" to the block starting at or before that
 	// line, of the same parse splitSync took the line from: a heading at the
@@ -269,10 +272,12 @@ func mdAnchorLine(name string) (int, bool) {
 
 // setImageLoader points the preview at the collection's assets. It is set when
 // a document is opened, because the editor itself does not know which root the
-// document belongs to.
-func (e *mdEditor) setImageLoader(fn func(string) (ui.ImageSource, error)) {
+// document belongs to. The cached images were loaded through the previous
+// loader, so they go, together with the loads it still had queued.
+func (e *mdEditor) setImageLoader(fn func(context.Context, string) (ui.ImageSource, error)) {
 	e.loadImage = fn
 	e.mdOpts.LoadImage = fn
+	e.mdOpts.ClearImages()
 }
 
 // sourceSignal is the reactive form of source: the preview and the footer follow
@@ -306,6 +311,11 @@ func (e *mdEditor) setDirty(v bool) {
 // reload 用一份新的 Markdown 源码重建视图，不保留历史。
 func (e *mdEditor) reload(src string) {
 	e.setSource(src)
+	// The cached images belong to the text being replaced: a reload after a
+	// sync refresh or a history restore may bring a different picture under
+	// the same reference, and the loads still queued for the old view would
+	// only burn disk reads. The rebuilt view asks LoadImage again.
+	e.mdOpts.ClearImages()
 	buf := editor.NewBuffer(src)
 	buf.SetLanguage(editor.LanguageFor("doc.md"))
 	e.code = &editor.State{Buffer: buf, SoftWrap: true}
@@ -601,7 +611,7 @@ func (e *mdEditor) splitView() {
 				markdown.View(func() string {
 					e.code.Version()
 					return e.code.Buffer.String()
-				}, &e.mdOpts)
+				}, e.mdOpts)
 			})
 		})
 	}
@@ -629,7 +639,7 @@ func (e *mdEditor) previewView() {
 	ui.ScrollView().Style(s.Grow(1), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(t.Radius), s.Background(s.Palette.Background)).
 		TrackScroll(e.previewScroll).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12, 16)).Children(func() {
-			markdown.View(e.sourceSignal(), &e.mdOpts)
+			markdown.View(e.sourceSignal(), e.mdOpts)
 		})
 	})
 }

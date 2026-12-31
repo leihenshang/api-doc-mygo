@@ -21,7 +21,7 @@
 | 对话框高保真原型 | [`任务清单/mygo版本ui优化/modules/08-对话框统一/rename-and-dialogs.html`](../../api-doc-mygo任务清单/mygo版本ui优化/modules/08-对话框统一/rename-and-dialogs.html) | 浅/深两套、可交互；改文案和尺寸后可直接对照 |
 | 7 个模块的定稿原型与实现规格 | [`任务清单/mygo版本ui优化/`](../../api-doc-mygo任务清单/mygo版本ui优化/README.md) | 每屏的差异表、组件映射、验收脚本 |
 | 设计到落地流程 | [`UI设计到项目落地流程.md`](../../api-doc-mygo任务清单/mygo版本ui优化/UI设计到项目落地流程.md) | 7 阶段、三层门禁、反模式 |
-| 视觉基线清单 | [`视觉基线清单.md`](../../api-doc-mygo任务清单/mygo版本ui优化/视觉基线清单.md) | 112 张基线、2% 容差、两个取数陷阱 |
+| 视觉基线清单 | [`视觉基线清单.md`](../../api-doc-mygo任务清单/mygo版本ui优化/视觉基线清单.md) | 108 张基线（默认 92 + 设置分区 16）、2% 容差、两个取数陷阱 |
 | 尺寸常量源码 | `internal/app/ui_metrics.go` | `appControlHeight`、`appDialog*`、`appCardRadius` 等 |
 
 ---

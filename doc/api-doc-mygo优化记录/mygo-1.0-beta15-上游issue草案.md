@@ -8,6 +8,18 @@
 > 结果：本文 7 节均未找到相同 issue/PR；另有 3 个原草案已被现有文档或已关闭 PR 覆盖，已移到文末「已排除」不再提交。
 >
 > 建议提交顺序：1、2、3（小而明确，容易直接修）→ 5、6（讨论/测试或 DX）→ 4、7（Feature/文档请求，低优先）。
+>
+> **beta.20 核查（2026-12-31）**：对照 `v1.0.0-beta.20` 发布说明与模块缓存源码，本篇 7 条**没有一条被 beta.20 解决**，全部保留（Issue 1 是更早的 beta.16 修的，标在表里，不归属本轮）：
+>
+> | Issue | 主题 | beta.20 结论 | 依据 |
+> |---|---|---|---|
+> | 1 Dialog `MaxWidth(560)` 夹住显式宽度 | 未变（**早于 beta.20：beta.16 的 #4431 已修**） | `docs/ui/dialog.md` 与 `ui/overlay.go` 的 560 上限已在 beta.16 处理；本轮无相关条目 |
+> | 2 `markdown` `Options.Code` 钩子里读 `Code()`/`Open()` 告警 | 未涉及 | `ui/markdown/code.go:36-46` 仍是 `b.cs.text.Get()` / `b.cs.open.Get()`，没有快照接口；beta.20 的 #4845 只是把未跟踪读取的**归因位置**改到应用调用处，不消除钩子里的告警。本项目 `internal/mermaid/mermaid_render.go:29,33` 仍用 `ui.Untrack` 包住两次读取 |
+> | 3 Linux `TitleBarHeight` 不缩放 GTK 图标 | 未涉及 | 本轮 Linux 相关是 GTK 4.6+ 支持（#4853/#4894）、Wayland 托盘菜单 token、`minimize_initially`、autostart 命名、web view clip，无窗口按钮图标尺寸 |
+> | 4 `Async.Get()` 在组件体里静默返回零值 | 未涉及 | 发布说明无 `Async` 条目 |
+> | 5 文本栈首次初始化缓存平台字体，测试顺序敏感 | 未涉及 | 发布说明的文本项只有 Pango 光栅化去分配（#4944/#4943）、文本排版回收（#5095/#5094），没有字体缓存重置钩子；本项目 `TestMain` 预热 `registerUIFont()` 的做法继续保留 |
+> | 6 可编辑表格「持久行单元格 + 模型对账」缺官方范例 | 未涉及 | 本轮编辑器修复是完成列表、注释、破折号、换行等，无该模式文档或 helper |
+> | 7 `HideWindowButtons` 自绘窗口控制缺响应式最大化状态 | 未涉及 | 本轮 `mygo_nowebview` 构建省略标题栏控件（#4261/#4260）与之无关；仍无 `Window.Maximized()` 读取 |
 
 ---
 

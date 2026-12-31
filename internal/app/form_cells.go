@@ -388,9 +388,9 @@ func (t *tab) syncTabForms() {
 func (f *formCells) input(key, cur string, set func(string)) *appInput {
 	sig := f.strs.get(key, cur)
 	in := &appInput{TextInputElement: ui.TextInput(sig)}
-	// The shared single-line frame: the same padding and size singleLineInput
-	// gave (callers' later Style attrs override what they set themselves).
-	in.Style(s.Padding(appControlPadY, appControlPadX), s.FontSize(12))
+	// The shared single-line frame: the same size and inset singleLineInput
+	// gives (callers' later Style attrs override what they set themselves).
+	in.Style(s.Height(appControlHeight), s.Padding(0, appControlPadX), s.FontSize(12))
 	f.strs.bind(key, sig, set)
 	return in
 }

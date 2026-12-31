@@ -137,7 +137,7 @@
 | `.grp > .gt` 组标题行 | `ui.Row(c).Gap(8).AlignItems(ui.Center)` |
 | `.row > label.lbl` | `ui.Text(c, lbl).Width(96).FontSize(11.5).TextColor(t.TextMuted)` |
 | `.ck` | `ui.Checkbox(c, &b, label)`（MyGo 原生已带方框与勾） |
-| `.inp` | `singleLineInput(c, &s).Border(1, t.Border)`（不要写 `Height()`，原因见 README §4.1） |
+| `.inp` | `singleLineInputSignal(&s).Border(1, t.Border)`（高度用 `Height(appControlHeight)`；beta.20 起旧口径「不要写 Height」已作废，原因见 README §4.1） |
 | `.list / .li` | `ui.Column(...).Border(1, t.Border)` + 每行 `ui.Row(c).Height(32)` |
 | `.empty` | `ui.Text(...).FontSize(11).TextColor(t.TextMuted).Padding(10)` |
 | `.tbl` 审计表 | `ui.Row(c).Height(30).Background(t.Surface)` 表头 + `Height(32)` 行 |

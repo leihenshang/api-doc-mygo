@@ -93,9 +93,14 @@ func docAssetPath(col *collection, docPath, ref string) string {
 }
 
 // docImageLoader is the markdown preview's image source. Returning an error for
-// a missing file is expected: the preview draws its alt text instead.
-func docImageLoader(col *collection, docPath string) func(string) (ui.ImageSource, error) {
-	return func(ref string) (ui.ImageSource, error) {
+// a missing file is expected: the preview draws its alt text instead. The
+// preview cancels ctx when the view goes away or the document changes; the
+// file is not touched then.
+func docImageLoader(col *collection, docPath string) func(context.Context, string) (ui.ImageSource, error) {
+	return func(ctx context.Context, ref string) (ui.ImageSource, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		path := docAssetPath(col, docPath, ref)
 		if path == "" {
 			return nil, os.ErrNotExist

@@ -354,7 +354,7 @@ func (a *app) syncProjectPicker(t *ui.Theme) {
 func (a *app) syncProjectManualRow(label string, retry func()) {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		in := ui.TextInput(a.syncProjectSignal())
-		in.Placeholder(T("项目 ID")).Style(s.Padding(appControlPadY, appControlPadX), s.FontSize(12)).Label(label).Style(s.Width(200))
+		in.Placeholder(T("项目 ID")).Style(s.Height(appControlHeight), s.Padding(0, appControlPadX), s.FontSize(12)).Label(label).Style(s.Width(200))
 		watchAfterChange(a.syncProjectSignal().Get, func() string { return a.syncProjectDraft }, a.setSyncProjectDraft)
 		controlButton(T("加载项目列表"), T("加载同步项目列表")).OnClick(func() {
 			if retry != nil {

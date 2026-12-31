@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 变更：依赖 `github.com/egoist/mygo` 升级到 v1.0.0-beta.20 —— 适配 `markdown` 图片加载器签名（`LoadImage`/`FileImages` 改带 `context.Context`），图片并发、取消与 128 MiB LRU 缓存由框架接管（`setImageLoader`/`reload` 调 `ClearImages()`，每个文档编辑器独立 `Options`）；去掉窗口边框覆盖层的 `.IgnoreInput(true)`（上游 #4957 已让装饰盒不吞滚轮）；Tester 菜单辅助改走原生 `tt.Menu`/`tt.ChooseMenuItem`/`tt.CloseMenu`（绘制菜单现已支持）；单行输入框改 `Height(appControlHeight)`（beta.20 去掉 `MinHeight(28)`，旧对称 padding 写法会从 28 缩到 26.16 DIP；5 处单行输入已收敛，`appControlPadY` 只留请求 URL 行；默认 92 张黄金全过、零重录（beta.20 对 108 张基线有 ≤1.81% 容差内字形步进漂移）；上游已修复的 10 个 issue 归档到 `doc/api-doc-mygo优化记录/issue的历史/`，记录见该目录与 `mygo-1.0-beta20升级调整.md`；修复门禁脚本在存在已删除跟踪文件或日志缺失时静默退出/中断汇报
 - 修复：新设备/只拉不推的设备拉取接口、文档、分组、环境、响应示例后未记录推送基线，之后本地编辑被视为「未改动」——下一次拉取被服务端版本静默覆盖（无冲突无副本），下一次推送又把全部条目回流重推；现拉取落地即写基线
 - 修复：推送响应把服务端全局游标写入本地拉取游标，跳过其他用户在此期间提交的变更导致丢数据；现游标只由拉取推进（含冲突合并推送）
 - 修复：删除冲突里「用我的」（强制删除）复用普通删除的幂等键，服务端重放旧的 conflict 结果导致服务端条目删不掉；现强制删除使用独立幂等键

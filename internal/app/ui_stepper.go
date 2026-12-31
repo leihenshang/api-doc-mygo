@@ -60,7 +60,7 @@ func (a *app) numberStepperSignalAt(label string, value *ui.Signal[float64], lo,
 	n := ui.NumberInput(value, lo, hi, step).Label(label)
 	// Input() and the two buttons are separate nodes in mygo; each needs the
 	// app's frame, or the buttons draw at the widget's own 14 DIP text size.
-	n.Input().Style(style.Padding(appControlPadY, appControlPadX), style.FontSize(12), style.Width(72))
+	n.Input().Style(style.Height(appControlHeight), style.Padding(0, appControlPadX), style.FontSize(12), style.Width(72))
 	stepBtnStyle := style.Of(style.Height(appControlHeight), style.Width(30), style.Padding(0),
 		style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(appControlRadius))
 	n.Decrease().Label(minusLabel).Style(stepBtnStyle)

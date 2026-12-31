@@ -7,6 +7,7 @@ package app
 // 界面展示一致。
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1224,13 +1225,14 @@ func TestMDMatrix_PreviewImageLoader(t *testing.T) {
 	tb := a.activeTab()
 	// 两个合法引用都能从集合目录解析；越界引用解析为空。
 	load := docImageLoader(c, tb.Doc.Path)
-	if _, err := load("/doc-assets/" + hash); err != nil {
+	ctx := context.Background()
+	if _, err := load(ctx, "/doc-assets/"+hash); err != nil {
 		t.Errorf("/doc-assets 加载失败：%v", err)
 	}
-	if _, err := load("./assets/" + hash + ".png"); err != nil {
+	if _, err := load(ctx, "./assets/"+hash+".png"); err != nil {
 		t.Errorf("相对图片加载失败：%v", err)
 	}
-	if _, err := load("../../etc/passwd"); err == nil {
+	if _, err := load(ctx, "../../etc/passwd"); err == nil {
 		t.Error("越界引用不应加载到文件")
 	}
 }

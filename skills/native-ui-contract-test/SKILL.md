@@ -160,15 +160,17 @@ agent_created: true
     **解不是"让它独占一行避开参照物"，而是用自己的 Row 重新组装**：每个子件单独给高度，
     实测三项齐平在 30.8。本项目落地为 `ui_stepper.go` 的 `numberStepper`（补回范围钳制、
     步进、小数格式化、上下键）。只有自拼成本过高（子件内部行为复杂）才退回布局策略。
-15. **单行录入控件的高度必须由常量推导，禁止写字面量**：MyGo 三类控件默认高各不相同
-    （TextInput 34.1 / Select 39.6 / Button 视 Height 而定），逐个调必然越调越乱。
-    正确做法是抽三个常量——实测外框高、行高、边框——由它们推导对称 padding：
-    `padY = (frame - lineHeight - 2*border) / 2`。**TextInput 用 padding 撑高，不要用 Height**：
-    Height 是内容高语义，文字从 padding-top 起排，剩余空间全落到下方（实测墨迹偏 +4.2 DIP），
-    而对称 padding 是 +0.2。Select/Button 反过来只认 Height。规格里要写死这条口径并给出常量名
-16. **高度一致 ≠ 文字居中，必须分开断言**：`TextInput + Height(28)` 的外框**凑巧也是 30.8**，
-    与正确写法高度完全一样，只有墨迹位置不同（+4.2 vs +0.2）。所以「高度断言」抓不到这类回退，
-    必须补一条**像素级居中**：扫描框内深色墨迹的上下沿，取中心与外框中心比较（容差 ±2.5）
+15. **单行录入控件的高度必须由常量推导，禁止写字面量**：统一口径是「单行录入控件一律
+    `Height(appControlHeight)`（TextInput 加 `Padding(0, padX)`）」，常量只有 `appControlHeight`
+    与实测外框 `appControlFrame`（`Height(28)` 画 30.8 是 zoom 1.1 放大，**不是**内容高语义）。
+    **mygo 1.0-beta.20 起 TextInput 也写 `Height`**：显式 Height 让整行竖直居中（文本/占位/基线/光标/IME，
+    #4962/#4970）；旧口径「TextInput 用对称 padding 撑高、不要写 Height、墨迹偏 +4.2 DIP」**已作废**——
+    `inputStyle` 去掉了 `MinHeight(28)`，对称 padding 写法在 beta.20 实测只有 26.16 DIP（beta.19 被
+    `MinHeight(28)` 兜到 28.00），同行矮 1.84 DIP。Select/Button 同样只认 `Height`。
+    例外（不是 TextInput 的自绘 editor、多行 TextArea、紧凑表格行）仍靠对称 padding，规格里要写死并点名
+16. **高度一致 ≠ 文字居中，必须分开断言**：外框对不代表文字在框内居中，旧 padding 写法与 `Height` 写法
+    外框都可能落在 30.8 附近，只有墨迹位置不同（beta.20 实测 `Height` 写法偏 0.5 DIP）。所以必须补一条
+    **像素级居中**：扫描框内深色墨迹的上下沿，取中心与外框中心比较（容差 ±2.5），同时保留高度断言防回退
 17. **区分「换行」与「等高」**：换行只改位置、不改控件内部结构，解决不了高度问题。
     用户提"是不是换行更好"时，先量出高度差与根因，别把两个问题混成一个
 18. **布局策略优先选"不增高"的方案**：把复合控件换成整组单列会让页面变高，

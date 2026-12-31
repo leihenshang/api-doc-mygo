@@ -115,16 +115,25 @@ if pad := label.X - content.X; pad < 16 || pad > 24 {
 
 ## 3c. 单行控件高度与文字居中（第三层）
 
-MyGo 三类录入控件的默认高**各不相同**，同排放一起必然参差：
+> **mygo 1.0-beta.20 起口径已变**（下面保留了历史来由，便于看懂旧代码为什么那么写）：
+> 内联控件（Button / PrimaryButton / TextInput / Select / Segmented / NumberInput 等 14 个）默认外框**已等高**，
+> 显式 `Height` 在外框生效并把整行竖直居中（`ui/control_height_test.go` 的 `#4962` 用例），
+> `inputStyle` 去掉了 `MinHeight(28)`。现在的统一口径是一句：**单行录入控件一律
+> `Height(appControlHeight)`（TextInput 加 `Padding(0, padX)`）**。
+> 对称 padding 撑高的旧写法在 beta.20 实测只有 **26.16 DIP**（beta.19 被 `MinHeight(28)` 兜到 28.00），
+> 同行比 Button/Select 矮 1.84 DIP；`Height` 写法外框 28、墨迹中心偏 0.5 DIP。
+> 仍靠对称 padding 的只有「不是 TextInput」的那些：自绘 editor（请求 URL 行）、多行 TextArea、紧凑表格行。
 
-| 控件 | 默认高来源 | 默认高 |
+（历史）beta.19 及更早，三类录入控件的默认高**各不相同**，同排放一起必然参差：
+
+| 控件 | 默认高来源 | 默认高（beta.19） |
 |---|---|---|
-| `TextInput` | `Padding(Space(1.5), Space(2.5))`，无 MinHeight | 34.1 |
+| `TextInput` | `Padding(Space(1.5), Space(2.5))`，无 MinHeight（beta.20 前还有 `MinHeight(28)`） | 34.1 |
 | `Select` | Button 样式 + chevron | 39.6 |
 | `NumberInput` 的 −/+ | `Padding(Space(1), Space(2))` | 30.8 |
 
 `NumberInput` 内部是 `Row(AlignItems:Center)` 包着三个子件，**外部 `.Height()` 只作用在那个 Row，
-压不到子控件** —— 这就是"调了 Height 仍不齐"的原因。
+压不到子控件** —— 这就是"调了 Height 仍不齐"的原因（beta.20 仍要分别给三个子件设样式）。
 
 **不要靠"让它独占一行、避开参照物"绕过**（旧结论，已废弃）。正确解有两条：
 
@@ -139,14 +148,16 @@ appControlBorder   = 1
 appControlPadY     = (appControlFrame - appTextLineHeight - 2*appControlBorder) / 2  // 4.5
 ```
 
-`TextInput` **用对称 padding 撑高，不要用 Height**：Height 是内容高语义，文字从 padding-top 起排，
-剩余空间全落到下方。实测 `Height(28)` 墨迹偏 **+4.2 DIP**，对称 padding 只偏 **+0.2**。
-`Select` / `Button` 则相反，只认 `Height(appControlHeight)`。
+**beta.20 起 `TextInput`/`Select`/`Button` 都写 `Height(appControlHeight)`**（TextInput 配 `Padding(0, padX)`）。
+旧口径「`TextInput` 用对称 padding 撑高、不要用 Height，Height 是内容高语义、墨迹偏 +4.2 DIP」**已作废**：
+1.0 的显式 `Height` 设的就是外框，`Height(28)` 画 30.8 是 zoom 1.1 放大；beta.20 里 Height 还会把整行
+居中（#4962/#4970）。`appControlPadY` 现在只为自绘 editor 的 Box（请求 URL 行）保留。
 
 ### 断言必须分两层：高度 + 墨迹居中
 
-**只测高度会漏**：`ui.TextInput(...).Height(appControlHeight)` 的外框**凑巧也是 30.8**，
-与正确写法高度完全一样，肉眼只能看出文字偏。所以两条都要写：
+**只测高度会漏**：外框高度对不代表文字在框内居中；旧 padding 写法与 `Height` 写法外框可能都落在 30.8
+附近，只有墨迹位置不同（beta.20 实测 `Height` 写法偏 0.5 DIP，旧 padding 写法干脆高度掉到 26.16）。
+所以高度与墨迹两条都要断言：
 
 ```go
 // ① 高度落在统一口径附近
@@ -185,12 +196,13 @@ type scene struct{ anchor string; above, below float32 }
 
 ### 三类控件之外的三个坑（实测，会让人以为"改对了"）
 
-1. **`ButtonBase` 的 `Height()` 是内容高**：传 34 画出来 37.4，传 28 画出来 30.8。写死 34 的行高会溢出 3.4，
-   而且溢出部分还会盖住下一行。**断言比实测外框，代码传请求值**，并像 `appControlHeight/appControlFrame`
-   那样把两个数都命名为常量。
-2. **同一种视觉别用两个控件**：本项目请求页的分段（自绘 `ButtonBase`，37.4）与响应面板（`ui.Tabs`，41.8）
-   画的是同一种下划线标签，高度却差 4.4，且 `ui.Tabs` 无法压缩（设 `Height` 只压外框，标签画到框外）。
-   断言要跨组件统一，先统一实现。
+1. **`Height()` 设的是外框，入参按 zoom 1.1 放大**（旧文档记作「内容高语义」，是误记）：传 34 画 37.4、
+   传 28 画 30.8。写死 34 的行高会溢出 3.4，而且溢出部分还会盖住下一行。**断言比实测外框，代码传设计值**，
+   并像 `appControlHeight/appControlFrame` 那样把两个数都命名为常量。
+2. **同一种视觉别用两个控件**：本项目请求页的分段（自绘 `ButtonBase`，37.4）与响应面板（`ui.Tabs`）画的是
+   同一种下划线标签。beta.19 时 `ui.Tabs` 钉在 41.8（38 × 1.1）压不下来，所以响应面板也换成自绘（37.4）；
+   beta.20 起 `ui.Tabs` 支持 `s.Height(...)` 定栏高、`s.Wrap(true)`、`Choice(i).Children` 与 `Choice(i).Draw(nil)`，
+   可以迁回原生（未迁）。断言要跨组件统一，先统一实现。
 3. **给自绘 tab 加状态会破坏它**：`.Selected(true)` 让选中项变成实心 accent 块（文字被盖住）；
    `.Selectable()` 让 MyGo 当成列表项，点击报 `is not the input target`、永不触发。选中态只靠下划线。
 

@@ -184,14 +184,21 @@
 
 ### 5.1 单行控件高度（全应用统一口径）
 
-| 控件 | 默认高 | 统一做法 |
+> **mygo 1.0-beta.20 起口径已变**（下表「默认高」是 beta.19 及更早的实测，保留作历史对照）：
+> 14 个内联控件默认外框已等高，显式 `Height` 在外框生效并把整行竖直居中（#4962/#4970），
+> `inputStyle` 去掉了 `MinHeight(28)`。现在的统一做法是**一律 `Height(appControlHeight)`
+> （TextInput 加 `Padding(0, appControlPadX)`）**。旧的对称 padding 写法在 beta.20 实测只有 26.16 DIP，
+> 同行比 Button/Select 矮 1.84 DIP。仍靠对称 padding 的只有「不是 TextInput」的自绘 editor（请求 URL 行）。
+
+| 控件 | 默认高（beta.19） | 统一做法（beta.20） |
 |---|---|---|
-| `TextInput` | 34.1 | `singleLineInput()` 对称 padding，**禁止 `.Height()`** |
+| `TextInput` | 34.1 | `singleLineInputSignal()`：`Height(appControlHeight)` + `Padding(0, appControlPadX)` |
 | `Select` | 39.6 | `.Height(appControlHeight)` |
 | `ui.Button` | 39.6 | 动作栏用 `controlButton` |
-| `ui.PrimaryButton` | 37.4 | 动作栏用 `controlPrimaryButton` |
-| `NumberInput` | 子件 34.1 / 30.8 / 29.7 | **不用**，改 `numberStepper`（自拼，三者 30.8） |
+| `ui.PrimaryButton` | 37.4（beta.20 起与 `Button` 同高同宽） | 动作栏用 `controlPrimaryButton` |
+| `NumberInput` | 子件 34.1 / 30.8 / 29.7 | **不用**，改 `numberStepper`（自拼，三个子件都 `Height(appControlHeight)`） |
 | 分段 `Segmented` | 30.8 | `.Height(appControlHeight)`，不加 Background |
+| `ui.Tabs` | 41.8（不可压） | beta.20 起支持 `s.Height(...)`、`s.Wrap(true)`、`Choice(i).Children`、`Choice(i).Draw(nil)` |
 | 表格单元格输入 | 26 | 刻意小尺寸，不参与统一 |
 
 ```go
@@ -289,7 +296,7 @@ chrome，不是对话框里的表单控件；用满 30.8 时比旁边 12.5 DIP �
 
 ### 10.1 基线资产
 
-- `testdata/golden/`：**24 个界面 × 4 张**（800×520 / 1440×900 × 浅/深）+ 设置页 **4 分区 × 4 张** = **112 张**。
+- `testdata/golden/`：**23 个界面 × 4 张**（800×520 / 1440×900 × 浅/深，共 92 张，默认门禁 `TestGoldenScreens` 覆盖）+ 设置页 **4 分区 × 4 张**（16 张，需 `SETTINGS_GOLDEN=1` 才跑）= **108 张**。
 - 判据：逐像素比对，允许 **2%** 差异（`goldenTolerance`）；失败信息给出差异百分比与首个不同像素坐标。
 - 字体：内置 **HarmonyOS Sans SC** 子集；改字体/字号必须整批重拍并逐张抽查。
 
@@ -329,9 +336,9 @@ SETTINGS_GOLDEN=1 go test ./internal/app -run TestSettingsSectionGolden -count=1
 | ❌ 反模式 | ✅ 正确做法 |
 |---|---|
 | 给 `Segmented` 加白底 | 保留灰轨道 + 白块，选中态才可见 |
-| 用 `.Height()` 压单行输入框 | 对称 padding（`singleLineInput`） |
+| 单行输入框只靠对称 padding 撑高、不写 `Height`（beta.19 及更早的旧口径） | `Height(appControlHeight)` + `Padding(0, appControlPadX)`（`singleLineInputSignal`）；旧写法在 beta.20 只有 26.16 DIP |
 | 用 `ui.NumberInput` 求等高 | `numberStepper` 自拼 |
-| 用 `ui.Tabs` 做详情分段 | `sectionTab` + `appTabHeight/Frame` |
+| 用 `ui.Tabs` 做详情分段 | 现仍是 `sectionTab` + `appTabHeight/Frame`；beta.20 起 `ui.Tabs` 已能设 `Height`/换行/挂角标/自定义下划线，可迁原生（未迁） |
 | 用 `×`、`⋯` 当图标 | `ui.Icon` + SVG |
 | 绝对 px 写几何断言 | 相对关系 / 占比 / `bounds/zoom` |
 | 先生成基线再实现 | 语义 → 几何 → 人工看 → 才生成 |

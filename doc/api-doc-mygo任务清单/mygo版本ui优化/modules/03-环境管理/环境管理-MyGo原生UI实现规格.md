@@ -185,7 +185,7 @@ ui.Row(c).Height(52).Padding(0, 18).AlignItems(ui.Center).Justify(ui.End).Gap(8)
 | `.env .del` | `iconbutton.Button(c, iconTrash, ...)` |
 | `.env-new`（虚线） | `ui.ButtonBase(...).BorderWidth(1).BorderColor(t.Border)` |
 | `.pane` | `ui.Column(c).Grow(1).Padding(14,18).Gap(10)` |
-| `.inp` | `singleLineInput(c, &s)`（表格内同款，只是再加 `Border(1, t.Border)` 画轮廓）；**不要写 `Height()`**（原因见 README §4.1） |
+| `.inp` | `singleLineInputSignal(&s)`（表格内同款，只是再加 `Border(1, t.Border)` 画轮廓）；高度用 `Height(appControlHeight)`（beta.20 起；旧口径「不要写 Height」已作废，见 README §4.1） |
 | `.vars` | `ui.Column(...).Border(1, t.Border).Radius(10)` |
 | `.vars .hd` | `ui.Row(c).Height(30).Background(t.Surface)` |
 | `.vars .tr` | `ui.Row(c).Height(34)` + 行下边框 |
