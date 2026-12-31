@@ -32,6 +32,10 @@ type jsonHighlight struct {
 	// request that is sent.
 	dst   *string
 	dirty *bool
+	// onEdit runs when a typed edit reaches dst and marks the draft dirty, so
+	// the owners can update their reactive dirty signal (tab.setDirty) rather
+	// than flipping the plain Dirty field behind it.
+	onEdit func()
 	// pastePending marks a paste event until its edit has been copied out, so
 	// onPaste sees the full resulting text and only fires for pastes.
 	pastePending bool
@@ -65,6 +69,9 @@ func (h *jsonHighlight) sync(dst *string, dirty *bool) bool {
 		if text != h.last {
 			*dst = text
 			*dirty = true
+			if h.onEdit != nil {
+				h.onEdit()
+			}
 			h.last = text
 			return true
 		}

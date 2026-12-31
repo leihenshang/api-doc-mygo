@@ -60,7 +60,7 @@ func (a *app) streamRequestPane(tab *tab) {
 			a.kvTable(tab, func() *[]KV { return &tab.Req.Headers }, kvTableOpts{key: "stream-header", withDesc: true})
 			if kind == "websocket" {
 				ui.Text(T("连接后发送的消息")).Style(s.FontWeight(s.Bold), s.FontSize(12))
-				tab.ensureForms().textarea("ws-body-raw", tab.Req.BodyRaw, func(v string) { tab.Req.BodyRaw = v }).
+				tab.ensureForms().textarea("ws-body-raw", tab.Req.BodyRaw, func(v string) { tab.Req.BodyRaw = v; tab.setDirty(true) }).
 					Placeholder("hello").Style(s.Height(80), s.Font("monospace")).Label(T("WebSocket 发送消息"))
 			}
 			ui.Text(T("请求变量")).Style(s.FontWeight(s.Bold), s.FontSize(12))

@@ -51,10 +51,12 @@ func (a *app) scriptPane(tab *tab) {
 		f := tab.ensureForms()
 		f.textarea("script-pre", tab.Req.ScriptPre, func(v string) {
 			tab.Req.ScriptPre = v
+			tab.setDirty(true)
 		}).Placeholder("bru.setVar('ts', Date.now())").Style(s.Height(96), s.Font("monospace")).Label(T("前置脚本"))
 		ui.Text(T("后置脚本（收到响应后）")).Style(s.FontSize(12), s.FontWeight(s.Bold))
 		f.textarea("script-post", tab.Req.ScriptPost, func(v string) {
 			tab.Req.ScriptPost = v
+			tab.setDirty(true)
 		}).Placeholder(T("响应回来后执行，例如把字段写入变量")).Style(s.Height(96), s.Font("monospace")).Label(T("后置脚本"))
 
 		ui.Text(T("验证版展示分段与草稿；断言在下方「断言」页即时判定。")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
@@ -155,6 +157,7 @@ func (a *app) bodyEditorBody(tab *tab, c *ui.Context) {
 				tab.BodyHL = newJSONHighlight(tab.Req.BodyRaw, T("请求体内容"), T("输入 JSON / XML / 表单内容，可用 {{变量}}"))
 			}
 			h := tab.BodyHL
+			h.onEdit = func() { tab.setDirty(true) }
 			h.sync(&tab.Req.BodyRaw, &tab.Dirty)
 			h.bind(&tab.Req.BodyRaw, &tab.Dirty)
 			h.applyLanguage(tab.Req.BodyType == "json")
@@ -308,6 +311,9 @@ func (a *app) fieldRow(tab *tab, rowsFn func() *[]Field, cell *fieldRowCells, to
 								(*rowsFn())[j].Required = v
 							}
 							cell.mRequired = v
+							if tab != nil {
+								tab.setDirty(true)
+							}
 						})
 					})
 				case "example":
@@ -364,6 +370,9 @@ func (a *app) rowCellText[T any](tab *tab, sig *ui.Signal[string], label, key st
 			set(&(*rs)[j], v)
 		}
 		snap(v)
+		if tab != nil {
+			tab.setDirty(true)
+		}
 	})
 }
 
@@ -408,27 +417,27 @@ func (a *app) authFields(tab *tab) {
 			}
 		case "basic":
 			formRow(T("用户名"), func() {
-				in := tab.ensureForms().input("auth-user", tab.Req.AuthUser, func(v string) { tab.Req.AuthUser = v }).Label(T("用户名")).Placeholder(T("用户名")).Style(s.Grow(1), s.MinWidth(120))
+				in := tab.ensureForms().input("auth-user", tab.Req.AuthUser, func(v string) { tab.Req.AuthUser = v; tab.setDirty(true) }).Label(T("用户名")).Placeholder(T("用户名")).Style(s.Grow(1), s.MinWidth(120))
 				a.attachVarTooltip(tab, in.Element, tab.Req.AuthUser)
 			})
 			formRow(T("密码"), func() {
-				in := tab.ensureForms().input("auth-pass", tab.Req.AuthPass, func(v string) { tab.Req.AuthPass = v }).Label(T("密码")).Placeholder(T("密码")).Style(s.Grow(1), s.MinWidth(120))
+				in := tab.ensureForms().input("auth-pass", tab.Req.AuthPass, func(v string) { tab.Req.AuthPass = v; tab.setDirty(true) }).Label(T("密码")).Placeholder(T("密码")).Style(s.Grow(1), s.MinWidth(120))
 				a.attachVarTooltip(tab, in.Element, tab.Req.AuthPass)
 			})
 		case "bearer":
 			// 行标签与输入框的可访问名都写「令牌」：一个说 Token、一个说令牌，
 			// 读屏念出来对不上，按名字定位控件的测试也会两处两样。
 			formRow(T("令牌"), func() {
-				in := tab.ensureForms().input("auth-token", tab.Req.AuthToken, func(v string) { tab.Req.AuthToken = v }).Label(T("令牌")).Placeholder(T("Bearer token，可用 {{token}}")).Style(s.Grow(1), s.MinWidth(120))
+				in := tab.ensureForms().input("auth-token", tab.Req.AuthToken, func(v string) { tab.Req.AuthToken = v; tab.setDirty(true) }).Label(T("令牌")).Placeholder(T("Bearer token，可用 {{token}}")).Style(s.Grow(1), s.MinWidth(120))
 				a.attachVarTooltip(tab, in.Element, tab.Req.AuthToken)
 			})
 		case "apikey":
 			formRow(T("键名"), func() {
-				in := tab.ensureForms().input("auth-key", tab.Req.AuthKey, func(v string) { tab.Req.AuthKey = v }).Label(T("键名")).Placeholder("X-API-Key").Style(s.Width(200))
+				in := tab.ensureForms().input("auth-key", tab.Req.AuthKey, func(v string) { tab.Req.AuthKey = v; tab.setDirty(true) }).Label(T("键名")).Placeholder("X-API-Key").Style(s.Width(200))
 				a.attachVarTooltip(tab, in.Element, tab.Req.AuthKey)
 			})
 			formRow(T("键值"), func() {
-				in := tab.ensureForms().input("auth-value", tab.Req.AuthValue, func(v string) { tab.Req.AuthValue = v }).Label(T("键值")).Placeholder("{{apikey}}").Style(s.Grow(1), s.MinWidth(120))
+				in := tab.ensureForms().input("auth-value", tab.Req.AuthValue, func(v string) { tab.Req.AuthValue = v; tab.setDirty(true) }).Label(T("键值")).Placeholder("{{apikey}}").Style(s.Grow(1), s.MinWidth(120))
 				a.attachVarTooltip(tab, in.Element, tab.Req.AuthValue)
 			})
 			formRow(T("位置"), func() {

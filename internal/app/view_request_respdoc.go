@@ -111,6 +111,7 @@ func (a *app) responseFieldsPane(tab *tab) {
 						tab.RespSampleHL = newJSONHighlight(doc.Sample, T("响应数据"), T("// 发送请求后自动填入；也可直接粘贴 JSON / XML"))
 					}
 					h := tab.RespSampleHL
+					h.onEdit = func() { tab.setDirty(true) }
 					h.sync(&doc.Sample, &tab.Dirty)
 					h.bind(&doc.Sample, &tab.Dirty)
 					h.applyLanguage(sampleIsJSON(doc))
@@ -256,6 +257,9 @@ func (a *app) respParamRow(tab *tab, rowsFn func() *[]respParam, cell *respParam
 								(*rs)[j].Required = v
 							}
 							cell.mRequired = v
+							if tab != nil {
+								tab.setDirty(true)
+							}
 						})
 					})
 				case "desc":

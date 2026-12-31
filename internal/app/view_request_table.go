@@ -160,6 +160,9 @@ func (a *app) kvRow(tab *tab, rowsFn func() *[]KV, touch func(), opts kvTableOpt
 					(*rs)[j].Enabled = v
 				}
 				cell.mEnabled = v
+				if tab != nil {
+					tab.setDirty(true)
+				}
 			})
 		})
 		tableCols(widths, cols, 0, func(ci int) {
@@ -244,6 +247,9 @@ func kvCellText(a *app, tab *tab, sig *ui.Signal[string], label, key string, row
 			set(&(*rs)[j], v)
 		}
 		snap(v)
+		if tab != nil {
+			tab.setDirty(true)
+		}
 	})
 }
 
