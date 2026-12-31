@@ -429,6 +429,9 @@ func (a *app) requestMoreMenu(tab *tab) ui.Element {
 		m.Item(T("格式化 URL")).Icon(menuIcon(iconFormat)).OnClick(func() {
 			a.formatRequestURL(tab)
 		})
+		m.Item(T("压力测试")).Icon(menuIcon(iconLoadtest)).OnClick(func() {
+			a.openLoadtest(tab)
+		})
 	})
 	return more
 }

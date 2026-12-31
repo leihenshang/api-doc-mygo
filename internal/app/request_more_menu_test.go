@@ -34,7 +34,8 @@ func absDiffI(a, b int) int {
 }
 
 // The request ⋯ menu carries 编辑记录 (the old clock button) as its first item,
-// followed by the cURL, code and URL actions, and every item has an icon.
+// followed by the cURL, code, URL and load test actions, and every item has an
+// icon.
 func TestRequestMoreMenuItemsAndIcons(t *testing.T) {
 	a := testApp()
 	a.openRequest(a.collections[0].Folders[0].Requests[0])
@@ -48,7 +49,7 @@ func TestRequestMoreMenuItemsAndIcons(t *testing.T) {
 	}
 	tt.Frame()
 	labels := menuLabels(tt)
-	want := []string{T("编辑记录"), T("导入 CURL"), T("导出 CURL"), T("代码生成"), T("格式化 URL")}
+	want := []string{T("编辑记录"), T("导入 CURL"), T("导出 CURL"), T("代码生成"), T("格式化 URL"), T("压力测试")}
 	if len(labels) != len(want) {
 		t.Fatalf("menu labels = %q, want %q", labels, want)
 	}
