@@ -80,12 +80,17 @@ func TestEditHistoryDialogEntries(t *testing.T) {
 
 	a.openRequest(findRequest(c, "登录.yml"))
 	tt.Frame()
-	if err := tt.Click("历史记录"); err != nil {
-		t.Fatalf("详情历史按钮：%v", err)
+	// 请求详情的历史入口收进了发送按钮前的 ⋯ 菜单，作为第一项。
+	if err := tt.Click("请求更多"); err != nil {
+		t.Fatalf("请求更多：%v", err)
+	}
+	tt.Frame()
+	if err := chooseMenuItem(tt, T("编辑记录")); err != nil {
+		t.Fatalf("菜单里的编辑记录：%v", err)
 	}
 	tt.Frame()
 	if !a.editHistoryOpen.Get() {
-		t.Fatal("详情历史按钮没有打开编辑记录")
+		t.Fatal("菜单里的编辑记录没有打开编辑记录")
 	}
 	if !tt.HasText("编辑记录文件 登录") {
 		t.Errorf("文件列表没有出现：%q", tt.Texts())
@@ -319,19 +324,30 @@ func TestEditHistoryLongListKeepsDoneVisible(t *testing.T) {
 	}
 }
 
-// 请求详情上的时钟按钮直接打开并定位到该请求的编辑记录。
+// 请求详情上的编辑记录入口在发送前的 ⋯ 菜单里，直接打开并定位到该请求的编辑记录。
 func TestEditHistoryButtonOnRequestDetail(t *testing.T) {
 	a, tt, c := editHistoryTestApp(t)
-	editHistorySaveURL(t, a, c, "http://example.test/v2")
+	editHistorySaveURL(t, a, c, "http://10.0.0.70/v2")
 	wantKey := listEditHistory(c)[0].Key
 	a.openRequest(findRequest(c, "登录.yml"))
 	tt.Frame()
-	if err := tt.Click("历史记录"); err != nil {
-		t.Fatalf("请求详情历史按钮：%v", err)
+	if _, ok := tt.Find("历史记录"); ok {
+		t.Error("标题行不应再有时钟历史按钮，它已收进 ⋯ 菜单")
+	}
+	if err := tt.Click("请求更多"); err != nil {
+		t.Fatalf("请求更多：%v", err)
+	}
+	tt.Frame()
+	labels := menuLabels(tt)
+	if len(labels) == 0 || labels[0] != T("编辑记录") {
+		t.Fatalf("⋯ 菜单第一项应为编辑记录，实际=%q", labels)
+	}
+	if err := chooseMenuItem(tt, T("编辑记录")); err != nil {
+		t.Fatalf("菜单里的编辑记录：%v", err)
 	}
 	tt.Frame()
 	if !a.editHistoryOpen.Get() {
-		t.Fatal("历史按钮没有打开编辑记录弹窗")
+		t.Fatal("菜单里的编辑记录没有打开编辑记录弹窗")
 	}
 	if a.editHistoryKey != wantKey {
 		t.Errorf("没有定位到当前请求：key=%q want=%q", a.editHistoryKey, wantKey)

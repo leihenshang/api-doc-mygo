@@ -104,20 +104,22 @@ func collectReqGeomDiffs(tt *ui.Tester, winW, winH int) []string {
 		}
 	}
 
-	// ③ 标题行：保存图标在历史（时钟）图标右侧且对齐；URL 行：⋯ → 发送
-	hist, okHist := reqClickableRect(tt, "历史记录")
+	// ③ 标题行：保存图标在 ⋯ 按钮左侧且对齐（历史时钟已移入 ⋯ 菜单）；URL 行：⋯ → 发送
 	save, okSave := reqClickableRect(tt, "保存")
 	more, okMore := reqClickableRect(tt, "请求更多")
 	send, okSend := reqClickableRect(tt, "发送")
+	if _, okHist := reqClickableRect(tt, "历史记录"); okHist {
+		add("[标题行] 仍有历史记录时钟按钮 —— 它已收进 ⋯ 菜单")
+	}
 	switch {
-	case !okHist || !okSave:
-		add("[标题行] 缺少 历史记录/保存 之一，无法校验位置")
+	case !okSave:
+		add("[标题行] 缺少 保存，无法校验位置")
+	case !okMore:
+		add("[URL 行] 缺少 更多，无法校验位置")
 	default:
-		if save.X <= hist.X {
-			add("[标题行] 保存应在历史记录图标右侧：保存 X=%.1f、历史 X=%.1f", save.X, hist.X)
-		}
-		if d := absF32(save.Y - hist.Y); d > 1 {
-			add("[标题行] 保存与历史记录图标未对齐：Y %.1f vs %.1f", save.Y, hist.Y)
+		// 保存留在标题行右端，⋯/发送在下一行：保存必须位于 ⋯ 上方。
+		if save.Y >= more.Y {
+			add("[标题行] 保存应在 ⋯ 按钮上方（标题行右端）：保存 Y=%.1f、更多 Y=%.1f", save.Y, more.Y)
 		}
 	}
 	switch {

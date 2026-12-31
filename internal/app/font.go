@@ -62,6 +62,14 @@ func applyUIFont() {
 	c := ui.Current()
 	light := ui.LightTheme().WithAccent(appAccent)
 	dark := ui.DarkTheme().WithAccent(appAccent)
+	// Keep the accent in a window that is not focused: MyGo otherwise fades
+	// Accent to its InactiveAccent (gray #71717a) when the window is not drawn
+	// active, turning the MCP status dot and primary buttons (发送) gray. A
+	// zero InactiveAccent keeps Accent (drawnTheme: InactiveAccent.IsSet is
+	// false). The colors are our own fixed palette, not the system's, so the
+	// gray "not focused" treatment is not wanted here.
+	light.InactiveAccent = style.Color{}
+	dark.InactiveAccent = style.Color{}
 	if uiFontOK {
 		light.Font = uiFontFamily
 		dark.Font = uiFontFamily

@@ -95,7 +95,7 @@ func TestSaveRequestNameUpdatesTree(t *testing.T) {
 	}
 }
 
-// 请求标题行的保存图标位于历史时钟右侧；编辑请求后高亮，保存后恢复。
+// 请求标题行只保留保存图标（历史时钟已移入 ⋯ 菜单）；编辑请求后高亮，保存后恢复。
 func TestRequestSaveButtonInTitleAndHighlightsDirty(t *testing.T) {
 	c := testDiskCollection(t)
 	if _, err := createRequest(c, "", "高亮测试"); err != nil {
@@ -111,13 +111,18 @@ func TestRequestSaveButtonInTitleAndHighlightsDirty(t *testing.T) {
 	tt := ui.NewTester(a.view, 1120, 760)
 	tt.Frame()
 
-	hist := mustAccess(t, tt, "历史记录")
-	save := mustAccess(t, tt, "保存")
-	if save.Bounds.X <= hist.Bounds.X {
-		t.Fatalf("save not to the right of history: save=%+v history=%+v", save.Bounds, hist.Bounds)
+	if _, ok := tt.Find("历史记录"); ok {
+		t.Error("title row still has the clock history button; it belongs in the ⋯ menu")
 	}
-	if absF32(save.Bounds.Y-hist.Bounds.Y) > 1 {
-		t.Errorf("save/history not aligned: save=%+v history=%+v", save.Bounds, hist.Bounds)
+	save := mustAccess(t, tt, "保存")
+	// 保存留在标题行（右端），⋯ 与发送在 URL 行；⋯ 必须在发送左侧。
+	if y := requestTitleY(t, tt); save.Bounds.Y > y {
+		t.Fatalf("save should be on the title row above the URL row: save=%+v", save.Bounds)
+	}
+	more := mustAccess(t, tt, "请求更多")
+	send := mustAccess(t, tt, "发送")
+	if more.Bounds.X >= send.Bounds.X {
+		t.Fatalf("⋯ button should sit left of 发送: more=%+v send=%+v", more.Bounds, send.Bounds)
 	}
 	bg := func() (uint8, uint8, uint8) {
 		return visColorAt(tt.Image(), save.Bounds.X+4, save.Bounds.Y+save.Bounds.H/2)
@@ -164,4 +169,12 @@ func TestScratchSaveShortcutOpensSaveAs(t *testing.T) {
 	if a.saveAsName == "" {
 		t.Error("save-as name is empty")
 	}
+}
+
+// requestTitleY is the Y band of the request title row: the row holding the
+// request-name field.
+func requestTitleY(t *testing.T, tt *ui.Tester) float32 {
+	t.Helper()
+	name := mustAccess(t, tt, "请求名称")
+	return name.Bounds.Y + name.Bounds.H
 }

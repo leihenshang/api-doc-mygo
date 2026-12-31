@@ -56,7 +56,7 @@ func (a *app) requestTitle(tab *tab) {
 	// 标题的渲染字号 14.625、取消加粗，属于纯样式调整）。最宽不超过可用宽度 1/3；
 	// 概述字号不变、用弱色压暗，占满剩余空间，间距约为标题宽度的 10%。
 	nameW := c.ShapeText(tab.Req.Name, s.Of(s.FontSize(16.25), s.FontWeight(700)), 0).Width
-	avail := rowW - savedAtWidth - 2*appControlHeight - 16
+	avail := rowW - savedAtWidth - appControlHeight - 16
 	nameW = min(nameW+16, max(avail/3, 24)) // 16 = 输入框左右 padding；至少 24，至多可用宽度 1/3
 	gap := min(max(nameW*0.10, 6), 24)
 	ui.Row().Style(s.Gap(gap), s.Padding(0, 2), s.Align(s.Center)).Children(func() {
@@ -77,16 +77,15 @@ func (a *app) requestTitle(tab *tab) {
 			saved = T("已保存 ") + a.lastSaved.Format("15:04")
 		}
 		ui.Text(saved).Style(s.FontSize(11), s.Font("monospace"), s.TextColor(s.Palette.TextMuted), s.Width(savedAtWidth), s.NoShrink(true), s.SingleLine(true)).Tooltip(saved)
-		editHistoryIconButton(T("历史记录"), T("查看编辑记录"), func() {
-			a.openEditHistoryFor(tab.Req.ID)
-		})
+		// The edit-history clock moved into the ⋯ menu before 发送; the title row
+		// keeps only the save icon.
 		a.saveRequestButton(tab)
 	})
 }
 
-// saveRequestButton is the request page's save control: an icon in the title row
-// to the right of the edit-history clock. It turns accent-filled while the
-// request has unsaved edits, and returns to the plain look after saving.
+// saveRequestButton is the request page's save control: an icon at the end of
+// the title row. It turns accent-filled while the request has unsaved edits,
+// and returns to the plain look after saving.
 func (a *app) saveRequestButton(tab *tab) {
 	ui.DynamicOn(tab.dirtySignal().Get, func(dirty bool) {
 		fg, bg, border := s.Palette.TextMuted, s.Palette.Surface, s.Palette.Border
@@ -386,28 +385,10 @@ func (a *app) httpRequestHead(tab *tab) {
 			tab.touchEditor()
 		}).Style(s.Height(appControlHeight), s.Width(88)).Label(T("请求方法"))
 		a.urlInput(tab)
-		// ⋯ → 发送, as the design orders them; 保存 sits in the title row to the
-		// right of the edit-history clock.
-		more := ui.ButtonBase().Label(T("请求更多")).Style(s.Width(appControlHeight), s.Height(appControlHeight), s.Radius(appControlRadius), s.Justify(s.Center), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Palette.
-			Border), s.NoShrink(true))
-		more.Children(func() {
-			ui.Icon(iconMore).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)))
-		})
-		more.PopoverMenuButton(func(m *ui.Menu) {
-			m.Item(T("导入 CURL")).OnClick(func() {
-				a.curlOpen.Set(true)
-				a.curlText = ""
-			})
-			m.Item(T("导出 CURL")).OnClick(func() {
-				a.openCodeGen(tab)
-			})
-			m.Item(T("代码生成")).OnClick(func() {
-				a.openCodeGen(tab)
-			})
-			m.Item(T("格式化 URL")).OnClick(func() {
-				a.formatRequestURL(tab)
-			})
-		})
+		// ⋯ → 发送, as the design orders them; 保存 sits at the end of the title
+		// row. The edit-history clock lives in this menu, where every item has
+		// an icon.
+		a.requestMoreMenu(tab)
 		sendLabel := T("发送")
 		if tab.Sending {
 			sendLabel = T("发送中…")
@@ -418,6 +399,38 @@ func (a *app) httpRequestHead(tab *tab) {
 		})
 	})
 	requestSectionTabs(tab, a.requestPaneWidth(tab))
+}
+
+// requestMoreMenu is the ⋯ button before 发送: the request-level actions, each
+// with an icon. 编辑记录 (the old clock button in the title row) is first, then
+// the cURL import/export, code generation and URL formatting.
+func (a *app) requestMoreMenu(tab *tab) ui.Element {
+	more := ui.ButtonBase().Label(T("请求更多")).Style(s.Width(appControlHeight), s.Height(appControlHeight), s.Radius(appControlRadius), s.Justify(s.Center), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Border), s.NoShrink(true))
+	more.Children(func() {
+		ui.Icon(iconMore).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)))
+	})
+	more.PopoverMenuButton(func(m *ui.Menu) {
+		m.Item(T("编辑记录")).Icon(menuIcon(iconClock)).OnClick(func() {
+			if tab != nil && tab.Req != nil {
+				a.openEditHistoryFor(tab.Req.ID)
+			}
+		})
+		m.Item(T("导入 CURL")).Icon(menuIcon(iconPull)).OnClick(func() {
+			a.curlOpen.Set(true)
+			a.curlText = ""
+		})
+		m.Item(T("导出 CURL")).Icon(menuIcon(iconPush)).OnClick(func() {
+			a.openCodeGen(tab)
+		})
+		m.Item(T("代码生成")).Icon(menuIcon(iconCode)).OnClick(func() {
+			a.openCodeGen(tab)
+		})
+		m.Item(T("格式化 URL")).Icon(menuIcon(iconFormat)).OnClick(func() {
+			a.formatRequestURL(tab)
+		})
+	})
+	return more
 }
 
 // httpRequestSection is the selected request section (params, body, headers…)

@@ -18,7 +18,7 @@ echo "== [2/6] 基础测试（不回归） =="
 # -short 跳过 PNG 基线比对：那批 golden 仍是改造前的布局，设计方未授权重生成前本就会红。
 go test -short ./... -count=1
 
-echo "== [3/6] P0 语义契约（分段 10 个 / ⋯ 菜单 4 项 / 表格文案） =="
+echo "== [3/6] P0 语义契约（分段 10 个 / ⋯ 菜单 5 项 / 表格文案） =="
 REQ_SPEC_ENFORCE=1 go test ./internal/app -run '^TestReqSpec$' -count=1
 
 echo "== [4/6] P1 几何契约（分段高度 / 表头底带 / URL 行按钮顺序 / 不溢出） =="

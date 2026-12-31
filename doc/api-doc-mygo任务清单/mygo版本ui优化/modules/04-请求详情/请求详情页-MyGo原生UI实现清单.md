@@ -11,7 +11,7 @@
 | # | 区域 | 现状 | 目标 |
 |---|---|---|---|
 | 1 | 标题区 | 名称、概述、请求 ID（`folder/name.yml` 路径）挤在同一行，都有边框 | **两行**：第 1 行名称（13px、**加粗**），第 2 行概要（11px、浅色、占位「添加概要…」）；**移除 `.yml` 路径展示**，路径降级为名称的 Tooltip |
-| 2 | URL 行 | method(100) + url + 发送 + **保存 + 另存为 + 更多** | method(88) + url + **⋯（4 项菜单）** + 发送（保存/另存为见附录 A） |
+| 2 | URL 行 | method(100) + url + 发送 + **保存 + 另存为 + 更多** | method(88) + url + **⋯（5 项菜单，含编辑记录）** + 发送（保存/另存为见附录 A） |
 | 3 | 分段 tab | MyGo `ui.Tabs` 默认样式 | 34 高、未选中灰字、选中蓝字 + 2px 蓝下划线、**前带 5px 小圆点**（有内容时） |
 | 4 | 表格（4 处复用） | 无外框、表头无底色、行无分隔、输入框常驻边框、每行常驻 ↑↓ | 外框 `Border(1)+Radius(10)`、表头 30 高 + `t.Surface` 底、行 34 高 + 1px 分隔、输入框**默认带轮廓**（不是 hover 才显）、↑↓ 收进 hover |
 | 5 | 参数/请求头部/变量 | `kvEditor` 同上 | 同上 + 右上「批量编辑」 |
@@ -20,7 +20,7 @@
 | 8 | 响应字段 | 只有 `fieldTable`（`Req.Fields`）；响应文档另在响应面板（`responseTypeBar` + `responseSampleView`） | 把**已存在的 `Req.RespDoc`**（`Sample/Headers/Params/ContentType`）组织进本分段的三个子视图，**不新增字段**；`contentType` 的编辑入口**只保留在本分段** |
 | 9 | 断言 | 无表头、无外框；底部有 3 个示例按钮 | 说明 + 表格（说明/表达式/×）+ 添加一行；**示例按钮保留**（设计稿没有，但有用） |
 | 10 | 文档 | `Segmented(编辑/预览)` + TextArea 或渲染 | 右上三按钮「编辑 / 生成接口文档 / 下载」+ 直接渲染 Markdown |
-| 11 | ⋯ 菜单 | 复制 cURL / 生成代码 / 从 cURL 导入 / 请求设置 / 生成接口文档 / 撤销 / 重做 | **只留 4 项**：导入 CURL / 导出 CURL / 代码生成 / 格式化 URL |
+| 11 | ⋯ 菜单 | 复制 cURL / 生成代码 / 从 cURL 导入 / 请求设置 / 生成接口文档 / 撤销 / 重做 | **5 项**：编辑记录 / 导入 CURL / 导出 CURL / 代码生成 / 格式化 URL |
 | 12 | 请求设置 | 只在 ⋯ 菜单里弹 `reqSettingsOpen` 弹窗 | **独立成第 10 个分段「设置」**，内联在页内，不再弹窗 |
 
 ---
@@ -57,14 +57,15 @@
 
 ## 2. ⋯ 菜单（按设计方要求，其余项丢弃）
 
-**只保留 4 项，顺序固定**：
+**5 项，顺序固定**（编辑记录由标题行的时钟图标迁入，每项带图标）：
 
 | 顺序 | 文案 | 动作 |
 |---|---|---|
-| 1 | 导入 CURL | `a.curlOpen, a.curlText = true, ""` |
-| 2 | 导出 CURL | `mygo.Clipboard.WriteText(cURLCommand(tab.Req))` + `a.setStatus(T("已复制 cURL"), false)` |
-| 3 | 代码生成 | `a.openCodeGen(tab)` |
-| 4 | 格式化 URL | 新增：规范化 URL（去多余空格、补协议、query 排序可选） |
+| 1 | 编辑记录 | `a.openEditHistoryFor(tab.Req.ID)`（原标题行时钟按钮） |
+| 2 | 导入 CURL | `a.curlOpen, a.curlText = true, ""` |
+| 3 | 导出 CURL | `mygo.Clipboard.WriteText(cURLCommand(tab.Req))` + `a.setStatus(T("已复制 cURL"), false)` |
+| 4 | 代码生成 | `a.openCodeGen(tab)` |
+| 5 | 格式化 URL | 新增：规范化 URL（去多余空格、补协议、query 排序可选） |
 
 **丢弃**（设计方确认）：
 
@@ -109,7 +110,7 @@ more.PopoverMenuButton(func(m *ui.Menu) {
 ### 3.2 URL 行
 
 - [ ] method 选择器宽 100 → **88**
-- [ ] 「更多」按钮改为 §2 的 4 项菜单（`PopoverMenuButton`）
+- [ ] 「更多」按钮改为 §2 的 5 项菜单（`PopoverMenuButton`，每项 `Icon`）
 - [ ] 「保存」改为**图标按钮**（磁盘图标、30×30、`iconbutton.Button`），放在 **⋯ 菜单左侧**（URL 行顺序：method → url → 保存 → ⋯ → 发送）
 - [ ] 「另存为」移入集合树或文件菜单（设计稿 URL 行无此按钮）
 - [ ] URL 输入框 `Font("monospace").FontSize(12)`，变量 `{{x}}` 高亮**已由 `urlInput` 实现**，只确认字号
@@ -332,7 +333,7 @@ func kvField(c *ui.Context, v *string, row ui.Element, w float32, label string) 
 - [ ] 分段共 **10 个**，「设置」在最末
 - [ ] 设置分段 5 个字段可改（超时/跟随重定向/最大重定向/URL 编码/证书校验），改后 `tab.Dirty` 为真；底部两行只读信息正确
 - [ ] URL 行按钮顺序为 **保存 → ⋯ → 发送**（保存紧邻 ⋯ 左侧）；`另存为` 不在 URL 行
-- [ ] ⋯ 菜单只有 4 项，顺序为 导入/导出 CURL、代码生成、格式化 URL；点击空白关闭
+- [ ] ⋯ 菜单共 5 项，顺序为 编辑记录、导入/导出 CURL、代码生成、格式化 URL，每项带图标；点击空白关闭
 - [ ] URL 中 `{{变量}}` 高亮可见
 - [ ] 1180×800 与 1440×900 下右侧响应面板不被挤压（**导出截图人工确认**）
 - [ ] 中英文切换后 tab 与表头不截断
@@ -345,7 +346,7 @@ func kvField(c *ui.Context, v *string, row ui.Element, w float32, label string) 
 
 | 层 | 文件 | 当前基线 | 测什么 |
 |---|---|---|---|
-| P0 语义 | `view_request_spec_test.go` | **0 项**（已全部达标） | 分段数 10、⋯ 菜单 4 项、批量编辑、「添加一行」、请求体三件、响应字段三视图、设置 5 字段、文档三按钮、响应类型只在分段内 |
+| P0 语义 | `view_request_spec_test.go` | **0 项**（已全部达标） | 分段数 10、⋯ 菜单 5 项、批量编辑、「添加一行」、请求体三件、响应字段三视图、设置 5 字段、文档三按钮、响应类型只在分段内 |
 | P1 几何 | `view_request_geometry_test.go` | **0 项**（已全部达标） | 分段 tab 高（34±5）、表头到首行间距（≥28）、URL 行顺序 保存→⋯→发送、不溢出 |
 | P2 视觉 | `view_request_visual_test.go` | **2 项**（1×2） | **表格内输入框没有可见轮廓**：`kvField/kvFieldShrink` 用 `Border(1, Transparent)`，hover 才画线 |
 
