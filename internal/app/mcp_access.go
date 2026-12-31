@@ -213,5 +213,29 @@ func (a *app) requireWritableCollection(args map[string]any) error {
 	if a.mcpCollectionReadOnly(c) {
 		return errReadOnly(T("集合 %s 被设为只读，MCP 不能写入"), c.Name)
 	}
+	// A collection opened from a read-only share link carries ReadOnly on the
+	// collection, its requests and its docs. Writing it would rewrite the
+	// share cache on disk, so the switch check has to cover it too.
+	if c.ReadOnly {
+		return errReadOnly("%s", T("该集合来自只读分享，不能修改"))
+	}
+	return nil
+}
+
+// requireWritableRequest refuses a write to a request that came from a
+// read-only share link. The store's SaveRequest does not check the flag, so the
+// guard lives here before any field is touched.
+func requireWritableRequest(r *Request) error {
+	if r != nil && r.ReadOnly {
+		return errReadOnly("%s", T("该请求来自只读分享，不能修改"))
+	}
+	return nil
+}
+
+// requireWritableDoc is requireWritableRequest for a document.
+func requireWritableDoc(d *mdDoc) error {
+	if d != nil && d.ReadOnly {
+		return errReadOnly("%s", T("该文档来自只读分享，不能修改"))
+	}
 	return nil
 }

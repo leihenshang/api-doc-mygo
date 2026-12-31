@@ -20,7 +20,7 @@ func TestMCPPayloadKeysAreLowerCase(t *testing.T) {
 		"bodyForm":   []any{map[string]any{"name": "f", "value": "2"}},
 		"vars":       []any{map[string]any{"name": "v", "value": "3"}},
 		"fields":     []any{map[string]any{"name": "id", "type": "string", "required": true}},
-		"assertions": []any{map[string]any{"name": "状态", "expr": "res.status == 200"}},
+		"assertions": []any{map[string]any{"name": "状态", "expr": "response.status == 200"}},
 		"response": map[string]any{
 			"status":  200,
 			"headers": []any{map[string]any{"name": "Content-Type", "value": "application/json"}},
@@ -73,8 +73,8 @@ func TestMCPAssertionsRoundTrip(t *testing.T) {
 	if _, err := mcpInvoke(t, tools, "create_request", map[string]any{
 		"name": "断言", "method": "GET", "url": "http://example.test/a",
 		"assertions": []any{
-			map[string]any{"name": "状态", "expr": "res.status == 200"},
-			map[string]any{"expr": "res.body.id != ''"},
+			map[string]any{"name": "状态", "expr": "response.status == 200"},
+			map[string]any{"expr": "response.body.id != ''"},
 		},
 	}); err != nil {
 		t.Fatalf("create_request: %v", err)
@@ -96,12 +96,12 @@ func TestMCPAssertionsRoundTrip(t *testing.T) {
 	if len(got.Assertions) != 2 {
 		t.Fatalf("assertions = %+v, want the two that were written", got.Assertions)
 	}
-	if got.Assertions[0].Expr != "res.status == 200" {
+	if got.Assertions[0].Expr != "response.status == 200" {
 		t.Errorf("first assertion = %+v", got.Assertions[0])
 	}
 	// A row without a name keeps the expression as its label rather than being
 	// dropped: the check matters, the label does not.
-	if got.Assertions[1].Name != "res.body.id != ''" {
+	if got.Assertions[1].Name != "response.body.id != ''" {
 		t.Errorf("unnamed assertion lost its fallback name: %+v", got.Assertions[1])
 	}
 }
@@ -138,8 +138,8 @@ func TestMCPStructuredContentOnSuccessAndFailure(t *testing.T) {
 	if _, ok := res["content"].([]any); !ok {
 		t.Fatalf("content missing: %+v", res)
 	}
-	if _, ok := res["structuredContent"].([]any); !ok {
-		t.Errorf("JSON list did not produce structuredContent: %+v", res)
+	if _, ok := res["structuredContent"].(map[string]any); !ok {
+		t.Errorf("JSON list did not produce object structuredContent: %+v", res)
 	}
 
 	// Failure: the code travels with the message, and isError is set.

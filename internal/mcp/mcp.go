@@ -20,7 +20,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	"api-doc-mygo/internal/i18n"
 	"api-doc-mygo/internal/redact"
 )
 
@@ -66,7 +68,28 @@ const (
 	CodeReadOnly   = "READ_ONLY"   // the write switch or the collection forbids it
 	CodeConflict   = "CONFLICT"    // the write collided with existing state
 	CodeFailed     = "FAILED"      // anything else; the message says what
+	// CodeConsentDenied means the user refused the write confirmation dialog.
+	// It is distinct from READ_ONLY (which is a configuration switch) so a
+	// client can tell "the user said no" from "the feature is disabled".
+	CodeConsentDenied = "CONSENT_DENIED"
+	// CodeConsentTimeout means the confirmation dialog waited too long without
+	// an answer; nothing was written.
+	CodeConsentTimeout = "CONSENT_TIMEOUT"
 )
+
+// maxHTTPBodyBytes caps one HTTP MCP request. A 4 MB image in base64 is about
+// 5.33 MB, so the cap covers a maximum-size image plus the JSON envelope.
+const maxHTTPBodyBytes = 12 << 20
+
+// maxStdioLineBytes caps one stdio JSON-RPC line. Larger than HTTP since a
+// standalone process has no HTTP server in front of it.
+const maxStdioLineBytes = 16 << 20
+
+// defaultProtocolVersion is the revision initialize answers with when the
+// client names one the server does not speak. It is the newest we implement,
+// not the oldest: a client that only speaks 2025-03-26 or later must not be
+// pushed down to 2024-11-05 and then abandon the session.
+const defaultProtocolVersion = "2025-06-18"
 
 // toolErr builds a ToolError.
 func toolErr(code, msg string) *ToolError { return &ToolError{Code: code, Message: msg} }
@@ -83,6 +106,11 @@ type AuditEntry struct {
 
 // auditRotateBytes is the size at which the JSONL audit file is rotated.
 const auditRotateBytes = 2 << 20
+
+// auditArgPreviewBytes caps one string argument kept in the audit record.
+// Longer values (document body, bodyRaw, base64 image) are stored as a preview
+// plus their byte count so the file stays readable and get_audit stays small.
+const auditArgPreviewBytes = 2048
 
 // AuditLog stores recent calls in memory and appends JSONL to path.
 type AuditLog struct {
@@ -361,6 +389,17 @@ func redactMapCtx(in map[string]any, rowRedacts bool) map[string]any {
 			out[k] = redact.Path(s)
 			continue
 		}
+		// Large payloads (document content, bodyRaw, base64 image data) bloat
+		// the audit file and flood get_audit: keep a short preview and the
+		// original byte count instead of the whole value.
+		if s, ok := v.(string); ok && len(s) > auditArgPreviewBytes {
+			if lower == "data" {
+				out[k] = fmt.Sprintf("[base64, %d bytes]", len(s))
+			} else {
+				out[k] = truncateBytesUTF8(s, auditArgPreviewBytes) + fmt.Sprintf("… [%d bytes]", len(s))
+			}
+			continue
+		}
 		out[k] = redactValueCtx(v, rowRedacts)
 	}
 	return out
@@ -368,6 +407,18 @@ func redactMapCtx(in map[string]any, rowRedacts bool) map[string]any {
 
 // looksLikeAbsPath reports whether a string argument is an absolute path, which
 // the audit record reduces to its last element rather than storing whole.
+// truncateBytesUTF8 cuts s to at most n bytes without splitting a rune.
+func truncateBytesUTF8(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	s = s[:n]
+	for len(s) > 0 && !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
 func looksLikeAbsPath(s string) bool {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -419,6 +470,10 @@ type Server struct {
 	Origins    []string
 	Audit      *AuditLog
 	Confirm    func(tool string, args map[string]any) bool
+	// ConfirmErr is like Confirm but returns a ToolError so the caller can tell
+	// a user's refusal (CONSENT_DENIED) from a dialog that timed out
+	// (CONSENT_TIMEOUT). When set it takes precedence over Confirm.
+	ConfirmErr func(tool string, args map[string]any) error
 	// Guard runs before Confirm on a write, so a call the switches already
 	// refuse is answered with its real error instead of asking the user to
 	// approve a write that cannot happen.
@@ -429,6 +484,28 @@ type Server struct {
 	tools       []Tool
 	toolByName  map[string]Tool
 	initialized bool
+	// protocol is the version negotiated by the latest initialize. Only a
+	// client on 2025-06-18 gets structuredContent: 2024-11-05 and 2025-03-26
+	// never defined the field, and an array-shaped structuredContent breaks a
+	// strict client on 2025-06-18. Empty until initialize runs, which counts
+	// as the newest supported revision for in-process callers.
+	protocol string
+}
+
+// negotiatedProtocol returns the protocol version to shape results for.
+func (s *Server) negotiatedProtocol() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.protocol == "" {
+		return defaultProtocolVersion
+	}
+	return s.protocol
+}
+
+// supportsStructuredContent reports whether the negotiated protocol has the
+// structuredContent field (introduced in 2025-06-18).
+func supportsStructuredContent(protocol string) bool {
+	return protocol == "2025-06-18"
 }
 
 func NewServer() *Server {
@@ -512,7 +589,24 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body []byte
-	body, _ = io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
+	body, readErr := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHTTPBodyBytes))
+	if readErr != nil {
+		// A body over the cap used to be truncated and then fail json.Unmarshal
+		// as "-32700 parse error", which read as broken JSON and made a model
+		// resend the same oversized payload. Report the size limit instead.
+		var maxErr *http.MaxBytesError
+		if errors.As(readErr, &maxErr) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			_ = json.NewEncoder(w).Encode(rpcResponse{JSONRPC: "2.0", Error: &rpcError{
+				Code:    -32600,
+				Message: fmt.Sprintf("request body exceeds %d MB limit", maxHTTPBodyBytes>>20),
+			}})
+			return
+		}
+		writeRPC(w, rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "parse error"}})
+		return
+	}
 	// A batch arrives as a JSON array. Decoding it into one request failed with
 	// "parse error", which reads as a broken service; say what actually
 	// happened. MCP itself never sends batches, so refusing is enough.
@@ -544,20 +638,21 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 func (s *Server) call(req rpcRequest) (any, *rpcError) {
 	switch req.Method {
 	case "initialize":
-		s.mu.Lock()
-		s.initialized = true
-		s.mu.Unlock()
 		// Answer with the client's version when it is one we speak, otherwise
-		// with our own; the spec has the client decide to continue or leave
-		// based on that, and replying with a constant gave it nothing to
-		// negotiate.
-		version := "2024-11-05"
+		// with our newest revision; the spec has the client decide to continue
+		// or leave based on that, and replying with the oldest pushed a
+		// 2025-03-26+ client out of the session.
+		version := defaultProtocolVersion
 		var p struct {
 			ProtocolVersion string `json:"protocolVersion"`
 		}
 		if len(req.Params) > 0 && json.Unmarshal(req.Params, &p) == nil && supportedProtocol(p.ProtocolVersion) {
 			version = p.ProtocolVersion
 		}
+		s.mu.Lock()
+		s.initialized = true
+		s.protocol = version
+		s.mu.Unlock()
 		return map[string]any{
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
@@ -587,8 +682,28 @@ func (s *Server) callTool(name string, args map[string]any) (any, *rpcError) {
 	tool, ok := s.toolByName[name]
 	visible := ok && s.visibleLocked(tool)
 	s.mu.Unlock()
-	if !ok || !visible {
+	if !ok {
 		return nil, &rpcError{Code: -32602, Message: "tool not available: " + name}
+	}
+	if !visible {
+		// The tool exists but is hidden by the current read-only mode or the
+		// tool group configuration. Answering -32602 "tool not available" read
+		// as a typo and made a model retry the spelling; say why it is hidden
+		// instead, as a tool error it can branch on.
+		msg := i18n.T("该工具被当前只读模式或工具分组配置禁用：") + name
+		s.Audit.Record(AuditEntry{Time: time.Now(), Tool: name, Args: args, OK: false, Error: msg})
+		return toolError(msg, toolErr(CodeReadOnly, msg)), nil
+	}
+	if err := validateArgs(tool.InputSchema, args); err != nil {
+		// Reject bad arguments before Guard/Confirm: asking the user to
+		// approve a write that can never run wastes the dialog, and an unknown
+		// key would otherwise be ignored while the call reports success.
+		start := time.Now()
+		s.Audit.Record(AuditEntry{
+			Time: start, Tool: name, Args: args, OK: false,
+			Error: redact.Error(err), DurationMs: time.Since(start).Milliseconds(),
+		})
+		return s.toolResult(toolError(redact.Error(err), err)), nil
 	}
 	if tool.Write && s.Guard != nil {
 		if err := s.Guard(name, args); err != nil {
@@ -599,17 +714,26 @@ func (s *Server) callTool(name string, args map[string]any) (any, *rpcError) {
 				Time: start, Tool: name, Args: args, OK: false,
 				Error: redact.Error(err), DurationMs: time.Since(start).Milliseconds(),
 			})
-			return toolError(redact.Error(err), err), nil
+			return s.toolResult(toolError(redact.Error(err), err)), nil
 		}
 	}
-	if tool.Write && s.Confirm != nil && !s.Confirm(name, args) {
-		// A refused write is exactly what an audit log is for, and it used to
-		// leave no trace at all.
-		s.Audit.Record(AuditEntry{
-			Time: time.Now(), Tool: name, Args: args, OK: false,
-			Error: "已拒绝写操作：" + name,
-		})
-		return toolText("已拒绝写操作：" + name), nil
+	if tool.Write && s.ConfirmErr != nil {
+		if err := s.ConfirmErr(name, args); err != nil {
+			msg := err.Error()
+			if msg == "" {
+				msg = i18n.T("已拒绝写操作：") + name
+			}
+			s.Audit.Record(AuditEntry{Time: time.Now(), Tool: name, Args: args, OK: false, Error: msg})
+			return s.toolResult(toolError(msg, err)), nil
+		}
+	} else if tool.Write && s.Confirm != nil {
+		if !s.Confirm(name, args) {
+			// A refused write is exactly what an audit log is for, and it used
+			// to leave no trace at all.
+			msg := i18n.T("已拒绝写操作：") + name + i18n.T("（本次未修改任何文件）")
+			s.Audit.Record(AuditEntry{Time: time.Now(), Tool: name, Args: args, OK: false, Error: msg})
+			return s.toolResult(toolError(msg, toolErr(CodeConsentDenied, msg))), nil
+		}
 	}
 	start := time.Now()
 	text, err := tool.Handler(args)
@@ -623,9 +747,22 @@ func (s *Server) callTool(name string, args map[string]any) (any, *rpcError) {
 	}
 	s.Audit.Record(entry)
 	if err != nil {
-		return toolError(entry.Error, err), nil
+		return s.toolResult(toolError(entry.Error, err)), nil
 	}
-	return toolText(text), nil
+	return s.toolResult(toolText(text)), nil
+}
+
+// toolResult shapes a tool result for the negotiated protocol: structuredContent
+// is only emitted on 2025-06-18, the revision that defines it. Older revisions
+// never had the field, and a strict client there rejects a response carrying it.
+func (s *Server) toolResult(out map[string]any) map[string]any {
+	if supportsStructuredContent(s.negotiatedProtocol()) {
+		return out
+	}
+	if _, ok := out["structuredContent"]; ok {
+		delete(out, "structuredContent")
+	}
+	return out
 }
 
 func toolText(text string) map[string]any {
@@ -633,8 +770,14 @@ func toolText(text string) map[string]any {
 	// Every tool but export_markdown answers with JSON. When it parses, the same
 	// value goes out as structuredContent: a client can then read fields instead
 	// of parsing content[].text, while a plain-text tool keeps working unchanged.
+	// A top-level array is wrapped in an object: 2025-06-18 requires
+	// structuredContent to be an object, and a strict client throws on an array.
 	if v, ok := structuredPayload(text); ok {
-		out["structuredContent"] = v
+		if _, isObj := v.(map[string]any); isObj {
+			out["structuredContent"] = v
+		} else {
+			out["structuredContent"] = map[string]any{"items": v}
+		}
 	}
 	return out
 }
@@ -843,7 +986,7 @@ func (s *Server) ServeStdio(r io.Reader, w io.Writer) error {
 	sc := bufio.NewScanner(r)
 	// Tool arguments can carry a document body or a base64 image; the default
 	// 64 KB scanner limit is far too small for either.
-	sc.Buffer(make([]byte, 0, 64*1024), 16<<20)
+	sc.Buffer(make([]byte, 0, 64*1024), maxStdioLineBytes)
 	enc := json.NewEncoder(w)
 	for sc.Scan() {
 		line := bytes.TrimSpace(sc.Bytes())

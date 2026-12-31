@@ -79,8 +79,11 @@ func (a *app) mcpDocTools(deps mcpToolDeps) []mcp.Tool {
 				}
 				return "", err
 			}
-			d.Content = mcpArgString(args, "content")
-			if err := saveDoc(c, d); err != nil {
+			content, cerr := mcpContentArg(args, "content")
+			if cerr != nil {
+				return "", cerr
+			}
+			if err := a.saveDocContent(c, d, normalizeDocBody(content)); err != nil {
 				return "", err
 			}
 			a.mcpReload(c)
@@ -101,15 +104,24 @@ func (a *app) mcpDocTools(deps mcpToolDeps) []mcp.Tool {
 			if err != nil {
 				return "", err
 			}
+			if err := requireWritableDoc(d); err != nil {
+				return "", err
+			}
 			if want := strings.TrimSpace(mcpArgString(args, "expectedVersion")); want != "" && docVersion(d.Content) != want {
 				return "", docVersionConflict(d)
 			}
-			d.Content = mcpArgString(args, "content")
-			if err := saveDoc(c, d); err != nil {
+			content, cerr := mcpContentArg(args, "content")
+			if cerr != nil {
+				return "", cerr
+			}
+			// saveDocContent restores the old body when the write is refused
+			// (another program changed the file): a failed write must not leave
+			// the in-memory document holding content that never reached disk.
+			if err := a.saveDocContent(c, d, normalizeDocBody(content)); err != nil {
 				return "", err
 			}
 			a.mcpReload(c)
-			return mcpJSON(map[string]any{"id": d.ID, "updated": true})
+			return mcpJSON(map[string]any{"id": d.ID, "path": d.Path, "version": docVersion(d.Content), "updated": true})
 		}),
 		deps.write("save_doc_image", "把 base64 图片写入集合 assets/ 并按内容哈希去重；data 可带 data:image/...;base64, 前缀，仅接受 PNG/JPEG/GIF/WebP，解码后最大 4 MB；append=true 才会在文末追加 Markdown 引用（默认 false 只保存文件）。返回 {id, link, appended}", "write", mcpSchema(map[string]any{
 			"collection": deps.collection, "id": deps.id,
@@ -126,6 +138,9 @@ func (a *app) mcpDocTools(deps mcpToolDeps) []mcp.Tool {
 			}
 			d, err := a.mcpDoc(c, mcpArgString(args, "id"))
 			if err != nil {
+				return "", err
+			}
+			if err := requireWritableDoc(d); err != nil {
 				return "", err
 			}
 			data, err := decodeImageArg(mcpArgString(args, "data"))
@@ -161,6 +176,9 @@ func (a *app) mcpDocTools(deps mcpToolDeps) []mcp.Tool {
 			}
 			d, err := a.mcpDoc(c, mcpArgString(args, "id"))
 			if err != nil {
+				return "", err
+			}
+			if err := requireWritableDoc(d); err != nil {
 				return "", err
 			}
 			if err := a.recordPendingDelete(c, "doc", d.ID, d.Name); err != nil {

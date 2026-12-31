@@ -276,7 +276,7 @@ func TestMCPToolDescriptionsActionable(t *testing.T) {
 		"delete_request":     {"待删清单", "服务器"},
 		"delete_doc":         {"待删清单", "服务器"},
 		"update_doc":         {"整篇替换"},
-		"set_mock_route":     {"整体替换"},
+		"set_mock_route":     {"保留原有响应头"},
 		"import_requests":    {"200"},
 		"save_doc_image":     {"4 MB", "PNG", "append"},
 		"send_request":       {"1 MB", "50", "10 秒"},

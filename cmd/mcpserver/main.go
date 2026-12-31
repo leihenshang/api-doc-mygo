@@ -212,16 +212,28 @@ func splitFrontmatter(src string) (head, body string, ok bool) {
 }
 
 func tools(roots []root) []mcp.Tool {
-	reqs := make([]entry, 0, 64)
-	docs := make([]docEntry, 0, 32)
-	for _, r := range roots {
-		reqs = append(reqs, scanRequests(r)...)
-		docs = append(docs, scanDocs(r)...)
+	// Rescan on every call: the standalone server runs for a long time, and a
+	// collection edited by the desktop app, git or another tool must be seen
+	// immediately (the old code scanned once at startup and served stale data).
+	scan := func() ([]entry, []docEntry) {
+		reqs := make([]entry, 0, 64)
+		docs := make([]docEntry, 0, 32)
+		for _, r := range roots {
+			reqs = append(reqs, scanRequests(r)...)
+			docs = append(docs, scanDocs(r)...)
+		}
+		return reqs, docs
 	}
+	reqs, docs := scan()
+	_ = reqs
+	_ = docs
 
 	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 	tool := func(name, desc string, schema map[string]any, fn func(map[string]any) (string, error)) mcp.Tool {
-		return mcp.Tool{Name: name, Description: desc, Group: "read", InputSchema: schema, Handler: fn}
+		// ReadOnly drives tools/list's readOnlyHint: a host that only
+		// auto-approves annotated read tools otherwise asks the user to
+		// approve every read.
+		return mcp.Tool{Name: name, Description: desc, Group: "read", InputSchema: schema, Handler: fn, ReadOnly: true}
 	}
 	arg := func(args map[string]any, key string) string {
 		if v, ok := args[key].(string); ok {
@@ -238,6 +250,7 @@ func tools(roots []root) []mcp.Tool {
 
 	return []mcp.Tool{
 		tool("list_collections", "列出本进程已加载的集合（只读）", map[string]any{"type": "object", "properties": map[string]any{}}, func(map[string]any) (string, error) {
+			reqs, _ := scan()
 			out := make([]map[string]any, 0, len(roots))
 			for _, r := range roots {
 				n := 0
@@ -253,6 +266,7 @@ func tools(roots []root) []mcp.Tool {
 		tool("list_requests", "列出请求（可按集合过滤）", map[string]any{"type": "object", "properties": map[string]any{
 			"collection": str("集合名；留空为全部"),
 		}}, func(args map[string]any) (string, error) {
+			reqs, _ := scan()
 			want := arg(args, "collection")
 			out := make([]map[string]any, 0, len(reqs))
 			for _, e := range reqs {
@@ -270,6 +284,7 @@ func tools(roots []root) []mcp.Tool {
 			if q == "" {
 				return "", fmt.Errorf("缺少 query")
 			}
+			reqs, _ := scan()
 			out := make([]map[string]any, 0, 16)
 			for _, e := range reqs {
 				if strings.Contains(strings.ToLower(e.Name), q) ||
@@ -286,16 +301,28 @@ func tools(roots []root) []mcp.Tool {
 		tool("get_request", "读取一个请求的完整定义", map[string]any{"type": "object", "properties": map[string]any{
 			"id": str("集合名/相对路径，或唯一名称"),
 		}, "required": []string{"id"}}, func(args map[string]any) (string, error) {
+			reqs, _ := scan()
 			id := arg(args, "id")
 			var hit *entry
+			var named []int
 			for i := range reqs {
-				if reqs[i].id() == id || reqs[i].Path == id || reqs[i].Name == id {
+				if reqs[i].id() == id || reqs[i].Path == id {
 					hit = &reqs[i]
 					break
 				}
+				if reqs[i].Name == id {
+					named = append(named, i)
+				}
+			}
+			if hit == nil && len(named) == 1 {
+				hit = &reqs[named[0]]
+			}
+			if hit == nil && len(named) > 1 {
+				// 同名多请求：报 AMBIGUOUS 并列出候选，而不是静默取第一个。
+				return "", &mcp.ToolError{Code: mcp.CodeAmbiguous, Message: "请求名不唯一：" + id + "，请用 集合名/相对路径 指定"}
 			}
 			if hit == nil {
-				return "", fmt.Errorf("请求不存在：%s", id)
+				return "", &mcp.ToolError{Code: mcp.CodeNotFound, Message: "请求不存在：" + id}
 			}
 			f, err := explorer.ReadRequest(filepath.Join(rootDir(roots, hit.Root), filepath.FromSlash(hit.Path)))
 			if err != nil {
@@ -312,6 +339,7 @@ func tools(roots []root) []mcp.Tool {
 		tool("list_docs", "列出 Markdown 文档", map[string]any{"type": "object", "properties": map[string]any{
 			"collection": str("集合名；留空为全部"),
 		}}, func(args map[string]any) (string, error) {
+			_, docs := scan()
 			want := arg(args, "collection")
 			out := make([]map[string]any, 0, len(docs))
 			for _, d := range docs {
@@ -328,16 +356,27 @@ func tools(roots []root) []mcp.Tool {
 			"maxLines":  map[string]any{"type": "number", "description": "最多读取行数"},
 			"outline":   map[string]any{"type": "boolean", "description": "只返回标题大纲"},
 		}, "required": []string{"id"}}, func(args map[string]any) (string, error) {
+			_, docs := scan()
 			id := arg(args, "id")
 			var hit *docEntry
+			var named []int
 			for i := range docs {
-				if docs[i].Root+"/"+docs[i].Path == id || docs[i].Path == id || docs[i].Name == id {
+				if docs[i].Root+"/"+docs[i].Path == id || docs[i].Path == id {
 					hit = &docs[i]
 					break
 				}
+				if docs[i].Name == id {
+					named = append(named, i)
+				}
+			}
+			if hit == nil && len(named) == 1 {
+				hit = &docs[named[0]]
+			}
+			if hit == nil && len(named) > 1 {
+				return "", &mcp.ToolError{Code: mcp.CodeAmbiguous, Message: "文档名不唯一：" + id + "，请用 集合名/相对路径 指定"}
 			}
 			if hit == nil {
-				return "", fmt.Errorf("文档不存在：%s", id)
+				return "", &mcp.ToolError{Code: mcp.CodeNotFound, Message: "文档不存在：" + id}
 			}
 			return jsonText(docSlice(*hit, argInt(args, "startLine"), argInt(args, "maxLines"), truthy(args["outline"])))
 		}),

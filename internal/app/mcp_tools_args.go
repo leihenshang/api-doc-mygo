@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 )
 
@@ -29,11 +30,55 @@ func mcpSchema(props map[string]any, required ...string) map[string]any {
 	return s
 }
 
+// strictSchema marks a top-level tool schema as additionalProperties:false so
+// an unknown argument (a misspelled key like `body` for `bodyRaw`) is rejected
+// instead of silently ignored and reported as a successful write. Nested row
+// schemas stay permissive: a read-back KV row carries uid/secret.
+func strictSchema(s map[string]any) map[string]any {
+	if s == nil {
+		return s
+	}
+	if _, ok := s["properties"]; ok {
+		s["additionalProperties"] = false
+	}
+	return s
+}
+
 func mcpArgString(args map[string]any, key string) string {
 	if v, ok := args[key].(string); ok {
 		return strings.TrimSpace(v)
 	}
 	return ""
+}
+
+// mcpRawString reads a string argument without trimming leading or trailing
+// whitespace. Document bodies and Mock response bodies keep their exact bytes:
+// trimming a Markdown body stripped trailing indentation and blank lines, and
+// the same document written via create_doc vs upsert_doc differed.
+func mcpRawString(args map[string]any, key string) (string, bool) {
+	v, ok := args[key]
+	if !ok || v == nil {
+		return "", false
+	}
+	s, ok := v.(string)
+	if !ok {
+		return "", false
+	}
+	return s, true
+}
+
+// mcpContentArg reads a document content argument verbatim; a non-string value
+// is an INVALID_ARG rather than a silent empty body.
+func mcpContentArg(args map[string]any, key string) (string, error) {
+	raw, ok := args[key]
+	if !ok || raw == nil {
+		return "", nil
+	}
+	s, ok := raw.(string)
+	if !ok {
+		return "", errInvalidArg("%s", T("content 必须是字符串"))
+	}
+	return s, nil
 }
 
 func mcpArgInt(args map[string]any, key string) int {
@@ -222,13 +267,21 @@ func mcpFields(v any) []Field {
 // mcpAssertions reads the assertion table. A row needs an expression to be worth
 // saving; the name is a label only, so a missing one falls back to the expression
 // rather than dropping the check.
-func mcpAssertions(v any) []Assertion {
+//
+// The JS evaluator only binds `response` (status/body/json/headers). A model
+// that copies the old schema example `res.status == 200` gets a ReferenceError
+// on every send; reject the wrong alias here with the correct spelling so the
+// write fails loudly instead of saving a check that can never pass.
+func mcpAssertions(v any) ([]Assertion, error) {
 	rows := mcpRows(v)
 	out := make([]Assertion, 0, len(rows))
-	for _, m := range rows {
+	for i, m := range rows {
 		expr := mcpLookupString(m, "expr")
 		if expr == "" {
 			continue
+		}
+		if badAssertionAlias.MatchString(expr) {
+			return nil, errInvalidArg(T("assertions[%d].expr 使用了未定义的变量 res：请把 res. 换成 response.（如 response.status === 200）"), i)
 		}
 		name := mcpLookupString(m, "name")
 		if name == "" {
@@ -236,8 +289,12 @@ func mcpAssertions(v any) []Assertion {
 		}
 		out = append(out, Assertion{Name: name, Expr: expr})
 	}
-	return out
+	return out, nil
 }
+
+// badAssertionAlias matches a bare `res.` reference (the alias the old example
+// taught). `response.` is the only bound object.
+var badAssertionAlias = regexp.MustCompile(`\bres\.`)
 
 // mcpRows normalizes an argument that should be an array of objects. A JSON-RPC
 // client sends []any, but an in-process caller can hand over a typed slice
@@ -300,6 +357,15 @@ func applyRequestArgs(r *Request, args map[string]any) error {
 	set("docs", &r.Docs)
 	set("authType", &r.AuthType)
 	set("authToken", &r.AuthToken)
+	set("scriptPre", &r.ScriptPre)
+	set("scriptPost", &r.ScriptPost)
+	if v, ok := mcpLookup(args, "extract"); ok {
+		extract, err := mcpExtractRules(v)
+		if err != nil {
+			return err
+		}
+		r.Extract = extract
+	}
 	if v, ok := mcpLookup(args, "timeoutSec"); ok {
 		n, ok := mcpArgIntStrict(v)
 		if !ok {
@@ -337,7 +403,11 @@ func applyRequestArgs(r *Request, args map[string]any) error {
 	// writes it back had to be able to set it: without this the rows were
 	// silently dropped and the request came back with no checks.
 	if v, ok := mcpLookup(args, "assertions"); ok {
-		r.Assertions = mcpAssertions(v)
+		assertions, err := mcpAssertions(v)
+		if err != nil {
+			return err
+		}
+		r.Assertions = assertions
 	}
 	applyResponseArg(r, args)
 	if r.Method == "" {
@@ -457,7 +527,10 @@ func requestMap(r *Request) map[string]any {
 		"bodyType": r.BodyType, "bodyRaw": r.BodyRaw, "bodyForm": nonBlankKVs(r.BodyForm),
 		"vars": nonBlankKVs(r.Vars), "fields": r.Fields, "docs": r.Docs,
 		"authType": r.AuthType, "assertions": r.Assertions,
-		"timeoutSec": r.TimeoutSec, "kind": r.Kind,
+		"scriptPre": r.ScriptPre, "scriptPost": r.ScriptPost,
+		"extract":     r.Extract,
+		"authSummary": authSummary(r),
+		"timeoutSec":  r.TimeoutSec, "kind": r.Kind,
 		// 响应文档始终给出（可能为空对象）：Agent 需要知道这个键存在，
 		// 否则会以为只能写请求体字段表。
 		"response": respDocMap(r.RespDoc),
@@ -466,6 +539,58 @@ func requestMap(r *Request) map[string]any {
 		out["grpc"] = r.GRPC
 	}
 	return out
+}
+
+// authSummary reports the auth configuration without exposing credentials:
+// which type is set, whether its secret field is filled, and for inherit where
+// it comes from. Without it a model saw authType "basic" and guessed the
+// interface had no auth, then overwrote it with bearer.
+func authSummary(r *Request) map[string]any {
+	out := map[string]any{"type": r.AuthType}
+	switch r.AuthType {
+	case "bearer":
+		out["configured"] = r.AuthToken != ""
+	case "basic":
+		out["configured"] = r.AuthUser != "" || r.AuthPass != ""
+	case "apikey":
+		out["configured"] = r.AuthKey != ""
+		out["key"] = r.AuthKey
+		out["in"] = r.AuthIn
+	case "inherit":
+		if r.DefaultAuth != nil {
+			out["inheritedType"] = r.DefaultAuth.Type
+			out["source"] = "collection"
+		} else {
+			out["source"] = "none"
+		}
+	default:
+		out["configured"] = false
+	}
+	return out
+}
+
+// mcpExtractRules reads the response extraction table; a row needs a name.
+func mcpExtractRules(v any) ([]ExtractRule, error) {
+	rows := mcpRows(v)
+	out := make([]ExtractRule, 0, len(rows))
+	for i, m := range rows {
+		name := mcpLookupString(m, "name")
+		if name == "" {
+			return nil, errInvalidArg(T("extract[%d].name 不能为空"), i)
+		}
+		rule := ExtractRule{
+			Name:     name,
+			JSONPath: mcpLookupString(m, "json"),
+			Header:   mcpLookupString(m, "header"),
+		}
+		if b, ok := mcpLookup(m, "status"); ok {
+			if bv, ok := b.(bool); ok {
+				rule.Status = bv
+			}
+		}
+		out = append(out, rule)
+	}
+	return out, nil
 }
 
 // nonBlankKVs drops the editor's draft rows (no name, no value). The UI keeps
@@ -518,7 +643,14 @@ func docSlice(d *mdDoc, startLine, maxLines int, outlineOnly bool) map[string]an
 		startLine = 1
 	}
 	if startLine > total {
-		startLine = total
+		// Past the end is not "the last line": reporting the final line with
+		// truncated=false made a caller think it had read the requested range.
+		out["startLine"] = startLine
+		out["endLine"] = startLine - 1
+		out["content"] = ""
+		out["truncated"] = false
+		out["outOfRange"] = true
+		return out
 	}
 	end := total
 	if maxLines > 0 && startLine-1+maxLines < total {

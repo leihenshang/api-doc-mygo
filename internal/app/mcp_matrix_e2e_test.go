@@ -222,8 +222,8 @@ func TestMCPProtocolHandshakeMatrix(t *testing.T) {
 		{"2024-11-05", "2024-11-05", "2024-11-05"},
 		{"2025-03-26", "2025-03-26", "2025-03-26"},
 		{"2025-06-18", "2025-06-18", "2025-06-18"},
-		{"未知版本回退默认", "1999-01-01", "2024-11-05"},
-		{"缺省", "", "2024-11-05"},
+		{"未知版本回退默认", "1999-01-01", "2025-06-18"},
+		{"缺省", "", "2025-06-18"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -318,10 +318,15 @@ func TestMCPProtocolToolsListMatrix(t *testing.T) {
 		t.Errorf("工具白名单结果 = %v，应只剩名单中的 2 个真实工具", names)
 	}
 
-	// 隐藏的写工具不能经 tools/call 调用（返回 -32602 tool not available）。
+	// 隐藏的写工具不能经 tools/call 调用：返回 READ_ONLY 工具错误（而非 -32602），
+	// 让模型知道是被只读模式禁用而不是工具名拼错。
 	_, out = mcpJSONRPC(t, hRO, "proto-token", "", toolCallBody("create_request", map[string]any{"name": "x"}))
-	if errObj, ok := out["error"].(map[string]any); !ok || int(errObj["code"].(float64)) != -32602 {
-		t.Errorf("只读模式调用写工具应报 -32602，got %+v", out)
+	res, _ := out["result"].(map[string]any)
+	if res == nil || res["isError"] != true {
+		t.Fatalf("只读模式调用写工具应返回 isError 结果，got %+v", out)
+	}
+	if sc, _ := res["structuredContent"].(map[string]any); sc == nil || sc["code"] != mcp.CodeReadOnly {
+		t.Errorf("只读模式调用写工具应返回 READ_ONLY，got %+v", res["structuredContent"])
 	}
 }
 
@@ -1595,8 +1600,8 @@ func TestMCPThroughServerErrorShape(t *testing.T) {
 	if res["isError"] == true {
 		t.Fatalf("list_requests 失败：%+v", res)
 	}
-	if sc, _ := res["structuredContent"].([]any); sc == nil {
-		t.Errorf("成功时 structuredContent 应为数组：%+v", res)
+	if sc, _ := res["structuredContent"].(map[string]any); sc == nil {
+		t.Errorf("成功时 structuredContent 应为对象：%+v", res)
 	}
 }
 

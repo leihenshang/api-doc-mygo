@@ -13,7 +13,7 @@ import (
 //
 // Keep this in step with 01-任务清单 / MCP 文档 when a tool is added: the
 // panel's header quotes this number while the server is stopped.
-const mcpToolCount = 48
+const mcpToolCount = 49
 
 // mcpMaxImageBytes caps a pasted image. The HTTP and stdio layers cap a whole
 // request (4 MB / 16 MB), which a large base64 payload can still fill on its
@@ -50,10 +50,10 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 	folderID := mcpProp("string", T("分组 uid、集合内路径或名称"))
 	reqID := mcpProp("string", T("请求的 id、uid、集合内路径或名称；同名多请求时须用 id"))
 	read := func(name, desc, group string, schema map[string]any, fn func(map[string]any) (string, error)) mcp.Tool {
-		return mcp.Tool{Name: name, Description: desc, Group: group, InputSchema: schema, Handler: fn, ReadOnly: true}
+		return mcp.Tool{Name: name, Description: desc, Group: group, InputSchema: strictSchema(schema), Handler: fn, ReadOnly: true}
 	}
 	write := func(name, desc, group string, schema map[string]any, fn func(map[string]any) (string, error)) mcp.Tool {
-		return mcp.Tool{Name: name, Description: desc, Group: group, Write: true, InputSchema: schema,
+		return mcp.Tool{Name: name, Description: desc, Group: group, Write: true, InputSchema: strictSchema(schema),
 			// 两层写校验都放在这里：漏写一处在工具里就会变成安全洞（send_request
 			// 曾经就没有全局校验），放进包装器则新工具自动带上。
 			Handler: func(args map[string]any) (string, error) {
@@ -115,10 +115,18 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 		"fields":     fieldList,
 		"assertions": map[string]any{"type": "array", "description": "断言表；传数组即整体替换", "items": mcpSchema(map[string]any{
 			"name": mcpProp("string", "断言名；留空用表达式"),
-			"expr": mcpProp("string", "断言表达式，如 res.status == 200"),
+			"expr": mcpProp("string", "断言表达式，如 response.status === 200；也支持 response.json.data.id == 1、response.body contains \"ok\" 和基于 response 的 JS 表达式"),
 		}, "expr")},
 		"response":   map[string]any{"type": "object", "description": "响应文档（UI「响应字段」）：status/contentType/type/sample/headers/fields", "properties": respProps},
 		"timeoutSec": mcpProp("number", "单请求超时秒数；留空用全局默认"),
+		"scriptPre":  mcpProp("string", "请求前脚本（JavaScript，可用 bru.setVar/getVar）"),
+		"scriptPost": mcpProp("string", "响应后脚本（JavaScript，可用 response 与 bru.setVar）"),
+		"extract": map[string]any{"type": "array", "description": "响应提取规则表；传数组即整体替换", "items": mcpSchema(map[string]any{
+			"name":   mcpProp("string", "变量名，不能为空"),
+			"json":   mcpProp("string", "JSON 路径，如 data.token"),
+			"header": mcpProp("string", "响应头名"),
+			"status": mcpProp("boolean", "是否提取状态码"),
+		}, "name")},
 	}
 
 	// create 与 update 的 id 用途不同：update 用 id 指定目标，create/upsert 没有可寻址的 id。
@@ -129,19 +137,18 @@ func (a *app) mcpTools(srv *mcp.Server) []mcp.Tool {
 	updateProps["id"] = reqID
 	reqCreateSchema := mcpSchema(reqProps, "name")
 	reqUpdateSchema := mcpSchema(updateProps, "id")
-	// upsert 与批量导入用同一组字段，去掉 collection/id，加 dryRun：
+	// upsert 与批量导入用同一组字段，去掉 id，加 dryRun：
 	// 「目录 + 方法 + URL」才是接口的身份，id 是文件路径的副产品。
+	// collection 保留：upsert_request 的 handler 会读取它，多集合打开时模型
+	// 需要能指定目标集合（批量条目里不声明 collection，由顶层参数指定）。
 	upsertProps := make(map[string]any, len(reqProps)+1)
 	for k, v := range reqProps {
-		if k == "collection" {
-			continue
-		}
 		upsertProps[k] = v
 	}
 	upsertProps["dryRun"] = mcpProp("boolean", "只校验不写入，返回将要执行的动作（created/updated/unchanged）")
 	importItemProps := make(map[string]any, len(upsertProps))
 	for k, v := range upsertProps {
-		if k == "dryRun" {
+		if k == "dryRun" || k == "collection" {
 			continue
 		}
 		importItemProps[k] = v

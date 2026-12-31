@@ -126,7 +126,7 @@ func (a *app) mcpReadTools(deps mcpToolDeps) []mcp.Tool {
 			}
 			return mcpJSON(c.EnvOrder)
 		}),
-		deps.read("get_environment", "读取某个环境的变量。secret:true 的变量同样返回明文（Agent 发送请求需要取值）；返回 {name, vars:[{name, value, description, enabled, type, secret}]}", "read", mcpSchema(map[string]any{"collection": deps.collection, "name": mcpProp("string", "环境名")}, "name"), func(args map[string]any) (string, error) {
+		deps.read("get_environment", "读取某个环境的变量；secret:true 的变量默认只返回掩码，传 revealSecrets=true 才返回明文（发送请求时服务端自动替换变量，不需要先读明文）。返回 {name, vars:[{name, value, description, enabled, type, secret}]}", "read", mcpSchema(map[string]any{"collection": deps.collection, "name": mcpProp("string", "环境名"), "revealSecrets": mcpProp("boolean", "是否返回 secret 变量的明文，默认 false（只回掩码）")}, "name"), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
@@ -135,18 +135,25 @@ func (a *app) mcpReadTools(deps mcpToolDeps) []mcp.Tool {
 			if env == nil {
 				return "", errNotFound(T("环境不存在"))
 			}
-			// A secret row loaded from disk keeps its plaintext in env.Secrets
-			// (its inline Value is empty), so read through DisplayValue: the
-			// tool promises plaintext, and returning "" made an agent unable to
-			// substitute a secret it could legally read.
+			// Secret rows default to a mask: send_request substitutes variables
+			// server-side, so the model never needs the plaintext, and returning
+			// it would put passwords and tokens into third-party model context.
+			// revealSecrets=true keeps the old read-back for callers that ask.
+			reveal := mcpArgBool(args, "revealSecrets")
 			vars := make([]KV, len(env.Vars))
 			copy(vars, env.Vars)
 			for i := range vars {
+				if vars[i].Secret && !reveal {
+					vars[i].Value = envMaskedValue(env.DisplayValue(i))
+					continue
+				}
+				// A secret row loaded from disk keeps its plaintext in env.Secrets
+				// (its inline Value is empty), so read through DisplayValue.
 				vars[i].Value = env.DisplayValue(i)
 			}
 			return mcpJSON(map[string]any{"name": env.Name, "vars": vars})
 		}),
-		deps.read("list_mock_routes", "列出集合内已配置 Mock 的请求。返回 [{id, name, status, delayMs, body}]", "read", mcpSchema(map[string]any{"collection": deps.collection}), func(args map[string]any) (string, error) {
+		deps.read("list_mock_routes", "列出集合内已配置 Mock 的请求。返回 [{id, name, status, delayMs, body, headers}]", "read", mcpSchema(map[string]any{"collection": deps.collection}), func(args map[string]any) (string, error) {
 			c, err := a.mcpCollection(mcpArgString(args, "collection"))
 			if err != nil {
 				return "", err
@@ -154,7 +161,10 @@ func (a *app) mcpReadTools(deps mcpToolDeps) []mcp.Tool {
 			out := make([]map[string]any, 0)
 			for _, r := range allRequests(c) {
 				if r.Mock != nil {
-					out = append(out, map[string]any{"id": r.ID, "name": r.Name, "status": r.Mock.Status, "delayMs": r.Mock.DelayMs, "body": r.Mock.Body})
+					out = append(out, map[string]any{
+						"id": r.ID, "name": r.Name, "status": r.Mock.Status, "delayMs": r.Mock.DelayMs,
+						"body": r.Mock.Body, "headers": nonBlankKVs(r.Mock.Headers),
+					})
 				}
 			}
 			return mcpJSON(out)

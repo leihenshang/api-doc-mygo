@@ -185,16 +185,21 @@ func (a *app) mcpUpsertOne(c *collection, args map[string]any, dryRun bool) (mcp
 		// always true whenever applyRequestArgs edited in place. An import that
 		// only changed the response was reported unchanged and never written.
 		snap := r.Clone()
-		if err := applyRequestArgs(r, args); err != nil {
+		// Edit a clone and only write it back to the shared request after the
+		// save succeeds: a rejected save must not leave the tree holding fields
+		// that never reached disk.
+		draft := r.Clone()
+		if err := applyRequestArgs(draft, args); err != nil {
 			return mcpUpsertAction{}, err
 		}
-		if requestSame(snap, r) {
+		if requestSame(snap, draft) {
 			// 同一份内容再导一次不该产生写盘与同步噪声。
 			return mcpUpsertAction{Action: "unchanged", ID: r.ID}, nil
 		}
-		if err := saveRequest(c, r); err != nil {
-			return mcpUpsertAction{}, err
+		if err := saveRequest(c, draft); err != nil {
+			return mcpUpsertAction{}, mapSaveErr(err)
 		}
+		*r = *draft
 		return mcpUpsertAction{Action: "updated", ID: r.ID}, nil
 	default:
 		ids := make([]string, 0, len(matches))

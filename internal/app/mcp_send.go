@@ -14,7 +14,22 @@ import (
 	"api-doc-mygo/internal/redact"
 )
 
+// mcpDefaultBodyChars is how much of a response body MCP returns by default.
+// 1 MB of JSON is 250k-800k tokens, which alone overflows a model's context;
+// callers that really need more pass maxBodyChars explicitly.
+const mcpDefaultBodyChars = 16384
+
 func (a *app) mcpSend(c *collection, r *Request) (map[string]any, *result) {
+	return a.mcpSendLimit(c, r, mcpDefaultBodyChars)
+}
+
+func (a *app) mcpSendLimit(c *collection, r *Request, maxBody int) (map[string]any, *result) {
+	if maxBody <= 0 {
+		maxBody = mcpDefaultBodyChars
+	}
+	if maxBody > 1<<20 {
+		maxBody = 1 << 20
+	}
 	if r.Kind == "sse" || r.Kind == "websocket" {
 		return a.mcpStream(c, r), nil
 	}
@@ -48,9 +63,10 @@ func (a *app) mcpSend(c *collection, r *Request) (map[string]any, *result) {
 	if res.Err != nil {
 		out["error"] = redact.Error(res.Err)
 	}
-	if len(res.Body) > 1<<20 {
-		out["body"] = truncateUTF8(res.Body, 1<<20)
+	if len(res.Body) > maxBody {
+		out["body"] = truncateUTF8(res.Body, maxBody)
 		out["truncated"] = true
+		out["bodyTotalBytes"] = len(res.Body)
 	} else {
 		out["body"] = res.Body
 	}
