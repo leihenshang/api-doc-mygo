@@ -6,8 +6,9 @@
 #
 #   static — gofmt, banned markers, structure, i18n, docs consistency. Reads
 #            every tracked file, so it reruns after a doc edit.
-#   go     — build, vet, test (E2E + screenshot baselines inside), race, mygo
-#            vet. Keyed by the Go sources, go.mod/sum, scripts and testdata.
+#   go     — build, test (E2E + screenshot baselines inside), race, mygo vet
+#            (which runs go vet ./... itself), settings-section baselines.
+#            Keyed by the Go sources, go.mod/sum, scripts and testdata.
 #
 # Each group stores a content hash in .mygo/gate/ after a green run and is
 # skipped when that hash is unchanged: a doc-only change runs static alone
@@ -119,7 +120,7 @@ fi
 # asserts without touching a .go file, and skipping the suite would hide it.
 go_hash="$(group_hash '*.go' go.mod go.sum 'scripts/*' testdata)"
 if stamp_matches go "$go_hash"; then
-  echo "==> build / vet / test / race / mygo vet (unchanged since last green run)"
+  echo "==> build / test / race / mygo vet / settings golden (unchanged since last green run)"
   echo "==> ok"
   exit 0
 fi
@@ -163,7 +164,10 @@ launch() {
 
 start=${SECONDS}
 launch build go build ./...
-launch vet go vet ./...
+
+# No separate `go vet ./...` step: `go tool mygo vet .` runs it first and then
+# checks the native UI model, so a plain vet pass was the same work twice. A
+# go vet diagnostic still fails this group, under the "mygo vet" label.
 
 # The suite is cacheable: the test cache is keyed by the source and the files
 # the test reads, which includes testdata/*.png — verified by editing a
@@ -186,8 +190,16 @@ else
 fi
 launch "mygo vet" go tool mygo vet .
 
-# Optional sixth step: compile + vet for every supported platform. Runs last so
-# the labels stay aligned with the five unconditional steps above.
+# The settings dialog's four sections have baselines of their own, and
+# TestSettingsSectionGolden skips itself unless SETTINGS_GOLDEN is set, so the
+# default suite never looked at them: a spacing or clipping regression in
+# appearance / network / local / about went unnoticed. -count=1 keeps it a real
+# check instead of a cache hit. To re-render: SETTINGS_GOLDEN_UPDATE=1 go test
+# -run TestSettingsSectionGolden ./internal/app, then review the PNGs.
+launch "settings golden" bash -c 'SETTINGS_GOLDEN=1 go test -count=1 -run TestSettingsSectionGolden ./internal/app'
+
+# Optional step: compile + vet for every supported platform. Runs last so the
+# labels stay aligned with the steps above.
 if [ "$cross" -eq 1 ]; then
   launch "cross-build" bash scripts/crossbuild.sh
 fi
@@ -216,7 +228,7 @@ for i in "${!pids[@]}"; do
     # hide every step after this one. Say it is gone instead of dying.
     tail -40 "${logs[$i]}" || echo "    (log ${logs[$i]} is gone; rerun that step alone)"
   else
-    # build, vet and mygo vet say nothing when they pass; keep the line from
+    # build and mygo vet say nothing when they pass; keep the line from
     # reading as a missing result. A log that is gone says so, rather than
     # letting `tail` end the loop under set -e.
     last="$(tail -1 "${logs[$i]}" 2>/dev/null || echo '(log gone)')"

@@ -9,6 +9,7 @@
 | 画或改任何界面         | [`ui设计/`](doc/api-doc-mygo设计文档/ui设计/README.md)，强制                |
 | 用 MyGo 的 API         | [`操作手册/README.md`](doc/api-doc-mygo操作手册/README.md) 的「上游资料」   |
 | 动代码前弄清规矩       | [`硬规则.md`](doc/api-doc-mygo操作手册/硬规则.md) 全文                      |
+| 拿到一句话需求、不知道影响面 | [`需求到交付流程.md`](doc/api-doc-mygo操作手册/需求到交付流程.md)           |
 | 跑门禁、看失败         | [`操作手册/README.md`](doc/api-doc-mygo操作手册/README.md) 的「门禁与检查」 |
 | 日常怎么干活、踩过的坑 | [`操作手册/`](doc/api-doc-mygo操作手册/README.md)                           |
 | 文档该放哪             | [`doc/README.md`](doc/README.md)                                            |
@@ -60,8 +61,8 @@ api-doc-go 桌面客户端的 MyGo 原生界面版。界面全部用 `github.com
 ## 常用命令
 
 ```bash
-bash scripts/check.sh --compile # 小调整完成检查：只编译，不跑测试
-bash scripts/check.sh          # 全量门禁：按改动内容自动决定跑哪些检查
+bash scripts/check.sh --compile # 白名单路径的完成检查：只编译，不跑测试
+bash scripts/check.sh          # 默认完成判定：全量门禁，按改动内容自动决定跑哪些检查
 FORCE=1 bash scripts/check.sh  # 忽略缓存全量重跑（发布前 / CI / 刚 clone）
 bash scripts/focus.sh 关键字    # 内循环只跑匹配用例（几秒，不是完成判定）
 bash scripts/static.sh         # 只跑静态检查（格式、结构、文档一致性）
@@ -73,14 +74,23 @@ bash scripts/build-windows.sh  # Windows 产物（手写 go build 会丢图标�
 bash scripts/build-macos.sh    # macOS .app（默认 Intel，可 --arch arm64|universal）
 ```
 
-门禁按改动复杂度分级：
+门禁按改动碰到的路径分级，不用问人，也不看改动大小。默认跑全量（本机约 46 秒），
+只有落在下面白名单里的改动才降档：
 
-- **小功能 / 小调整**（局部界面、按钮、文案、排版、样式等）：开发完成后只跑 `go build ./...`
-  或 `bash scripts/check.sh --compile`，确认能编译通过即可交付看效果，不默认跑全量测试。
-- **复杂功能**（改数据结构、持久化、发送/同步核心、跨模块或大范围改动等）：开发完成后先停下，
-  说明改动范围和风险，询问用户是否开启全量/复杂测试，由用户决定是否跑 `bash scripts/check.sh`、
-  `FORCE=1 bash scripts/check.sh`、`--cross` 等；未得到确认不要自动跑。
-- **发布前 / CI**：仍执行 `FORCE=1 bash scripts/check.sh` 全量。
+| 改动只落在 | 跑什么 |
+|---|---|
+| 文档、注释、不改行为的常量 | 不用跑门禁，通读确认前后规则一致即可 |
+| `internal/fields`（唯一一个不碰磁盘、网络、界面，也不带并发的包） | `bash scripts/check.sh --compile` |
+| 其它任何 `.go` 源码 | `bash scripts/check.sh` |
+| 发布前、升级 mygo、动外部约定（集合目录格式、同步协议、MCP 工具名与参数、导出格式）、改平台相关代码与打包脚本 | `FORCE=1 CROSS=1 bash scripts/check.sh` |
+
+下面这些包看着像纯计算，但不在白名单里，改了要跑全量：
+
+- `internal/mermaid`、`internal/jsonview`、`internal/xmlview`、`internal/iconbutton`：import `mygo/ui`，会画到屏幕上，牵动截图基线。
+- `internal/jobs`：带并发，要跑竞态检测。
+- `internal/loadtest`、`internal/store`、`internal/send`、`internal/scripts`：碰磁盘、网络或执行用户脚本。
+
+拿不准就往上取一档。`bash scripts/focus.sh 关键字` 只用于内循环，永远不算完成判定。
 
 只改设计文档 / 规范 / README 不用跑门禁：static 组按全仓库哈希被触发，但只检查 Go 源码、
 文案表和任务清单数字，读不到这些文档；改这类文档靠通读确认前后一致。失败怎么读、各自耗时，
@@ -160,9 +170,8 @@ bash scripts/build-macos.sh    # macOS .app（默认 Intel，可 --arch arm64|un
 
 ## 提交前检查
 
-1. 小调整：`go build ./...` 或 `bash scripts/check.sh --compile` 编译通过；复杂功能：已按「门禁分级」
-   询问用户并由用户决定是否开启全量/复杂测试；发布前/CI：`FORCE=1 bash scripts/check.sh` 全绿；
-2. 新增交互有 `Label`；复杂功能按用户决定补测试，小调整不强制补测试；
+1. 已按「门禁分级」跑完对应那一档：默认 `bash scripts/check.sh` 全绿，发布级 `FORCE=1 CROSS=1` 全绿；
+2. 新增交互有 `Label`；改动需要跑全量门禁时，补一条能覆盖这次改动的用例；
 3. 没有提交 `.mygo/`、`build/`、二进制、临时集合或截图；
 4. 新增文件符合代码结构规范：有域前缀、单文件 ≤ 900 行、领域层不 import `internal/app`；
 5. 新增注释都是「为什么」，没有逐行复述代码在做什么；
