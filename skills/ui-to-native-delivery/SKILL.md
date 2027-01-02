@@ -114,11 +114,19 @@ agent_created: true
     并把原控件的行为补回来（范围钳制、步进、小数格式化、上下键）。
     「让它独占一行、消除参照物」只是绕开问题，还会让页面变高、把中间字段挤出视口。
     规格里必须给出**常量推导**而不是魔数：`padY = (frame - lineHeight - 2*border) / 2`
-11. **单行控件高度口径要写进规格，并显式列例外**：三类控件默认高不同（TextInput 34.1 /
-    Select 39.6 / Button 视 Height），口径是「TextInput 用对称 padding 撑高，Select/Button 用
-    Height」。例外（表格内 26 紧凑行、轻量文本行、多行 TextArea、代码高亮编辑器）必须点名，
-    否则实现方会一刀切批处理，把紧凑行也撑高。
-    **TextInput 禁止写 Height**：Height 是内容高语义，文字从 padding-top 起排，实测墨迹偏 +4.2 DIP
+11. **单行控件高度口径要写进规格，并显式列例外**：mygo 1.0-beta.20 起内联控件默认外框已等高，
+    显式 `Height` 在外框生效并把整行竖直居中，口径收敛成一句：「**单行录入控件一律
+    `Height(appControlHeight)`**（TextInput 加 `Padding(0, padX)`）」。
+    - 旧口径（「TextInput 用对称 padding 撑高、禁止写 Height」）**在 beta.20 已作废**：
+      `inputStyle` 去掉了 `MinHeight(28)`，对称 padding 写法的输入框在 beta.20 实测只有 26.16 DIP
+      （beta.19 被 `MinHeight(28)` 兜到 28.00），同行比 Button/Select 矮 1.84 DIP；而 `Height` 写法
+      外框 28、墨迹中心偏 0.5 DIP（容差 ±2.5）。
+    - `Height(28)` 外框 30.8 是**入参按 zoom 1.1 放大**，不是「Height 是内容高语义」——旧文档把这点记错了。
+    - 例外必须点名（表格内 26 紧凑行、轻量文本行、多行 TextArea、代码高亮编辑器/自绘 editor 仍靠对称
+      padding 撑高，因为不是 TextInput，写 Height 会让墨迹贴顶），否则实现方会一刀切批处理。
+    - 高度与**墨迹居中**两层断言都要保留：只测高度抓不到「Height 丢了、退回旧 padding」。
+    - beta.20 起 `ui.Tabs` 也支持 `s.Height`/`s.Wrap(true)`/`Choice(i).Children`/`Choice(i).Draw(nil)`，
+      「Tabs 钉死 41.8 不可压」的旧结论同样作废。
 12. **改布局后必须导出真实渲染截图人工确认**：几何/语义断言只查首末字段，
     中间字段被挤出窗口时仍全绿。断言全绿不等于视觉正确
 13. **一键脚本别让未授权的旧 golden 阻断门禁**：基础测试用 `go test -short ./...`

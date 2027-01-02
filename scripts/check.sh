@@ -70,8 +70,23 @@ mkdir -p "$stamp_dir"
 # Tracked plus untracked-but-not-ignored: a new file must count before its first
 # commit, and the .mygo cache must not. git hash-object does the work in one
 # process; a few hundred files cost ~0.1s.
+#
+# Only paths that still exist are hashed. ls-files lists a tracked file deleted
+# in the working tree, and hash-object then exits 128 on it; the pipeline fails,
+# set -e ends the script before it prints anything, and the 2>/dev/null below
+# swallows the one line that says why. A gate that dies silently reads as a
+# pass in a scrollback. A moved or archived file is a normal step for this repo
+# (docs move into issue的历史/), so the path is filtered, not the whole run.
+#
+# quotepath=off: ls-files writes a non-ASCII path C-quoted (core.quotepath is
+# on by default), and a quoted string is not a path the test below can find;
+# hash-object does unquote its stdin, so both sides see the same list either way.
 file_hash() {
-  git ls-files -co --exclude-standard -- "$@" |
+  git -c core.quotepath=off ls-files -co --exclude-standard -- "$@" |
+    while IFS= read -r f; do
+      [ -e "$f" ] || continue
+      printf '%s\n' "$f"
+    done |
     git hash-object --stdin-paths 2>/dev/null |
     sort | sha1sum | cut -d' ' -f1
 }
@@ -191,15 +206,20 @@ for i in "${!pids[@]}"; do
   if [ "$status" -eq 78 ]; then
     race_skipped=1
     echo "==> ${names[$i]} skipped"
-    tail -5 "${logs[$i]}"
+    tail -5 "${logs[$i]}" || true
   elif [ "$status" -ne 0 ]; then
     failed=1
     echo "==> ${names[$i]} failed"
-    tail -40 "${logs[$i]}"
+    # `|| true` for the same reason the wait above is guarded: a log that is
+    # gone (a second gate run in the same tree cleans .mygo/tmp/*.log, an
+    # opener that could not read it) must not end the loop under set -e and
+    # hide every step after this one. Say it is gone instead of dying.
+    tail -40 "${logs[$i]}" || echo "    (log ${logs[$i]} is gone; rerun that step alone)"
   else
     # build, vet and mygo vet say nothing when they pass; keep the line from
-    # reading as a missing result.
-    last="$(tail -1 "${logs[$i]}")"
+    # reading as a missing result. A log that is gone says so, rather than
+    # letting `tail` end the loop under set -e.
+    last="$(tail -1 "${logs[$i]}" 2>/dev/null || echo '(log gone)')"
     [ -n "$last" ] || last=ok
     printf '    %s: %s\n' "${names[$i]}" "$last"
   fi

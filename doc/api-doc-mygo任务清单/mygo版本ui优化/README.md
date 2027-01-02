@@ -68,8 +68,8 @@ mygo版本ui优化/
 | [07-响应区重排](modules/07-响应区重排/) | ✅ `response-redesign.html` | ✅ 已写 | ✅ 语义+几何+视觉（`verify-response.sh`） | ✅ 已实现 | ✅ 0/0/0 | **已验收** |
 | [08-对话框统一](modules/08-对话框统一/) | ✅ `rename-and-dialogs.html` | ⏳ 通用条款已定稿（`ui设计/01`） | — | ⏳ 待实现 | — | **视觉定稿** |
 
-**视觉基线**：`testdata/golden/` 下 24 个界面 × 4 张（800×520 / 1440×900 × 明暗）+ 设置页
-4 个分区 × 4 张，共 **112 张**。清单、判据、重建流程与踩过的坑见
+**视觉基线**：`testdata/golden/` 下 23 个界面 × 4 张（800×520 / 1440×900 × 明暗，共 92 张，默认门禁覆盖）+ 设置页
+4 个分区 × 4 张（16 张，需 `SETTINGS_GOLDEN=1`），共 **108 张**。清单、判据、重建流程与踩过的坑见
 [视觉基线清单](视觉基线清单.md)；改界面后先 `UPDATE_GOLDEN=1` 重建再逐张目检。
 
 **图例**：✅ 完成 ｜ 🟡 部分完成 ｜ ⏳ 进行中/待办 ｜ ❌ 阻塞
@@ -196,30 +196,34 @@ MyGo 没有「控件高度」这个概念，三类录入控件的默认高各不
 同一行并排就会参差。统一口径（`ui_metrics.go`）：
 
 ```go
-appControlFrame   = 30.8  // Button/Select 设 Height(appControlHeight) 后的实测外框
+appControlFrame   = 30.8  // Height(appControlHeight) 在默认 zoom(1.1) 下的实测外框 = 28 × 1.1
 appTextLineHeight = 19.8  // FontSize(12) 的单行行高
-appControlPadY    = (appControlFrame - appTextLineHeight - 2) / 2  // 4.5
+appControlPadY    = (appControlFrame - appTextLineHeight - 2) / 2  // 4.5，beta.20 起只给请求 URL 行的自绘 editor Box 用
 appTabHeight      = 34     // 传给 Height() 的值
-appTabFrame       = 37.4   // ButtonBase 实际画出来的外框（34 + 内建 padding）
+appTabFrame       = 37.4   // 实测外框（34 × 1.1）
 ```
 
 四条落地规则：
 
-1. **单行输入框**一律 `singleLineInput(c, &v)`（`ui_controls.go`），它给对称 padding。
-   **不要写 `.Height()`**：Height 是内容高语义，文字从 padding-top 起排，剩余空间全落到下方，
-   实测墨迹偏 +4.2 DIP（框内看着贴底）。对称 padding 的写法是 +0.2。
+1. **单行输入框**一律 `singleLineInputSignal(c)`（`ui_controls.go`），它给
+   `Height(appControlHeight) + Padding(0, appControlPadX)`。
+   **beta.20 起单行输入框就写 `.Height()`**：显式 Height 在外框生效并把整行竖直居中（文本/占位/基线/光标/IME，
+   #4962/#4970，实测墨迹中心偏 0.5 DIP）；`inputStyle` 去掉了 `MinHeight(28)`，旧的「对称 padding 撑高」
+   写法在 beta.20 实测只有 26.16 DIP（beta.19 被 `MinHeight(28)` 兜到 28.00），同行比 Button/Select
+   矮 1.84 DIP。旧说法「Height 是内容高语义、墨迹偏 +4.2 DIP」已作废——那是把 zoom 1.1 误记成内容高。
 2. **下拉** 用 `.Height(appControlHeight)`；**按钮**（保存/发送等）同样。
 3. **数字步进**用 `a.numberStepper(...)`（`ui_stepper.go`）：它内部用 `ui.NumberInput`，并通过
    beta.16 的 `Input()` / `Decrease()` / `Increase()` 给三个子部件分别设样式（三者等高）。
 4. **弹窗 footer / 面板工具行的按钮**用 `controlButton` / `controlPrimaryButton`（`ui_controls.go`），
-   不要直接写 `ui.Button` / `ui.PrimaryButton`：两者默认分别是 **39.6** 和 **37.4**，并排时
-   主按钮反而矮 2.2 DIP、低 1.1 DIP。
-5. **分段标签**一律 `sectionTab(...)`，行高用 `Height(appTabHeight)`。`ui.Tabs` 的内部 padding
-   把每个标签钉在 41.8 且无法压缩（设 Height 只会把外框压小、标签画到框外），所以响应面板
-   也换成同一套自绘标签（37.4）。**窗口顶部的标签条同理**：行高用 `appTabFrame`（37.4），
-   标签用 `Height(appTabHeight)`（34）。原来两者都写 38，标签实际画 41.8，比所在的行高 3.8 DIP、
-   还盖住下一行；选中态的下划线要画在**标签本身**上，画在外层 `Row` 上会让该标签内容框缩 2 DIP、
-   顶边比别的标签高 1.1。
+   不要直接写 `ui.Button` / `ui.PrimaryButton`：框架默认按钮比项目的 28 宽松（beta.20 起两者外框已同高同宽，
+   不再有「主按钮矮 2.2 DIP」）。
+5. **分段标签**一律 `sectionTab(...)`，行高用 `Height(appTabHeight)`。旧说法「`ui.Tabs` 的内部 padding
+   把每个标签钉在 41.8 且无法压缩」在 beta.20 已不成立：`ui.Tabs` 支持 `s.Height(...)` 定栏高、
+   `s.Wrap(true)` 换行、`Choice(i).Children` 挂角标、`Choice(i).Draw(nil)` 清下划线后自定义，可以迁移
+   并拿回方向键导航（本轮未迁）。眼下的实现仍是自绘 `sectionTab`（37.4）。**窗口顶部的标签条同理**：
+   行高用 `appTabFrame`（37.4），标签用 `Height(appTabHeight)`（34）。原来两者都写 38，标签实际画 41.8
+   （38 × 1.1），比所在的行高 3.8 DIP、还盖住下一行；选中态的下划线要画在**标签本身**上，画在外层 `Row` 上
+   会让该标签内容框缩 2 DIP、顶边比别的标签高 1.1。
 6. **例外（刻意的小尺寸，不要统一）**：请求表格内的单元格输入框 `Height(26).Padding(2,8).FontSize(11.5)`、
    请求概要行 `softField`、多行 `ui.TextArea`、markdown 工具栏的图标按钮（`Padding(4,9).MinWidth(30)`）、
    欢迎页的英雄按钮（首屏唯一 CTA，刻意更大）。
@@ -229,13 +233,16 @@ appTabFrame       = 37.4   // ButtonBase 实际画出来的外框（34 + 内建 
 里控件的高度、同行基线、**文字墨迹是否居中**，以及分段标签的高度与顶边齐平。
 已接入全部 5 个模块的 `verify-*.sh` 第 6 步，跑模块脚本即会带上。
 
-**为什么单独测「居中」**：`ui.TextInput(...).Height(appControlHeight)` 的外框**凑巧也是 30.8**，
-与正确写法高度完全一样，只有墨迹位置不同（+4.2 vs +0.2）。只测高度抓不到这种回退。
+**为什么单独测「居中」**：外框高度对不代表文字在框内居中——旧 padding 写法与 `Height` 写法外框都可能落在 30.8
+附近，只有墨迹位置不同；beta.20 之后「外框 + 墨迹中心（容差 ±2.5 DIP）」两条仍然都要断言（实测 `Height` 写法
+墨迹偏 0.5 DIP，旧 padding 写法在 beta.20 只有 26.16 高）。只测高度抓不到回退，只测高度也抓不到
+「`Height` 丢了、退回旧 padding」。
 
 **两个 MyGo 的坑（都会让"看起来对"的写法坏掉）**：
 
-- `ButtonBase` 的 `Height()` 是**内容高**，外框 = 请求值 + ~3.4。所以 `Height(34)` 画出 37.4，
-  写死 34 的行高会溢出 3.4 DIP。凡是要对齐，断言比外框、代码传请求值（见 `appTabHeight/appTabFrame`）。
+- `Height()` 设的是**外框**，入参按 zoom 1.1 放大（不是「内容高语义」）：`Height(34)` 画 37.4、
+  `Height(28)` 画 30.8。写死 34 的行高会溢出 3.4 DIP。凡是要对齐，断言比外框、代码传设计值
+  （见 `appTabHeight/appTabFrame`）。
 - 给自定义 tab 加 `.Selected(true)` 会把选中项画成**实心 accent 块**（文字被盖住）；加 `.Selectable()`
   会让 MyGo 把它当列表项，点击报 `"is not the input target"` 且永不触发。选中态只靠下划线表达。
 

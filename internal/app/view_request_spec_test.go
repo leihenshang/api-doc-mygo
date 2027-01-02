@@ -203,7 +203,7 @@ func collectReqSpecDiffs(t *testing.T, tt *ui.Tester) []string {
 		}
 	}
 
-	// ② URL 行：保存为图标按钮、另存为挪走、⋯ 菜单带编辑记录（5 项）
+	// ② URL 行：保存为图标按钮、另存为挪走、⋯ 菜单带编辑记录（6 项）
 	if !reqHasButton(tt, "保存") {
 		add("[URL 行] 缺少「保存」入口")
 	}
@@ -232,9 +232,9 @@ func collectReqSpecDiffs(t *testing.T, tt *ui.Tester) []string {
 		items := menuLabels(tt)
 		closeMenu(tt)
 		tt.Frame()
-		wantItems := []string{"编辑记录", "导入 CURL", "导出 CURL", "代码生成", "格式化 URL"}
+		wantItems := []string{"编辑记录", "导入 CURL", "导出 CURL", "代码生成", "格式化 URL", "压力测试"}
 		if len(items) != len(wantItems) {
-			add("[⋯ 菜单] 共 %d 项，应为 %d 项（编辑记录、导入/导出 CURL、代码生成、格式化 URL）；实际=%v",
+			add("[⋯ 菜单] 共 %d 项，应为 %d 项（编辑记录、导入/导出 CURL、代码生成、格式化 URL、压力测试）；实际=%v",
 				len(items), len(wantItems), items)
 		} else {
 			for i, it := range wantItems {

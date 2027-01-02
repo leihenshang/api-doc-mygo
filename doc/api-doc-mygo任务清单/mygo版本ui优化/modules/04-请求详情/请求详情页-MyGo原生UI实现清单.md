@@ -47,7 +47,7 @@
 | 表格行 | 高 **34**、行间 1 DIP `t.Border`（末行不加） |
 | 行列宽 | 勾选 26 / 名称 150 / 值 `Grow(1)` / 说明 130 / 删除 20 |
 | 行内输入框 | 高 **26**、**默认 `Border(1, t.Border)`**；hover 加深；聚焦 `Border(1, t.Accent)` + 3 DIP 光圈 |
-| 表单输入框（认证 / 设置分段） | `singleLineInput(c, &v)`，**不要写 `Height()`**（原因见 README §4.1） |
+| 表单输入框（认证 / 设置分段） | `singleLineInputSignal(&v)`，高度用 `Height(appControlHeight)`（beta.20 起；旧口径「不要写 Height」已作废，原因见 README §4.1） |
 | 分段 tab | 高 **34**、`FontSize(12)`、选中 `t.Accent` + 底边 2 DIP、圆点 5×5 `t.Accent.Alpha(0.85)` |
 | 标题区 | 两行：名称 13/**加粗**/行高 17，概要 11 浅色/行高 15；行间不加 Gap，区高约 42（含上下 padding 4/5） |
 | URL 行 | 高 32 控件、`Gap(8)`、`Padding(8,12)` |

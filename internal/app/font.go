@@ -66,8 +66,10 @@ func applyUIFont() {
 	// Accent to its InactiveAccent (gray #71717a) when the window is not drawn
 	// active, turning the MCP status dot and primary buttons (发送) gray. A
 	// zero InactiveAccent keeps Accent (drawnTheme: InactiveAccent.IsSet is
-	// false). The colors are our own fixed palette, not the system's, so the
-	// gray "not focused" treatment is not wanted here.
+	// false). WithAccent leaves the theme's InactiveAccent as it was, so
+	// clearing it here after WithAccent still wins. The colors are our own
+	// fixed palette, not the system's, so the gray "not focused" treatment is
+	// not wanted here.
 	light.InactiveAccent = style.Color{}
 	dark.InactiveAccent = style.Color{}
 	if uiFontOK {

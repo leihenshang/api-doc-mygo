@@ -32,6 +32,7 @@
 | 请求编辑 | 十个分段（参数/体/头/认证/响应字段/变量/脚本/断言/文档/设置） |
 | 变量与环境 | 四级优先级（请求 > 分组 > 集合 > 环境），敏感值 AES-256-GCM 加密打码 |
 | 真实发送 | HTTP/SSE/WebSocket/gRPC，支持代理、mTLS、重定向与超时 |
+| 压力测试 | 单接口并发压测：成功率、每秒完成数与延迟分位，本地测试历史，JSON/TXT 导出 |
 | 响应区 | 正文/头/Cookie/断言四分段，JSON 树形展开，1–200 MiB 可调 |
 | 断言 | `response.status`、`response.json.<路径>`、`body contains` |
 | Markdown 文档 | 源码/预览/分屏，Mermaid 原生绘制，导出 MD/HTML/PDF |
@@ -53,7 +54,7 @@
 
 ## 快速开始
 
-前置：Go **1.27.4**，依赖 `github.com/egoist/mygo` **v1.0.0-beta.19**（首次构建自动下载）。
+前置：Go **1.27.4**，依赖 `github.com/egoist/mygo` **v1.0.0-beta.20**（首次构建自动下载）。
 
 ```bash
 go run .                              # 内置示例集合 + 本地 Mock

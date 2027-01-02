@@ -1,18 +1,29 @@
-# 项目里的变通实现与 mygo 上游 issue 草案
+# 项目里的变通实现与 mygo 上游 issue 草案（仍在跟踪）
 
 > 面向 `github.com/egoist/mygo`。每个 Issue 一节，正文为英文，可直接复制到 GitHub 的 New issue。
 > 基线版本：`github.com/egoist/mygo v1.0.0-beta.19`（Go 1.27.4，Windows 11 / Linux，native UI）。
 >
 > **去重核实（2026-12-30）**：检索了 `repo:egoist/mygo` 的 issue 与 PR（关键词含 `control height`、`TextInput height`、`Tabs wrap/underline/badge`、`FindBar regex/case/scope`、`command.Palette group`、`Toast persistent/selectable/multiple actions`、`horizontal wheel` 等）。以下 6 节均未找到相同请求；相关的已有条目在各节「Relation」里列出并说明为何不覆盖。
 >
-> 建议提交顺序：1（控件统一高度，最普遍）→ 2（Tabs 分区条）→ 3（Toast 错误卡片）→ 4（FindBar 查找选项）→ 5（命令面板分组）→ 6（横向滚轮，特性请求，低优先）。
+> **beta.20 核查（2026-12-31）**：本篇 6 条已作为上游 issue 提交。对照 `v1.0.0-beta.20` 发布说明与模块缓存源码：
+>
+> | 原 Issue | 上游 issue | 结论 | 处理 |
+> |---|---|---|---|
+> | 1 内置控件没有统一高度 | #4962 | **布局问题已修**（PR #4970）；`Theme.ControlHeight` token 上游留作 post-1.0，issue 仍开放 | 归档 → `issue的历史/issue4962-pr4970-控件统一高度.md` |
+> | 2 `Tabs` 分区条（换行/角标/下划线） | #4963 | 已解决（PR #4968：能力本已可用，本轮补文档与回归测试，issue 关闭） | 归档 → `issue的历史/issue4963-pr4968-Tabs换行配件与下划线.md` |
+> | **3 Toast 常驻错误卡片** | 未提交/未修 | beta.20 无对应条目 | 保留在本篇 |
+> | **4 FindBar/TextHighlight 查找选项** | 未提交/未修 | beta.20 无对应条目 | 保留在本篇 |
+> | **5 命令面板分组与每组限额** | 未提交/未修 | beta.20 无对应条目（`ui/command` 无变化） | 保留在本篇 |
+> | **6 横向 ScrollView 不吃竖向滚轮** | 未提交/未修 | beta.20 无对应条目 | 保留在本篇 |
+>
+> 提交顺序（更新）：3（Toast 错误卡片）→ 4（FindBar 查找选项）→ 5（命令面板分组）→ 6（横向滚轮，特性请求，低优先）。
 
 ## 一、项目里在变通的地方
 
-| # | 应用里的变通位置 | 本可以用的原生能力 | 缺什么 |
+| # | 应用里的变通位置 | 本可以用的原生能力 | 缺什么 / beta.20 后状态 |
 |---|---|---|---|
-| 1 | `ui_metrics.go` 的 `appControlHeight`/`appControlFrame`/`appControlPadY`，`ui_controls.go` 的 `singleLineInputSignal`、`controlButton`、`compactSegmentedSignal` | `ui.Button` / `ui.TextInput` / `ui.Select` / `ui.Segmented` / `ui.Tabs` | 没有统一的控件高度，各控件默认高度不同 |
-| 2 | `ui_controls.go` 的 `sectionTab`，`view_request.go` 的 `requestSectionTabs`/`requestSectionRows`/`requestSectionTabWidth` | `ui.Tabs` / `ui.TabsBase` + `ui.TabPanels` | 不能换行、不能挂角标计数、选中下划线写死 |
+| 1 | `ui_metrics.go` 的 `appControlHeight`/`appControlFrame`/`appControlPadY`，`ui_controls.go` 的 `singleLineInputSignal`、`controlButton`、`compactSegmentedSignal` | `ui.Button` / `ui.TextInput` / `ui.Select` / `ui.Segmented` / `ui.Tabs` | **beta.20 已收敛**（#4962/#4970）：单行输入改 `Height(appControlHeight)`（5 处），`appControlPadY` 只剩请求 URL 行的自绘 editor；仍缺 `Theme.ControlHeight` token（post-1.0）。见 `issue的历史/issue4962-pr4970-控件统一高度.md` |
+| 2 | `ui_controls.go` 的 `sectionTab`，`view_request.go` 的 `requestSectionTabs`/`requestSectionRows`/`requestSectionTabWidth` | `ui.Tabs` / `ui.TabsBase` + `ui.TabPanels` | **beta.20 已解决**（#4963/#4968）：`s.Wrap(true)` 换行、`Choice(i).Children` 挂角标/圆点、`Choice(i).Draw(nil)` + `s.Checked(BorderWidth(0,0,2,0))` 换齐边下划线，均可直接在 `ui.Tabs` 上做；见 `issue的历史/issue4963-pr4968-Tabs换行配件与下划线.md` |
 | 3 | `view_error_toast.go` 的 `errToastStack` 与手写卡片 | `ui.Toast` / `c.AddToast` + `ui.ToastViewportBase` | 操作按钮必关、只有一个操作位、描述不可选 |
 | 4 | `find_ui.go` 的 `findBar` + `find.go` 的 `findMatches` | `ui.FindBar` + `ui.TextHighlight` | 只有字面匹配，正则/大小写/搜索范围要自己写 |
 | 5 | `dialogs_palette.go` 的分组与限额，`app_palette.go` 的过滤 | `ui/command.Palette` | 没有分组标题与每组限额 |
@@ -31,6 +42,7 @@
 | `app_topbar.go:355` 的 `kbdChip`（自己画快捷键小方块） | `ui.ShortcutText(mods, key)` | beta.19 已有 `ui.ShortcutText`，与菜单/命令面板显示一致 |
 | `view_tree_tags.go:52`、`view_response_ui.go:112`、`view_overview.go:135`、`lifecycle.go:37`、`view_mcp.go:272,320` 的多种自绘胶囊（`statusPill`/`overviewTag`/`lifecycleBadge`/`mcpPill`/`mcpBadge`） | `ui.Badge(text).Style(s.TextColor(...), s.Background(...))` | 应用已多处使用 `ui.Badge`（如 `view_mock.go`、`view_share.go`）；可逐步统一，但各自尺寸/圆角是设计稿定值，迁移时需重录基线 |
 | `ui_controls.go:115`、`119` 的 `dialogCloseButton`/`dialogCloseButtonSized` 与 `view_error_toast.go` 的 `errToastIconButton` | 目前无原生图标按钮控件 | 三个函数只是 `ButtonBase` + `Icon` 的封装，不算绕行；若上游提供 `ui.IconButton` 再迁 |
+| `sectionTab` + `requestSectionTabs`/`requestSectionRows`/`requestSectionTabWidth`（原 Issue 2） | `ui.Tabs(...).Style(s.Wrap(true))` + `Choice(i).Children` + `Choice(i).Draw(nil)` | **beta.20 可迁**（#4963/#4968）：换行、角标、下划线覆盖都是公开能力，且能拿回页签间方向键导航；本轮未迁，见下 |
 
 > 说明：上表只列已核实能替换或明确「暂无原生」的；未列入的 `Split`、`Table`、`List`、`TreeBase`、`Tree`、`Dialog`、`Popover` 等均已在用原生能力。
 
@@ -48,160 +60,22 @@
   - `dialogCloseButton`/`dialogCloseButtonSized`/`errToastIconButton`：上游暂无原生图标按钮控件。
 - **测试与基线**：`internal/app` 全量测试（除既有缺夹具的 `TestSyncE2EDualDeviceScaffold`）通过；`internal/i18n`、`store`、`send`、`model` 通过；`static`、`go vet`、`go tool mygo vet .` 通过；新增历史对比原生 DiffView 测试；重建并人工查看受影响的 92 张黄金截图基线。
 
-## 三、需要上游改的 6 个 issue 草案
+### 内部迁移结果（2026-12-31，beta.20 升级）
 
----
+- **已收掉的变通（上游本轮修好）**：
+  - 窗口边框覆盖层去掉 `.IgnoreInput(true)`（#4957/#4959），1px 边框与满窗铺法不变，滚轮改由上游穿过。
+  - Tester 菜单辅助收薄：`tester_compat_test.go` 的 `menuOpen`/`menuLabels`/`chooseMenuItem`/`closeMenu` 改为直接委托 `tt.Menu()`/`tt.ChooseMenuItem()`/`tt.CloseMenu()`（#5054/#5063，绘制菜单也认）；`menuRows` 只留给读菜单几何（图标列墨迹、禁用行）的少数测试。
+  - 控件高度口径收敛（#4962/#4970）：beta.20 的 `inputStyle` 去掉了 `MinHeight(28)`，旧的对称 padding 写法实测从 28.00 掉到 26.16 DIP（同行 `Button`/`Select` 28.00，差 1.84）。5 处单行输入改为 `Height(appControlHeight) + Padding(0, appControlPadX)`：`ui_controls.go` `singleLineInputSignal`、`form_cells.go` `formCells.input`、`dialogs_env.go` `envCellField`、`view_sync.go` `syncProjectManualRow`、`ui_stepper.go` `numberStepperSignalAt` 的 `Input()`；实测 28.00、墨迹中心偏 0.5 DIP。`appControlFrame = 30.8` 不动，`appControlPadY`/`appTextLineHeight` **只保留给请求 URL 行的自绘 `ui/editor` Box**（editor 不是 TextInput，写 Height 会偏 -5.6 DIP）。`ui_metrics.go`/`ui_controls.go`/`ui_controls_test.go`/`view_request.go` 注释同步。黄金截图收敛前默认门禁 14 张失败 → 收敛后 92 张全过，**未重录任何基线**（108 张基线有 ≤1.81% 容差内字形步进漂移）。
+- **仍待收敛**：
+  - `sectionTab` + `requestSectionTabs` 系列：`ui.Tabs` 现在具备换行、角标与下划线覆盖（#4963/#4968），可整体迁移并拿回方向键导航；本轮未改。
 
-## Issue 1：内置控件没有统一的高度，混排时只能逐个手调
+## 三、需要上游改的 4 个 issue 草案（仍在跟踪）
 
-**Title**
-
-`ui: no shared control height — Button, PrimaryButton, TextInput, Select, Segmented and Tabs each default to a different height`
-
-**Body**
-
-### Environment
-
-- `github.com/egoist/mygo v1.0.0-beta.19` (Go 1.27.4, Windows 11 / Linux, native UI)
-
-### Summary
-
-Placing built-in controls side by side in one row gives visibly different heights. Measured in a `ui.NewTester` window:
-
-| Control | Natural height (DIP) | Where it comes from |
-|---|---|---|
-| `ui.Button` | 32.62 | `Padding(6, 14)` + 1 DIP border (`ui/widgets.go:11,18`) |
-| `ui.PrimaryButton` | 30.62 | same style with `BorderWidth(0)` (`ui/widgets.go:29`) |
-| `ui.TextInput` | 32.62 | `Padding(6, 10)`, `MinHeight(28)` (`ui/textinput.go:99-101`) |
-| `ui.Select` | 32.62 | styled as a button |
-| `ui.Segmented` | 32.67 | segment `Padding(4, 12)` (`ui/tabs.go:28`) |
-| `ui.Tabs` | 34.67 | tab `Padding(8, 12)` (`ui/tabs.go:18`) |
-| `ui.NumberInput` | 32.62 | input style inside the row (`ui/number.go:16`) |
-
-`PrimaryButton` is 2 DIP shorter than `Button` in the active window (its border is zero), and the inactive-window `primaryFadedStyle` compensates with `Padding(buttonPadY-1, buttonPadX-1)` (`ui/widgets.go:39`), so the same primary button changes height when the window activates.
-
-There is no `Theme.ControlHeight` token. An app that wants every control on one row at 28 DIP must:
-
-- pass `Height(...)` to every `Button` / `PrimaryButton` / `Select` / `Segmented` / `NumberInput`;
-- pass a *derived* symmetric `Padding` to `TextInput` (its own `Padding(6, 10)` is not centered in an explicit height, so the glyph sits high);
-- repeat this at every call site or wrap each control.
-
-The app's `ui_metrics.go:41-59` documents the whole workaround:
-
-```go
-// One row of controls must sit on one line, but MyGo has no "control height"
-// token: TextInput, Select and Button each derive their height differently.
-//
-//	TextInput  Padding(space 1.5) → 6 + 6 top/bottom, no Height
-//	Select     styled as a Button (padding 1.5) + chevron
-//	Button     Height() is treated as CONTENT height, frame grows around it
-//
-// So Button and Select take Height(appControlHeight) and land on
-// appControlFrame, while TextInput has to be padded symmetrically to reach
-// the same frame.
-appControlHeight float32 = 28
-appControlFrame  float32 = 30.8
-appControlPadY   float32 = 4.5
-```
-
-Two different meanings of `Height()` are part of the problem: on a `Button` it is the content height (padding and border added on top), on a `TextInput` it is the outer box. `NumberInput`'s step buttons are independent bordered children, so even `.Style(s.Height(28))` leaves them with their own heights unless each part is restyled; the app works around that by moving the stepper to its own row (`dialogs_settings_panes.go:91-97`).
-
-### Repro
-
-```go
-tt := ui.NewTester(func() {
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.Button("OK")
-		ui.PrimaryButton("Save")
-		ui.TextInput(ui.NewSignal("x"))
-		ui.Select(ui.NewSignal("a"), []string{"a", "b"})
-		ui.Segmented(ui.NewSignal(0), "A", "B")
-		ui.Tabs(ui.NewSignal(0), "One", "Two")
-	})
-}, 700, 80)
-tt.Frame()
-```
-
-### Actual
-
-The six controls are 32.62, 30.62, 32.62, 32.62, 32.67 and 34.67 DIP tall; `PrimaryButton` jumps 2 DIP when the window loses activation. With `Height(28)` on all of them, `Button`/`Select`/`Segmented` land on 28, `TextInput` needs a separate padding to centre its glyph, and `NumberInput` still differs by ~0.06 DIP and has its own child borders.
-
-### Expected
-
-- A `Theme.ControlHeight float32` (0 = per-widget default) that `Button`, `PrimaryButton`, `TextInput`, `Select`, `Segmented`, `Tabs` and the `NumberInput` parts resolve to, so a row matches without the app computing padding.
-- One documented meaning for `s.Height` on controls (outer box), so `Height(28)` on a `Button` and a `TextInput` gives the same outer height.
-- `PrimaryButton` keeps the same outer size as `Button` in active and inactive windows.
-
-### Workaround
-
-Wrap every control in an app helper and derive `TextInput` padding from a measured text line height (our `ui_metrics.go`). It works but drifts: every new dialog either uses the helpers or silently mixes 30–35 DIP controls, and the measured `appTextLineHeight` (18.7 DIP for the default font at 12) breaks centering if the theme font changes.
-
-### Relation to #4850
-
-#4850 asks for component-level default *style overrides* on `ui.Theme` (borderless `Segmented`, tinted track). This request is narrower and exists even with the default look kept: `Button` and `PrimaryButton` already disagree, and there is no shared height to set. If #4850 lands with a `Height` per component, a shared `Theme.ControlHeight` is still the sensible fallback.
-
-### Suggested fix
-
-Add `Theme.ControlHeight` and resolve it in `buttonStyle`, `primaryStyle`, `inputStyle`, the `tabs`/`segment` item styles and `number.go`'s row. Make `Height` on controls mean the outer frame for both `Button` and `TextInput`. Add a test that lays out the row above and asserts equal `Bounds().H`.
-
----
-
-## Issue 2：Tabs 做不了分区条（不能换行、不能带角标、下划线样式写死）
-
-**Title**
-
-`ui.Tabs: no wrapping, no per-tab badge/count, and the checked underline is hard-coded`
-
-**Body**
-
-### Environment
-
-- `github.com/egoist/mygo v1.0.0-beta.19` (Go 1.27.4, Windows 11 / Linux, native UI)
-
-### Summary
-
-The app's request page has ten section tabs (参数 / 请求体 / 请求头部 / 认证 / 响应字段 / 变量 / 脚本 / 断言 / 文档 / 设置), the response pane three (正文 / 响应头 / Cookie / 断言), MCP its own. They are drawn by a hand-written `sectionTab` (a `ui.ButtonBase` with `Role(RoleTab)` and a bottom border) instead of `ui.Tabs`, for three reasons:
-
-1. **Height and padding**: `ui.Tabs`'s tab style is `Padding(8, 12)` (`ui/tabs.go:18`), pinning a tab at about 34.67 DIP. `Choice(i).Style(s.Height(...), s.Padding(...))` changes the tab's inner box, but the list row keeps its own size and the built-in underline is painted at the tab's box bottom, not the 34-DIP band the design asks for.
-2. **The checked underline is fixed**: `Tabs` paints the chosen tab with `tab.Draw(...)` at `r.Y+r.H-2`, a 2 DIP accent bar inset 6 DIP each side (`ui/tabs.go:66-80`). An app that wants a flush underline, another thickness, or a pill/text-only selected state cannot restyle it. `TabsBase` allows a custom look but then the app owns the tab's geometry, children, hover/checked styling and roles.
-3. **No wrapping, no per-tab accessories**: the row is one horizontal line (`tabList` at `ui/tabs.go:17`). In the narrow split layout (request pane 390–605 DIP wide) the ten tabs do not fit; the app measures each label and packs rows itself (`view_request.go:144` `requestSectionTabs`, `:179` `requestSectionRows`, `:212` `requestSectionTabWidth`). There is no way to put a small count (response sections' `3`/`12`) or a content dot inside a tab without replacing the tab's children and restyling it.
-
-`ui.TabsBase` fixes the look but not the layout: `List` accepts `s.Wrap(true)` and wraps its tabs (verified: 10 tabs in a 260 DIP row wrap to 70 DIP high), and `Tab()` takes children, but then every tab's height, padding, underline border, dot and count are the app's; the built-in `Tabs` is bypassed. The app ends up implementing tab geometry, underline, dot, count and wrapping itself.
-
-### Repro
-
-```go
-tab := ui.NewSignal(0)
-ui.Tabs(tab, "参数", "请求体", "请求头部", "认证", "响应字段",
-	"变量", "脚本", "断言", "文档", "设置").
-	Style(s.Width(360))
-```
-
-### Actual
-
-One horizontal line clipped at the pane's width (or tabs shrink); no wrapping, no per-tab count/dot, and the underline is always the built-in 2 DIP bar.
-
-### Expected
-
-On `ui.Tabs` / `TabsBase`:
-
-- a wrapping row (e.g. `Tabs(...).Wrap(true)`, or `s.Wrap(true)` honoured by the tab layout), each line keeping the tab height and the underline on the chosen tab;
-- per-tab accessory content (the tab already takes children through `TabsBase`; a `Tabs` overload or `Choice(i).Children(...)` for a dot/count without replacing the label would do);
-- the chosen underline as a styleable part (`s.Checked(s.BorderWidth(0,0,2,0), s.BorderColor(...))` or a `TabUnderline` style), or clear documentation that `TabsBase` is the supported way to get a custom underline.
-
-### Workaround
-
-`sectionTab` (`internal/app/ui_controls.go:166`) is a `ButtonBase` with `Role(RoleTab)`, `s.When(selected, s.BorderWidth(0,0,2,0), s.BorderColor(Accent))`, a 5 DIP dot and a count `Text`; `requestSectionTabs` computes row breaks by measuring labels with `c.ShapeText` plus 10% headroom (`requestSectionTabWidth`). It works but loses `ui.Tabs`'s arrow-key navigation between tabs (each tab is a Tab stop instead).
-
-### Relation to #4850 / #3424
-
-- #4850 (component-level style overrides) would let an app restyle tab padding and checked state through the theme; it would not add wrapping or per-tab content.
-- #3424 centred `TabsBase`/`SegmentedBase` choices across the row; it did not touch wrapping, the underline or accessories.
-- `TabsBase`'s `Reorder`/`OnClose`/`CloseButton` are for the window's tab strip and orthogonal here.
-
-### Suggested fix
-
-Add wrapping and per-tab children to `Tabs`, make the checked underline stylable, or document `TabsBase` + `s.Wrap(true)` as the supported wrapping section bar. Add a test with ten tabs in a 360-DIP row wrapping to two lines and the chosen tab still underlined.
+> 原有 6 条中，Issue 1（控件统一高度）与 Issue 2（`Tabs` 分区条）已被 `v1.0.0-beta.20` 解决，正文移到 `issue的历史/`：
+> - `issue的历史/issue4962-pr4970-控件统一高度.md`
+> - `issue的历史/issue4963-pr4968-Tabs换行配件与下划线.md`
+>
+> 下面保留仍未被上游处理的 4 条，编号沿用原稿（3/4/5/6），避免与已归档条目混淆。
 
 ---
 
@@ -269,6 +143,10 @@ Add `KeepOnAction bool` (or `Actions []ToastAction`) to `ui.Toast`, make `Descri
 - #54 added `ToastAction` and hover pause.
 None covers a persistent error card with a non-dismissing action and selectable description.
 
+### beta.20 观察（2026-12-31）
+
+发布说明未提及 `ui.Toast`（本轮 UI 修复集中在布局/列表/滚动、输入与焦点、渲染与主题、测试接口），无对应条目，保留。
+
 ---
 
 ## Issue 4：FindBar / TextHighlight 只有字面匹配，正则、大小写与搜索范围都得自己写
@@ -329,6 +207,10 @@ On `FindBar`/`TextHighlight` (one of):
 
 Add an options type to `FindBar`/`TextHighlight` (case-sensitive, regex, whole word) and render the toggles in the bar; or expose the editor's find-options UI as a reusable part. Add a test that `TextHighlight` with `Regex` marks `foo|bar` in `"foo bar"` and `CaseSensitive` makes `FOO` miss `foo`.
 
+### beta.20 观察（2026-12-31）
+
+发布说明未提及 `FindBar`/`TextHighlight` 的查找选项（本轮 `ui/editor` 的查找相关只有编辑器的补全、注释、破折号等修复），无对应条目，保留。
+
 ---
 
 ## Issue 5：命令面板没有分组标题与每组限额
@@ -379,6 +261,10 @@ Ranking within a group can stay fuzzy; the app needs the group order and per-gro
 ### Suggested fix
 
 Add an optional `Group string` (and `GroupMax int`) to `command.Item`, sort by group order then score, and render a header row per group; add a test with two groups where a low-scoring command still appears in its group's cap.
+
+### beta.20 观察（2026-12-31）
+
+发布说明无 `ui/command` 相关条目，保留。
 
 ---
 
@@ -446,4 +332,7 @@ Either:
 
 In `engine.scroll`, when a container scrolls only sideways (`sx && !sy`) and `dx == 0`, map `dy` onto `dx` (or add an explicit opt-in style attribute so views with both axes are unaffected). Add a test like the repro.
 
----
+### beta.20 观察（2026-12-31）
+
+- 相关但**不覆盖**本条：`#4959/#4957` 只让滚动穿过**不滚动的纯装饰**，`#4838` 让虚拟列表在文本选择时两轴滚动，`#5017/#5015` 修 `scrollTracks.sync` 的 `ScrollState` 绑定，都不是「竖向滚轮驱动横向容器」。
+- 无对应条目，保留；`app_tabs_bar.go` 的 `OnScroll` 映射继续保留。

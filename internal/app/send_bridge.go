@@ -9,6 +9,7 @@ import (
 )
 
 var (
+	buildPlan           = sendpkg.BuildPlan
 	buildStreamRequest  = sendpkg.BuildStreamRequest
 	builtinVar          = sendpkg.BuiltinVar
 	compareNumbers      = sendpkg.CompareNumbers
@@ -23,8 +24,10 @@ var (
 	jsonAssertion       = sendpkg.JsonAssertion
 	kvsFromMap          = sendpkg.KvsFromMap
 	looksBinaryBody     = sendpkg.LooksBinaryBody
+	isolatedJar         = sendpkg.IsolatedJar
 	newCookieJar        = sendpkg.NewCookieJar
 	newHTTPClient       = sendpkg.NewHTTPClient
+	newLoadtestClient   = sendpkg.NewLoadtestClient
 	parseSSE            = sendpkg.ParseSSE
 	parseVarExpression  = sendpkg.ParseVarExpression
 	readResponseBody    = sendpkg.ReadResponseBody
@@ -33,6 +36,7 @@ var (
 	resolveWithScopes   = sendpkg.ResolveWithScopes
 	resolveKVsScopes    = sendpkg.ResolveKVsWithScopes
 	send                = sendpkg.Send
+	sendPlan            = sendpkg.SendPlan
 	sendSSE             = sendpkg.SendSSE
 	sendWebSocket       = sendpkg.SendWebSocket
 	sendWithStream      = sendpkg.SendWithStream

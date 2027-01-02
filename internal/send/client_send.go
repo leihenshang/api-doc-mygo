@@ -7,22 +7,17 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"api-doc-mygo/internal/i18n"
-	"api-doc-mygo/internal/model"
 	"api-doc-mygo/internal/scripts"
 )
 
@@ -66,207 +61,28 @@ func SendWithStream(ctx context.Context, r *Request, env *environment, client *h
 		}
 		reqVars = KvsFromMap(updated)
 	}
-	rawURL, missing := ResolveForRequest(r.URL, r, env, reqVars)
-	missing = append(missing, missingFromRequestTexts(r, env, reqVars)...)
-	if len(missing) > 0 {
-		res.Err = fmt.Errorf(i18n.T("缺少变量：%s"), strings.Join(dedupeNames(missing), ", "))
-		return res
-	}
-	if strings.TrimSpace(rawURL) == "" {
-		res.Err = errors.New(i18n.T("地址不能为空"))
-		return res
-	}
-	// Query parameters are appended from the enabled rows, leaving any
-	// query already in the URL untouched. A row whose name and value are
-	// already in the URL is skipped: the editor keeps the two in sync, so
-	// appending blindly used to send ?page=2&page=2.
-	// Inherited params merge by name with request params; the request wins.
-	allParams := mergeParams(r.DefaultParams, r.Params)
-	// A row without a name is a draft line in the editor table, not a parameter:
-	// sending it puts a bare "=value" on the wire. The editor sync, the stream
-	// send and the multipart branch all skip these rows; the HTTP send must too.
-	ps := ResolveKVsForRequest(allParams, r, env, reqVars)
-	ps = filterNamedKVs(ps)
-	if len(ps) > 0 {
-		res.Params, res.ParamsTotal, res.ParamsTrunc = CapParams(ps)
-		u, err := url.Parse(rawURL)
-		if err != nil {
-			res.Err = fmt.Errorf(i18n.T("地址格式错误：%w"), err)
-			return res
-		}
-		existing := queryPairsOf(u.RawQuery)
-		missing := make([]KV, 0, len(ps))
-		for _, p := range ps {
-			if hasQueryPair(existing, p.Name, p.Value) {
-				continue
-			}
-			missing = append(missing, p)
-		}
-		if r.EncodeURL != nil && !*r.EncodeURL {
-			parts := make([]string, 0, len(missing))
-			for _, p := range missing {
-				parts = append(parts, p.Name+"="+p.Value)
-			}
-			if len(parts) > 0 {
-				if u.RawQuery != "" {
-					u.RawQuery += "&"
-				}
-				u.RawQuery += strings.Join(parts, "&")
-			}
-		} else if len(missing) > 0 {
-			q := u.Query()
-			for _, p := range missing {
-				q.Add(p.Name, p.Value)
-			}
-			u.RawQuery = q.Encode()
-		}
-		rawURL = u.String()
-	}
-	res.URL = rawURL
-
-	var body io.Reader
-	var contentType string
-	switch r.BodyType {
-	case "json", "text", "raw":
-		b, _ := ResolveForRequest(r.BodyRaw, r, env, reqVars)
-		body = strings.NewReader(b)
-	case "form":
-		values := url.Values{}
-		formRows := ResolveKVsForRequest(r.BodyForm, r, env, reqVars)
-		for _, k := range formRows {
-			values.Add(k.Name, k.Value)
-		}
-		// An empty form no longer borrows the query parameters. That fallback
-		// silently sent `page=2` as a form field when the user had picked
-		// "form" and written nothing, which is a different request than the one
-		// on screen. An empty form body is what was asked for.
-		body = strings.NewReader(values.Encode())
-		contentType = "application/x-www-form-urlencoded"
-	case "multipart":
-		var buf bytes.Buffer
-		mw := multipart.NewWriter(&buf)
-		for _, k := range ResolveKVsForRequest(r.BodyForm, r, env, reqVars) {
-			if k.Name == "" {
-				continue
-			}
-			if k.Type == "file" && strings.TrimSpace(k.Value) != "" {
-				path := filepath.Clean(k.Value)
-				info, statErr := os.Stat(path)
-				if statErr != nil {
-					res.Err = fmt.Errorf(i18n.T("读取文件 %s：%w"), k.Value, statErr)
-					return res
-				}
-				if info.IsDir() {
-					res.Err = fmt.Errorf(i18n.T("文件字段 %s 指向目录：%s"), k.Name, k.Value)
-					return res
-				}
-				if info.Size() > MaxUploadBytes {
-					res.Err = fmt.Errorf(i18n.T("文件 %s 为 %s，超过单文件 %s 上限"),
-						filepath.Base(path), model.FormatBytes(int(info.Size())), model.FormatBytes(int(MaxUploadBytes)))
-					return res
-				}
-				f, err := os.Open(path)
-				if err != nil {
-					res.Err = fmt.Errorf(i18n.T("读取文件 %s：%w"), k.Value, err)
-					return res
-				}
-				part, err := mw.CreateFormFile(k.Name, filepath.Base(k.Value))
-				if err == nil {
-					_, err = io.Copy(part, f)
-				}
-				_ = f.Close()
-				if err != nil {
-					res.Err = fmt.Errorf(i18n.T("写入 multipart：%w"), err)
-					return res
-				}
-				continue
-			}
-			if err := mw.WriteField(k.Name, k.Value); err != nil {
-				res.Err = fmt.Errorf(i18n.T("写入 multipart：%w"), err)
-				return res
-			}
-		}
-		if err := mw.Close(); err != nil {
-			res.Err = fmt.Errorf(i18n.T("写入 multipart：%w"), err)
-			return res
-		}
-		body = &buf
-		contentType = mw.FormDataContentType()
-	}
-	if r.BodyType == "json" && !json.Valid([]byte(func() string {
-		b, _ := ResolveForRequest(r.BodyRaw, r, env, reqVars)
-		return b
-	}())) {
-		res.Err = errors.New(i18n.T("请求体不是合法 JSON"))
-		return res
-	}
-
-	method := strings.ToUpper(r.Method)
-	if method == "" {
-		method = "GET"
-	}
-	httpReq, err := http.NewRequestWithContext(ctx, method, rawURL, body)
+	tg, err := resolveTarget(r, env, reqVars)
+	res.URL = tg.rawURL
+	res.Params, res.ParamsTotal, res.ParamsTrunc = tg.params, tg.total, tg.trunc
 	if err != nil {
-		res.Err = fmt.Errorf(i18n.T("构造请求失败：%w"), err)
+		res.Err = err
 		return res
 	}
-	for _, h := range ResolveKVsForRequest(r.DefaultHeaders, r, env, reqVars) {
-		if h.Name != "" {
-			httpReq.Header.Set(h.Name, h.Value)
-		}
+	plan, err := newPlan(r, env, reqVars, tg, client)
+	if err != nil {
+		res.Err = err
+		return res
 	}
-	for _, h := range ResolveKVsForRequest(r.Headers, r, env, reqVars) {
-		if h.Name != "" {
-			httpReq.Header.Set(h.Name, h.Value)
-		}
-	}
-	if httpReq.Header.Get("Content-Type") == "" {
-		switch r.BodyType {
-		case "json":
-			httpReq.Header.Set("Content-Type", "application/json")
-		case "form", "multipart":
-			httpReq.Header.Set("Content-Type", contentType)
-		}
-	}
-	// The injected key names are for callers that mirror the URL back into a
-	// parameter table; the send path writes no URL back, so it ignores them.
-	if _, err := ApplyAuth(httpReq, r, env, reqVars); err != nil {
+	requestCtx, cancel := context.WithTimeout(ctx, plan.Timeout)
+	defer cancel()
+	httpReq, err := plan.newRequest(requestCtx)
+	if err != nil {
 		res.Err = err
 		return res
 	}
 
-	timeout := r.TimeoutSec
-	if timeout <= 0 {
-		timeout = 20
-	}
-	requestCtx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
-	defer cancel()
-	cli := client
-	if cli == nil {
-		cli = &http.Client{Timeout: time.Duration(timeout) * time.Second}
-	}
-	if r.InsecureSSL != nil && *r.InsecureSSL {
-		// A copy keeps the caller's client unchanged; insecure is opt-in per
-		// request, exactly like the checklist's request-level setting.
-		cp := *cli
-		tr := http.DefaultTransport.(*http.Transport).Clone()
-		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} // #nosec G402 -- explicit user opt-in
-		cp.Transport = tr
-		cli = &cp
-	}
-
-	if r.FollowRedirects != nil && !*r.FollowRedirects {
-		cp := *cli
-		cp.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		cli = &cp
-	} else {
-		cp := *cli
-		cp.CheckRedirect = redirectPolicy(r.MaxRedirects)
-		cli = &cp
-	}
-
 	start := time.Now()
-	resp, err := cli.Do(httpReq.WithContext(requestCtx))
+	resp, err := plan.client.Do(httpReq)
 	res.Duration = time.Since(start)
 	if err != nil {
 		res.Err = fmt.Errorf(i18n.T("请求失败：%w"), err)

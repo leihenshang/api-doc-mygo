@@ -11,8 +11,9 @@ import (
 var appMermaidOptions = mermaid.Options()
 
 // mermaidOptionsForDocs returns a fresh Options with the app's Mermaid hooks;
-// callers that add a per-view hook (LoadImage) use this instead of copying the
-// shared appMermaidOptions value, whose sync.Map must not be copied.
+// callers that add a per-view hook (LoadImage) or hold a view of their own use
+// this instead of sharing appMermaidOptions, whose image cache belongs to the
+// views that already share it.
 func mermaidOptionsForDocs() *markdown.Options {
 	return mermaid.Options()
 }

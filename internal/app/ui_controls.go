@@ -8,30 +8,30 @@ import (
 // singleLineInputSignal is the default one-line text input frame for a value
 // held in a signal: the field binds that signal directly and writes nothing
 // back through a pointer. Every form field in the app starts from this frame
-// (or from formCells.input, which applies the same padding and size) so that
+// (or from formCells.input, which applies the same size and inset) so that
 // all fields share one height and one text inset.
 //
-// Why padding and not Height: MyGo draws the text from padding-top downwards, so
-// a field given Height() without matching padding pushes its glyph to the top of
-// the box and the leftover space sits under the text. Symmetric padding lets the
-// frame grow to appControlFrame naturally and keeps the glyph centred.
+// Why Height: since mygo 1.0-beta.20 an explicit Height on a text input sets
+// its outer box and centres the line vertically, glyphs and placeholder alike
+// (#4970), so one Height(appControlHeight) puts the input on the same frame as
+// every Button and Select. Padding alone no longer suffices: the widget's own
+// MinHeight went away, leaving a padded input shorter than its neighbours.
 //
 // Multi-line editors (ui.TextArea) and the compact rows inside the request table
 // (Height(26) + Padding(2, 8), FontSize 11.5) are deliberately NOT routed here:
 // they have their own vertical rhythm.
 func singleLineInputSignal(value *ui.Signal[string]) *appInput {
 	el := &appInput{TextInputElement: ui.TextInput(value)}
-	el.Style(s.Padding(appControlPadY, appControlPadX), s.FontSize(12))
+	el.Style(s.Height(appControlHeight), s.Padding(0, appControlPadX), s.FontSize(12))
 	return el
 }
 
 // controlButton and controlPrimaryButton are the two button flavours at the
 // shared control height.
 //
-// Both carry Height(appControlHeight) on purpose. Left alone, ui.Button lands on
-// 39.6 and ui.PrimaryButton on 37.4, so a footer pair came out 2.2 DIP apart and
-// the primary — the action that should read as the heavier one — sat 1.1 DIP
-// lower than the cancel beside it. Routing the footers and the response toolbar
+// Both carry Height(appControlHeight) on purpose: the framework default is a
+// roomier button (39.6 at the default font on the unzoomed frame), and the
+// footers and the response toolbar keep the app's compact 28. Routing them
 // through these two keeps them on appControlFrame and stops a new dialog from
 // silently taking the framework default.
 func controlButton(label, a11y string) ui.Element {

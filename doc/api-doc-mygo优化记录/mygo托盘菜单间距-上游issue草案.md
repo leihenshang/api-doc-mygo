@@ -7,6 +7,8 @@
 > 直接相关的是 #1169（要求 Win11 托盘菜单对齐系统样式）与 #1178（已合并，引入 12 DIP 间距）；
 > 其余 #2489（Linux 菜单原地更新）、#2226（Windows 菜单 DPI）、#4377（菜单关闭通知）涉及别的方面。
 > 这份草案保留 12 DIP 默认值，只求可配置，不是要求回退 #1178。
+>
+> **beta.20 核查（2026-12-31）**：`v1.0.0-beta.20` 的托盘/菜单相关修复是 Windows 的 acrylic 菜单标签可见性（#4956）、v0 托盘图标不再声明 `NIF_SHOWTIP`（#5022/#4995）、Linux Wayland 托盘菜单点击带 `ProvideXdgActivationToken`（#5046/#5044），**都不涉及托盘菜单与图标间距**，`TrayOptions` 也没有新增 `MenuGap` 类字段（`internal/windows/tray.go` 的 `trayMenuGap` 仍为常量）。本草案继续保留，未归档。
 
 ## 标题
 

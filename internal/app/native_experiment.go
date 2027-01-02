@@ -201,6 +201,9 @@ func (a *app) handleWindowClose(e *mygo.CloseEvent) {
 }
 
 func (a *app) shutdown() {
+	// A load test still sending would keep its goroutines and connections
+	// alive after the window is gone, so stop it before the queues drain.
+	a.cancelLoadtest()
 	// Let queued history and transfer writes finish before the files they
 	// touch are torn down: a half-written history line or export would look
 	// like corruption on the next start.

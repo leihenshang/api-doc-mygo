@@ -429,6 +429,9 @@ func (a *app) requestMoreMenu(tab *tab) ui.Element {
 		m.Item(T("格式化 URL")).Icon(menuIcon(iconFormat)).OnClick(func() {
 			a.formatRequestURL(tab)
 		})
+		m.Item(T("压力测试")).Icon(menuIcon(iconLoadtest)).OnClick(func() {
+			a.openLoadtest(tab)
+		})
 	})
 	return more
 }
@@ -515,8 +518,9 @@ func (a *app) urlInput(tab *tab) {
 	h.state.OnCompletion = func(r editor.CompletionRequest) { h.showCompletions(a, tab, r) }
 	h.applyTheme(a, tab)
 
-	// 高度靠对称 padding 撑出（与 singleLineInput 同法）：给 Box 写死 Height 会让
-	// 内嵌 editor 的文字贴顶，墨迹实测偏 -5.6 DIP。
+	// 高度靠对称 padding 撑出：里面是自绘的 editor，不是 TextInput，beta.20 的
+	// Height 居中不适用；给 Box 写死 Height 会让内嵌 editor 的文字贴顶，墨迹实测
+	// 偏 -5.6 DIP。
 	ui.Box().Style(s.Grow(1), s.MinWidth(0), s.Padding(appControlPadY, appControlPadX), s.Background(s.Palette.Surface), s.Radius(appControlRadius)).Label(T("请求地址行")).Children(func() {
 		editor.View(h.state).Style(s.Grow(1), s.Width(s.Fill))
 	})

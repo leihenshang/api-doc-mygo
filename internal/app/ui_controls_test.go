@@ -15,15 +15,11 @@ import (
 // Control-height contract: every single-line input on a given screen has to sit
 // on the same line as its neighbours.
 //
-// MyGo derives those heights three different ways (see ui_metrics.go):
-//
-//	TextInput  padding-driven, 34.1 by default
-//	Select     Button frame + chevron, 39.6 by default
-//	Button     Height() = content height, frame grows around it
-//
-// so a form row built from the raw widgets is visibly ragged. singleLineInput
-// and Height(appControlHeight) flatten all three onto appControlFrame. This test
-// fails when someone reintroduces a raw widget or a stray Height() literal.
+// mygo 1.0-beta.20 aligns the inline controls' default height, and an explicit
+// Height on Button, Select and TextInput sets the outer box with the text
+// centred (#4962/#4970). singleLineInput and Height(appControlHeight) flatten
+// all of them onto appControlFrame. This test fails when someone reintroduces a
+// raw widget with its own frame or a stray Height() literal.
 //
 // Three modes: CTRLUI_GEOM_REPORT=1 / CTRLUI_GEOM_ENFORCE=1 / default skip.
 

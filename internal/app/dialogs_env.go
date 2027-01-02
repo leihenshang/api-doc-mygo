@@ -635,7 +635,7 @@ func envCellField(env *environment, i int, sig *ui.Signal[string], get func(*KV)
 		snap(v)
 	})
 	in := ui.TextInput(sig).Label(label)
-	in.Style(s.Padding(appControlPadY, appControlPadX), s.FontSize(12),
+	in.Style(s.Height(appControlHeight), s.Padding(0, appControlPadX), s.FontSize(12),
 		s.Background(t.Background), s.BorderWidth(1.5), s.BorderColor(t.Border))
 	if w > 0 {
 		in.Style(s.Width(w))

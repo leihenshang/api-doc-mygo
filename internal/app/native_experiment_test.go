@@ -209,9 +209,10 @@ func TestWindowedFrameOutline(t *testing.T) {
 	}
 }
 
-// 窗口边框覆盖层铺满整窗，滚轮也必须能落到它下面的滚动区（此前它截获了
-// 滚轮，导致 MD 预览、集合树和请求区整窗滚不动）。这条用例用真实窗口状态
-// 复现：长文档打开后，在预览区滚一格，滚动位置必须前进。
+// 窗口边框覆盖层铺满整窗，滚轮也必须能落到它下面的滚动区（beta.19 前它截获了
+// 滚轮，app 曾靠 IgnoreInput 绕开；beta.20 #4957 让纯装饰盒不再吞滚轮，这条
+// 用例守住覆盖层本身不带 IgnoreInput 也能滚）。用真实窗口状态复现：长文档
+// 打开后，在预览区滚一格，滚动位置必须前进。
 func TestWindowedFrameOutlinePassesWheel(t *testing.T) {
 	c := testDiskCollection(t)
 	if _, err := createDoc(c, "", "长文档"); err != nil {
@@ -236,8 +237,12 @@ func TestWindowedFrameOutlinePassesWheel(t *testing.T) {
 	tt := ui.NewTester(a.view, 1280, 820)
 	tt.Frame()
 	tt.Frame()
-	if _, ok := tt.Find(T("窗口边框")); !ok {
+	outline, ok := tt.Find(T("窗口边框"))
+	if !ok {
 		t.Fatal("windowed mode should draw the frame outline")
+	}
+	if outline.W != 1280 || outline.H != 820 {
+		t.Fatalf("frame outline = %vx%v, want it over the whole window", outline.W, outline.H)
 	}
 	tb := a.activeTab()
 	if tb.Md == nil || tb.Md.previewScroll.MaxY() <= 0 {

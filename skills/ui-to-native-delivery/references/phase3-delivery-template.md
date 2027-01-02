@@ -39,14 +39,18 @@ HTML/CSS 原型**不能直接翻译**成 native UI。native UI 有自己的布�
      并写明"不要改公共弹窗外壳"（共享副作用）
    - **P0-0 缩放口径**：应用 zoom 补偿只包容器尺寸（`frame(v)=v/zoom`），字号/控件高不包；
      高缩放小屏（窗口 DIP < 设计高度）容器会被压缩，写清"不要求一屏可见，但必须可滚动到达"
-   - **P0-0 控件高度口径**（最容易反复踩的一条）：MyGo 三类控件默认高各不相同
-     （TextInput 34.1 / Select 39.6 / NumberInput 的子按钮 30.8），同排必然参差。规格必须：
-     ① 给出**常量推导**而非魔数 `padY = (frame - lineHeight - 2*border) / 2`；
-     ② 写死规则「TextInput 用对称 padding 撑高、禁止写 Height；Select/Button 用 Height(appControlHeight)」；
-     ③ 复合控件（`NumberInput`）**自拼**成自己的 Row + 独立子件（调 FontSize/Height 压不到子件）；
-     ④ 点名**例外**：表格紧凑单元格（26 高）、轻量文本行、多行 TextArea、代码高亮编辑器，
-     否则实现方会一刀切批处理。
-     配套断言要**两层**：高度一致 **+ 文字墨迹居中**——高度正确但文字贴顶的写法，外框高一样是 30.8
+   - **P0-0 控件高度口径**（最容易反复踩的一条）：mygo 1.0-beta.20 起内联控件默认外框已等高、
+     显式 `Height` 在外框生效并竖直居中整行，口径是「单行录入控件一律 `Height(appControlHeight)`
+     （TextInput 加 `Padding(0, padX)`）」。规格必须：
+     ① 高度常量与推导写清楚（`Height(28)` 外框 30.8 是 zoom 1.1 放大，不是内容高语义）；
+     ② 写死规则「单行输入框、Select、Button 都用 `Height(appControlHeight)`」——**旧口径
+     「TextInput 用对称 padding 撑高、禁止写 Height」在 beta.20 已作废**（`MinHeight(28)` 被去掉，
+     对称 padding 写法实测掉到 26.16 DIP，同行矮 1.84 DIP）；
+     ③ 复合控件（`NumberInput`）**自拼**成自己的 Row + 独立子件（外部 Height 压不到子件）；
+     ④ 点名**例外**：表格紧凑单元格（26 高）、轻量文本行、多行 TextArea、代码高亮编辑器/自绘 editor
+     （不是 TextInput，仍靠对称 padding 撑高），否则实现方会一刀切批处理。
+     配套断言要**两层**：高度一致 **+ 文字墨迹居中**（容差 ±2.5 DIP）——只测高度抓不到「Height 丢了、
+     退回旧 padding」。
    - P0 必须 / P1 高 / P2 中，逐项写「改什么、怎么改」
    - 禁止项清单（不得删未列设置项、不得改绑定、不得引入 WebView、不得硬编码色值、
      **不得跳过容器层只改内部字段**）

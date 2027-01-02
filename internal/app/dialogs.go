@@ -112,6 +112,7 @@ func appModalAtCloseT[V ui.StringValue](open *ui.Signal[bool], width float32, ti
 }
 
 func (a *app) dialogs() {
+	a.loadtestDialog()
 	a.envDialog()
 	a.docGenDialog()
 	a.mockPanel()
@@ -197,7 +198,8 @@ func (a *app) renameDialog() {
 
 // confirmDialog is the delete confirmation shared by requests and documents.
 func (a *app) confirmDialog() {
-	appModalAtClose(a.confirmOpen, appDialogNarrow, a.confirmTitle, func() {
+	// 标题要在每次打开时读取：界面只建一次，字符串快照会让后打开的确认框没有标题。
+	appModalAtCloseT(a.confirmOpen, appDialogNarrow, func() string { return a.confirmTitle }, func() {
 		a.confirmRun, a.confirmOK, a.confirmSaveCloseRun = nil, "", nil
 	}, func() {
 		ui.Text(a.confirmText).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))

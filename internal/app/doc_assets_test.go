@@ -4,8 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"hash/crc32"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -150,7 +153,8 @@ func TestDocImageLoaderReadsLocalAssets(t *testing.T) {
 		t.Fatal(err)
 	}
 	load := docImageLoader(col, "docs/a.md")
-	if _, err := load("/doc-assets/" + hash); err != nil {
+	ctx := context.Background()
+	if _, err := load(ctx, "/doc-assets/"+hash); err != nil {
 		t.Errorf("bare hash asset: %v", err)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "docs", "img"), 0o755); err != nil {
@@ -159,12 +163,75 @@ func TestDocImageLoaderReadsLocalAssets(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "docs", "img", "a.png"), tinyPNG, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := load("./img/a.png"); err != nil {
+	if _, err := load(ctx, "./img/a.png"); err != nil {
 		t.Errorf("relative asset: %v", err)
 	}
-	if _, err := load("https://example.com/a.png"); err == nil {
+	if _, err := load(ctx, "https://example.com/a.png"); err == nil {
 		t.Error("remote image loaded from disk")
 	}
+}
+
+// TestDocImageLoaderCanceledContextSkipsDisk checks the preview's cancellation:
+// a canceled load returns at once and never touches the file, whether it
+// exists or not.
+func TestDocImageLoaderCanceledContextSkipsDisk(t *testing.T) {
+	dir := t.TempDir()
+	col := &collection{Name: "本地", Dir: dir}
+	if err := os.MkdirAll(filepath.Join(dir, "docs", "img"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "docs", "img", "a.png"), tinyPNG, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	load := docImageLoader(col, "docs/a.md")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := load(ctx, "./img/a.png"); !errors.Is(err, context.Canceled) {
+		t.Errorf("existing file: err = %v, want context.Canceled", err)
+	}
+	if _, err := load(ctx, "./img/missing.png"); !errors.Is(err, context.Canceled) {
+		t.Errorf("missing file: err = %v, want context.Canceled", err)
+	}
+}
+
+// TestDocImageLoaderRejectsOversizedBitmap guards the decode cap: a header
+// claiming far more pixels than a document image can hold fails the load
+// instead of allocating the picture, so the preview falls back to alt text.
+func TestDocImageLoaderRejectsOversizedBitmap(t *testing.T) {
+	dir := t.TempDir()
+	col := &collection{Name: "本地", Dir: dir}
+	if err := os.MkdirAll(filepath.Join(dir, "docs", "img"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	huge := docAssetTestPNGSize(t, tinyPNG, 20000, 20000)
+	if err := os.WriteFile(filepath.Join(dir, "docs", "img", "huge.png"), huge, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	load := docImageLoader(col, "docs/a.md")
+	if _, err := load(context.Background(), "./img/huge.png"); err == nil {
+		t.Fatal("oversized image loaded")
+	}
+}
+
+// docAssetTestPNGSize rewrites the IHDR of a PNG to claim w×h pixels, with a
+// matching CRC, keeping the file tiny.
+func docAssetTestPNGSize(t *testing.T, data []byte, w, h uint32) []byte {
+	t.Helper()
+	out := append([]byte(nil), data...)
+	const (
+		ihdrType  = 12
+		widthAt   = 16
+		heightAt  = 20
+		crcAt     = 29
+		chunkFrom = 12
+	)
+	if len(out) < 33 || string(out[ihdrType:widthAt]) != "IHDR" {
+		t.Fatal("test PNG has no IHDR")
+	}
+	binary.BigEndian.PutUint32(out[widthAt:], w)
+	binary.BigEndian.PutUint32(out[heightAt:], h)
+	binary.BigEndian.PutUint32(out[crcAt:], crc32.ChecksumIEEE(out[chunkFrom:crcAt]))
+	return out
 }
 
 // TestDocAssetHashesDeduplicates keeps the download list small.

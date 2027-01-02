@@ -405,8 +405,12 @@ type app struct {
 	// autoSaveLoop is the window-timer loop that wakes auto-saving
 	// (periodic.go), stopped when the window goes like syncPollLoop.
 	autoSaveLoop periodicLoop
-	watchCancel  context.CancelFunc
-	mcpGrants    map[string]time.Time // group -> 15-minute grant expiry
+	// lt is the single-interface load test (loadtest.go): the dialog's state,
+	// the running engine and the local history; ltLoop is its 200 ms refresh.
+	lt          *loadtestState
+	ltLoop      periodicLoop
+	watchCancel context.CancelFunc
+	mcpGrants   map[string]time.Time // group -> 15-minute grant expiry
 	// mcpGrantsMu guards mcpGrants: the HTTP server's goroutines read it on
 	// every tool call while the UI thread writes a grant from the confirm
 	// dialog, and a concurrent map read/write is a fatal runtime error.
@@ -556,6 +560,7 @@ func newApp(collections []*collection) *app {
 	}
 	a.editHistoryRev = ui.NewSignal(0)
 	a.folderDel.Open = ui.NewSignal(false)
+	a.lt = newLoadtestState()
 	a.client, _ = newHTTPClient(clientOptions(a.prefs))
 	setMaxResponseMiB(a.prefs.MaxResponseMB())
 	mdDefaultMode = mdModeFromName(a.prefs.MdEditorMode)
@@ -601,6 +606,7 @@ func (a *app) view() {
 	// body: the view runs once, so a call here would only ever run at startup.
 	a.startAutoSave(c)
 	a.startSyncPoll(c)
+	a.startLoadtestPoll(c)
 	ui.Shortcut(ui.Cmd, ui.KeyS, func() {
 		a.saveActive()
 	})
@@ -711,10 +717,10 @@ func (a *app) view() {
 			return
 		}
 		ui.Overlay(func() {
-			// IgnoreInput: a plain box still takes deepHit (the wheel's hit
-			// test) even though it takes no clicks, so without it the outline
-			// swallowed every wheel event over the whole window.
-			ui.Box().Label(T("窗口边框")).IgnoreInput(true).Style(
+			// A decoration sitting over everything: mygo 1.0 no longer lets a
+			// plain box without a scroll handler swallow the wheel (#4957),
+			// so no IgnoreInput is needed here.
+			ui.Box().Label(T("窗口边框")).Style(
 				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
 				style.BorderWidth(1), style.BorderColor(style.Palette.BorderStrong),
 			)
